@@ -1,0 +1,31 @@
+<form>
+    <field>
+        <id>geoblock.general.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <help>Register the country lists as firewall aliases (__geoblock_name) and keep their tables filled.</help>
+    </field>
+    <field>
+        <id>geoblock.general.source</id>
+        <label>Country data source</label>
+        <type>dropdown</type>
+        <help>ipdeny.com needs no account or key. Only two archives (all countries, IPv4 and IPv6) are downloaded, at most once every 24 hours. "OPNsense GeoIP database" reuses the data configured under Firewall: Aliases: GeoIP settings (e.g. MaxMind) and downloads nothing itself.</help>
+    </field>
+    <field>
+        <id>geoblock.general.update_interval</id>
+        <label>Update interval (hours)</label>
+        <type>text</type>
+        <help>How often country data is downloaded. The minimum is 24 hours; the providers update their lists about once a day and block clients that download excessively.</help>
+    </field>
+    <field>
+        <id>geoblock.general.stats_enabled</id>
+        <label>Access statistics</label>
+        <type>checkbox</type>
+        <help>Count incoming connections per country from the firewall log for the dashboard widget. Only rules with logging enabled are counted.</help>
+    </field>
+    <field>
+        <id>geoblock.general.stats_retention</id>
+        <label>Keep statistics (days)</label>
+        <type>text</type>
+    </field>
+</form>

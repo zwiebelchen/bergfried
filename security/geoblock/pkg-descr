@@ -1,0 +1,10 @@
+GeoBlock provides country based firewall aliases without any account or
+license key. Country lists are selected in a GUI (including a clickable
+world map) and published as aliases (__geoblock_<name>) that can be used in
+any firewall or NAT rule.
+
+Country data comes from ipdeny.com by default (two archives, downloaded at
+most once every 24 hours) or from the OPNsense GeoIP database.
+
+A dashboard widget shows a world map of incoming connections per country,
+split into passed and blocked traffic, based on the firewall log.

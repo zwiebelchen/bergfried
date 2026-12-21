@@ -1,0 +1,4 @@
+#!/bin/sh
+
+/usr/local/sbin/configctl template reload OPNsense/GeoBlock
+/usr/local/sbin/pluginctl -s cron restart

@@ -1,0 +1,4 @@
+#!/bin/sh
+
+# refill country tables after boot (from locally cached data, no download)
+/usr/local/opnsense/scripts/OPNsense/GeoBlock/geoblockctl.py load > /dev/null 2>&1 &

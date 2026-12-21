@@ -1,0 +1,71 @@
+<model>
+    <mount>//OPNsense/GeoBlock</mount>
+    <version>1.0.0</version>
+    <description>Country based firewall tables and access statistics</description>
+    <items>
+        <general>
+            <enabled type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </enabled>
+            <source type="OptionField">
+                <Default>ipdeny</Default>
+                <Required>Y</Required>
+                <OptionValues>
+                    <ipdeny>ipdeny.com (free, no account)</ipdeny>
+                    <opnsense>OPNsense GeoIP database (Firewall: Aliases: GeoIP settings)</opnsense>
+                </OptionValues>
+            </source>
+            <update_interval type="IntegerField">
+                <Default>24</Default>
+                <Required>Y</Required>
+                <MinimumValue>24</MinimumValue>
+                <MaximumValue>720</MaximumValue>
+                <ValidationMessage>The update interval must be between 24 and 720 hours (sources must not be downloaded more often than once a day).</ValidationMessage>
+            </update_interval>
+            <stats_enabled type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </stats_enabled>
+            <stats_retention type="IntegerField">
+                <Default>30</Default>
+                <Required>Y</Required>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>365</MaximumValue>
+                <ValidationMessage>Keep statistics between 1 and 365 days.</ValidationMessage>
+            </stats_retention>
+        </general>
+        <lists>
+            <list type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <name type="TextField">
+                    <Required>Y</Required>
+                    <Mask>/^[a-zA-Z0-9_]{1,20}$/</Mask>
+                    <ValidationMessage>Use 1 to 20 letters, digits or underscores.</ValidationMessage>
+                    <Constraints>
+                        <check001>
+                            <ValidationMessage>A list with this name already exists.</ValidationMessage>
+                            <type>UniqueConstraint</type>
+                        </check001>
+                    </Constraints>
+                </name>
+                <countries type="CountryField">
+                    <Multiple>Y</Multiple>
+                </countries>
+                <proto type="OptionField">
+                    <Multiple>Y</Multiple>
+                    <Required>Y</Required>
+                    <Default>IPv4,IPv6</Default>
+                    <OptionValues>
+                        <IPv4>IPv4</IPv4>
+                        <IPv6>IPv6</IPv6>
+                    </OptionValues>
+                </proto>
+                <description type="DescriptionField"/>
+            </list>
+        </lists>
+    </items>
+</model>

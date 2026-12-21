@@ -1,0 +1,16 @@
+<acl>
+    <page-firewall-geoblock>
+        <name>Firewall: GeoBlock</name>
+        <patterns>
+            <pattern>ui/geoblock/*</pattern>
+            <pattern>api/geoblock/*</pattern>
+        </patterns>
+    </page-firewall-geoblock>
+    <page-firewall-geoblock-stats>
+        <name>Firewall: GeoBlock statistics (dashboard)</name>
+        <patterns>
+            <pattern>api/geoblock/service/stats</pattern>
+            <pattern>api/geoblock/service/stats/*</pattern>
+        </patterns>
+    </page-firewall-geoblock-stats>
+</acl>

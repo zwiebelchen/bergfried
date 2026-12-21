@@ -15,7 +15,7 @@ using unmodified upstream software only.*
 | Verzeichnis | Paket | Inhalt | Stand |
 |---|---|---|---|
 | `security/bergfried` | `os-bergfried` | Policy-Modell, eigene Objekte, Compiler, pf-Backend | 0.1 (Entwicklung) |
-| `security/bergfried-geoblock` | `os-bergfried-geoblock` | Länder als Selektoren, Länderkarten-Widget | geplant (Übernahme von os-geoblock) |
+| `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Dashboard-Widget „Access map“ | 1.0 (Entwicklung), eigenständig; Anbindung an das Policy-Modell als `country:`-Selektoren folgt |
 
 Weitere Ideen: Internet-Service-Katalog, AD-Benutzer und -Gruppen,
 Webfilter-Kategorien über Unbound, Application Control über Suricata und nDPI.

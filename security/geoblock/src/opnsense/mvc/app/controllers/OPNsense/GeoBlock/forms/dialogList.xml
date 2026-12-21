@@ -1,0 +1,35 @@
+<form>
+    <field>
+        <id>list.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <grid_view>
+            <width>6em</width>
+            <type>boolean</type>
+            <formatter>rowtoggle</formatter>
+        </grid_view>
+    </field>
+    <field>
+        <id>list.name</id>
+        <label>Name</label>
+        <type>text</type>
+        <help>The alias in firewall rules will be called __geoblock_name.</help>
+    </field>
+    <field>
+        <id>list.countries</id>
+        <label>Countries</label>
+        <type>select_multiple</type>
+        <style>selectpicker</style>
+        <help>You can also select countries on the map (tab "Map").</help>
+    </field>
+    <field>
+        <id>list.proto</id>
+        <label>Protocol</label>
+        <type>select_multiple</type>
+    </field>
+    <field>
+        <id>list.description</id>
+        <label>Description</label>
+        <type>text</type>
+    </field>
+</form>

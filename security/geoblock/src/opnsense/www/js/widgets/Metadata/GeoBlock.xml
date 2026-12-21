@@ -1,0 +1,29 @@
+<metadata>
+    <geoblock>
+        <filename>GeoBlock.js</filename>
+        <link>/ui/geoblock/</link>
+        <endpoints>
+            <endpoint>/api/geoblock/service/stats</endpoint>
+            <endpoint>/api/geoblock/service/stats/*</endpoint>
+        </endpoints>
+        <translations>
+            <title>Access map</title>
+            <blocked>Blocked</blocked>
+            <passed>Passed</passed>
+            <all>All</all>
+            <total>Total</total>
+            <countries>countries</countries>
+            <no_data>No logged connections from public addresses in this period. Only rules with logging enabled are counted.</no_data>
+            <period>Period</period>
+            <interfaces>Interfaces</interfaces>
+            <show>Show</show>
+            <hour>1 hour</hour>
+            <hours6>6 hours</hours6>
+            <hours24>24 hours</hours24>
+            <days7>7 days</days7>
+            <days30>30 days</days30>
+            <unknown>Unknown</unknown>
+            <top>Top countries</top>
+        </translations>
+    </geoblock>
+</metadata>

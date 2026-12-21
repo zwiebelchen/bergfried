@@ -1,0 +1,5 @@
+<menu>
+    <Firewall>
+        <GeoBlock VisibleName="GeoBlock" order="45" cssClass="fa fa-globe fa-fw" url="/ui/geoblock/"/>
+    </Firewall>
+</menu>
