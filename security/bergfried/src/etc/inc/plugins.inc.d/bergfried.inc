@@ -27,6 +27,60 @@
  */
 
 /**
+ * network address of an interface address, e.g. 192.0.2.10/24 -> 192.0.2.0/24
+ * @param string $address
+ * @param int $bits
+ * @return string|null
+ */
+function bergfried_network($address, $bits)
+{
+    $packed = @inet_pton($address);
+    if ($packed === false) {
+        return null;
+    }
+    $length = strlen($packed) * 8;
+    $bits = max(0, min((int)$bits, $length));
+    $mask = '';
+    for ($i = 0; $i < strlen($packed); $i++) {
+        $take = max(0, min(8, $bits - $i * 8));
+        $mask .= chr($take == 0 ? 0 : (0xff << (8 - $take)) & 0xff);
+    }
+    return inet_ntop($packed & $mask) . '/' . $bits;
+}
+
+/**
+ * own networks and gateways that Bergfried policies must never match
+ * @param \OPNsense\Firewall\Plugin $fw
+ * @return array
+ */
+function bergfried_own_networks($fw)
+{
+    $result = [];
+    foreach ($fw->getInterfaceMapping() as $intf) {
+        foreach (['ipv4', 'ipv6'] as $family) {
+            foreach ($intf['ifconfig'][$family] ?? [] as $addr) {
+                if (empty($addr['ipaddr']) || !isset($addr['subnetbits']) || !empty($addr['link-local'])) {
+                    continue;
+                }
+                $net = bergfried_network($addr['ipaddr'], $addr['subnetbits']);
+                if ($net !== null && strpos($net, 'fe80:') !== 0) {
+                    $result[$net] = true;
+                }
+            }
+        }
+        foreach (['gateway', 'gatewayv6'] as $gwkey) {
+            $gateway = explode('%', (string)($intf[$gwkey] ?? ''))[0];
+            if (!empty($gateway) && @inet_pton($gateway) !== false) {
+                $result[$gateway . (strpos($gateway, ':') !== false ? '/128' : '/32')] = true;
+            }
+        }
+    }
+    /* link-local IPv6 is never a remote network */
+    $result['fe80::/10'] = true;
+    return array_keys($result);
+}
+
+/**
  * register the compiled Bergfried policies with pf on every filter reload,
  * see scripts/bergfried/lib/backends/pf.py for the producer side
  * @param \OPNsense\Firewall\Plugin $fw
@@ -41,15 +95,26 @@ function bergfried_firewall($fw)
     if (!is_array($compiled) || empty($compiled['rules'])) {
         return;
     }
+    $protect = !empty($compiled['protect_local']);
+    $excludes = $protect ? bergfried_own_networks($fw) : [];
+    /* also used by "configctl bergfried update" between reloads */
+    $exclude_file = $compiled['exclude_file'] ?? '/var/db/bergfried/exclude.txt';
+    @file_put_contents($exclude_file, implode("\n", $excludes) . "\n");
+
     $priority = (int)($compiled['priority'] ?? 150000);
     foreach ($compiled['rules'] as $item) {
         if (
             empty($item['table']) || !preg_match('/^bergfried_[a-f0-9]{1,16}$/', $item['table']) ||
-            empty($item['rule']) || !is_array($item['rule'])
+            empty($item['rule']) || !is_array($item['rule']) || empty($item['file']) || empty($item['pf_file'])
         ) {
             continue;
         }
-        $fw->registerTable($item['table'], true, $item['file'] ?? null);
+        $entries = is_file($item['file']) ? file($item['file'], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+        foreach ($excludes as $exclude) {
+            $entries[] = '!' . $exclude;
+        }
+        @file_put_contents($item['pf_file'], implode("\n", $entries) . "\n");
+        $fw->registerTable($item['table'], true, $item['pf_file']);
         $fw->registerFilterRule($priority, $item['rule'], null, 'bergfried');
     }
 }

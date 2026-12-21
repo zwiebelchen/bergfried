@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -8,6 +8,10 @@
                 <Default>0</Default>
                 <Required>Y</Required>
             </enabled>
+            <protect_local type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </protect_local>
             <log_default type="BooleanField">
                 <Default>1</Default>
                 <Required>Y</Required>

@@ -62,6 +62,7 @@ def load_policy(filename):
     result = {
         'enabled': _bool(general.get('enabled')),
         'log_default': _bool(general.get('log_default'), True),
+        'protect_local': _bool(general.get('protect_local'), True),
         'objects': {},
         'policies': []
     }

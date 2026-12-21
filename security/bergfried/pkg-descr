@@ -11,6 +11,10 @@ and filter rules.
 Plugin Changelog
 ================
 
+0.3
+
+* Protect own networks: attached networks and gateways are never matched
+
 0.2
 
 * Providers can report warnings, broken providers are skipped

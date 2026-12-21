@@ -27,6 +27,11 @@
     filter rule per policy. The rules are registered by bergfried_firewall()
     (src/etc/inc/plugins.inc.d/bergfried.inc) on every filter reload, so pf
     itself stays the single point of enforcement.
+
+    Own networks: when "protect_local" is set, bergfried_firewall() writes the
+    directly attached networks and gateways to exclude.txt on every filter
+    reload. They are added to each table as negated entries ("!net"), pf's
+    longest prefix match then never matches them, whatever a selection holds.
 """
 import hashlib
 import json
@@ -42,6 +47,17 @@ def table_name(policy):
     return 'bergfried_%s' % hashlib.sha1(policy['uuid'].encode()).hexdigest()[:16]
 
 
+def merge_table(base_file, exclude_file, out_file, protect=True):
+    """ table file as loaded by pf: base entries plus negated own networks """
+    with open(base_file) as handle:
+        entries = [x.strip() for x in handle if x.strip()]
+    excludes = []
+    if protect and os.path.isfile(exclude_file):
+        with open(exclude_file) as handle:
+            excludes = ['!%s' % x.strip() for x in handle if x.strip() and not x.startswith('#')]
+    _write_atomic(out_file, ''.join('%s\n' % x for x in entries + excludes))
+
+
 def _write_atomic(filename, content):
     tmp = '%s.tmp' % filename
     with open(tmp, 'w') as handle:
@@ -55,6 +71,7 @@ class PfBackend:
     def __init__(self, state_dir):
         self.table_dir = os.path.join(state_dir, 'tables')
         self.rules_file = os.path.join(state_dir, 'pf_rules.json')
+        self.exclude_file = os.path.join(state_dir, 'exclude.txt')
 
     def compile(self, policy, resolutions):
         """
@@ -87,6 +104,7 @@ class PfBackend:
                 'uuid': item['uuid'],
                 'table': table,
                 'file': os.path.join(self.table_dir, '%s.txt' % table),
+                'pf_file': os.path.join(self.table_dir, '%s.pf' % table),
                 'rule': {
                     'type': item['action'],
                     'interface': ','.join(item['interfaces']),
@@ -105,22 +123,29 @@ class PfBackend:
             _write_atomic(os.path.join(self.table_dir, '%s.txt' % table), ''.join('%s\n' % x for x in networks))
         # remove tables of deleted policies
         for filename in os.listdir(self.table_dir):
-            if filename.endswith('.txt') and filename[:-4] not in tables:
+            name, ext = os.path.splitext(filename)
+            if ext in ('.txt', '.pf') and name not in tables:
                 os.unlink(os.path.join(self.table_dir, filename))
         for rule in rules:
             rule['rule'] = {k: v for k, v in rule['rule'].items() if v is not None}
-        _write_atomic(self.rules_file, json.dumps({'priority': RULE_PRIORITY, 'rules': rules}, indent=2))
+        _write_atomic(self.rules_file, json.dumps({
+            'priority': RULE_PRIORITY,
+            'protect_local': policy.get('protect_local', True),
+            'exclude_file': self.exclude_file,
+            'rules': rules
+        }, indent=2))
         return status
 
     def apply_tables(self):
         """ replace live table contents without a full filter reload (data refresh) """
         try:
             with open(self.rules_file) as handle:
-                rules = json.load(handle).get('rules', [])
+                compiled = json.load(handle)
         except (FileNotFoundError, ValueError):
             return
-        for rule in rules:
+        for rule in compiled.get('rules', []):
+            merge_table(rule['file'], self.exclude_file, rule['pf_file'], compiled.get('protect_local', True))
             subprocess.run(
-                [PFCTL, '-t', rule['table'], '-T', 'replace', '-f', rule['file']],
+                [PFCTL, '-t', rule['table'], '-T', 'replace', '-f', rule['pf_file']],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
             )

@@ -6,6 +6,12 @@
         <help>Enforce the policies below. When disabled, no rules or tables are generated.</help>
     </field>
     <field>
+        <id>bergfried.general.protect_local</id>
+        <label>Protect own networks</label>
+        <type>checkbox</type>
+        <help>Never match the networks directly attached to this firewall (including the WAN segment of your provider) and the gateways, even when a selection contains them. Prevents locking out your own uplink, e.g. when the provider network is mapped to a blocked country.</help>
+    </field>
+    <field>
         <id>bergfried.general.log_default</id>
         <label>Log by default</label>
         <type>checkbox</type>

@@ -54,6 +54,15 @@ Eine Policy beantwortet: **wo, wer, was, welche Richtung → welche Aktion.**
 | `selectors` | entfernte Seite: Liste von Selektoren (siehe unten) |
 | `log` | Treffer im Firewall-Live-Log mit Label „Bergfried: …“ |
 
+**Eigene Netze schützen** (Einstellung *Protect own networks*, Standard an):
+Alle direkt angeschlossenen Netze der Firewall – auch das WAN-Segment des
+Providers – und die Gateways werden nie von einer Policy erfasst, selbst wenn
+eine Auswahl sie enthält (z. B. weil die Länderdaten das Provider-Netz einem
+gesperrten Land zuordnen). Technisch landen sie als negierte Einträge
+(`!netz`) in jeder pf-Tabelle; pf wertet den längsten passenden Präfix aus.
+Die Liste wird bei jedem Filter-Reload neu ermittelt, also auch nach einer
+neuen WAN-Adresse.
+
 Bergfried-Regeln haben die Priorität **150000**. Sie greifen damit nach den
 Systemregeln und **vor** den Floating- (200000) und Interface-Regeln (400000).
 Eine `pass`-Policy überspringt also die normalen Regeln. Das ist gewollt, z. B.
@@ -123,7 +132,9 @@ DNS-Backend), erscheint dort als Warnung, nie stillschweigend.
 |---|---|
 | `/usr/local/etc/bergfried/policy.json` | gerenderte Policy (Template) |
 | `/var/db/bergfried/pf_rules.json` | kompilierte pf-Regeln |
-| `/var/db/bergfried/tables/*.txt` | Inhalt der pf-Tabellen |
+| `/var/db/bergfried/tables/*.txt` | aufgelöste Netze pro Policy |
+| `/var/db/bergfried/tables/*.pf` | von pf geladene Tabellen (Netze + negierte eigene Netze) |
+| `/var/db/bergfried/exclude.txt` | eigene Netze und Gateways (beim Filter-Reload geschrieben) |
 | `/var/db/bergfried/status.json` | letzter Compiler-Lauf |
 | `/var/db/bergfried/catalog/*.json` | Laufzeit-Kataloge der Provider |
 

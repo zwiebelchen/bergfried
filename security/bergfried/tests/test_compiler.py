@@ -144,3 +144,29 @@ def test_table_name_fits_pf():
 def test_missing_policy_file(tmp_path):
     status, _ = compile_policy(str(tmp_path / 'missing.json'), str(tmp_path / 'state'))
     assert status['active'] == 0
+
+
+def test_merge_table_with_own_networks(tmp_path):
+    from lib.backends.pf import merge_table
+    base = tmp_path / 'base.txt'
+    base.write_text('192.0.2.0/24\n206.168.0.0/16\n')
+    exclude = tmp_path / 'exclude.txt'
+    exclude.write_text('206.168.212.0/22\n206.168.212.1/32\n\n')
+    out = tmp_path / 'out.pf'
+    merge_table(str(base), str(exclude), str(out))
+    assert out.read_text().split() == ['192.0.2.0/24', '206.168.0.0/16', '!206.168.212.0/22', '!206.168.212.1/32']
+    merge_table(str(base), str(exclude), str(out), protect=False)
+    assert out.read_text().split() == ['192.0.2.0/24', '206.168.0.0/16']
+    merge_table(str(base), str(tmp_path / 'missing.txt'), str(out))  # before the first filter reload
+    assert out.read_text().split() == ['192.0.2.0/24', '206.168.0.0/16']
+
+
+def test_protect_local_setting(tmp_path):
+    state = tmp_path / 'state'
+    compile_policy(render(tmp_path), str(state))
+    compiled = json.loads((state / 'pf_rules.json').read_text())
+    assert compiled['protect_local'] is True
+    assert all(r['pf_file'].endswith('.pf') for r in compiled['rules'])
+    xml = CONFIG.replace('<log_default>1</log_default>', '<log_default>1</log_default><protect_local>0</protect_local>')
+    compile_policy(render(tmp_path, xml), str(state))
+    assert json.loads((state / 'pf_rules.json').read_text())['protect_local'] is False
