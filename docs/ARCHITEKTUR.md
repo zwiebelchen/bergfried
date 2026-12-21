@@ -79,7 +79,7 @@ Ein Selektor ist ein String `<prefix>:<key>`:
 | `custom` | Objekte unter *Firewall ▸ Bergfried ▸ Objects* | v0.1 |
 | `country` | os-geoblock (Daten von GeoBlock, kein eigener Download) | v0.2 |
 | `service` | Internet-Service-Katalog (M365, AWS …) | geplant |
-| `app` | Application Control | geplant |
+| `app` | os-bergfried-appcontrol: 67 Anwendungen, Daten aus v2fly/domain-list-community (MIT), ohne gemeinsame Infrastruktur (AWS, CDNs, Google-/Microsoft-Basisdomains) | v0.6 |
 | `category` | os-bergfried-webfilter: UT1-Kategorien (CC BY-SA 4.0) | v0.4 |
 | `ads` | os-bergfried-webfilter: HaGeZi-Listen (GPL-3.0), `light` … `ultimate`, `popupads`, `fake`, `tif` | v0.4 |
 
@@ -186,6 +186,21 @@ Datenquellen: das Abfrage-Log von Unbound (`/var/unbound/data/unbound.duckdb`,
 schreibgeschützt über denselben Helfer wie die OPNsense-Statistik; OPNsense
 hält es 7 Tage) und `pfctl -vsr`. Kommt der Großteil der Anfragen von einer
 Adresse, schlägt das Dashboard vor, sie als DNS-Forwarder einzutragen.
+
+## Applications
+
+Der Reiter *Applications* zeigt alle Anwendungen des Katalogs als Kacheln,
+nach Kategorie gruppiert. Ein Klick sperrt oder erlaubt; gespeichert wird mit
+**Apply** als normale Policy „Blocked applications“ (`origin = apps`).
+
+Der Katalog wird mit `tools/gen_apps.py` aus v2fly/domain-list-community
+erzeugt und mit dem Paket ausgeliefert (`data/bergfried/apps/<key>.txt`,
+`*.domain` = inkl. Subdomains). Der Generator lässt Domains gemeinsamer
+Infrastruktur weg und meldet Domains, die mehrere Apps teilen; ein Test
+stellt sicher, dass keine solche Domain in den Daten landet.
+
+Durchsetzung heute: DNS-Schicht. Geplant: TLS-SNI/QUIC über Suricata, damit
+Apps auch bei fremdem oder verschlüsseltem DNS erkannt werden.
 
 ## Listen-Downloads
 

@@ -1,0 +1,62 @@
+"""
+Tests for the application provider (app:), needs the Bergfried core from the
+same repository (security/bergfried).
+"""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+APPCONTROL = os.path.join(HERE, '..', 'src', 'opnsense')
+BERGFRIED = os.path.join(HERE, '..', '..', 'bergfried', 'src', 'opnsense')
+sys.path.insert(0, os.path.join(BERGFRIED, 'scripts', 'bergfried'))
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'bergfried', 'tests'))
+
+import lib.providers  # noqa: E402
+lib.providers.__path__.append(os.path.join(APPCONTROL, 'scripts', 'bergfried', 'lib', 'providers'))
+
+from lib.compiler import compile_policy  # noqa: E402
+from lib.backends.dns import NetworkResolver  # noqa: E402
+from test_compiler import render  # noqa: E402
+
+DATA = os.path.join(APPCONTROL, 'data', 'bergfried')
+SHARED_INFRA = ['amazonaws.com', 'cloudfront.net', 'googleapis.com', 'gstatic.com', 'google.com',
+                'microsoft.com', 'apple.com', 'akamaized.net', 'fastly.net', 'cloudflare.com']
+
+POLICY = """
+<opnsense><OPNsense><Bergfried>
+  <general><enabled>1</enabled></general>
+  <policies>
+    <policy uuid="dddddddd-0000-0000-0000-000000000001">
+      <enabled>1</enabled><sequence>10</sequence><action>block</action><traffic>outbound</traffic>
+      <interfaces>lan</interfaces><ipprotocol>inet46</ipprotocol><network>any</network>
+      <selectors>app:tiktok,app:steam,app:doesnotexist</selectors>
+    </policy>
+  </policies>
+</Bergfried></OPNsense></opnsense>
+"""
+
+
+def test_catalog_consistent():
+    catalog = json.load(open(os.path.join(DATA, 'catalog', 'app.json')))
+    assert catalog['prefix'] == 'app'
+    assert set(catalog['items']) == set(catalog['groups'])
+    for key in catalog['items']:
+        path = os.path.join(DATA, 'apps', '%s.txt' % key)
+        lines = [x.strip() for x in open(path) if x.strip()]
+        assert lines, key
+        for entry in lines:
+            assert entry.lstrip('*.') not in SHARED_INFRA, '%s blocks shared infrastructure %s' % (key, entry)
+
+
+def test_app_policy(tmp_path, monkeypatch):
+    monkeypatch.setenv('BERGFRIED_APP_DATA', DATA)
+    status, _ = compile_policy(render(tmp_path, POLICY), str(tmp_path / 'state'),
+                               dns_resolver=NetworkResolver({}))
+    item = list(status['policies'].values())[0]
+    assert item['layers'] == ['dns']
+    assert any('app:doesnotexist: unknown selector' in w for w in item['warnings'])
+    dns = json.loads((tmp_path / 'state' / 'dns_policies.json').read_text())
+    names = sorted(f['name'] for f in dns['policies'][0]['domain_files'])
+    assert names == ['app:steam', 'app:tiktok']
+    assert dns['policies'][0]['source_nets'] == []

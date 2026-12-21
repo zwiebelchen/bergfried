@@ -122,6 +122,7 @@
                 <origin type="OptionField">
                     <OptionValues>
                         <adblock>Ad blocking</adblock>
+                        <apps>Applications</apps>
                     </OptionValues>
                 </origin>
             </policy>

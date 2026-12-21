@@ -1,0 +1,17 @@
+Application control for the Bergfried policy engine (requires os-bergfried).
+
+Adds applications and services as selectors (app:youtube, app:tiktok,
+app:steam, ...) for Firewall: Bergfried policies, and enables the
+"Applications" tab with one-click tiles to block services.
+
+The application catalog is generated from v2fly/domain-list-community
+(MIT license). Shared infrastructure (AWS, CDNs, Google and Microsoft base
+domains) is left out on purpose, so blocking one service does not break
+others. Applications are enforced by DNS now; a TLS/SNI layer follows.
+
+Plugin Changelog
+================
+
+0.1
+
+* Initial release: 67 applications in 14 categories

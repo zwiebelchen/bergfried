@@ -72,6 +72,72 @@
             $('.selectpicker').selectpicker('refresh');
         });
 
+        /* applications: tiles per category, saved together with Apply */
+        const appIcons = {
+            'Social media': 'fa-users', 'Messaging': 'fa-comments', 'Streaming': 'fa-film', 'Music': 'fa-music',
+            'Gaming': 'fa-gamepad', 'AI': 'fa-magic', 'File sharing': 'fa-cloud', 'Conferencing': 'fa-video-camera',
+            'Remote access': 'fa-desktop', 'VPN and anonymizers': 'fa-user-secret', 'Shopping': 'fa-shopping-cart'
+        };
+        let appsInstalled = false;
+        let appsChanged = false;
+        function loadApps() {
+            ajaxGet('/api/bergfried/applications/get', {}, function (data) {
+                appsInstalled = !!data.installed;
+                appsChanged = false;
+                $("#apps_missing").toggle(!appsInstalled);
+                $("#apps_content").toggle(appsInstalled);
+                $("#apps_network").val(data.network || 'any');
+                const groups = {};
+                (data.apps || []).forEach(function (app) {
+                    (groups[app.group] = groups[app.group] || []).push(app);
+                });
+                let html = '';
+                Object.keys(groups).sort().forEach(function (group) {
+                    html += '<h4 style="margin: 15px 0 5px 0;"><i class="fa fa-fw ' + (appIcons[group] || 'fa-globe') +
+                        '"></i> ' + $('<div/>').text(group).html() + '</h4><div>';
+                    groups[group].forEach(function (app) {
+                        html += '<button type="button" class="btn btn-sm bf-app ' + (app.blocked ? 'btn-danger' : 'btn-default') +
+                            '" data-key="' + app.key + '" style="margin: 0 5px 5px 0; min-width: 150px; text-align: left;">' +
+                            '<i class="fa fa-fw ' + (app.blocked ? 'fa-ban' : 'fa-check') + '"></i> ' +
+                            $('<div/>').text(app.name).html() + '</button>';
+                    });
+                    html += '</div>';
+                });
+                $("#apps_tiles").html(html);
+                updateAppCount();
+            });
+        }
+        function updateAppCount() {
+            const n = $(".bf-app.btn-danger").length;
+            $("#apps_count").text(n + " {{ lang._('applications blocked') }}");
+        }
+        $(document).on('click', '.bf-app', function () {
+            const blocked = $(this).hasClass('btn-default');
+            $(this).toggleClass('btn-default', !blocked).toggleClass('btn-danger', blocked)
+                .find('i').attr('class', 'fa fa-fw ' + (blocked ? 'fa-ban' : 'fa-check'));
+            appsChanged = true;
+            $("#bergfriedChangeMessage").show();
+            updateAppCount();
+        });
+        $("#apps_network").on('change', function () {
+            appsChanged = true;
+            $("#bergfriedChangeMessage").show();
+        });
+        function saveApps(callback) {
+            if (!appsInstalled || !appsChanged) {
+                callback();
+                return;
+            }
+            const keys = $(".bf-app.btn-danger").map(function () {
+                return $(this).data('key');
+            }).get();
+            ajaxCall('/api/bergfried/applications/set', {blocked: keys.join(','), network: $("#apps_network").val()},
+                function () {
+                    callback();
+                });
+        }
+        loadApps();
+
         let adblockInstalled = false;
         function loadAdblock() {
             mapDataToFormUI({'frm_adblock': '/api/bergfried/adblock/get'}).done(function (data) {
@@ -110,19 +176,23 @@
             onPreAction: function () {
                 const dfObj = new $.Deferred();
                 saveFormToEndpoint('/api/bergfried/settings/set', 'frm_settings', function () {
+                    const next = function () {
+                        saveApps(function () {
+                            dfObj.resolve();
+                        });
+                    };
                     if (!adblockInstalled) {
-                        dfObj.resolve();
+                        next();
                         return;
                     }
-                    saveFormToEndpoint('/api/bergfried/adblock/set', 'frm_adblock', function () {
-                        dfObj.resolve();
-                    });
+                    saveFormToEndpoint('/api/bergfried/adblock/set', 'frm_adblock', next);
                 });
                 return dfObj;
             },
             onAction: function (data, status) {
                 updateStatus();
                 loadAdblock();
+                loadApps();
                 $("#grid-policies").bootgrid('reload');
             }
         });
@@ -139,6 +209,7 @@
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#policies">{{ lang._('Policies') }}</a></li>
+    <li><a data-toggle="tab" href="#applications">{{ lang._('Applications') }}</a></li>
     <li><a data-toggle="tab" href="#adblock">{{ lang._('Ad blocking') }}</a></li>
     <li><a data-toggle="tab" href="#objects">{{ lang._('Objects') }}</a></li>
     <li><a data-toggle="tab" href="#settings">{{ lang._('Settings') }}</a></li>
@@ -173,6 +244,26 @@
             </tr>
             </tfoot>
         </table>
+    </div>
+    <div id="applications" class="tab-pane fade in">
+        <div id="apps_missing" class="alert alert-info" style="display: none; margin: 10px;" role="alert">
+            {{ lang._('Blocking applications needs the plugin os-bergfried-appcontrol (System: Firmware: Plugins).') }}
+        </div>
+        <div id="apps_content" style="display: none; padding: 10px;">
+            <p>
+                {{ lang._('Click an application to block it, click again to allow it. Changes take effect with Apply.') }}
+                <span id="apps_count" class="label label-danger" style="margin-left: 10px;"></span>
+            </p>
+            <p>
+                {{ lang._('Apply to') }}:
+                <input type="text" id="apps_network" class="form-control" style="display: inline-block; width: 250px;" placeholder="any"/>
+                <small class="text-muted">{{ lang._('any, a network, an interface net (e.g. lan) or an alias') }}</small>
+            </p>
+            <div id="apps_tiles"></div>
+            <p class="text-muted" style="margin-top: 10px;">
+                {{ lang._('Blocked applications are a regular policy named "Blocked applications" in the policy list. They are blocked by DNS; clients using another DNS server or encrypted DNS are not affected yet.') }}
+            </p>
+        </div>
     </div>
     <div id="adblock" class="tab-pane fade in">
         <div id="adblock_missing" class="alert alert-info" style="display: none; margin: 10px;" role="alert">

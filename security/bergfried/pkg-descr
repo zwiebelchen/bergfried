@@ -11,6 +11,11 @@ and filter rules.
 Plugin Changelog
 ================
 
+0.6
+
+* Applications tab: block apps and services with one click
+  (with os-bergfried-appcontrol)
+
 0.5
 
 * Dashboard (Reporting: Bergfried): DNS activity, top blocked domains with

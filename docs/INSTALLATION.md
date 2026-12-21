@@ -28,7 +28,7 @@ git clone https://github.com/zwiebelchen/bergfried /root/bergfried
 cd /root/bergfried
 
 # 3. Bauen und installieren (holt einmalig opnsense/plugins + core nach work/)
-sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter
+sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol
 ```
 
 Danach die Seite im Browser neu laden; die Menüpunkte erscheinen unter
@@ -38,10 +38,10 @@ Danach die Seite im Browser neu laden; die Menüpunkte erscheinen unter
 
 ```sh
 cd /root/bergfried && git pull
-sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter
+sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol
 ```
 
-**Entfernen:** `pkg delete os-bergfried os-geoblock os-bergfried-webfilter`
+**Entfernen:** `pkg delete os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol`
 
 ---
 
@@ -128,7 +128,7 @@ Es sollten `os-bergfried` und `os-geoblock` erscheinen.
 einmal *Check for updates* klicken) – oder in der Shell:
 
 ```sh
-pkg install -y os-bergfried os-geoblock os-bergfried-webfilter
+pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol
 ```
 
 **Aktualisieren:** Neue Versionen kommen über *System ▸ Firmware ▸ Updates*
@@ -176,6 +176,19 @@ nutzen Unbound auf der OPNsense als DNS (direkt oder über einen Forwarder).
 4. Test vom Client: `nslookup doubleclick.net` → `0.0.0.0`.
 5. Geht eine Seite nicht mehr: Domain unter *Allowed domains* eintragen,
    **Apply**. Welche Domain blockiert wurde, zeigt *Reporting ▸ Unbound DNS*.
+
+## Anwendungen sperren
+
+Voraussetzung: `os-bergfried-appcontrol`, Clients nutzen Unbound als DNS.
+
+1. *Firewall ▸ Bergfried ▸ Applications*: Kacheln anklicken (rot = gesperrt),
+   bei *Apply to* optional ein Netz oder Alias, z. B. nur das Kinder-WLAN.
+2. **Apply**.
+3. Test vom Client: `nslookup www.tiktok.com` → `0.0.0.0`, wenn TikTok
+   gesperrt ist.
+
+Hinweis: Apps, die eigenes DNS (DoH) mitbringen, umgehen die DNS-Schicht noch;
+das schließen die geplanten Schichten SNI und „DNS erzwingen“.
 
 ## Webfilter-Kategorien
 
