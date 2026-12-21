@@ -128,6 +128,18 @@
                     ' <small class="text-muted">(' + pc + ' %)</small></td></tr>';
             }).join('') || '<tr><td colspan="3"><i>{{ lang._('No data.') }}</i></td></tr>');
 
+            // deep packet inspection (os-bergfried-dpi)
+            const dpi = data.dpi || {};
+            $("#bf_dpi_section").toggle(!!dpi.available);
+            if (dpi.available) {
+                $("#bf_dpi_summary").text(fmt(dpi.flows) + " {{ lang._('connections recognised') }}, " +
+                    fmt(dpi.blocked) + " {{ lang._('blocked since') }} " + new Date(dpi.started * 1000).toLocaleString());
+                $("#bf_dpi tbody").html((dpi.top_protocols || []).map(function (row) {
+                    return '<tr><td>' + esc(row.protocol) + '</td><td>' + fmt(row.clients) + '</td><td>' +
+                        fmt(row.flows) + '</td><td>' + fmt(row.blocked) + '</td></tr>';
+                }).join('') || '<tr><td colspan="4"><i>{{ lang._('No data.') }}</i></td></tr>');
+            }
+
             // policies
             const byLabel = dns.by_policy || [];
             $("#bf_policies tbody").html((data.policies || []).filter(p => p.enabled).map(function (p) {
@@ -255,6 +267,15 @@
             <th>#</th><th>{{ lang._('Description') }}</th><th>{{ lang._('Action') }}</th><th>{{ lang._('Layers') }}</th>
             <th>{{ lang._('Entries') }}</th><th>{{ lang._('DNS blocks') }}</th><th>{{ lang._('Firewall packets') }}</th>
         </tr></thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<div id="bf_dpi_section" class="content-box bf-section" style="display: none;">
+    <h3>{{ lang._('Recognised protocols (deep packet inspection)') }}</h3>
+    <p id="bf_dpi_summary" class="text-muted" style="padding: 0 10px;"></p>
+    <table id="bf_dpi" class="table table-condensed table-striped">
+        <thead><tr><th>{{ lang._('Protocol') }}</th><th>{{ lang._('Clients') }}</th><th>{{ lang._('Connections') }}</th><th>{{ lang._('Blocked') }}</th></tr></thead>
         <tbody></tbody>
     </table>
 </div>

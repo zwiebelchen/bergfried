@@ -60,9 +60,11 @@ def load_policy(filename):
         raw = {}
     interfaces = {}
     ids = {}
+    extensions = {}
     if 'bergfried' in raw or 'interfaces' in raw:
         interfaces = raw.get('interfaces') or {}
         ids = raw.get('ids') or {}
+        extensions = raw.get('extensions') or {}
         raw = raw.get('bergfried') or {}
     general = raw.get('general') or {}
     result = {
@@ -72,6 +74,8 @@ def load_policy(filename):
         'dns_forwarders': _csv(general.get('dns_forwarders')),
         'allowlist': [x.lower() for x in _csv(general.get('allowlist'))],
         'interfaces': interfaces,
+        # settings of other Bergfried plugins (config.xml OPNsense/Bergfried*), raw
+        'extensions': extensions if isinstance(extensions, dict) else {},
         'sni_layer': _bool(general.get('sni_layer'), False),
         'ids': {
             'enabled': _bool(ids.get('enabled')),

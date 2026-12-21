@@ -14,7 +14,7 @@ duckdb = pytest.importorskip('duckdb')
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'bergfried'))
 
-from lib.report import dns_report, forwarder_hint, pf_report  # noqa: E402
+from lib.report import dns_report, dpi_report, forwarder_hint, pf_report  # noqa: E402
 
 NOW = 1797900000
 
@@ -85,3 +85,33 @@ OUT
 """)
     pfctl.chmod(0o755)
     assert pf_report(str(rules), str(pfctl)) == {'u1': {'packets': 15, 'bytes': 1000, 'states': 0}}
+
+
+def test_pf_report_with_dpi_tables(tmp_path):
+    rules = tmp_path / 'pf_rules.json'
+    rules.write_text(json.dumps({'rules': [{'table': 'bergfried_0123abcd', 'uuid': 'u1'}]}))
+    dpi_rules = tmp_path / 'dpi_rules.json'
+    dpi_rules.write_text(json.dumps({'rules': [{'table': 'bergfried_dpi_0123456789abcdef', 'uuid': 'u2'}]}))
+    pfctl = tmp_path / 'pfctl'
+    pfctl.write_text("""#!/bin/sh
+cat <<'OUT'
+block drop in log quick on vtnet1 inet from 192.168.1.0/24 to <bergfried_dpi_0123456789abcdef> label "x"
+  [ Evaluations: 100       Packets: 7         Bytes: 700         States: 0     ]
+OUT
+""")
+    pfctl.chmod(0o755)
+    result = pf_report([str(rules), str(dpi_rules), str(tmp_path / 'missing.json')], str(pfctl))
+    assert result == {'u2': {'packets': 7, 'bytes': 700, 'states': 0}}
+
+
+def test_dpi_report(tmp_path):
+    assert dpi_report(str(tmp_path / 'missing.json')) == {'available': False}
+    stats = tmp_path / 'dpi_stats.json'
+    stats.write_text(json.dumps({'started': 1, 'flows': 6, 'blocked': 2, 'license': 'lgpl', 'clients': [
+        {'client': '10.0.0.1', 'protocol': 'BitTorrent', 'flows': 3, 'blocked': 2},
+        {'client': '10.0.0.2', 'protocol': 'BitTorrent', 'flows': 1, 'blocked': 0},
+        {'client': '10.0.0.1', 'protocol': 'HTTP', 'flows': 2, 'blocked': 0},
+    ]}))
+    result = dpi_report(str(stats))
+    assert result['available'] and result['flows'] == 6 and result['blocked'] == 2
+    assert result['top_protocols'][0] == {'protocol': 'BitTorrent', 'flows': 4, 'blocked': 2, 'clients': 2}

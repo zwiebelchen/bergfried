@@ -11,5 +11,13 @@
 {%   endif %}
 {% endfor %}
 {% set ids = (OPNsense.IDS|default({})).general|default({}) %}
+{# settings of other Bergfried plugins: every OPNsense/Bergfried<Name> model #}
+{% set extensions = {} %}
+{% for key, value in (OPNsense|default({})).items() %}
+{%   if key.startswith('Bergfried') and key != 'Bergfried' %}
+{%     do extensions.update({key: value}) %}
+{%   endif %}
+{% endfor %}
 {{ {'bergfried': OPNsense.Bergfried|default({}), 'interfaces': ifaces,
+    'extensions': extensions,
     'ids': {'enabled': ids.enabled|default('0'), 'mode': ids.mode|default('pcap'), 'interfaces': ids.interfaces|default('')}}|tojson }}

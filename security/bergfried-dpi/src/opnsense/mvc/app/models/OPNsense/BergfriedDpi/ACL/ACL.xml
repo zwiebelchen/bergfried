@@ -1,0 +1,9 @@
+<acl>
+    <page-firewall-bergfried-dpi>
+        <name>Firewall: Bergfried: Deep packet inspection</name>
+        <patterns>
+            <pattern>ui/bergfried/dpi</pattern>
+            <pattern>api/bergfried/dpi/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-dpi>
+</acl>

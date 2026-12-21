@@ -40,7 +40,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import POLICY_FILE, STATE_DIR  # noqa: E402
 from lib.compiler import compile_policy  # noqa: E402
 from lib.config import load_policy  # noqa: E402
-from lib.report import dns_report, pf_report  # noqa: E402
+from lib.report import dns_report, dpi_report, pf_report  # noqa: E402
 
 
 def report(hours):
@@ -50,7 +50,7 @@ def report(hours):
             status = json.load(handle)
     except (OSError, ValueError):
         status = {}
-    pf = pf_report(os.path.join(STATE_DIR, 'pf_rules.json'))
+    pf = pf_report([os.path.join(STATE_DIR, 'pf_rules.json'), os.path.join(STATE_DIR, 'dpi_rules.json')])
     policies = []
     for item in policy['policies']:
         info = status.get('policies', {}).get(item['uuid'], {})
@@ -71,6 +71,7 @@ def report(hours):
         'dns_forwarders': policy.get('dns_forwarders', []),
         'policies': policies,
         'dns': dns_report(hours),
+        'dpi': dpi_report(os.path.join(STATE_DIR, 'dpi_stats.json')),
     }
 
 
@@ -89,9 +90,10 @@ def main(argv):
             os.system('/usr/local/sbin/configctl -d unbound dnsbl > /dev/null')
         if command == 'update' and status['sni_changed']:
             os.system('/usr/local/sbin/configctl -d ids reload > /dev/null')
-        print('OK %d policies, %d entries%s%s' % (
+        print('OK %d policies, %d entries%s%s%s' % (
             status['active'], status['entries'], ', dns changed' if status['dns_changed'] else '',
-            ', sni changed' if status['sni_changed'] else ''
+            ', sni changed' if status['sni_changed'] else '',
+            ''.join(', %s changed' % x for x in status.get('changed', []))
         ))
         return 0
     if command == 'report':

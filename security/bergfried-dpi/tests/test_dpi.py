@@ -1,0 +1,217 @@
+"""
+Tests for os-bergfried-dpi: providers dpi:/dpicat:, the DPI backend and,
+when it is built, the daemon bergfried-dpid itself:
+
+    make -C security/bergfried-dpi/contrib NDPI_PREFIX=...
+    BERGFRIED_DPID=.../bergfried-dpid NDPI_TESTS=<nDPI>/tests/cfgs/default/pcap pytest
+
+Needs the Bergfried core from the same repository (security/bergfried).
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DPI = os.path.join(HERE, '..', 'src', 'opnsense')
+BERGFRIED = os.path.join(HERE, '..', '..', 'bergfried', 'src', 'opnsense')
+sys.path.insert(0, os.path.join(BERGFRIED, 'scripts', 'bergfried'))
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'bergfried', 'tests'))
+
+import lib.providers  # noqa: E402
+import lib.backends  # noqa: E402
+from lib.compiler import compile_policy  # noqa: E402
+from lib.backends.dns import NetworkResolver  # noqa: E402
+from test_compiler import render  # noqa: E402
+
+DATA = os.path.join(DPI, 'data', 'bergfried')
+DAEMON = os.environ.get('BERGFRIED_DPID') or shutil.which('bergfried-dpid') or \
+    os.path.join(HERE, '..', 'contrib', 'bergfried-dpid')
+HAVE_DAEMON = os.path.isfile(DAEMON) and os.access(DAEMON, os.X_OK)
+PCAPS = os.environ.get('NDPI_TESTS', '')
+
+POLICY = """
+<opnsense>
+<interfaces>
+  <wan><if>vtnet0</if><ipaddr>dhcp</ipaddr></wan>
+  <lan><if>vtnet1</if><ipaddr>192.168.40.1</ipaddr><subnet>24</subnet></lan>
+</interfaces>
+<OPNsense>
+<Bergfried>
+  <general><enabled>1</enabled></general>
+  <policies>
+    <policy uuid="eeeeeeee-0000-0000-0000-000000000001">
+      <enabled>1</enabled><sequence>10</sequence><action>block</action><traffic>outbound</traffic>
+      <interfaces>lan</interfaces><ipprotocol>inet46</ipprotocol><network>lan</network>
+      <selectors>dpi:bittorrent,dpicat:vpn,dpi:doesnotexist</selectors><description>No P2P</description>
+    </policy>
+    <policy uuid="eeeeeeee-0000-0000-0000-000000000002">
+      <enabled>1</enabled><sequence>20</sequence><action>pass</action><traffic>outbound</traffic>
+      <interfaces>lan</interfaces><ipprotocol>inet46</ipprotocol><network>any</network>
+      <selectors>dpi:ssh</selectors>
+    </policy>
+    <policy uuid="eeeeeeee-0000-0000-0000-000000000003">
+      <enabled>1</enabled><sequence>30</sequence><action>reject</action><traffic>outbound</traffic>
+      <interfaces>lan</interfaces><ipprotocol>inet</ipprotocol><network>any</network>
+      <selectors>dpi:tls</selectors>
+    </policy>
+  </policies>
+</Bergfried>
+<BergfriedDpi><enabled>1</enabled><license>lgpl</license><block_minutes>30</block_minutes></BergfriedDpi>
+</OPNsense></opnsense>
+"""
+
+
+@pytest.fixture
+def dpi(tmp_path, monkeypatch):
+    """ install the plugin modules into the core packages for one test only """
+    paths = [(lib.providers, os.path.join(DPI, 'scripts', 'bergfried', 'lib', 'providers')),
+             (lib.backends, os.path.join(DPI, 'scripts', 'bergfried', 'lib', 'backends'))]
+    for package, path in paths:
+        package.__path__.append(path)
+    monkeypatch.setenv('BERGFRIED_DPI_DATA', DATA)
+    monkeypatch.setenv('BERGFRIED_DPID_CONF', str(tmp_path / 'dpid.conf'))
+    monkeypatch.setenv('BERGFRIED_DPID_RC_CONF', str(tmp_path / 'rc.conf.d'))
+    monkeypatch.setenv('BERGFRIED_DPID_RC', '')
+    yield tmp_path
+    for package, path in paths:
+        package.__path__.remove(path)
+    for name in ('lib.providers.dpi', 'lib.providers.dpicat', 'lib.backends.dpi'):
+        sys.modules.pop(name, None)
+
+
+def compile_xml(tmp_path, xml):
+    policy_file = render(tmp_path, xml)
+    with open(policy_file) as handle:
+        interfaces = json.load(handle)['interfaces']
+    return compile_policy(policy_file, str(tmp_path / 'state'), dns_resolver=NetworkResolver(interfaces))[0]
+
+
+def test_catalogs():
+    protocols = json.load(open(os.path.join(DATA, 'catalog', 'dpi.json')))
+    categories = json.load(open(os.path.join(DATA, 'catalog', 'dpicat.json')))
+    assert protocols['prefix'] == 'dpi' and categories['prefix'] == 'dpicat'
+    for key in ('bittorrent', 'wireguard', 'openvpn', 'tor', 'anydesk', 'teamviewer', 'tls', 'quic'):
+        assert key in protocols['items'], key
+    assert 'vpn' in categories['items'] and 'download' in categories['items']
+    for key in list(protocols['items']) + list(categories['items']):
+        assert key == key.lower()
+
+
+def test_dpi_policy(dpi):
+    status = compile_xml(dpi, POLICY)
+    block = status['policies']['eeeeeeee-0000-0000-0000-000000000001']
+    assert block['layers'] == ['dpi']
+    assert any('dpi:doesnotexist: unknown selector' in w for w in block['warnings'])
+    passing = status['policies']['eeeeeeee-0000-0000-0000-000000000002']
+    assert passing['layers'] == []
+    assert any('only blocks' in w for w in passing['warnings'])
+    tls = status['policies']['eeeeeeee-0000-0000-0000-000000000003']
+    assert any('full nDPI mode' in w for w in tls['warnings'])
+    assert status['changed'] == ['dpi']
+
+    conf = (dpi / 'dpid.conf').read_text().splitlines()
+    assert 'license lgpl' in conf and 'expire 1800' in conf
+    assert 'interface vtnet1' in conf and 'interface vtnet0' not in conf
+    assert 'exclude 192.168.40.0/24' in conf
+    rules = [x.split() for x in conf if x.startswith('rule ')]
+    assert len(rules) == 2
+    assert rules[0][2] == '192.168.40.0/24' and rules[0][3] == 'bittorrent,cat:vpn'
+    assert rules[1][2] == 'any' and rules[1][3] == 'tls'
+    assert (dpi / 'rc.conf.d').read_text() == 'bergfried_dpid_enable="YES"\n'
+
+    compiled = json.loads((dpi / 'state' / 'dpi_rules.json').read_text())
+    first = compiled['rules'][0]
+    assert first['table'] == rules[0][1] and first['table'].startswith('bergfried_dpi_')
+    assert len(first['table']) <= 31
+    assert first['rule']['from'] == 'lan' and first['rule']['to'] == '<%s>' % first['table']
+    assert first['rule']['type'] == 'block' and first['rule']['interface'] == 'lan'
+    assert compiled['rules'][1]['rule']['type'] == 'reject'
+    assert compiled['rules'][1]['rule']['from'] == ''
+
+    # unchanged configuration: nothing to restart
+    status = compile_xml(dpi, POLICY)
+    assert status['changed'] == []
+
+
+def test_dpi_disabled(dpi):
+    xml = POLICY.replace('<BergfriedDpi><enabled>1</enabled>', '<BergfriedDpi><enabled>0</enabled>')
+    status = compile_xml(dpi, xml)
+    block = status['policies']['eeeeeeee-0000-0000-0000-000000000001']
+    assert block['layers'] == []
+    assert any('disabled' in w for w in block['warnings'])
+    assert (dpi / 'rc.conf.d').read_text() == 'bergfried_dpid_enable="NO"\n'
+    assert json.loads((dpi / 'state' / 'dpi_rules.json').read_text())['rules'] == []
+
+
+def test_dpi_unused_creates_nothing(dpi):
+    xml = POLICY.replace('dpi:bittorrent,dpicat:vpn,dpi:doesnotexist', 'custom:none') \
+        .replace('<selectors>dpi:ssh</selectors>', '<selectors>custom:none</selectors>') \
+        .replace('<selectors>dpi:tls</selectors>', '<selectors>custom:none</selectors>')
+    status = compile_xml(dpi, xml)
+    assert status['changed'] == []
+    assert not (dpi / 'dpid.conf').exists()
+    assert not (dpi / 'state' / 'dpi_rules.json').exists()
+
+
+def test_full_mode(dpi):
+    xml = POLICY.replace('<license>lgpl</license>', '<license>full</license>')
+    status = compile_xml(dpi, xml)
+    tls = status['policies']['eeeeeeee-0000-0000-0000-000000000003']
+    assert not any('full nDPI mode' in w for w in tls['warnings'])
+    assert 'license full' in (dpi / 'dpid.conf').read_text().splitlines()
+
+
+@pytest.mark.skipif(not HAVE_DAEMON, reason='bergfried-dpid not built')
+def test_daemon_protocol_list_matches_catalog():
+    for mode in ('lgpl', 'full'):
+        data = json.loads(subprocess.run([DAEMON, '-l', mode], capture_output=True, text=True, check=True).stdout)
+        assert data['license'] == mode
+        names = set(x['name'].lower() for x in data['protocols'])
+        catalog = json.load(open(os.path.join(DATA, 'catalog', 'dpi.json')))['items']
+        missing = set(catalog) - names
+        assert not missing, 'catalog out of date, run tools/gen_dpi_catalog.py: %s' % sorted(missing)[:10]
+
+
+def run_pcap(tmp_path, pcap, lines):
+    conf = tmp_path / 'test.conf'
+    conf.write_text('\n'.join(lines) + '\n')
+    out = subprocess.run([DAEMON, '-c', str(conf), '-r', os.path.join(PCAPS, pcap), '-n'],
+                         capture_output=True, text=True, check=True, timeout=120).stdout
+    return out.splitlines()
+
+
+@pytest.mark.skipif(not HAVE_DAEMON or not os.path.isdir(PCAPS), reason='bergfried-dpid or nDPI test captures missing')
+def test_daemon_blocks_remote_side(tmp_path):
+    out = run_pcap(tmp_path, 'wireguard.pcap', ['license lgpl', 'exclude 192.168.0.0/16', 'exclude 10.0.0.0/8',
+                                                 'rule bergfried_dpi_0123456789abcdef any wireguard'])
+    adds = [x for x in out if ' -T add ' in x]
+    assert adds == ['DRYRUN /sbin/pfctl -t bergfried_dpi_0123456789abcdef -T add 139.162.192.157']
+    assert 'DRYRUN /sbin/pfctl -k 192.168.0.14 -k 139.162.192.157' in out
+
+
+@pytest.mark.skipif(not HAVE_DAEMON or not os.path.isdir(PCAPS), reason='bergfried-dpid or nDPI test captures missing')
+def test_daemon_source_networks_and_categories(tmp_path):
+    rule = 'rule bergfried_dpi_0123456789abcdef 192.168.1.0/24 cat:download'
+    out = run_pcap(tmp_path, 'bittorrent.pcap', ['license lgpl', rule])
+    adds = [x for x in out if ' -T add ' in x]
+    assert len(adds) > 5
+    assert not any(' 192.168.' in x for x in adds)
+    # other source network: nothing blocked, but still recognised
+    out = run_pcap(tmp_path, 'bittorrent.pcap', ['license lgpl', rule.replace('192.168.1.0/24', '10.0.0.0/8')])
+    assert not [x for x in out if ' -T add ' in x]
+    assert any('proto=unknown/bittorrent' in x for x in out)
+
+
+@pytest.mark.skipif(not HAVE_DAEMON or not os.path.isdir(PCAPS), reason='bergfried-dpid or nDPI test captures missing')
+def test_daemon_license_modes(tmp_path):
+    rule = 'rule bergfried_dpi_0123456789abcdef any tls'
+    lgpl = run_pcap(tmp_path, 'tls_verylong_certificate.pcap', ['license lgpl', rule])
+    full = run_pcap(tmp_path, 'tls_verylong_certificate.pcap', ['license full', rule])
+    # LGPL mode: no TLS dissector, only a guess by port, which never blocks
+    assert not [x for x in lgpl if ' -T add ' in x]
+    assert any('guessed' in x for x in lgpl if x.startswith('FLOW'))
+    assert [x for x in full if ' -T add ' in x]

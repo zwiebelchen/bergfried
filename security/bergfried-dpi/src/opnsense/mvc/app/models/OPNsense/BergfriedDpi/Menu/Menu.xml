@@ -1,0 +1,7 @@
+<menu>
+    <Firewall>
+        <Bergfried>
+            <DPI VisibleName="Deep packet inspection" order="30" url="/ui/bergfried/dpi"/>
+        </Bergfried>
+    </Firewall>
+</menu>

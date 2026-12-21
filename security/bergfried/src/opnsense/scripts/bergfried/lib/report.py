@@ -147,11 +147,18 @@ def forwarder_hint(top_clients, total):
 
 
 def pf_report(rules_file, pfctl=PFCTL):
-    """ packets and states matched per Bergfried pf rule since the last filter reload """
-    try:
-        with open(rules_file) as handle:
-            tables = {r['table']: r['uuid'] for r in json.load(handle).get('rules', [])}
-    except (OSError, ValueError):
+    """
+    packets and states matched per Bergfried pf rule since the last filter reload
+    :param rules_file: compiled rules (pf_rules.json) or a list of them (dpi_rules.json too)
+    """
+    tables = {}
+    for filename in rules_file if isinstance(rules_file, (list, tuple)) else [rules_file]:
+        try:
+            with open(filename) as handle:
+                tables.update({r['table']: r['uuid'] for r in json.load(handle).get('rules', [])})
+        except (OSError, ValueError):
+            continue
+    if not tables:
         return {}
     try:
         output = subprocess.run([pfctl, '-vsr'], capture_output=True, text=True).stdout
@@ -160,7 +167,7 @@ def pf_report(rules_file, pfctl=PFCTL):
     result = {}
     current = None
     for line in output.split('\n'):
-        match = re.search(r'<(bergfried_[0-9a-f]+)>', line)
+        match = re.search(r'<(bergfried_(?:dpi_)?[0-9a-f]+)>', line)
         if match and not line.startswith(' '):
             current = tables.get(match.group(1))
             continue
@@ -173,3 +180,27 @@ def pf_report(rules_file, pfctl=PFCTL):
         elif not line.startswith(' '):
             current = None
     return result
+
+
+def dpi_report(stats_file, limit=15):
+    """ protocols recognised by the deep packet inspection (os-bergfried-dpi), since its start """
+    try:
+        with open(stats_file) as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return {'available': False}
+    protocols = {}
+    for row in data.get('clients', []):
+        name = row.get('protocol', '')
+        item = protocols.setdefault(name, {'protocol': name, 'flows': 0, 'blocked': 0, 'clients': 0})
+        item['flows'] += int(row.get('flows', 0))
+        item['blocked'] += int(row.get('blocked', 0))
+        item['clients'] += 1
+    return {
+        'available': True,
+        'started': data.get('started'),
+        'flows': int(data.get('flows', 0)),
+        'blocked': int(data.get('blocked', 0)),
+        'license': data.get('license', ''),
+        'top_protocols': sorted(protocols.values(), key=lambda x: (-x['flows'], x['protocol']))[:limit],
+    }

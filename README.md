@@ -14,14 +14,35 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Stand |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Modell, Objekte, Compiler, pf-, DNS- und TLS/QUIC-Backend (Suricata), Werbefilter-Reiter, Dashboard und Lobby-Widget | 0.7 (Entwicklung) |
+| `security/bergfried` | `os-bergfried` | Policy-Modell, Objekte, Compiler, pf-, DNS- und TLS/QUIC-Backend (Suricata), Werbefilter-Reiter, Dashboard und Lobby-Widget | 0.8 (Entwicklung) |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | Application Control: 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI | 0.2 (Entwicklung) |
+| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`) und 33 Kategorien (`dpicat:`), z. B. BitTorrent, WireGuard, OpenVPN, Tor; pf blockiert die Gegenstelle | 0.1 (Entwicklung) |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | Verschlüsseltes DNS für Clients: DoT, DoH (auch HTTP/3) und DoQ über dnsdist vor Unbound, echte Client-IP per PROXY-Protokoll | 0.1 (Entwicklung) |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | Webfilter: UT1-Kategorien (`category:`) und Werbe-/Tracking-Listen von HaGeZi (`ads:`), durchgesetzt per DNS | 0.1 (Entwicklung) |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Dashboard-Widget „Access map“ | 1.1 (Entwicklung); liefert Länder als `country:`-Selektoren für Bergfried, funktioniert auch allein |
 
-Als Nächstes: QUIC/ECH/DoH-Kontrolle („DNS erzwingen“), AD-Benutzer und
--Gruppen, HA-Sync und Zeitpläne. Später: nDPI für Protokolle ohne SNI.
+Als Nächstes: TLS-Inspection (Squid SSL-Bump, optional), danach
+QUIC/ECH/DoH-Kontrolle („DNS erzwingen“), AD-Benutzer und -Gruppen,
+HA-Sync und Zeitpläne.
+
+### Deep Packet Inspection (os-bergfried-dpi)
+
+`bergfried-dpid` liest eine Kopie der ersten Pakete jeder Verbindung (libpcap,
+nie inline), erkennt das Protokoll mit [nDPI](https://github.com/ntop/nDPI)
+und trägt bei einem Treffer die Gegenstelle für eine einstellbare Zeit in die
+pf-Tabelle der Policy ein; die laufende Verbindung wird getrennt. Blockieren
+tut also weiterhin nur pf – fällt der Daemon aus, läuft der Verkehr weiter.
+
+* Die ersten Pakete einer Verbindung gehen durch, bis nDPI sicher ist.
+* Nur echte Erkennung blockiert: Vermutungen anhand des Ports zählen in der
+  Statistik, sperren aber nichts.
+* Eigene Netze, Gateways, Loopback und Multicast werden nie gesperrt.
+* nDPI ist LGPL-3.0, bis auf die Dissektoren für TLS, QUIC, DNS und DHCP, die
+  ntop nur für nicht-kommerzielle Nutzung freigibt. Standard ist daher der
+  LGPL-Modus (in Firmen erlaubt); diese vier Protokolle deckt Bergfried mit
+  DNS- und TLS/QUIC-Schicht ab. Der volle Modus ist für zu Hause gedacht.
+* nDPI wird in genau der Version gebaut, die auch der OPNsense-Port `net/ndpi`
+  nutzt (`tools/ndpi.version`), unverändert und statisch gelinkt.
 
 Wie alles zusammenspielt, steht in [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md).
 
@@ -58,6 +79,11 @@ Alles außer der Oberfläche lässt sich ohne OPNsense testen:
 python3 -m pytest security/*/tests
 ```
 
+Für den DPI-Daemon baut `tools/build-ndpi.sh` nDPI, danach
+`make -C security/bergfried-dpi/contrib NDPI_PREFIX=…`; mit
+`BERGFRIED_DPID=…/bergfried-dpid NDPI_TESTS=<nDPI>/tests/cfgs/default/pcap`
+laufen die Tests gegen die Mitschnitte aus dem nDPI-Projekt.
+
 Sind `suricata` und `dnsdist` installiert, prüfen die Tests die erzeugten
 Suricata-Regeln (`suricata -T`) und die dnsdist-Konfiguration
 (`dnsdist --check-config`) mit den echten Programmen; die CI tut das bei
@@ -65,4 +91,6 @@ jedem Push.
 
 ## Lizenz
 
-BSD-2-Clause, siehe [LICENSE](LICENSE).
+BSD-2-Clause, siehe [LICENSE](LICENSE). Mitgelieferte Daten und Bibliotheken
+behalten ihre Lizenz: UT1 (CC BY-SA 4.0), HaGeZi (GPL-3.0), v2fly (MIT),
+nDPI (LGPL-3.0, Lizenztext im Paket os-bergfried-dpi).

@@ -82,6 +82,8 @@ Ein Selektor ist ein String `<prefix>:<key>`:
 | `app` | os-bergfried-appcontrol: 67 Anwendungen, Daten aus v2fly/domain-list-community (MIT), ohne gemeinsame Infrastruktur (AWS, CDNs, Google-/Microsoft-Basisdomains) | v0.6 |
 | `category` | os-bergfried-webfilter: UT1-Kategorien (CC BY-SA 4.0) | v0.4 |
 | `ads` | os-bergfried-webfilter: HaGeZi-Listen (GPL-3.0), `light` … `ultimate`, `popupads`, `fake`, `tif` | v0.4 |
+| `dpi` | os-bergfried-dpi: Protokolle, die nDPI erkennt (`dpi:bittorrent`, `dpi:wireguard` …) | v0.8 |
+| `dpicat` | os-bergfried-dpi: Protokoll-Kategorien von nDPI (`dpicat:vpn`, `dpicat:download` …) | v0.8 |
 
 ### Provider-Vertrag
 
@@ -122,10 +124,29 @@ beim Laden scheitert, wird übersprungen und im Systemlog gemeldet.
 ### Backend-Vertrag
 
 Ein Backend bekommt die normalisierte Policy und pro Policy eine `Resolution`
-(Netze + Domains) und schreibt die Konfiguration seiner Engine. Es meldet pro
-Policy Einträge und Warnungen zurück; die GUI zeigt beides in der Spalte
-„Entries“. Was ein Backend nicht durchsetzen kann (z. B. Domains ohne
+(Netze, Domains, Protokolle) und schreibt die Konfiguration seiner Engine. Es
+meldet pro Policy Einträge und Warnungen zurück; die GUI zeigt beides in der
+Spalte „Entries“. Was ein Backend nicht durchsetzen kann (z. B. Domains ohne
 DNS-Backend), erscheint dort als Warnung, nie stillschweigend.
+
+pf, DNS und TLS/QUIC gehören zum Core. Weitere Plugins legen ein Modul nach
+`lib/backends/<name>.py`:
+
+```python
+EXTRA = True
+
+class Backend:
+    name = 'dpi'
+
+    def compile(self, policy, resolutions, resolver, state_dir):
+        """-> ({policy uuid: {'entries': int, 'warnings': []}}, changed)"""
+```
+
+Ein Backend, dessen Ergebnis sich geändert hat, erscheint in der Ausgabe von
+`configctl bergfried compile` als `<name> changed`. Einstellungen eigener
+Modelle (`//OPNsense/Bergfried<Name>`) rendert das Bergfried-Template unter
+`extensions` mit; sie stehen dem Backend als `policy['extensions']` zur
+Verfügung, ohne eigenes Template.
 
 ## DNS-Backend
 
@@ -191,6 +212,39 @@ dort und können wie andere Regeln angesehen werden.
 
 Grenze: Mit ECH ist der echte Servername verschlüsselt; dagegen hilft die
 geplante QUIC/ECH/DoH-Kontrolle.
+
+## Deep Packet Inspection (os-bergfried-dpi)
+
+*Firewall ▸ Bergfried ▸ Deep packet inspection*. Der Daemon `bergfried-dpid`
+(C, im Paket unter `contrib/`, nDPI statisch gelinkt) bekommt seine
+Konfiguration vom Backend `lib/backends/dpi.py`:
+
+```
+license lgpl                        # oder full (nicht-kommerziell)
+expire 3600                         # Sperrdauer der Gegenstelle
+interface vtnet1                    # Schnittstellen der DPI-Policies
+exclude 192.168.40.0/24             # eigene Netze, Gateways
+rule bergfried_dpi_<hash> 192.168.40.0/24 bittorrent,cat:vpn
+```
+
+Ablauf pro Verbindung: libpcap liefert eine Kopie der Pakete, nDPI
+klassifiziert in den ersten bis zu 32 Paketen. Passt eine Regel (lokale Seite
+im Quellnetz, Gegenstelle nicht in `exclude`), führt der Daemon
+`pfctl -t <tabelle> -T add <gegenstelle>` und `pfctl -k <lokal> -k <gegenstelle>`
+aus. Die pf-Regel dazu (`from <netz> to <bergfried_dpi_…>`) registriert
+`bergfried_dpi_firewall()`; vor jedem Filter-Reload sichert der Hook den
+aktuellen Tabelleninhalt in eine Datei, damit Sperren den Reload überleben.
+Alle fünf Minuten laufen Einträge per `pfctl -T expire` ab.
+
+Nur Ergebnisse mit nDPI-Konfidenz *DPI*, *DPI cache*, *custom rule* oder
+*match by IP* sperren; Vermutungen nach Port, partielle oder „aggressive“
+Treffer erscheinen nur in der Statistik (`/var/db/bergfried/dpi_stats.json`,
+Seite *Deep packet inspection* und Dashboard).
+
+Lizenz: nDPI ist LGPL-3.0; der Daemon ist BSD-lizenziert und im Quelltext
+beigelegt, damit ist statisches Linken zulässig. Die Dissektoren für TLS,
+QUIC, DNS und DHCP lädt nDPI nur im Modus `NDPI_LICENSE_NOT_FOR_PROFIT_LGPL`
+(Einstellung „Full“).
 
 ## Verschlüsseltes DNS (os-bergfried-encdns)
 
@@ -274,6 +328,10 @@ einer Stunde erneut, mit `If-Modified-Since`. Jede Firewall lädt selbst.
 | `/var/db/bergfried/catalog/*.json` | Laufzeit-Kataloge der Provider |
 | `/var/db/bergfried/dns_policies.json` | kompilierte DNS-Policies für `bergfried_bl.py` |
 | `/var/db/bergfried/lists/<prefix>/` | heruntergeladene Listen (Kategorien, Werbung) |
+| `/usr/local/etc/bergfried/dpid.conf` | Konfiguration von `bergfried-dpid` |
+| `/var/db/bergfried/dpi_rules.json` | pf-Regeln für die DPI-Tabellen |
+| `/var/db/bergfried/dpi/*.txt` | gesicherter Inhalt der DPI-Tabellen (Filter-Reload) |
+| `/var/db/bergfried/dpi_stats.json` | erkannte Protokolle pro Client (alle 30 s) |
 
 ## Abläufe
 
@@ -288,6 +346,6 @@ einer Stunde erneut, mit `If-Modified-Since`. Jede Firewall lädt selbst.
 
 - Neue Funktionen hängen sich in bestehende Menüs, nicht in neue Hauptmenüs.
 - Jede Funktion ist über die API erreichbar.
-- Engines im Datenpfad: höchstens **eine** Inline-Engine (Suricata). Ein
-  späterer nDPI-Daemon schaut passiv mit und setzt über pf-Tabellen durch.
+- Engines im Datenpfad: höchstens **eine** Inline-Engine (Suricata). Der
+  nDPI-Daemon schaut passiv mit und setzt über pf-Tabellen durch.
 - Lizenz BSD-2-Clause, wie OPNsense.

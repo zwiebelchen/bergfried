@@ -1,0 +1,26 @@
+#!/bin/sh
+#
+# PROVIDE: bergfried_dpid
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+#
+# Bergfried deep packet inspection (nDPI), configured by the Bergfried
+# compiler (/usr/local/etc/bergfried/dpid.conf, /etc/rc.conf.d/bergfried_dpid)
+
+. /etc/rc.subr
+
+name="bergfried_dpid"
+rcvar="bergfried_dpid_enable"
+
+load_rc_config ${name}
+
+: ${bergfried_dpid_enable:="NO"}
+: ${bergfried_dpid_config:="/usr/local/etc/bergfried/dpid.conf"}
+
+pidfile="/var/run/${name}.pid"
+procname="daemon"
+command="/usr/sbin/daemon"
+# daemon(8) supervises and restarts bergfried-dpid, which logs to syslog
+command_args="-f -P ${pidfile} -R 5 /usr/local/sbin/bergfried-dpid -c ${bergfried_dpid_config}"
+
+run_rc_command "$1"

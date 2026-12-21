@@ -1,0 +1,14 @@
+Deep packet inspection for Bergfried policies. The daemon bergfried-dpid
+watches a copy of the first packets of every connection (libpcap, never
+inline), recognises the protocol with nDPI (LGPL-3.0, linked statically,
+unmodified) and lets pf block it: the remote address goes into the pf table
+of the matching policy for a limited time and the connection is killed.
+
+Adds the selectors dpi:<protocol> (e.g. BitTorrent, WireGuard, OpenVPN,
+Tor, AnyDesk) and dpicat:<category> (e.g. VPN, Download, Game).
+
+By default nDPI runs in its LGPL-only mode, allowed in companies. The full
+mode adds the dual licensed TLS, QUIC, DNS and DHCP dissectors and may
+only be used non-commercially (nDPI license terms).
+
+WWW: https://github.com/zwiebelchen/bergfried

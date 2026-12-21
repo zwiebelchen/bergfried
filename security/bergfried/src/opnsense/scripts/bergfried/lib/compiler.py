@@ -24,11 +24,17 @@
     POSSIBILITY OF SUCH DAMAGE.
 
     Resolve every policy through the providers and hand the result to the
-    backends: pf enforces networks, the DNS backend domains. Every backend
-    reports per policy what it enforces; the GUI shows the combined status.
+    backends: pf enforces networks, the DNS backend domains, the TLS/QUIC
+    backend server names. Other Bergfried plugins install additional backends
+    into lib/backends (module with EXTRA = True and a Backend class, e.g. the
+    deep packet inspection of os-bergfried-dpi). Every backend reports per
+    policy what it enforces; the GUI shows the combined status.
 """
+import importlib
 import json
 import os
+import pkgutil
+import syslog
 import time
 
 from .config import load_policy
@@ -36,6 +42,23 @@ from .providers import Resolution, load_providers
 from .backends.pf import PfBackend
 from .backends.dns import DnsBackend, NetworkResolver
 from .backends.sni import SniBackend
+from . import backends as backends_pkg
+
+
+def load_extra_backends():
+    """ backends installed by other plugins: [Backend instance] sorted by name """
+    result = {}
+    for module_info in pkgutil.iter_modules(backends_pkg.__path__):
+        if module_info.name in ('pf', 'dns', 'sni'):
+            continue
+        try:
+            module = importlib.import_module('%s.%s' % (backends_pkg.__name__, module_info.name))
+            if getattr(module, 'EXTRA', False) and hasattr(module, 'Backend'):
+                backend = module.Backend()
+                result[backend.name] = backend
+        except Exception as exc:  # a broken backend must not break the others
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: unable to load backend %s (%s)' % (module_info.name, exc))
+    return [result[x] for x in sorted(result)]
 
 
 def _write_status(state_dir, status):
@@ -84,6 +107,18 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
     resolver = dns_resolver or NetworkResolver(policy.get('interfaces'))
     dns_status, dns_changed = DnsBackend(state_dir, resolver).compile(policy, resolutions)
     sni_status, sni_changed = SniBackend().compile(policy, resolutions, resolver)
+    extra_status = {}
+    changed = []
+    for extra in load_extra_backends():
+        try:
+            extra_status[extra.name], extra_changed = extra.compile(policy, resolutions, resolver, state_dir)
+        except Exception as exc:
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: backend %s failed (%s)' % (extra.name, exc))
+            extra_status[extra.name] = {x: {'entries': 0, 'warnings': ['%s layer failed: %s' % (extra.name, exc)]}
+                                        for x in resolutions}
+            extra_changed = False
+        if extra_changed:
+            changed.append(extra.name)
 
     per_policy = {}
     for uuid, problems in warnings.items():
@@ -98,12 +133,21 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
         if sni_item['entries']:
             layers.append('sni')
         notes = list(problems) + dns_item['warnings'] + sni_item['warnings']
-        if not layers and not resolutions[uuid].domain_count():
+        entries = pf_item['entries'] + dns_item['entries']
+        for name, backend_status in extra_status.items():
+            extra_item = backend_status.get(uuid, {'entries': 0, 'warnings': []})
+            if extra_item['entries']:
+                layers.append(name)
+                entries += extra_item['entries']
+            notes += extra_item['warnings']
+        if resolutions[uuid].protocols and not any(x in extra_status for x in ('dpi',)):
+            notes.append('protocol selectors need deep packet inspection (os-bergfried-dpi)')
+        if not layers and not resolutions[uuid].domain_count() and not resolutions[uuid].protocols:
             notes += pf_item['warnings']
         elif not layers:
             notes.append('nothing enforced')
         per_policy[uuid] = {
-            'entries': pf_item['entries'] + dns_item['entries'],
+            'entries': entries,
             'layers': layers,
             'warnings': notes
         }
@@ -116,6 +160,7 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
         'providers': sorted(providers),
         'dns_changed': dns_changed,
         'sni_changed': sni_changed,
+        'changed': changed,
         'policies': per_policy
     }
     _write_status(state_dir, status)

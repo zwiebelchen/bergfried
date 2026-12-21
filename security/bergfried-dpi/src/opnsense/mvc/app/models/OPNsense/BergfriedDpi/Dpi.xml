@@ -1,0 +1,26 @@
+<model>
+    <mount>//OPNsense/BergfriedDpi</mount>
+    <version>0.1.0</version>
+    <description>Bergfried deep packet inspection (nDPI)</description>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <license type="OptionField">
+            <Default>lgpl</Default>
+            <Required>Y</Required>
+            <OptionValues>
+                <lgpl>LGPL only (allowed in companies)</lgpl>
+                <full>Full, including TLS, QUIC, DNS and DHCP (non-commercial use only)</full>
+            </OptionValues>
+        </license>
+        <block_minutes type="IntegerField">
+            <Default>60</Default>
+            <Required>Y</Required>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>1440</MaximumValue>
+            <ValidationMessage>Enter a value between 1 and 1440 minutes.</ValidationMessage>
+        </block_minutes>
+    </items>
+</model>

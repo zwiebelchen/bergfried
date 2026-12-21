@@ -42,6 +42,16 @@ for REPO in plugins core; do
 	fi
 done
 
+# os-bergfried-dpi links nDPI statically: build the pinned version once
+case " ${PLUGINS} " in
+*bergfried-dpi*)
+	if [ -z "${NDPI_PREFIX}" ]; then
+		NDPI_PREFIX=$(sh "${ROOT}/tools/build-ndpi.sh" "${WORK}")
+	fi
+	export NDPI_PREFIX
+	;;
+esac
+
 for PLUGIN in ${PLUGINS}; do
 	if [ ! -f "${ROOT}/${PLUGIN}/Makefile" ]; then
 		echo ">>> Skipping ${PLUGIN}: no Makefile" >&2
@@ -51,7 +61,7 @@ for PLUGIN in ${PLUGINS}; do
 	rm -rf "${WORK}/plugins/${PLUGIN}"
 	mkdir -p "${WORK}/plugins/${PLUGIN}"
 	# copy without tests and local work directories
-	(cd "${ROOT}/${PLUGIN}" && tar --exclude ./tests --exclude ./work -cf - .) | \
+	(cd "${ROOT}/${PLUGIN}" && tar --exclude ./tests --exclude ./work --exclude ./contrib/bergfried-dpid -cf - .) | \
 	    (cd "${WORK}/plugins/${PLUGIN}" && tar -xf -)
 	make -C "${WORK}/plugins/${PLUGIN}" ${TARGET}
 	if [ "${TARGET}" = "package" ]; then
