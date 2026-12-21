@@ -1,0 +1,20 @@
+Web filter for the Bergfried policy engine (requires os-bergfried).
+
+Adds two kinds of selectors to Firewall: Bergfried policies:
+
+- category:<name>  web categories of the UT1 blacklists (Universite
+                   Toulouse Capitole, CC BY-SA 4.0), e.g. gambling,
+                   social networks, malware, phishing
+- ads:<level>      ad, tracking and threat blocklists by HaGeZi
+                   (GPL-3.0), from "light" to "ultimate"
+
+Domains are enforced by the DNS blocklist of Unbound per source network.
+Lists are downloaded by the firewall itself, only when used by a policy
+and at most once every 24 hours.
+
+Plugin Changelog
+================
+
+0.1
+
+* Initial release

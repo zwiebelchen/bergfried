@@ -1,0 +1,14 @@
+{
+ "prefix": "ads",
+ "label": "Ads & tracking",
+ "items": {
+  "light": "Light: ads and tracking, very few false positives (HaGeZi Light, ~100k)",
+  "multi": "Normal: ads, tracking, malware, scams (HaGeZi Multi Normal, ~200k) - recommended",
+  "pro": "Pro: extended protection (HaGeZi Pro, ~240k)",
+  "pro.plus": "Pro++: aggressive, may break some sites (HaGeZi Pro++, ~270k)",
+  "ultimate": "Ultimate: strictest, expect breakage (HaGeZi Ultimate, ~290k)",
+  "popupads": "Pop-up ads (HaGeZi Pop-Up Ads, ~70k)",
+  "fake": "Fake shops and scams (HaGeZi Fake, ~10k)",
+  "tif": "Threat intelligence: malware, phishing, C2 (HaGeZi TIF, ~880k)"
+ }
+}

@@ -50,6 +50,10 @@ class ServiceController extends ApiControllerBase
         $output = trim($backend->configdRun('bergfried compile'));
         /* pf picks up the compiled rules and tables through bergfried_firewall() */
         $backend->configdRun('filter reload');
+        if (strpos($output, 'dns changed') !== false) {
+            /* Unbound's DNSBL loads bergfried_bl.py, rebuilding may take a while for large lists */
+            $backend->configdRun('unbound dnsbl', true);
+        }
         return ['status' => strpos($output, 'OK') === 0 ? 'ok' : 'failed', 'output' => $output];
     }
 

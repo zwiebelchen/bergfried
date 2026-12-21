@@ -1,5 +1,13 @@
 {#
-    Render the Bergfried section of config.xml as JSON for the compiler.
-    The compiler normalises single/multiple items, see lib/config.py.
+    Render the Bergfried section of config.xml for the compiler, together
+    with the static interface addresses (used to translate interface
+    networks for the DNS backend). The compiler normalises single/multiple
+    items, see lib/config.py.
 #}
-{{ OPNsense.Bergfried|default({})|tojson }}
+{% set ifaces = {} %}
+{% for key, intf in (interfaces|default({})).items() %}
+{%   if intf is mapping %}
+{%     do ifaces.update({key: {'if': intf['if']|default(''), 'ipaddr': intf.ipaddr|default(''), 'subnet': intf.subnet|default(''), 'ipaddrv6': intf.ipaddrv6|default(''), 'subnetv6': intf.subnetv6|default('')}}) %}
+{%   endif %}
+{% endfor %}
+{{ {'bergfried': OPNsense.Bergfried|default({}), 'interfaces': ifaces}|tojson }}

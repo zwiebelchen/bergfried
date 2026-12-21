@@ -40,10 +40,12 @@ import syslog
 class Resolution:
     """ what a selector stands for, each backend enforces the parts it understands """
 
-    def __init__(self, networks=None, domains=None, warnings=None):
+    def __init__(self, networks=None, domains=None, warnings=None, domain_files=None):
         self.networks = set()
         self.domains = set()
         self.warnings = list(warnings or [])
+        # large domain lists stay on disk: [{'path': ..., 'wildcard': bool, 'count': int, 'name': str}]
+        self.domain_files = list(domain_files or [])
         for net in networks or []:
             self.add_network(net)
         for domain in domains or []:
@@ -65,9 +67,15 @@ class Resolution:
         self.networks.update(other.networks)
         self.domains.update(other.domains)
         self.warnings.extend(x for x in other.warnings if x not in self.warnings)
+        for item in other.domain_files:
+            if item['path'] not in [x['path'] for x in self.domain_files]:
+                self.domain_files.append(item)
+
+    def domain_count(self):
+        return len(self.domains) + sum(int(x.get('count', 0)) for x in self.domain_files)
 
     def __len__(self):
-        return len(self.networks) + len(self.domains)
+        return len(self.networks) + self.domain_count()
 
 
 class BaseProvider:

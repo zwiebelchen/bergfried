@@ -44,11 +44,15 @@
                         return '<i class="fa fa-fw ' + (icons[row.action] ?? 'fa-question') + '"></i> ' + row.action;
                     },
                     warnings: function (column, row) {
-                        if (!row.warnings) {
-                            return row.entries;
+                        let html = row.entries === '' ? '' : String(row.entries);
+                        (row.layers ? row.layers.split(',') : []).forEach(function (layer) {
+                            html += ' <span class="label label-default">' + $('<div/>').text(layer).html() + '</span>';
+                        });
+                        if (row.warnings) {
+                            html += ' <i class="fa fa-fw fa-exclamation-triangle text-warning" data-toggle="tooltip" ' +
+                                'title="' + $('<div/>').text(row.warnings).html() + '"></i>';
                         }
-                        return row.entries + ' <i class="fa fa-fw fa-exclamation-triangle text-warning" ' +
-                            'data-toggle="tooltip" title="' + $('<div/>').text(row.warnings).html() + '"></i>';
+                        return html;
                     }
                 }
             }
@@ -67,6 +71,25 @@
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');
         });
+
+        let adblockInstalled = false;
+        function loadAdblock() {
+            mapDataToFormUI({'frm_adblock': '/api/bergfried/adblock/get'}).done(function (data) {
+                formatTokenizersUI();
+                $('.selectpicker').selectpicker('refresh');
+                const info = data.frm_adblock?.adblock ?? {};
+                adblockInstalled = info.installed === '1';
+                $("#adblock_missing").toggle(!adblockInstalled);
+                $("#frm_adblock").toggle(adblockInstalled);
+                let text = '';
+                if (info.enabled === '1') {
+                    text = info.entries ? info.entries + " {{ lang._('domains blocked') }}" : "{{ lang._('Apply to load the lists') }}";
+                }
+                $("#adblock_status").text(text);
+                $("#adblock_warnings").text(info.warnings || '').toggle(!!info.warnings);
+            });
+        }
+        loadAdblock();
 
         function updateStatus() {
             ajaxGet('/api/bergfried/service/status', {}, function (data) {
@@ -87,12 +110,19 @@
             onPreAction: function () {
                 const dfObj = new $.Deferred();
                 saveFormToEndpoint('/api/bergfried/settings/set', 'frm_settings', function () {
-                    dfObj.resolve();
+                    if (!adblockInstalled) {
+                        dfObj.resolve();
+                        return;
+                    }
+                    saveFormToEndpoint('/api/bergfried/adblock/set', 'frm_adblock', function () {
+                        dfObj.resolve();
+                    });
                 });
                 return dfObj;
             },
             onAction: function (data, status) {
                 updateStatus();
+                loadAdblock();
                 $("#grid-policies").bootgrid('reload');
             }
         });
@@ -109,6 +139,7 @@
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#policies">{{ lang._('Policies') }}</a></li>
+    <li><a data-toggle="tab" href="#adblock">{{ lang._('Ad blocking') }}</a></li>
     <li><a data-toggle="tab" href="#objects">{{ lang._('Objects') }}</a></li>
     <li><a data-toggle="tab" href="#settings">{{ lang._('Settings') }}</a></li>
 </ul>
@@ -126,7 +157,7 @@
                 <th data-column-id="interfaces" data-type="string">{{ lang._('Interfaces') }}</th>
                 <th data-column-id="network" data-type="string">{{ lang._('Local network') }}</th>
                 <th data-column-id="selectors" data-type="string">{{ lang._('Selection') }}</th>
-                <th data-column-id="entries" data-width="7em" data-type="string" data-formatter="warnings" data-sortable="false">{{ lang._('Entries') }}</th>
+                <th data-column-id="entries" data-width="10em" data-type="string" data-formatter="warnings" data-sortable="false">{{ lang._('Entries') }}</th>
                 <th data-column-id="description" data-type="string">{{ lang._('Description') }}</th>
                 <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Commands') }}</th>
             </tr>
@@ -142,6 +173,20 @@
             </tr>
             </tfoot>
         </table>
+    </div>
+    <div id="adblock" class="tab-pane fade in">
+        <div id="adblock_missing" class="alert alert-info" style="display: none; margin: 10px;" role="alert">
+            {{ lang._('Ad blocking needs the plugin os-bergfried-webfilter (System: Firmware: Plugins).') }}
+        </div>
+        {{ partial("layout_partials/base_form", ['fields': formAdblock, 'id': 'frm_adblock']) }}
+        <div style="padding: 0 10px 10px 10px;">
+            <span id="adblock_status" class="text-muted"></span>
+            <div id="adblock_warnings" class="alert alert-warning" style="display: none; margin-top: 10px;"></div>
+            <p class="text-muted" style="margin-top: 10px;">
+                {{ lang._('Ad blocking is a regular policy named "Ad blocking" in the policy list. Blocked queries are listed under') }}
+                <a href="/ui/unbound/overview">{{ lang._('Reporting: Unbound DNS') }}</a>.
+            </p>
+        </div>
     </div>
     <div id="objects" class="tab-pane fade in">
         <table id="grid-objects" class="table table-condensed table-hover table-striped table-responsive"

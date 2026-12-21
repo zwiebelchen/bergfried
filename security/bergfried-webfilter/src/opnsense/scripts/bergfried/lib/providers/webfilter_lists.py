@@ -1,0 +1,181 @@
+"""
+    Copyright (c) 2026 The Bergfried Project
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+    THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+    INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+    AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+    OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+    SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+    INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+    ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+    POSSIBILITY OF SUCH DAMAGE.
+
+    Download and cache domain lists for the Bergfried web filter providers.
+
+    Rules for every list source (fair use, same spirit as os-geoblock):
+      - a list is downloaded at most once per 24 hours, also when forced
+      - after a failure the next attempt follows at the earliest after 1 hour
+      - If-Modified-Since is sent, unchanged lists are not transferred again
+      - only lists used by an enabled policy are downloaded at all
+"""
+import gzip
+import io
+import json
+import os
+import re
+import syslog
+import tarfile
+import time
+import urllib.error
+import urllib.request
+
+VERSION = '0.1'
+USER_AGENT = 'OPNsense-bergfried-webfilter/%s' % VERSION
+MIN_INTERVAL = 24 * 3600
+RETRY_AFTER_FAILURE = 3600
+TIMEOUT = 60
+DOMAIN = re.compile(r'^(\*\.)?([a-z0-9_]([a-z0-9_-]{0,62}\.)+[a-z0-9-]{2,63})$')
+
+
+def fetch(url, last_modified=None):
+    """ :return: (status, payload, last_modified) """
+    request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
+    if last_modified:
+        request.add_header('If-Modified-Since', last_modified)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            return response.status, response.read(), response.headers.get('Last-Modified')
+    except urllib.error.HTTPError as exc:
+        if exc.code == 304:
+            return 304, None, last_modified
+        raise
+
+
+def parse_plain(payload):
+    """ one domain per line, comments with # """
+    for line in payload.decode('utf-8', 'replace').split('\n'):
+        yield line.split('#')[0].strip()
+
+
+def parse_ut1(category):
+    """ UT1 archives: <category>/domains inside a tar.gz """
+    def parser(payload):
+        with tarfile.open(fileobj=io.BytesIO(payload), mode='r:gz') as tar:
+            for member in tar.getmembers():
+                if member.isfile() and member.name.rstrip('/').endswith('%s/domains' % category):
+                    data = tar.extractfile(member).read()
+                    yield from parse_plain(data)
+                    return
+    return parser
+
+
+class ListStore:
+    def __init__(self, state_dir, prefix):
+        self.base = os.path.join(state_dir, 'lists', prefix)
+        self.prefix = prefix
+
+    def path(self, key):
+        return os.path.join(self.base, '%s.txt' % key)
+
+    def _meta_file(self, key):
+        return os.path.join(self.base, '%s.json' % key)
+
+    def meta(self, key):
+        try:
+            with open(self._meta_file(key)) as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            return {}
+
+    def _save_meta(self, key, meta):
+        tmp = self._meta_file(key) + '.tmp'
+        with open(tmp, 'w') as handle:
+            json.dump(meta, handle)
+        os.replace(tmp, self._meta_file(key))
+
+    def available(self, key):
+        return os.path.isfile(self.path(key))
+
+    def due(self, key, now=None):
+        """ may this list be downloaded now? """
+        now = now or time.time()
+        meta = self.meta(key)
+        if now - meta.get('last_attempt', 0) < RETRY_AFTER_FAILURE and meta.get('error'):
+            return False
+        return now - meta.get('last_success', 0) >= MIN_INTERVAL
+
+    def refresh(self, key, url, parser=parse_plain):
+        """
+        download the list when due
+        :return: True when the content changed
+        """
+        os.makedirs(self.base, exist_ok=True)
+        if not self.due(key):
+            return False
+        meta = self.meta(key)
+        meta['last_attempt'] = time.time()
+        try:
+            status, payload, last_modified = fetch(url, meta.get('last_modified') if self.available(key) else None)
+            if status == 304:
+                meta.update(last_success=time.time(), error=None)
+                self._save_meta(key, meta)
+                return False
+            domains = set()
+            for entry in parser(payload):
+                entry = entry.lower().rstrip('.')
+                if DOMAIN.match(entry):
+                    domains.add(entry[2:] if entry.startswith('*.') else entry)
+            if not domains:
+                raise ValueError('list is empty')
+            tmp = self.path(key) + '.tmp'
+            with open(tmp, 'w') as handle:
+                handle.write(''.join('%s\n' % x for x in sorted(domains)))
+            os.replace(tmp, self.path(key))
+            meta.update(last_success=time.time(), last_modified=last_modified, error=None, count=len(domains))
+            self._save_meta(key, meta)
+            syslog.syslog(syslog.LOG_NOTICE, 'bergfried: list %s:%s updated (%d domains)' % (
+                self.prefix, key, len(domains)))
+            return True
+        except Exception as exc:
+            meta['error'] = str(exc)
+            self._save_meta(key, meta)
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: list %s:%s download failed (%s)' % (self.prefix, key, exc))
+            return False
+
+    def domain_file(self, key):
+        """ Resolution.domain_files entry, None when not downloaded yet """
+        if not self.available(key):
+            return None
+        meta = self.meta(key)
+        return {
+            'path': self.path(key),
+            'wildcard': True,
+            'count': meta.get('count', 0),
+            'name': '%s:%s' % (self.prefix, key),
+            # part of the compiled DNS policies, so a changed list reloads the DNSBL
+            'version': meta.get('last_modified') or int(os.path.getmtime(self.path(key)))
+        }
+
+
+def used_keys(policy, prefix):
+    """ keys of a prefix used by enabled policies """
+    result = set()
+    for item in policy['policies']:
+        if item['enabled']:
+            for selector in item['selectors']:
+                if selector.startswith(prefix + ':'):
+                    result.add(selector.split(':', 1)[1])
+    return result

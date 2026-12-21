@@ -58,11 +58,18 @@ def load_policy(filename):
             raw = json.load(handle) or {}
     except FileNotFoundError:
         raw = {}
+    interfaces = {}
+    if 'bergfried' in raw or 'interfaces' in raw:
+        interfaces = raw.get('interfaces') or {}
+        raw = raw.get('bergfried') or {}
     general = raw.get('general') or {}
     result = {
         'enabled': _bool(general.get('enabled')),
         'log_default': _bool(general.get('log_default'), True),
         'protect_local': _bool(general.get('protect_local'), True),
+        'dns_forwarders': _csv(general.get('dns_forwarders')),
+        'allowlist': [x.lower() for x in _csv(general.get('allowlist'))],
+        'interfaces': interfaces,
         'objects': {},
         'policies': []
     }
@@ -96,6 +103,7 @@ def load_policy(filename):
             'selectors': _csv(policy.get('selectors')),
             'log': _bool(policy.get('log'), True),
             'description': policy.get('description') or '',
+            'origin': policy.get('origin') or '',
         })
     # stable order: sequence, then uuid
     result['policies'].sort(key=lambda x: (x['sequence'], x['uuid']))

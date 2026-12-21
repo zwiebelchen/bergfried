@@ -93,10 +93,12 @@ class PfBackend:
                 networks = [x for x in networks if ':' not in x]
             elif item['ipprotocol'] == 'inet6':
                 networks = [x for x in networks if ':' in x]
-            tables[table] = networks
             status[item['uuid']] = {'entries': len(networks), 'warnings': []}
             if not networks:
+                # nothing for pf (e.g. domain only policies), no empty table and rule
                 status[item['uuid']]['warnings'].append('no addresses to enforce with pf')
+                continue
+            tables[table] = networks
             local = item['network'] if item['network'] != 'any' else ''
             remote = '<%s>' % table
             descr = 'Bergfried: %s' % (item['description'] or 'policy %d' % item['sequence'])

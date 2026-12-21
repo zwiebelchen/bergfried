@@ -29,7 +29,7 @@ Dabei gelten drei Regeln:
         │                                                  │
         │  Backends übersetzen in die Engines:             │
         │   pf       Tabellen + Filterregeln   (v0.1)      │
-        │   unbound  Domains                   (geplant)   │
+        │   dns      Domains über DNSBL/Unbound (v0.4)     │
         │   suricata SNI/JA4/App-Layer         (geplant)   │
         └──────────────────────────────────────────────────┘
                         │
@@ -80,7 +80,8 @@ Ein Selektor ist ein String `<prefix>:<key>`:
 | `country` | os-geoblock (Daten von GeoBlock, kein eigener Download) | v0.2 |
 | `service` | Internet-Service-Katalog (M365, AWS …) | geplant |
 | `app` | Application Control | geplant |
-| `category` | Webfilter-Kategorien | geplant |
+| `category` | os-bergfried-webfilter: UT1-Kategorien (CC BY-SA 4.0) | v0.4 |
+| `ads` | os-bergfried-webfilter: HaGeZi-Listen (GPL-3.0), `light` … `ultimate`, `popupads`, `fake`, `tif` | v0.4 |
 
 ### Provider-Vertrag
 
@@ -126,6 +127,54 @@ Policy Einträge und Warnungen zurück; die GUI zeigt beides in der Spalte
 „Entries“. Was ein Backend nicht durchsetzen kann (z. B. Domains ohne
 DNS-Backend), erscheint dort als Warnung, nie stillschweigend.
 
+## DNS-Backend
+
+Domains (aus Objekten, Kategorien, Werbelisten) setzt Bergfried über den
+DNS-Blocklistenfilter (DNSBL) von Unbound durch. OPNsense lädt jede
+Handler-Datei in `/usr/local/opnsense/scripts/unbound/blocklists/`;
+Bergfried liefert `bergfried_bl.py`, das die kompilierten Policies aus
+`/var/db/bergfried/dns_policies.json` liest. Unbound und der DNSBL bleiben
+unverändert, die Policies erscheinen neben den eigenen Blocklisten von
+OPNsense und im Reporting von Unbound.
+
+Regeln:
+
+- Nur **Outbound**-Policies wirken per DNS (Clients lösen Namen auf).
+- `block` → Antwort 0.0.0.0, `reject` → NXDOMAIN.
+- `pass`-Policies und die **erlaubten Domains** werden zu Ausnahmen für alle
+  Bergfried-DNS-Policies.
+- Das *lokale Netz* wird in Quellnetze übersetzt: Netz/Host direkt,
+  Interface-Netz (`lan`, auch per DHCP), Interface-Adresse (`lanip`) oder
+  Firewall-Alias (Inhalt der pf-Tabelle).
+- Pro Domain wählt der DNSBL die Policy mit dem **kleinsten passenden
+  Quellnetz** – nicht die Bergfried-Sequenz.
+
+### DNS-Topologien
+
+| Situation | Verhalten |
+|---|---|
+| Clients fragen Unbound direkt | Policies pro Netz/Client |
+| DNS-Forwarder (AdGuard Home, Windows-DNS) fragt Unbound | Unbound sieht nur den Forwarder. Policies für „any“ wirken für alle; für Netze, die den Forwarder nicht enthalten, warnt die Policy-Liste („clients behind DNS forwarder … not covered“). Forwarder unter *Settings ▸ DNS forwarders* eintragen. |
+| Clients nutzen einen fremden DNS | DNS-Schicht wirkungslos; geplant: „DNS erzwingen“ und SNI-Schicht |
+
+Große Listen bleiben als Datei auf der Platte (`Resolution.domain_files`)
+und werden erst vom Handler gestreamt. Achtung: Der DNSBL hält alle Domains
+im Speicher; „Adult“ (≈4,6 Mio. Domains) braucht entsprechend RAM.
+
+## Werbefilter
+
+Der Reiter *Ad blocking* pflegt eine normale Policy „Ad blocking“
+(`origin = adblock`) mit der gewählten HaGeZi-Stufe und Extras sowie die
+gemeinsame Liste erlaubter Domains. Die Policy bleibt in der Policy-Liste
+sichtbar und kann dort auch bearbeitet werden.
+
+## Listen-Downloads
+
+Für Kategorien und Werbelisten gelten dieselben Regeln wie bei GeoBlock:
+nur genutzte Listen, höchstens alle 24 Stunden, nach Fehlern frühestens nach
+einer Stunde erneut, mit `If-Modified-Since`. Jede Firewall lädt selbst.
+Ändert sich eine Liste, lädt der stündliche Lauf den DNSBL neu.
+
 ## Dateien zur Laufzeit
 
 | Pfad | Inhalt |
@@ -137,11 +186,14 @@ DNS-Backend), erscheint dort als Warnung, nie stillschweigend.
 | `/var/db/bergfried/exclude.txt` | eigene Netze und Gateways (beim Filter-Reload geschrieben) |
 | `/var/db/bergfried/status.json` | letzter Compiler-Lauf |
 | `/var/db/bergfried/catalog/*.json` | Laufzeit-Kataloge der Provider |
+| `/var/db/bergfried/dns_policies.json` | kompilierte DNS-Policies für `bergfried_bl.py` |
+| `/var/db/bergfried/lists/<prefix>/` | heruntergeladene Listen (Kategorien, Werbung) |
 
 ## Abläufe
 
 - **Apply** (GUI): Template rendern → `configctl bergfried compile` →
-  `configctl filter reload`.
+  `configctl filter reload` → bei geänderten DNS-Policies
+  `configctl unbound dnsbl`.
 - **Stündlich** (Cron, Minute 17): `configctl bergfried update` – Provider
   aktualisieren, neu kompilieren, Tabelleninhalte live mit
   `pfctl -T replace` tauschen (kein Filter-Reload nötig).

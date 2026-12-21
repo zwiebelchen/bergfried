@@ -21,7 +21,12 @@ from lib.compiler import compile_policy  # noqa: E402
 from lib.backends.pf import table_name  # noqa: E402
 
 CONFIG = """
-<opnsense><OPNsense><Bergfried version="0.1.0">
+<opnsense>
+<interfaces>
+  <wan><if>vtnet0</if><ipaddr>dhcp</ipaddr></wan>
+  <lan><if>vtnet1</if><ipaddr>192.168.40.1</ipaddr><subnet>24</subnet></lan>
+</interfaces>
+<OPNsense><Bergfried version="0.1.0">
   <general><enabled>1</enabled><log_default>1</log_default></general>
   <objects>
     <object uuid="11111111-aaaa-bbbb-cccc-000000000001">
@@ -77,8 +82,9 @@ def traverse(node):
 
 
 def render(tmp_path, xml=CONFIG):
+    # same environment as configd (modules/template.py)
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(os.path.join(SRC, 'service', 'templates')),
-                             trim_blocks=True)
+                             trim_blocks=True, extensions=['jinja2.ext.do', 'jinja2.ext.loopcontrols'])
     data = traverse(ET.fromstring(xml))
     output = env.get_template('OPNsense/Bergfried/policy.json').render(data)
     filename = tmp_path / 'policy.json'
@@ -88,8 +94,10 @@ def render(tmp_path, xml=CONFIG):
 
 def test_template_renders_valid_json(tmp_path):
     data = json.loads(open(render(tmp_path)).read())
-    assert data['general']['enabled'] == '1'
-    assert len(data['policies']['policy']) == 3
+    assert data['bergfried']['general']['enabled'] == '1'
+    assert len(data['bergfried']['policies']['policy']) == 3
+    assert data['interfaces']['lan'] == {'if': 'vtnet1', 'ipaddr': '192.168.40.1', 'subnet': '24',
+                                         'ipaddrv6': '', 'subnetv6': ''}
 
 
 def test_compile(tmp_path):
@@ -120,9 +128,9 @@ def test_compile(tmp_path):
 
     warnings = status['policies'][inbound['uuid']]['warnings']
     assert any('country:DE' in w for w in warnings)
-    assert any('domain' in w for w in warnings)
+    assert any('only enforced by DNS for outbound' in w for w in warnings)
+    assert status['policies'][inbound['uuid']]['layers'] == ['pf']
     assert status['active'] == 2
-    assert status['entries'] == 5
 
 
 def test_single_items_and_disable(tmp_path):

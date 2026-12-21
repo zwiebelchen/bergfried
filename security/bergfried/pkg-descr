@@ -11,6 +11,13 @@ and filter rules.
 Plugin Changelog
 ================
 
+0.4
+
+* DNS backend: domain policies through the DNSBL of Unbound, per source network
+* DNS forwarder setting with coverage warnings, shared allowlist
+* Ad blocking tab (with os-bergfried-webfilter)
+* Policy status shows the enforcing layers (pf, dns)
+
 0.3
 
 * Protect own networks: attached networks and gateways are never matched

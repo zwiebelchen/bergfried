@@ -63,7 +63,8 @@ class PolicyController extends ApiMutableModelControllerBase
         $status = $this->compileStatus();
         foreach ($result['rows'] as &$row) {
             $row['entries'] = $status[$row['uuid']]['entries'] ?? '';
-            $row['warnings'] = implode(' ', $status[$row['uuid']]['warnings'] ?? []);
+            $row['layers'] = implode(',', $status[$row['uuid']]['layers'] ?? []);
+            $row['warnings'] = implode(' / ', $status[$row['uuid']]['warnings'] ?? []);
         }
         return $result;
     }

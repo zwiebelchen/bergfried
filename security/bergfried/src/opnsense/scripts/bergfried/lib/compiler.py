@@ -24,8 +24,8 @@
     POSSIBILITY OF SUCH DAMAGE.
 
     Resolve every policy through the providers and hand the result to the
-    backends. Domains are collected already, a DNS backend enforcing them
-    follows; until then they are reported as warnings.
+    backends: pf enforces networks, the DNS backend domains. Every backend
+    reports per policy what it enforces; the GUI shows the combined status.
 """
 import json
 import os
@@ -34,6 +34,7 @@ import time
 from .config import load_policy
 from .providers import Resolution, load_providers
 from .backends.pf import PfBackend
+from .backends.dns import DnsBackend
 
 
 def _write_status(state_dir, status):
@@ -44,7 +45,7 @@ def _write_status(state_dir, status):
     os.replace(tmp, filename)
 
 
-def compile_policy(policy_file, state_dir, update_providers=False):
+def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=None):
     os.makedirs(state_dir, exist_ok=True)
     policy = load_policy(policy_file)
     if not policy['enabled']:
@@ -74,15 +75,32 @@ def compile_policy(policy_file, state_dir, update_providers=False):
                 continue
             resolution.update(resolved)
         problems.extend(resolution.warnings)
-        if resolution.domains:
-            problems.append('%d domain(s) not enforced yet (DNS backend pending)' % len(resolution.domains))
         resolutions[item['uuid']] = resolution
         warnings[item['uuid']] = problems
 
     backend = PfBackend(state_dir)
-    per_policy = backend.compile(policy, resolutions)
+    pf_status = backend.compile(policy, resolutions)
+    dns_status, dns_changed = DnsBackend(state_dir, dns_resolver).compile(policy, resolutions)
+
+    per_policy = {}
     for uuid, problems in warnings.items():
-        per_policy.setdefault(uuid, {'entries': 0, 'warnings': []})['warnings'][:0] = problems
+        pf_item = pf_status.get(uuid, {'entries': 0, 'warnings': []})
+        dns_item = dns_status.get(uuid, {'entries': 0, 'warnings': []})
+        layers = []
+        if pf_item['entries']:
+            layers.append('pf')
+        if dns_item['entries']:
+            layers.append('dns')
+        notes = list(problems) + dns_item['warnings']
+        if not layers and not resolutions[uuid].domain_count():
+            notes += pf_item['warnings']
+        elif not layers:
+            notes.append('nothing enforced')
+        per_policy[uuid] = {
+            'entries': pf_item['entries'] + dns_item['entries'],
+            'layers': layers,
+            'warnings': notes
+        }
 
     status = {
         'compiled': time.strftime('%Y-%m-%d %H:%M:%S'),
@@ -90,6 +108,7 @@ def compile_policy(policy_file, state_dir, update_providers=False):
         'active': len(resolutions),
         'entries': sum(x['entries'] for x in per_policy.values()),
         'providers': sorted(providers),
+        'dns_changed': dns_changed,
         'policies': per_policy
     }
     _write_status(state_dir, status)

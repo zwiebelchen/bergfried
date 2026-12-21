@@ -28,7 +28,7 @@ git clone https://github.com/zwiebelchen/bergfried /root/bergfried
 cd /root/bergfried
 
 # 3. Bauen und installieren (holt einmalig opnsense/plugins + core nach work/)
-sh tools/build.sh --install security/bergfried security/geoblock
+sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter
 ```
 
 Danach die Seite im Browser neu laden; die Menüpunkte erscheinen unter
@@ -38,10 +38,10 @@ Danach die Seite im Browser neu laden; die Menüpunkte erscheinen unter
 
 ```sh
 cd /root/bergfried && git pull
-sh tools/build.sh --install security/bergfried security/geoblock
+sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter
 ```
 
-**Entfernen:** `pkg delete os-bergfried os-geoblock`
+**Entfernen:** `pkg delete os-bergfried os-geoblock os-bergfried-webfilter`
 
 ---
 
@@ -128,7 +128,7 @@ Es sollten `os-bergfried` und `os-geoblock` erscheinen.
 einmal *Check for updates* klicken) – oder in der Shell:
 
 ```sh
-pkg install -y os-bergfried os-geoblock
+pkg install -y os-bergfried os-geoblock os-bergfried-webfilter
 ```
 
 **Aktualisieren:** Neue Versionen kommen über *System ▸ Firmware ▸ Updates*
@@ -161,6 +161,28 @@ bzw. `pkg upgrade`.
 
 6. Treffer erscheinen unter *Firewall ▸ Log Files ▸ Live View* mit dem Label
    „Bergfried: …“.
+
+## Werbefilter
+
+Voraussetzung: `os-bergfried-webfilter` ist installiert, und die Clients
+nutzen Unbound auf der OPNsense als DNS (direkt oder über einen Forwarder).
+
+1. *Firewall ▸ Bergfried ▸ Settings*: **Enable Bergfried**; falls ein
+   AdGuard Home/Windows-DNS vor Unbound hängt, dessen IP bei *DNS forwarders*.
+2. *Firewall ▸ Bergfried ▸ Ad blocking*: **Block ads and trackers**, Stufe
+   *Normal*, bei Bedarf Extras (Pop-ups, Fake-Shops, Bedrohungen).
+3. **Apply**. Die Listen werden beim ersten Mal geladen (einige Sekunden),
+   danach zeigt der Reiter die Zahl der blockierten Domains.
+4. Test vom Client: `nslookup doubleclick.net` → `0.0.0.0`.
+5. Geht eine Seite nicht mehr: Domain unter *Allowed domains* eintragen,
+   **Apply**. Welche Domain blockiert wurde, zeigt *Reporting ▸ Unbound DNS*.
+
+## Webfilter-Kategorien
+
+*Policies* ▸ **+**: Action *Block*, Traffic *Outbound*, Interfaces *LAN*,
+Local network z. B. `lan` oder ein Alias, Selection z. B.
+*Category: Gambling/Casino games*. Kategorien und Werbelisten lassen sich in
+einer Policy kombinieren.
 
 Bei Problemen: *System ▸ Log Files ▸ General* (Einträge von `bergfried`) und
 `configctl bergfried status`.

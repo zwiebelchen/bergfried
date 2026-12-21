@@ -50,7 +50,12 @@ def main(argv):
             return 1
         if command == 'update':
             backend.apply_tables()
-        print('OK %d policies, %d entries' % (status['active'], status['entries']))
+        if command == 'update' and status['dns_changed']:
+            # list contents changed: let the DNSBL of Unbound reload
+            os.system('/usr/local/sbin/configctl -d unbound dnsbl > /dev/null')
+        print('OK %d policies, %d entries%s' % (
+            status['active'], status['entries'], ', dns changed' if status['dns_changed'] else ''
+        ))
         return 0
     if command == 'status':
         try:

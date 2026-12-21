@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.2.0</version>
+    <version>0.4.0</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -16,6 +16,17 @@
                 <Default>1</Default>
                 <Required>Y</Required>
             </log_default>
+            <dns_forwarders type="NetworkField">
+                <AsList>Y</AsList>
+                <FieldSeparator>,</FieldSeparator>
+                <NetMaskAllowed>N</NetMaskAllowed>
+            </dns_forwarders>
+            <allowlist type="HostnameField">
+                <AsList>Y</AsList>
+                <FieldSeparator>,</FieldSeparator>
+                <IpAllowed>N</IpAllowed>
+                <FqdnWildcardAllowed>Y</FqdnWildcardAllowed>
+            </allowlist>
         </general>
         <objects>
             <object type="ArrayField">
@@ -108,6 +119,11 @@
                     <Required>Y</Required>
                 </log>
                 <description type="DescriptionField"/>
+                <origin type="OptionField">
+                    <OptionValues>
+                        <adblock>Ad blocking</adblock>
+                    </OptionValues>
+                </origin>
             </policy>
         </policies>
     </items>

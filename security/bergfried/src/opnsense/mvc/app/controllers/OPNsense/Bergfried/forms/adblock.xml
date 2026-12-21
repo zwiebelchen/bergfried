@@ -1,0 +1,34 @@
+<form>
+    <field>
+        <id>adblock.enabled</id>
+        <label>Block ads and trackers</label>
+        <type>checkbox</type>
+        <help>Blocks advertising, tracking and other junk for the whole network via DNS. Clients must use Unbound on this firewall as DNS server, directly or through a forwarder.</help>
+    </field>
+    <field>
+        <id>adblock.level</id>
+        <label>Protection level</label>
+        <type>dropdown</type>
+        <help>Normal is a good start. Higher levels block more, but may break single websites: then add the affected domain to the allowed domains below.</help>
+    </field>
+    <field>
+        <id>adblock.extras</id>
+        <label>Additionally block</label>
+        <type>select_multiple</type>
+    </field>
+    <field>
+        <id>adblock.network</id>
+        <label>Apply to</label>
+        <type>text</type>
+        <hint>any</hint>
+        <help>any for all clients, or a network, interface net (e.g. lan) or alias to limit ad blocking to some devices.</help>
+    </field>
+    <field>
+        <id>adblock.allowlist</id>
+        <label>Allowed domains</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Never blocked, e.g. when a shop or app stops working. *.example.com includes all subdomains. Shared with all other Bergfried DNS policies.</help>
+    </field>
+</form>
