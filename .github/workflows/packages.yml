@@ -1,0 +1,117 @@
+# Build the Bergfried packages on FreeBSD and publish them as a pkg
+# repository on GitHub Pages: https://<owner>.github.io/<repo>/repo
+#
+# One-time setup (see docs/INSTALLATION.md):
+#   - Settings > Pages > Source: "GitHub Actions"
+#   - Settings > Secrets and variables > Actions > PKG_SIGNING_KEY:
+#     private RSA key used to sign the repository (public key in keys/)
+
+name: packages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Sign and publish to GitHub Pages (off: build test only)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install pytest jinja2
+      - run: python -m pytest -q security/*/tests
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Write signing key
+        id: key
+        env:
+          PKG_SIGNING_KEY: ${{ secrets.PKG_SIGNING_KEY }}
+        run: |
+          if [ "${PUBLISH}" != "true" ]; then
+            echo "Build test only, nothing is published."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "${PKG_SIGNING_KEY}" ]; then
+            echo "::warning::Secret PKG_SIGNING_KEY is missing: packages are built but not published, see docs/INSTALLATION.md"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' "${PKG_SIGNING_KEY}" > signing.key
+            chmod 600 signing.key
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build on FreeBSD
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: '15.1'
+          usesh: true
+          prepare: |
+            pkg install -y git python3
+          run: |
+            set -e
+            git config --global --add safe.directory '*'
+            OPNSENSE_BRANCH=stable/26.7 BERGFRIED_WORK=$(pwd)/work sh tools/build.sh
+            mkdir -p site/repo/All
+            cp work/packages/*.pkg site/repo/All/
+            if [ -f signing.key ]; then
+              pkg repo site/repo signing.key
+              rm -f signing.key
+            else
+              pkg repo site/repo
+            fi
+            if [ -f keys/bergfried.pub ]; then cp keys/bergfried.pub site/; fi
+            ls -lR site
+      - name: Index page
+        run: |
+          {
+            echo '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bergfried packages</title></head><body>'
+            echo '<h1>Bergfried pkg repository</h1><p>See <a href="https://github.com/${{ github.repository }}/blob/main/docs/INSTALLATION.md">docs/INSTALLATION.md</a>.</p><ul>'
+            for f in site/repo/All/*.pkg; do echo "<li>$(basename "$f")</li>"; done
+            echo '</ul></body></html>'
+          } > site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.key.outputs.signed == 'true'
+        with:
+          path: site
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: site/repo/All/*.pkg
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -68,7 +68,7 @@ Ein Selektor ist ein String `<prefix>:<key>`:
 | Prefix | Herkunft | Status |
 |---|---|---|
 | `custom` | Objekte unter *Firewall ▸ Bergfried ▸ Objects* | v0.1 |
-| `country` | os-geoblock | geplant |
+| `country` | os-geoblock (Daten von GeoBlock, kein eigener Download) | v0.2 |
 | `service` | Internet-Service-Katalog (M365, AWS …) | geplant |
 | `app` | Application Control | geplant |
 | `category` | Webfilter-Kategorien | geplant |
@@ -104,6 +104,10 @@ zur Laufzeit von `update()` geschrieben nach
 ```
 
 Erlaubt sind Prefixe aus `[a-z0-9_]`, Keys aus `[a-zA-Z0-9_-.]`.
+
+Eine `Resolution` kann zusätzlich `warnings` enthalten (z. B. „noch keine
+Länderdaten“); sie erscheinen in der GUI bei der Policy. Ein Provider, der
+beim Laden scheitert, wird übersprungen und im Systemlog gemeldet.
 
 ### Backend-Vertrag
 

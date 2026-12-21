@@ -11,6 +11,11 @@ and filter rules.
 Plugin Changelog
 ================
 
+0.2
+
+* Providers can report warnings, broken providers are skipped
+* Country selectors when os-geoblock is installed
+
 0.1
 
 * Initial policy model, custom objects and pf backend

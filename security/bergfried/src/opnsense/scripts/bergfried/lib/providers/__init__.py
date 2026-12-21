@@ -40,9 +40,10 @@ import syslog
 class Resolution:
     """ what a selector stands for, each backend enforces the parts it understands """
 
-    def __init__(self, networks=None, domains=None):
+    def __init__(self, networks=None, domains=None, warnings=None):
         self.networks = set()
         self.domains = set()
+        self.warnings = list(warnings or [])
         for net in networks or []:
             self.add_network(net)
         for domain in domains or []:
@@ -63,6 +64,7 @@ class Resolution:
     def update(self, other):
         self.networks.update(other.networks)
         self.domains.update(other.domains)
+        self.warnings.extend(x for x in other.warnings if x not in self.warnings)
 
     def __len__(self):
         return len(self.networks) + len(self.domains)
@@ -89,13 +91,12 @@ class BaseProvider:
 
 def load_providers(policy, state_dir):
     providers = {}
-    for module_info in pkgutil.iter_modules([os.path.dirname(__file__)]):
+    for module_info in pkgutil.iter_modules(__path__):
         try:
             module = importlib.import_module('%s.%s' % (__name__, module_info.name))
+            prefix = getattr(module, 'PREFIX', None)
+            if prefix and hasattr(module, 'Provider') and prefix not in providers:
+                providers[prefix] = module.Provider(policy, state_dir)
         except Exception as exc:  # a broken provider must not break the others
             syslog.syslog(syslog.LOG_ERR, 'bergfried: unable to load provider %s (%s)' % (module_info.name, exc))
-            continue
-        prefix = getattr(module, 'PREFIX', None)
-        if prefix and hasattr(module, 'Provider') and prefix not in providers:
-            providers[prefix] = module.Provider(policy, state_dir)
     return providers

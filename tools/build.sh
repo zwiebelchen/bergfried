@@ -13,7 +13,11 @@ set -e
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=${BERGFRIED_WORK:-${ROOT}/work}
-BRANCH=${OPNSENSE_BRANCH:-master}
+# build against the branch matching the running OPNsense (e.g. stable/26.7)
+if [ -z "${OPNSENSE_BRANCH}" ] && [ -x /usr/local/sbin/opnsense-version ]; then
+	OPNSENSE_BRANCH=stable/$(/usr/local/sbin/opnsense-version -a)
+fi
+BRANCH=${OPNSENSE_BRANCH:-stable/26.7}
 TARGET=package
 
 if [ "$1" = "--install" ]; then

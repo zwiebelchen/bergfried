@@ -8,3 +8,18 @@ most once every 24 hours) or from the OPNsense GeoIP database.
 
 A dashboard widget shows a world map of incoming connections per country,
 split into passed and blocked traffic, based on the firewall log.
+
+When the Bergfried policy engine (os-bergfried) is installed, countries
+are also available as selectors in Firewall: Bergfried policies.
+
+Plugin Changelog
+================
+
+1.1
+
+* Bergfried provider "country" and country catalog
+* Tests converted to pytest
+
+1.0
+
+* Initial release

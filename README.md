@@ -14,13 +14,17 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Stand |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Modell, eigene Objekte, Compiler, pf-Backend | 0.1 (Entwicklung) |
-| `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Dashboard-Widget „Access map“ | 1.0 (Entwicklung), eigenständig; Anbindung an das Policy-Modell als `country:`-Selektoren folgt |
+| `security/bergfried` | `os-bergfried` | Policy-Modell, eigene Objekte, Compiler, pf-Backend | 0.2 (Entwicklung) |
+| `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Dashboard-Widget „Access map“ | 1.1 (Entwicklung); liefert Länder als `country:`-Selektoren für Bergfried, funktioniert auch allein |
 
 Weitere Ideen: Internet-Service-Katalog, AD-Benutzer und -Gruppen,
 Webfilter-Kategorien über Unbound, Application Control über Suricata und nDPI.
 
 Wie alles zusammenspielt, steht in [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md).
+
+## Installieren
+
+Schritt für Schritt – direkt aus dem Repo oder über GitHub als Paketquelle: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ## Bauen
 

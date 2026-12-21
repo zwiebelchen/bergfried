@@ -73,6 +73,7 @@ def compile_policy(policy_file, state_dir, update_providers=False):
                 problems.append('%s: unknown selector' % selector)
                 continue
             resolution.update(resolved)
+        problems.extend(resolution.warnings)
         if resolution.domains:
             problems.append('%d domain(s) not enforced yet (DNS backend pending)' % len(resolution.domains))
         resolutions[item['uuid']] = resolution
