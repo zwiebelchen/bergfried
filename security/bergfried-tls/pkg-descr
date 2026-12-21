@@ -1,0 +1,15 @@
+TLS inspection for Bergfried, based on the unmodified Squid web proxy
+plugin (os-squid) and its SSL bump. Bergfried decides who is inspected and
+what is never decrypted:
+
+- transparent redirection of HTTPS (and HTTP) for selected networks only,
+  with exceptions for single hosts
+- QUIC (UDP 443) blocked for these networks, browsers fall back to TCP
+- never decrypted: banking and finance (UT1 categories), operating system
+  updates, applications with certificate pinning, own domains
+- download page for the CA certificate with setup notes
+
+Decrypting traffic is subject to law and works agreements. Read the notes
+on the settings page before enabling it.
+
+WWW: https://github.com/zwiebelchen/bergfried

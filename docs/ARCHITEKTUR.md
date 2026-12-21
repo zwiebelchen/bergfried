@@ -246,6 +246,31 @@ beigelegt, damit ist statisches Linken zulässig. Die Dissektoren für TLS,
 QUIC, DNS und DHCP lädt nDPI nur im Modus `NDPI_LICENSE_NOT_FOR_PROFIT_LGPL`
 (Einstellung „Full“).
 
+## TLS-Inspection (os-bergfried-tls)
+
+*Firewall ▸ Bergfried ▸ TLS inspection*. Bergfried bringt keinen eigenen
+Proxy mit, sondern steuert das Squid-Plugin (os-squid):
+
+| Teil | Wer | Wie |
+|---|---|---|
+| Entschlüsseln (SSL-Bump, CA, Zertifikatserzeugung) | os-squid | unverändert, eigene Einstellungen |
+| Umleitung | Bergfried | `bergfried_tls_firewall()`: `rdr pass` TCP 443 → `127.0.0.1`/`::1` Port *SSL inspection* von Squid, optional 80 → Proxy-Port; nur für Tabelle `bergfried_tls_src` |
+| QUIC | Bergfried | `block` UDP 443 aus derselben Tabelle (Priorität 150000) |
+| Nie entschlüsseln | Bergfried | `/usr/local/etc/squid/pre-auth/30-bergfried-tls.conf` ergänzt die ACL `bump_nobumpsites` von os-squid um `bergfried_nobump.acl` |
+
+Die Tabelle `bergfried_tls_src` enthält die gewählten Netze (sonst die Netze
+der Schnittstellen) und die Ausnahmen als negierte Einträge (`!host`).
+`scripts/bergfried/tls.py apply` schreibt Tabelle, `tls_rules.json`,
+No-Bump-Liste und `tls_status.json` und prüft dabei die Einstellungen von
+os-squid (aktiv, transparent, SSL-Bump, CA, Schnittstellen). Ist etwas nicht
+in Ordnung, bleibt die Umleitung aus – es wird nie Verkehr auf einen Proxy
+geschickt, der ihn nicht annimmt.
+
+Die Kategorien der No-Bump-Liste kommen über den Provider `category` von
+os-bergfried-webfilter (gleicher Download, gleiche Mindestabstände);
+`configctl bergfried_tls update` aktualisiert sie täglich und lädt Squid neu,
+wenn sich die Liste ändert.
+
 ## Verschlüsseltes DNS (os-bergfried-encdns)
 
 *Services ▸ Unbound DNS ▸ Encrypted DNS (DoT/DoH/DoQ)*. Unbound in OPNsense
@@ -332,6 +357,9 @@ einer Stunde erneut, mit `If-Modified-Since`. Jede Firewall lädt selbst.
 | `/var/db/bergfried/dpi_rules.json` | pf-Regeln für die DPI-Tabellen |
 | `/var/db/bergfried/dpi/*.txt` | gesicherter Inhalt der DPI-Tabellen (Filter-Reload) |
 | `/var/db/bergfried/dpi_stats.json` | erkannte Protokolle pro Client (alle 30 s) |
+| `/usr/local/etc/bergfried/tls.json` | gerenderte Einstellungen der TLS-Inspection und von os-squid |
+| `/var/db/bergfried/tls_src.txt`, `tls_rules.json`, `tls_status.json` | Umleitung: Quellnetze, Regeln, Status |
+| `/usr/local/etc/squid/bergfried_nobump.acl` | nie entschlüsselte Sites (Squid-ACL) |
 
 ## Abläufe
 

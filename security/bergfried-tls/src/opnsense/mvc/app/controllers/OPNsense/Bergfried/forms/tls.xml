@@ -1,0 +1,68 @@
+<form>
+    <field>
+        <id>tls.enabled</id>
+        <label>Enable TLS inspection</label>
+        <type>checkbox</type>
+        <help>Redirect HTTPS of the networks below to the web proxy, which decrypts it with its CA (Services: Squid Web Proxy, SSL inspection). Only then can policies see full addresses, downloads can be scanned for malware (ICAP) and encrypted applications can be told apart.</help>
+    </field>
+    <field>
+        <id>tls.legal_ack</id>
+        <label>Legal notes read</label>
+        <type>checkbox</type>
+        <help>I have read the legal notes below and checked them for this network (users informed, works council and data protection officer involved where required).</help>
+    </field>
+    <field>
+        <id>tls.interfaces</id>
+        <label>Interfaces</label>
+        <type>select_multiple</type>
+        <help>Interfaces on which the clients connect. The web proxy has to listen on them too.</help>
+    </field>
+    <field>
+        <id>tls.sources</id>
+        <label>Inspected networks</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Networks or hosts whose HTTPS is inspected. Empty: the networks of the selected interfaces.</help>
+    </field>
+    <field>
+        <id>tls.exclude_sources</id>
+        <label>Never inspect these hosts</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>e.g. servers, printers, devices that do not trust the CA, management workstations.</help>
+    </field>
+    <field>
+        <id>tls.bypass_categories</id>
+        <label>Never decrypt categories</label>
+        <type>select_multiple</type>
+        <help>Sites in these categories (UT1 lists, needs os-bergfried-webfilter) are passed through without decryption. Banking, finance and software updates are excluded by default.</help>
+    </field>
+    <field>
+        <id>tls.bypass_pinned</id>
+        <label>Never decrypt applications with certificate pinning</label>
+        <type>checkbox</type>
+        <help>Operating system services, messengers and clients that only accept their own certificate and stop working when inspected.</help>
+    </field>
+    <field>
+        <id>tls.bypass_domains</id>
+        <label>Never decrypt domains</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Own domains, health insurers, doctors, works council and other confidential services. Subdomains are included.</help>
+    </field>
+    <field>
+        <id>tls.http</id>
+        <label>Redirect HTTP too</label>
+        <type>checkbox</type>
+        <help>Also send unencrypted web traffic (port 80) of these networks through the proxy.</help>
+    </field>
+    <field>
+        <id>tls.block_quic</id>
+        <label>Block QUIC</label>
+        <type>checkbox</type>
+        <help>Block UDP port 443 for these networks. Browsers then fall back to HTTPS over TCP, which the proxy sees. Without it most traffic to Google, YouTube or Facebook bypasses the inspection.</help>
+    </field>
+</form>

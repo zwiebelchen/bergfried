@@ -1,0 +1,63 @@
+<model>
+    <mount>//OPNsense/BergfriedTls</mount>
+    <version>0.1.0</version>
+    <description>Bergfried TLS inspection with the Squid web proxy</description>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <legal_ack type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </legal_ack>
+        <interfaces type="InterfaceField">
+            <Multiple>Y</Multiple>
+            <Constraints>
+                <check001>
+                    <ValidationMessage>Select at least one interface.</ValidationMessage>
+                    <type>SetIfConstraint</type>
+                    <field>enabled</field>
+                    <check>1</check>
+                </check001>
+            </Constraints>
+        </interfaces>
+        <sources type="NetworkField">
+            <AsList>Y</AsList>
+            <FieldSeparator>,</FieldSeparator>
+        </sources>
+        <exclude_sources type="NetworkField">
+            <AsList>Y</AsList>
+            <FieldSeparator>,</FieldSeparator>
+        </exclude_sources>
+        <bypass_categories type="OptionField">
+            <Multiple>Y</Multiple>
+            <Default>bank,financial,update</Default>
+            <OptionValues>
+                <bank>Banking</bank>
+                <financial>Finance and insurance</financial>
+                <update>Software updates</update>
+                <webmail>Webmail</webmail>
+                <remote-control>Remote control</remote-control>
+                <jobsearch>Job search</jobsearch>
+                <sexual_education>Sexual education</sexual_education>
+            </OptionValues>
+        </bypass_categories>
+        <bypass_pinned type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </bypass_pinned>
+        <bypass_domains type="CSVListField">
+            <Mask>/^([a-zA-Z0-9\.\-\*]+,)*([a-zA-Z0-9\.\-\*]+)?$/</Mask>
+            <ValidationMessage>Enter domain names separated by commas.</ValidationMessage>
+        </bypass_domains>
+        <http type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </http>
+        <block_quic type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </block_quic>
+    </items>
+</model>

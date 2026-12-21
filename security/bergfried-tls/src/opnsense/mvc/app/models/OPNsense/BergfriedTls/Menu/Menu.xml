@@ -1,0 +1,7 @@
+<menu>
+    <Firewall>
+        <Bergfried>
+            <TLS VisibleName="TLS inspection" order="40" url="/ui/bergfried/tls"/>
+        </Bergfried>
+    </Firewall>
+</menu>

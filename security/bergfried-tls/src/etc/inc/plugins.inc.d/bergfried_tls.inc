@@ -1,0 +1,112 @@
+<?php
+
+/*
+ * Copyright (C) 2026 The Bergfried Project
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ * INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+ * AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+ * OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+
+/**
+ * @return array|null compiled settings when TLS inspection is active
+ */
+function bergfried_tls_rules()
+{
+    $filename = '/var/db/bergfried/tls_rules.json';
+    if (!is_file($filename)) {
+        return null;
+    }
+    $rules = json_decode(file_get_contents($filename), true);
+    if (!is_array($rules) || empty($rules['active']) || empty($rules['interfaces'])) {
+        return null;
+    }
+    return $rules;
+}
+
+/**
+ * redirect HTTPS (and HTTP) of the inspected networks to the intercept
+ * listeners of the Squid plugin, block QUIC for them
+ * @param \OPNsense\Firewall\Plugin $fw
+ */
+function bergfried_tls_firewall($fw)
+{
+    $rules = bergfried_tls_rules();
+    if ($rules === null || !preg_match('/^bergfried_tls_src$/', $rules['table'] ?? '')) {
+        return;
+    }
+    $fw->registerTable($rules['table'], true, $rules['table_file']);
+    $table = '<' . $rules['table'] . '>';
+    $ports = [['443', (string)$rules['https_port'], 'HTTPS']];
+    if (!empty($rules['http'])) {
+        $ports[] = ['80', (string)$rules['http_port'], 'HTTP'];
+    }
+    foreach ($rules['interfaces'] as $intf) {
+        foreach ($ports as $port) {
+            if (!ctype_digit($port[1])) {
+                continue;
+            }
+            foreach (['inet' => '127.0.0.1', 'inet6' => '::1'] as $proto => $target) {
+                $fw->registerDestinationNatRule(250, [
+                    'interface' => $intf,
+                    'pass' => true,
+                    'ipprotocol' => $proto,
+                    'protocol' => 'tcp',
+                    'from' => $table,
+                    'to' => '(self)',
+                    'to_not' => true,
+                    'to_port' => $port[0],
+                    'target' => $target,
+                    'localport' => $port[1],
+                    'natreflection' => 'disable',
+                    'descr' => "Bergfried TLS inspection: {$port[2]} to web proxy",
+                    '#ref' => 'ui/bergfried/tls',
+                ]);
+            }
+        }
+        if (!empty($rules['block_quic'])) {
+            /* browsers fall back to TCP, which the proxy sees */
+            $fw->registerFilterRule(150000, [
+                'type' => 'block',
+                'interface' => $intf,
+                'ipprotocol' => 'inet46',
+                'protocol' => 'udp',
+                'direction' => 'in',
+                'quick' => true,
+                'from' => $table,
+                'to' => 'any',
+                'to_port' => '443',
+                'descr' => 'Bergfried TLS inspection: block QUIC',
+                '#ref' => 'ui/bergfried/tls',
+            ], null, 'bergfried');
+        }
+    }
+}
+
+/**
+ * refresh the categories that are never decrypted, once a day
+ */
+function bergfried_tls_cron()
+{
+    $jobs = [];
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_tls update', '23', '4'];
+    return $jobs;
+}

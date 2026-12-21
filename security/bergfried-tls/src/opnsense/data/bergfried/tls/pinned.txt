@@ -1,0 +1,33 @@
+# Never decrypted when "Applications with certificate pinning" is selected.
+# These clients check the server certificate against a fixed key or need an
+# untouched connection, inspection breaks them. One domain per line,
+# subdomains included. Updates welcome.
+#
+# operating system and store services
+apple.com
+icloud.com
+mzstatic.com
+itunes.apple.com
+push.apple.com
+windowsupdate.com
+update.microsoft.com
+delivery.mp.microsoft.com
+login.live.com
+login.microsoftonline.com
+android.clients.google.com
+play.googleapis.com
+mtalk.google.com
+# messengers (end-to-end encrypted anyway)
+whatsapp.com
+whatsapp.net
+signal.org
+telegram.org
+threema.ch
+wire.com
+# collaboration clients with pinned certificates
+zoom.us
+webex.com
+dropbox.com
+# browser and software updates
+aus5.mozilla.org
+update.googleapis.com

@@ -1,0 +1,9 @@
+<acl>
+    <page-firewall-bergfried-tls>
+        <name>Firewall: Bergfried: TLS inspection</name>
+        <patterns>
+            <pattern>ui/bergfried/tls</pattern>
+            <pattern>api/bergfried/tls/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-tls>
+</acl>

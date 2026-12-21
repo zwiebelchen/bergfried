@@ -1,0 +1,19 @@
+{#
+    Settings for scripts/bergfried/tls.py: TLS inspection, the interfaces
+    (to translate interface networks) and the relevant settings of the
+    Squid web proxy (os-squid).
+#}
+{% set ifaces = {} %}
+{% for key, intf in (interfaces|default({})).items() %}
+{%   if intf is mapping %}
+{%     do ifaces.update({key: {'if': intf['if']|default(''), 'ipaddr': intf.ipaddr|default(''), 'subnet': intf.subnet|default(''), 'ipaddrv6': intf.ipaddrv6|default(''), 'subnetv6': intf.subnetv6|default('')}}) %}
+{%   endif %}
+{% endfor %}
+{% set proxy = OPNsense.proxy|default({}) %}
+{% set forward = proxy.forward|default({}) %}
+{{ {'tls': OPNsense.BergfriedTls|default({}), 'interfaces': ifaces,
+    'proxy': {'installed': OPNsense.proxy is defined, 'enabled': (proxy.general|default({})).enabled|default('0'),
+              'interfaces': forward.interfaces|default(''), 'port': forward.port|default('3128'),
+              'sslbumpport': forward.sslbumpport|default('3129'), 'sslbump': forward.sslbump|default('0'),
+              'sslurlonly': forward.sslurlonly|default('0'), 'transparent': forward.transparentMode|default('0'),
+              'certificate': forward.sslcertificate|default('')}}|tojson }}

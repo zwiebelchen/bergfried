@@ -1,0 +1,116 @@
+<?php
+
+/*
+ * Copyright (C) 2026 The Bergfried Project
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ * INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+ * AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+ * OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+
+namespace OPNsense\Bergfried\Api;
+
+use OPNsense\Base\ApiMutableModelControllerBase;
+use OPNsense\Core\Backend;
+use OPNsense\Core\Config;
+
+/**
+ * TLS inspection: who is redirected to the Squid web proxy (os-squid) and
+ * what is never decrypted. SSL bump itself stays in the Squid plugin.
+ * @package OPNsense\Bergfried\Api
+ */
+class TlsController extends ApiMutableModelControllerBase
+{
+    protected static $internalModelName = 'tls';
+    protected static $internalModelClass = 'OPNsense\BergfriedTls\Tls';
+
+    const SQUID_INCLUDE = '/usr/local/etc/squid/pre-auth/30-bergfried-tls.conf';
+
+    public function reconfigureAction()
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'failed'];
+        }
+        $backend = new Backend();
+        $before = @md5_file(self::SQUID_INCLUDE);
+        $backend->configdRun('template reload OPNsense/BergfriedTls');
+        $output = trim($backend->configdRun('bergfried_tls apply'));
+        if (strpos($output, 'acl changed') !== false || $before !== @md5_file(self::SQUID_INCLUDE)) {
+            /* Squid rereads its configuration including our ACL, open connections stay */
+            $backend->configdRun('proxy reload');
+        }
+        $backend->configdRun('filter reload');
+        return ['status' => strpos($output, 'OK') === 0 ? 'ok' : 'failed', 'message' => $output];
+    }
+
+    public function statusAction()
+    {
+        $data = json_decode((new Backend())->configdRun('bergfried_tls status'), true);
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * CA certificate (public part) selected for SSL inspection in the web proxy
+     * @return string|null PEM
+     */
+    private function caCertificate()
+    {
+        $cnf = Config::getInstance()->object();
+        if (empty($cnf->OPNsense->proxy->forward->sslcertificate)) {
+            return null;
+        }
+        $refid = (string)$cnf->OPNsense->proxy->forward->sslcertificate;
+        foreach ($cnf->ca ?? [] as $ca) {
+            if ((string)$ca->refid == $refid && !empty((string)$ca->crt)) {
+                return base64_decode((string)$ca->crt);
+            }
+        }
+        return null;
+    }
+
+    public function caInfoAction()
+    {
+        $pem = $this->caCertificate();
+        if ($pem === null) {
+            return ['available' => false];
+        }
+        $x509 = openssl_x509_parse($pem);
+        return [
+            'available' => true,
+            'name' => $x509['subject']['CN'] ?? '',
+            'valid_to' => !empty($x509['validTo_time_t']) ? date('Y-m-d', $x509['validTo_time_t']) : '',
+            'sha256' => implode(':', str_split(strtoupper(openssl_x509_fingerprint($pem, 'sha256') ?: ''), 2)),
+        ];
+    }
+
+    public function caAction()
+    {
+        $pem = $this->caCertificate();
+        if ($pem === null) {
+            return ['status' => 'failed', 'message' => gettext('No CA selected in the web proxy.')];
+        }
+        $this->response->setContentType('application/x-x509-ca-cert');
+        $this->response->setRawHeader('Content-Disposition: attachment; filename=bergfried-inspection-ca.crt');
+        $this->response->setRawHeader('Pragma: no-cache');
+        $this->response->setRawHeader('Expires: 0');
+        $this->response->setContent($pem);
+    }
+}

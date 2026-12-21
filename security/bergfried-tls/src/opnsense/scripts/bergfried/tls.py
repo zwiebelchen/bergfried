@@ -1,0 +1,295 @@
+#!/usr/local/bin/python3
+"""
+    Copyright (c) 2026 The Bergfried Project
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+    THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+    INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+    AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+    OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+    SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+    INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+    ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+    POSSIBILITY OF SUCH DAMAGE.
+
+    Resolve every policy through the providers and hand the result to the
+
+    TLS inspection (os-bergfried-tls): prepare what the Squid web proxy
+    (os-squid, unmodified) and pf need.
+
+        tls.py apply    write sources table, firewall settings, no-bump list
+        tls.py update   refresh the categories of the no-bump list
+        tls.py status   print the last result
+
+    The redirect rules (rdr to the intercept ports of Squid) and the QUIC
+    block are registered by bergfried_tls_firewall() from tls_rules.json.
+"""
+import ipaddress
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib.backends.dns import NetworkResolver  # noqa: E402
+
+SETTINGS = os.environ.get('BERGFRIED_TLS_SETTINGS', '/usr/local/etc/bergfried/tls.json')
+STATE_DIR = os.environ.get('BERGFRIED_STATE_DIR', '/var/db/bergfried')
+ACL_FILE = os.environ.get('BERGFRIED_TLS_ACL', '/usr/local/etc/squid/bergfried_nobump.acl')
+DATA_DIR = os.environ.get('BERGFRIED_TLS_DATA', '/usr/local/opnsense/data/bergfried/tls')
+TABLE = 'bergfried_tls_src'
+
+
+def _csv(value):
+    return [x.strip() for x in (value or '').split(',') if x.strip()]
+
+
+def _write_atomic(filename, content):
+    os.makedirs(os.path.dirname(filename), exist_ok=True)
+    tmp = '%s.tmp' % filename
+    with open(tmp, 'w') as handle:
+        handle.write(content)
+    os.replace(tmp, filename)
+
+
+def _read(filename):
+    try:
+        with open(filename) as handle:
+            return handle.read()
+    except OSError:
+        return None
+
+
+def load_settings(filename=SETTINGS):
+    try:
+        with open(filename) as handle:
+            raw = json.load(handle) or {}
+    except (OSError, ValueError):
+        raw = {}
+    tls = raw.get('tls') or {}
+    proxy = raw.get('proxy') or {}
+    return {
+        'enabled': tls.get('enabled') == '1',
+        'legal_ack': tls.get('legal_ack') == '1',
+        'interfaces': _csv(tls.get('interfaces')),
+        'sources': _csv(tls.get('sources')),
+        'exclude_sources': _csv(tls.get('exclude_sources')),
+        'bypass_categories': _csv(tls.get('bypass_categories')),
+        'bypass_pinned': tls.get('bypass_pinned', '1') == '1',
+        'bypass_domains': [x.lower().lstrip('*.').rstrip('.') for x in _csv(tls.get('bypass_domains'))],
+        'http': tls.get('http', '1') == '1',
+        'block_quic': tls.get('block_quic', '1') == '1',
+        'interface_config': raw.get('interfaces') or {},
+        'proxy': {
+            'installed': bool(proxy.get('installed')),
+            'enabled': proxy.get('enabled') == '1',
+            'interfaces': _csv(proxy.get('interfaces')),
+            'port': str(proxy.get('port') or '3128'),
+            'sslbumpport': str(proxy.get('sslbumpport') or '3129'),
+            'sslbump': proxy.get('sslbump') == '1',
+            'sslurlonly': proxy.get('sslurlonly') == '1',
+            'transparent': proxy.get('transparent') == '1',
+            'certificate': proxy.get('certificate') or '',
+        },
+    }
+
+
+def proxy_problems(settings):
+    """ what keeps the Squid plugin from intercepting and decrypting """
+    proxy = settings['proxy']
+    if not proxy['installed']:
+        return ['the web proxy (os-squid) is not installed']
+    problems = []
+    if not proxy['enabled']:
+        problems.append('the web proxy is disabled (Services: Squid Web Proxy: Administration)')
+    if not proxy['transparent']:
+        problems.append('"Enable Transparent HTTP proxy" is off in the web proxy')
+    if not proxy['sslbump']:
+        problems.append('"Enable SSL inspection" is off in the web proxy')
+    if not proxy['certificate']:
+        problems.append('no CA selected for SSL inspection in the web proxy')
+    return problems
+
+
+def proxy_notes(settings):
+    proxy = settings['proxy']
+    notes = []
+    if proxy['sslurlonly']:
+        notes.append('"Log SNI information only" is on in the web proxy: connections are only logged, not decrypted')
+    missing = [x for x in settings['interfaces'] if x not in proxy['interfaces']]
+    if missing:
+        notes.append('the web proxy does not listen on %s: add it to its interfaces, '
+                     'otherwise Squid refuses these clients' % ', '.join(missing))
+    return notes
+
+
+def source_entries(settings, resolver):
+    """ pf table entries: sources (or the networks of the interfaces) and negated exceptions """
+    entries = []
+    notes = []
+    for value in settings['sources'] or settings['interfaces']:
+        resolved = resolver.resolve(value)
+        if resolved is None:
+            notes.append('source "%s" can not be translated' % value)
+            continue
+        entries.extend(resolved)
+    for value in settings['exclude_sources']:
+        resolved = resolver.resolve(value)
+        if resolved is None:
+            notes.append('exception "%s" can not be translated' % value)
+            continue
+        entries.extend('!%s' % x for x in resolved)
+    seen = set()
+    result = []
+    for entry in entries:
+        if entry not in seen:
+            seen.add(entry)
+            result.append(entry)
+    return result, notes
+
+
+def _valid_domain(value):
+    return bool(value) and len(value) < 254 and all(c.isalnum() or c in '.-_' for c in value) and '.' in value
+
+
+def bypass_list(settings, providers=None, update=False):
+    """ domains never decrypted, as ssl::server_name entries (".example.com") """
+    domains = set()
+    notes = []
+    if settings['bypass_pinned']:
+        try:
+            with open(os.path.join(DATA_DIR, 'pinned.txt')) as handle:
+                domains.update(x.strip().lower() for x in handle if x.strip() and not x.startswith('#'))
+        except OSError:
+            notes.append('list of applications with certificate pinning missing')
+    domains.update(settings['bypass_domains'])
+    if settings['bypass_categories']:
+        provider = (providers or {}).get('category')
+        if provider is None:
+            notes.append('categories need os-bergfried-webfilter, they are not excluded')
+        else:
+            for key in settings['bypass_categories']:
+                if update and hasattr(provider, 'store'):
+                    # same download (and minimum interval) as for category policies
+                    module = sys.modules[type(provider).__module__]
+                    provider.store.refresh(key, module.URL % key, module.parse_ut1(key))
+                resolution = provider.resolve(key)
+                if resolution is None:
+                    notes.append('unknown category %s' % key)
+                    continue
+                notes.extend(resolution.warnings)
+                for item in resolution.domain_files:
+                    try:
+                        with open(item['path']) as handle:
+                            domains.update(x.strip().lower().lstrip('*.') for x in handle if x.strip())
+                    except OSError:
+                        notes.append('unable to read category %s' % key)
+    entries = sorted(x for x in domains if _valid_domain(x))
+    # ".example.com" covers example.com and all subdomains; drop entries already covered
+    covered = set(entries)
+    result = []
+    for entry in entries:
+        parts = entry.split('.')
+        if any('.'.join(parts[i:]) in covered for i in range(1, len(parts) - 1)):
+            continue
+        result.append('.' + entry)
+    return result, notes
+
+
+def load_category_provider():
+    try:
+        from lib.providers import load_providers
+        return load_providers({'policies': [], 'extensions': {}}, STATE_DIR)
+    except Exception:  # core without providers package
+        return {}
+
+
+def apply(settings, resolver=None, providers=None, update=False):
+    resolver = resolver or NetworkResolver(settings['interface_config'])
+    problems = []
+    notes = []
+    if settings['enabled'] and not settings['legal_ack']:
+        problems.append('confirm the legal notes on the settings page first')
+    if settings['enabled']:
+        problems += proxy_problems(settings)
+        notes += proxy_notes(settings)
+        if not settings['interfaces']:
+            problems.append('select at least one interface')
+    entries, source_notes = source_entries(settings, resolver) if settings['enabled'] else ([], [])
+    notes += source_notes
+    if settings['enabled'] and not [x for x in entries if not x.startswith('!')]:
+        problems.append('no network to inspect')
+    active = settings['enabled'] and not problems
+
+    acl, acl_notes = bypass_list(settings, providers if providers is not None else load_category_provider(),
+                                 update) if settings['enabled'] else ([], [])
+    notes += acl_notes
+    acl_content = '# AUTOGENERATED by Bergfried, DO NOT EDIT\n' + ''.join('%s\n' % x for x in acl)
+    acl_changed = _read(ACL_FILE) != acl_content
+    if acl_changed:
+        _write_atomic(ACL_FILE, acl_content)
+
+    table_file = os.path.join(STATE_DIR, 'tls_src.txt')
+    _write_atomic(table_file, ''.join('%s\n' % x for x in entries))
+    rules = {
+        'active': active,
+        'table': TABLE,
+        'table_file': table_file,
+        'interfaces': settings['interfaces'] if active else [],
+        'https_port': settings['proxy']['sslbumpport'],
+        'http_port': settings['proxy']['port'],
+        'http': settings['http'],
+        'block_quic': settings['block_quic'],
+    }
+    rules_file = os.path.join(STATE_DIR, 'tls_rules.json')
+    rules_content = json.dumps(rules, indent=2)
+    rules_changed = _read(rules_file) != rules_content
+    if rules_changed:
+        _write_atomic(rules_file, rules_content)
+    status = {
+        'updated': time.strftime('%Y-%m-%d %H:%M:%S'),
+        'enabled': settings['enabled'],
+        'active': active,
+        'problems': problems,
+        'notes': notes,
+        'sources': len([x for x in entries if not x.startswith('!')]),
+        'exceptions': len([x for x in entries if x.startswith('!')]),
+        'bypass': len(acl),
+        'acl_changed': acl_changed,
+        'rules_changed': rules_changed,
+    }
+    _write_atomic(os.path.join(STATE_DIR, 'tls_status.json'), json.dumps(status, indent=2))
+    return status
+
+
+def main(argv):
+    command = argv[1] if len(argv) > 1 else 'status'
+    if command in ('apply', 'update'):
+        status = apply(load_settings(), update=(command == 'update'))
+        print('OK %s, %d sources, %d sites not decrypted%s%s' % (
+            'active' if status['active'] else 'inactive', status['sources'], status['bypass'],
+            ', acl changed' if status['acl_changed'] else '', ', rules changed' if status['rules_changed'] else ''))
+        for line in status['problems'] + status['notes']:
+            print('NOTE %s' % line)
+        return 0
+    if command == 'status':
+        print(_read(os.path.join(STATE_DIR, 'tls_status.json')) or '{}')
+        return 0
+    print('ERROR unknown command %s' % command)
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
