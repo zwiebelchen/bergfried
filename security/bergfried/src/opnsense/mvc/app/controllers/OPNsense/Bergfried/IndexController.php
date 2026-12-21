@@ -42,9 +42,4 @@ class IndexController extends \OPNsense\Base\IndexController
         $this->view->formAdblock = $this->getForm('adblock');
         $this->view->pick('OPNsense/Bergfried/index');
     }
-
-    public function reportAction()
-    {
-        $this->view->pick('OPNsense/Bergfried/report');
-    }
 }
