@@ -47,7 +47,7 @@ function bergfried_encdns_services()
     $services[] = [
         'description' => gettext('Encrypted DNS (DoT/DoH/DoQ)'),
         'configd' => [
-            'restart' => ['bergfried_encdns restart'],
+            'restart' => ['bergfried_encdns apply'],
             'start' => ['bergfried_encdns start'],
             'stop' => ['bergfried_encdns stop'],
         ],
@@ -101,4 +101,19 @@ function bergfried_encdns_firewall($fw)
             );
         }
     }
+}
+
+/**
+ * HA: synchronise the encrypted DNS settings, the certificate comes with the core "certs" section
+ */
+function bergfried_encdns_xmlrpc_sync()
+{
+    $result = [];
+    $result[] = [
+        'description' => gettext('Bergfried encrypted DNS (DoT/DoH/DoQ)'),
+        'section' => 'OPNsense.BergfriedEncDns',
+        'id' => 'bergfried_encdns',
+        'services' => ['dnsdist'],
+    ];
+    return $result;
 }

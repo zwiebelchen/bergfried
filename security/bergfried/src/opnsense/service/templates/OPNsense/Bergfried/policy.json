@@ -20,4 +20,5 @@
 {% endfor %}
 {{ {'bergfried': OPNsense.Bergfried|default({}), 'interfaces': ifaces,
     'extensions': extensions,
+    'schedules': (schedules|default({})).schedule|default([]),
     'ids': {'enabled': ids.enabled|default('0'), 'mode': ids.mode|default('pcap'), 'interfaces': ids.interfaces|default('')}}|tojson }}

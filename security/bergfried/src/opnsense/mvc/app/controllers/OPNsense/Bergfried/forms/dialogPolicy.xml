@@ -49,6 +49,12 @@
         <help>Remote side of the connection. Lists custom objects and everything provided by installed Bergfried plugins (countries, services, applications, categories).</help>
     </field>
     <field>
+        <id>policy.schedule</id>
+        <label>Schedule</label>
+        <type>dropdown</type>
+        <help>Only enforce this policy at the times of a schedule (Firewall: Schedules), e.g. block social media during working hours. Checked every 15 minutes.</help>
+    </field>
+    <field>
         <id>policy.log</id>
         <label>Log</label>
         <type>checkbox</type>

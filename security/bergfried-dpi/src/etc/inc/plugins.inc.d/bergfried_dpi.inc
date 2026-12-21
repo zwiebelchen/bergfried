@@ -94,3 +94,18 @@ function bergfried_dpi_firewall($fw)
         $fw->registerFilterRule($priority, $item['rule'], null, 'bergfried');
     }
 }
+
+/**
+ * HA: synchronise the settings, the Bergfried policies service applies them
+ */
+function bergfried_dpi_xmlrpc_sync()
+{
+    $result = [];
+    $result[] = [
+        'description' => gettext('Bergfried deep packet inspection'),
+        'section' => 'OPNsense.BergfriedDpi',
+        'id' => 'bergfried_dpi',
+        'services' => ['bergfried'],
+    ];
+    return $result;
+}

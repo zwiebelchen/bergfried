@@ -48,6 +48,10 @@
                         (row.layers ? row.layers.split(',') : []).forEach(function (layer) {
                             html += ' <span class="label label-default">' + $('<div/>').text(layer).html() + '</span>';
                         });
+                        if (row.inactive) {
+                            html += ' <i class="fa fa-fw fa-clock-o text-muted" data-toggle="tooltip" ' +
+                                'title="' + $('<div/>').text(row.inactive).html() + '"></i>';
+                        }
                         if (row.warnings) {
                             html += ' <i class="fa fa-fw fa-exclamation-triangle text-warning" data-toggle="tooltip" ' +
                                 'title="' + $('<div/>').text(row.warnings).html() + '"></i>';
@@ -247,6 +251,7 @@
                 <th data-column-id="network" data-type="string">{{ lang._('Local network') }}</th>
                 <th data-column-id="selectors" data-type="string">{{ lang._('Selection') }}</th>
                 <th data-column-id="entries" data-width="10em" data-type="string" data-formatter="warnings" data-sortable="false">{{ lang._('Entries') }}</th>
+                <th data-column-id="schedule" data-type="string">{{ lang._('Schedule') }}</th>
                 <th data-column-id="description" data-type="string">{{ lang._('Description') }}</th>
                 <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Commands') }}</th>
             </tr>

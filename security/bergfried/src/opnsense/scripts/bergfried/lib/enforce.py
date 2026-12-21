@@ -73,6 +73,7 @@ def virtual_policy(enforce):
         'log': True,
         'description': 'DNS enforcement',
         'origin': 'enforce',
+        'schedule': '',
     }
 
 

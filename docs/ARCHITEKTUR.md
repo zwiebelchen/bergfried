@@ -215,6 +215,36 @@ dort und können wie andere Regeln angesehen werden.
 Grenze: Mit ECH ist der echte Servername verschlüsselt; dagegen hilft die
 geplante QUIC/ECH/DoH-Kontrolle.
 
+## Zeitpläne (lib/schedule.py)
+
+Feld `schedule` einer Policy = Name eines Zeitplans aus *Firewall ▸
+Schedules* (`FieldTypes/ScheduleField.php`). Das Template rendert die
+Zeitpläne mit; `is_active()` ist eine Nachbildung von
+`filter_get_time_based_rule_status()` (Wochentage 1–7 oder Tag/Monat-Paare,
+Uhrzeit von–bis, Ende exklusiv). Außerhalb des Zeitplans behandelt der
+Compiler die Policy als deaktiviert – für jedes Backend gleich – und
+vermerkt `inactive` im Status. Unbekannte Zeitpläne gelten wie in OPNsense
+als „immer“ (mit Warnung).
+
+Cron (nur wenn eine aktive Policy einen Zeitplan hat): Minute 1, 16, 31, 46
+`configctl bergfried schedule`. Das vergleicht den aktuellen Zustand mit
+`schedule_state` aus `status.json` und ruft nur bei einer Änderung
+`apply` auf (kompilieren, Filter-Reload, ggf. DNSBL, Suricata, dnsdist).
+
+## Hochverfügbarkeit
+
+| Plugin | Sync-Abschnitt | Dienst auf dem Backup |
+|---|---|---|
+| os-bergfried | `OPNsense.Bergfried` | `bergfried` → `configctl bergfried apply` |
+| os-bergfried-dpi | `OPNsense.BergfriedDpi` | `bergfried` (der Compiler startet `bergfried-dpid`) |
+| os-bergfried-tls | `OPNsense.BergfriedTls` | `bergfried_tls` → Template, `tls.py apply`, Proxy- und Filter-Reload |
+| os-bergfried-encdns | `OPNsense.BergfriedEncDns` | `dnsdist` → `encdns_apply.php` (Zertifikat exportieren, Template, Prüfung, Neustart) |
+| os-geoblock | `OPNsense.GeoBlock` | eigener Dienst |
+
+Zertifikate, Zeitpläne und Aliase synchronisiert OPNsense selbst
+(Abschnitte *Certificates*, *Schedules*, *Aliases*). Die Pseudo-Dienste
+haben `nocheck`, sie haben keinen Prozess.
+
 ## DNS erzwingen (lib/enforce.py)
 
 Einstellungen unter `//OPNsense/Bergfried/enforce`, Reiter *DNS enforcement*.

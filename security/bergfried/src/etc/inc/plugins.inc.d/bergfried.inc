@@ -211,5 +211,63 @@ function bergfried_cron()
 {
     $jobs = [];
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried update', '17'];
+    if (bergfried_has_schedule()) {
+        /* same times as OPNsense uses for scheduled firewall rules */
+        $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried schedule', '1,16,31,46'];
+    }
     return $jobs;
+}
+
+/**
+ * @return bool an enabled policy uses a schedule
+ */
+function bergfried_has_schedule()
+{
+    $cnf = \OPNsense\Core\Config::getInstance()->object();
+    if (!isset($cnf->OPNsense->Bergfried->policies)) {
+        return false;
+    }
+    foreach ($cnf->OPNsense->Bergfried->policies->children() as $policy) {
+        if ((string)$policy->enabled == '1' && (string)$policy->schedule !== '') {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * "Bergfried policies" as a service: HA sync restarts it on the backup node,
+ * which renders, compiles and reloads everything
+ */
+function bergfried_services()
+{
+    $services = [];
+    $cnf = \OPNsense\Core\Config::getInstance()->object();
+    if (isset($cnf->OPNsense->Bergfried->general) && (string)$cnf->OPNsense->Bergfried->general->enabled == '1') {
+        $services[] = [
+            'description' => gettext('Bergfried policies'),
+            'configd' => [
+                'restart' => ['bergfried apply'],
+                'start' => ['bergfried apply'],
+            ],
+            'nocheck' => true,
+            'name' => 'bergfried',
+        ];
+    }
+    return $services;
+}
+
+/**
+ * HA: synchronise policies, objects and settings of Bergfried
+ */
+function bergfried_xmlrpc_sync()
+{
+    $result = [];
+    $result[] = [
+        'description' => gettext('Bergfried policies'),
+        'section' => 'OPNsense.Bergfried',
+        'id' => 'bergfried',
+        'services' => ['bergfried'],
+    ];
+    return $result;
 }

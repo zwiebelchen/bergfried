@@ -14,7 +14,7 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Stand |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Modell, Objekte, Compiler, pf-, DNS- und TLS/QUIC-Backend (Suricata), Werbefilter-Reiter, DNS-Erzwingung, Dashboard und Lobby-Widget | 0.9 (Entwicklung) |
+| `security/bergfried` | `os-bergfried` | Policy-Modell, Objekte, Compiler, pf-, DNS- und TLS/QUIC-Backend (Suricata), Werbefilter-Reiter, DNS-Erzwingung, Zeitpläne, HA-Sync, Dashboard und Lobby-Widget | 0.10 (Entwicklung) |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | Application Control: 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI | 0.2 (Entwicklung) |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`) und 33 Kategorien (`dpicat:`), z. B. BitTorrent, WireGuard, OpenVPN, Tor; pf blockiert die Gegenstelle | 0.1 (Entwicklung) |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump): Umleitung nur für ausgewählte Netze, QUIC-Sperre, nie entschlüsselt werden Banken, Updates, Apps mit Certificate Pinning; CA-Download mit Anleitung, Rechtshinweise | 0.1 (Entwicklung) |
@@ -22,7 +22,24 @@ using unmodified upstream software only.*
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | Webfilter: UT1-Kategorien (`category:`) und Werbe-/Tracking-Listen von HaGeZi (`ads:`), durchgesetzt per DNS | 0.1 (Entwicklung) |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Dashboard-Widget „Access map“ | 1.1 (Entwicklung); liefert Länder als `country:`-Selektoren für Bergfried, funktioniert auch allein |
 
-Als Nächstes: Zeitpläne, HA-Sync, AD-Benutzer und -Gruppen.
+Als Nächstes: AD-Benutzer und -Gruppen.
+
+### Zeitpläne
+
+Jede Policy kann einen Zeitplan aus *Firewall ▸ Schedules* bekommen (z. B.
+„Social Media sperren während der Arbeitszeit“). Bergfried wertet ihn genauso
+aus wie OPNsense bei eigenen Regeln und prüft alle 15 Minuten
+(`configctl bergfried schedule`); nur wenn ein Zeitplan beginnt oder endet,
+wird neu kompiliert und geladen – für alle Schichten (pf, DNS, TLS/QUIC, DPI).
+
+### Hochverfügbarkeit (CARP/HA)
+
+Alle Bergfried-Plugins melden sich bei *System ▸ High Availability* zur
+Synchronisation an (Policies, Objekte, Einstellungen von Core, DPI,
+TLS-Inspection, verschlüsseltem DNS, GeoBlock). Auf dem Backup-Knoten wendet
+der Dienst „Bergfried policies“ (bzw. „Bergfried TLS inspection“,
+„Encrypted DNS“) die Einstellungen danach vollständig an; Listen lädt jeder
+Knoten selbst herunter.
 
 ### DNS erzwingen (Reiter „DNS enforcement“)
 

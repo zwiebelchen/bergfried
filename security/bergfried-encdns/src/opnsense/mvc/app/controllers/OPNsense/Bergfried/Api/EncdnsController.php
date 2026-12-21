@@ -30,7 +30,6 @@ namespace OPNsense\Bergfried\Api;
 
 use OPNsense\Base\ApiMutableModelControllerBase;
 use OPNsense\Core\Backend;
-use OPNsense\Trust\Store;
 
 /**
  * Encrypted DNS (DoT, DoH, DoQ) with dnsdist in front of Unbound
@@ -41,61 +40,17 @@ class EncdnsController extends ApiMutableModelControllerBase
     protected static $internalModelName = 'encdns';
     protected static $internalModelClass = 'OPNsense\BergfriedEncDns\EncDns';
 
-    const CERT_FILE = '/usr/local/etc/dnsdist/bergfried.crt';
-    const KEY_FILE = '/usr/local/etc/dnsdist/bergfried.key';
-    const UNBOUND_INCLUDE = '/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf';
-
-    /**
-     * write certificate (with chain) and key for dnsdist
-     * @return string|null error
-     */
-    private function exportCertificate()
-    {
-        $mdl = $this->getModel();
-        $cert = Store::getCertificate((string)$mdl->certificate);
-        if (empty($cert) || empty($cert['crt']) || empty($cert['prv'])) {
-            return gettext('The selected certificate or its private key is missing.');
-        }
-        @mkdir(dirname(self::CERT_FILE), 0755, true);
-        $chain = $cert['crt'] . (!empty($cert['ca']['crt']) ? "\n" . $cert['ca']['crt'] : '');
-        file_put_contents(self::CERT_FILE, $chain . "\n");
-        file_put_contents(self::KEY_FILE, $cert['prv'] . "\n");
-        foreach ([self::CERT_FILE, self::KEY_FILE] as $filename) {
-            chmod($filename, 0640);
-            if (function_exists('posix_getgrnam') && posix_getgrnam('_dnsdist') !== false) {
-                chgrp($filename, '_dnsdist');
-            }
-        }
-        return null;
-    }
-
     public function reconfigureAction()
     {
         if (!$this->request->isPost()) {
             return ['status' => 'failed'];
         }
-        $mdl = $this->getModel();
-        $backend = new Backend();
-        $enabled = (string)$mdl->enabled == '1';
-        $before = @md5_file(self::UNBOUND_INCLUDE);
-
-        if ($enabled && ($error = $this->exportCertificate()) !== null) {
-            return ['status' => 'failed', 'message' => $error];
+        /* same script as the HA sync uses on the backup node */
+        $output = trim((new Backend())->configdRun('bergfried_encdns apply'));
+        if (strpos($output, 'OK') === 0) {
+            return ['status' => 'ok'];
         }
-        $backend->configdRun('template reload OPNsense/BergfriedEncDns');
-        if ($enabled) {
-            $check = trim($backend->configdRun('bergfried_encdns check'));
-            if (stripos($check, 'Configuration') === false || stripos($check, 'OK') === false) {
-                return ['status' => 'failed', 'message' => $check];
-            }
-        }
-        /* the PROXY protocol port of Unbound is part of its configuration, restart only when it changed */
-        if ($before !== @md5_file(self::UNBOUND_INCLUDE)) {
-            $backend->configdRun('unbound restart');
-        }
-        $backend->configdRun($enabled ? 'bergfried_encdns restart' : 'bergfried_encdns stop');
-        $backend->configdRun('filter reload');
-        return ['status' => 'ok'];
+        return ['status' => 'failed', 'message' => preg_replace('/^ERROR /', '', $output)];
     }
 
     public function statusAction()

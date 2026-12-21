@@ -43,6 +43,7 @@ from .backends.pf import PfBackend
 from .backends.dns import DnsBackend, NetworkResolver
 from .backends.sni import SniBackend
 from .enforce import compile_enforce
+from .schedule import is_active
 from . import backends as backends_pkg
 
 
@@ -83,9 +84,24 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
 
     resolutions = {}
     warnings = {}
+    schedule_state = {}
+    outside = {}
     for item in policy['policies']:
         if not item['enabled']:
             continue
+        if item.get('schedule'):
+            timeranges = policy['schedules'].get(item['schedule'])
+            if timeranges is None:
+                # like OPNsense: an unknown schedule leaves the rule in place
+                schedule_state[item['uuid']] = True
+                item.setdefault('_notes', []).append('schedule "%s" does not exist, always enforced' % item['schedule'])
+            else:
+                schedule_state[item['uuid']] = is_active(timeranges)
+                if not schedule_state[item['uuid']]:
+                    # outside its times the policy is treated as disabled by every backend
+                    outside[item['uuid']] = item['schedule']
+                    item['enabled'] = False
+                    continue
         resolution = Resolution()
         problems = []
         for selector in item['selectors']:
@@ -100,6 +116,7 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
                 continue
             resolution.update(resolved)
         problems.extend(resolution.warnings)
+        problems.extend(item.get('_notes', []))
         resolutions[item['uuid']] = resolution
         warnings[item['uuid']] = problems
 
@@ -157,8 +174,12 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
             'warnings': notes
         }
 
+    for uuid, name in outside.items():
+        per_policy[uuid] = {'entries': 0, 'layers': [], 'warnings': [], 'inactive': 'outside schedule %s' % name}
+
     status = {
         'compiled': time.strftime('%Y-%m-%d %H:%M:%S'),
+        'schedule_state': schedule_state,
         'enabled': policy['enabled'],
         'active': len(resolutions),
         'entries': sum(x['entries'] for x in per_policy.values()),

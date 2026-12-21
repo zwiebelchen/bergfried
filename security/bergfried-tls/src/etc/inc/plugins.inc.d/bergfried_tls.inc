@@ -110,3 +110,36 @@ function bergfried_tls_cron()
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_tls update', '23', '4'];
     return $jobs;
 }
+
+/**
+ * "Bergfried TLS inspection" as a service, so the HA sync applies it on the backup node
+ */
+function bergfried_tls_services()
+{
+    $services = [];
+    $cnf = \OPNsense\Core\Config::getInstance()->object();
+    if (isset($cnf->OPNsense->BergfriedTls) && (string)$cnf->OPNsense->BergfriedTls->enabled == '1') {
+        $services[] = [
+            'description' => gettext('Bergfried TLS inspection'),
+            'configd' => [
+                'restart' => ['bergfried_tls reconfigure'],
+                'start' => ['bergfried_tls reconfigure'],
+            ],
+            'nocheck' => true,
+            'name' => 'bergfried_tls',
+        ];
+    }
+    return $services;
+}
+
+function bergfried_tls_xmlrpc_sync()
+{
+    $result = [];
+    $result[] = [
+        'description' => gettext('Bergfried TLS inspection'),
+        'section' => 'OPNsense.BergfriedTls',
+        'id' => 'bergfried_tls',
+        'services' => ['bergfried_tls'],
+    ];
+    return $result;
+}

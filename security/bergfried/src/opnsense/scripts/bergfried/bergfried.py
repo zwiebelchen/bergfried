@@ -30,9 +30,12 @@
       update   refresh provider data and replace live pf tables
       status   print the last compiler status
       report   dashboard data for the last <hours> hours (default 24)
+      apply    render, compile and reload everything (after a HA sync)
+      schedule apply when a policy schedule started or ended (cron)
 """
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -41,6 +44,49 @@ from lib import POLICY_FILE, STATE_DIR  # noqa: E402
 from lib.compiler import compile_policy  # noqa: E402
 from lib.config import load_policy  # noqa: E402
 from lib.report import dns_report, dpi_report, pf_report  # noqa: E402
+from lib.schedule import is_active  # noqa: E402
+
+CONFIGCTL = '/usr/local/sbin/configctl'
+
+
+def configctl(*args):
+    return subprocess.run([CONFIGCTL] + list(args), capture_output=True, text=True).stdout.strip()
+
+
+def read_status():
+    try:
+        with open(os.path.join(STATE_DIR, 'status.json')) as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return {}
+
+
+def schedule_state(policy):
+    """ {uuid: active} of enabled policies with an existing schedule """
+    result = {}
+    for item in policy['policies']:
+        if item['enabled'] and item.get('schedule'):
+            timeranges = policy['schedules'].get(item['schedule'])
+            result[item['uuid']] = True if timeranges is None else is_active(timeranges)
+    return result
+
+
+def apply(render=True):
+    """ same steps as Apply in the GUI (Api/ServiceController) """
+    if render:
+        configctl('template', 'reload', 'OPNsense/Bergfried')
+    status, backend = compile_policy(POLICY_FILE, STATE_DIR)
+    if 'enforce' in status.get('changed', []):
+        encdns = load_policy(POLICY_FILE)['extensions'].get('BergfriedEncDns') or {}
+        if str(encdns.get('enabled', '0')) == '1':
+            configctl('template', 'reload', 'OPNsense/BergfriedEncDns')
+            configctl('bergfried_encdns', 'restart')
+    configctl('filter', 'reload')
+    if status['dns_changed']:
+        configctl('unbound', 'dnsbl')
+    if status['sni_changed']:
+        configctl('ids', 'reload')
+    return status
 
 
 def report(hours):
@@ -95,6 +141,19 @@ def main(argv):
             ', sni changed' if status['sni_changed'] else '',
             ''.join(', %s changed' % x for x in status.get('changed', []))
         ))
+        return 0
+    if command in ('apply', 'schedule'):
+        if command == 'schedule':
+            current = schedule_state(load_policy(POLICY_FILE))
+            if current == read_status().get('schedule_state', {}):
+                print('OK schedules unchanged')
+                return 0
+        try:
+            status = apply(render=(command == 'apply'))
+        except Exception as exc:
+            print('ERROR %s' % exc)
+            return 1
+        print('OK %d policies, %d entries applied' % (status['active'], status['entries']))
         return 0
     if command == 'report':
         try:

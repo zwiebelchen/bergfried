@@ -29,6 +29,8 @@
 """
 import json
 
+from .schedule import parse_schedules
+
 
 def _as_list(value):
     if value is None:
@@ -77,7 +79,9 @@ def load_policy(filename):
     interfaces = {}
     ids = {}
     extensions = {}
+    schedules = []
     if 'bergfried' in raw or 'interfaces' in raw:
+        schedules = raw.get('schedules') or []
         interfaces = raw.get('interfaces') or {}
         ids = raw.get('ids') or {}
         extensions = raw.get('extensions') or {}
@@ -99,6 +103,7 @@ def load_policy(filename):
             'interfaces': _csv(ids.get('interfaces')),
         },
         'enforce': _enforce(raw.get('enforce') or {}),
+        'schedules': parse_schedules(schedules),
         'objects': {},
         'policies': []
     }
@@ -133,6 +138,7 @@ def load_policy(filename):
             'log': _bool(policy.get('log'), True),
             'description': policy.get('description') or '',
             'origin': policy.get('origin') or '',
+            'schedule': policy.get('schedule') or '',
         })
     from .enforce import virtual_policy
     virtual = virtual_policy(result['enforce'])
