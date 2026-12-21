@@ -187,8 +187,18 @@ Voraussetzung: `os-bergfried-appcontrol`, Clients nutzen Unbound als DNS.
 3. Test vom Client: `nslookup www.tiktok.com` → `0.0.0.0`, wenn TikTok
    gesperrt ist.
 
-Hinweis: Apps, die eigenes DNS (DoH) mitbringen, umgehen die DNS-Schicht noch;
-das schließen die geplanten Schichten SNI und „DNS erzwingen“.
+**Zusätzlich über TLS/QUIC sperren** (wirkt auch, wenn ein Gerät einen anderen
+DNS-Server nutzt):
+
+1. *Services ▸ Intrusion Detection ▸ Administration*: **Enabled**, Modus
+   **IPS (netmap)**, Interfaces: die internen (z. B. LAN). Apply.
+2. *Firewall ▸ Bergfried ▸ Settings*: **TLS/QUIC layer (Suricata)**. Apply.
+3. In der Policy-Liste zeigt die Spalte *Entries* jetzt `dns` und `sni`.
+   Die Regeln stehen unter *Services ▸ Intrusion Detection ▸ Rules*
+   (Regelsatz `bergfried.rules`), Treffer unter *Alerts*.
+
+Noch offen: Apps mit verschlüsseltem Client-Hello (ECH) – dafür kommt die
+QUIC/ECH/DoH-Kontrolle.
 
 ## Webfilter-Kategorien
 

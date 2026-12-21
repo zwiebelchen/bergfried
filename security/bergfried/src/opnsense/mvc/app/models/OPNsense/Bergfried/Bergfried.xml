@@ -16,6 +16,10 @@
                 <Default>1</Default>
                 <Required>Y</Required>
             </log_default>
+            <sni_layer type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </sni_layer>
             <dns_forwarders type="NetworkField">
                 <AsList>Y</AsList>
                 <FieldSeparator>,</FieldSeparator>

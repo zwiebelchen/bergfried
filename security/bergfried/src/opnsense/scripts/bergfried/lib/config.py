@@ -59,8 +59,10 @@ def load_policy(filename):
     except FileNotFoundError:
         raw = {}
     interfaces = {}
+    ids = {}
     if 'bergfried' in raw or 'interfaces' in raw:
         interfaces = raw.get('interfaces') or {}
+        ids = raw.get('ids') or {}
         raw = raw.get('bergfried') or {}
     general = raw.get('general') or {}
     result = {
@@ -70,6 +72,12 @@ def load_policy(filename):
         'dns_forwarders': _csv(general.get('dns_forwarders')),
         'allowlist': [x.lower() for x in _csv(general.get('allowlist'))],
         'interfaces': interfaces,
+        'sni_layer': _bool(general.get('sni_layer'), False),
+        'ids': {
+            'enabled': _bool(ids.get('enabled')),
+            'mode': ids.get('mode') or 'pcap',
+            'interfaces': _csv(ids.get('interfaces')),
+        },
         'objects': {},
         'policies': []
     }

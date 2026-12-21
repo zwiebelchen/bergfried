@@ -54,6 +54,10 @@ class ServiceController extends ApiControllerBase
             /* Unbound's DNSBL loads bergfried_bl.py, rebuilding may take a while for large lists */
             $backend->configdRun('unbound dnsbl', true);
         }
+        if (strpos($output, 'sni changed') !== false) {
+            /* installs bergfried.rules like any local ruleset and reloads Suricata (USR2) */
+            $backend->configdRun('ids reload', true);
+        }
         return ['status' => strpos($output, 'OK') === 0 ? 'ok' : 'failed', 'output' => $output];
     }
 

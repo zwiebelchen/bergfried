@@ -61,4 +61,5 @@ class Provider(BaseProvider):
             'count': count,
             'name': 'app:%s' % key,
             'version': int(os.path.getmtime(path)),
+            'sni': True,              # small enough for the TLS/QUIC layer
         }])

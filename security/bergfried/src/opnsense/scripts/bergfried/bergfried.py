@@ -87,8 +87,11 @@ def main(argv):
         if command == 'update' and status['dns_changed']:
             # list contents changed: let the DNSBL of Unbound reload
             os.system('/usr/local/sbin/configctl -d unbound dnsbl > /dev/null')
-        print('OK %d policies, %d entries%s' % (
-            status['active'], status['entries'], ', dns changed' if status['dns_changed'] else ''
+        if command == 'update' and status['sni_changed']:
+            os.system('/usr/local/sbin/configctl -d ids reload > /dev/null')
+        print('OK %d policies, %d entries%s%s' % (
+            status['active'], status['entries'], ', dns changed' if status['dns_changed'] else '',
+            ', sni changed' if status['sni_changed'] else ''
         ))
         return 0
     if command == 'report':

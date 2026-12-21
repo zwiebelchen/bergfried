@@ -34,7 +34,8 @@ import time
 from .config import load_policy
 from .providers import Resolution, load_providers
 from .backends.pf import PfBackend
-from .backends.dns import DnsBackend
+from .backends.dns import DnsBackend, NetworkResolver
+from .backends.sni import SniBackend
 
 
 def _write_status(state_dir, status):
@@ -80,18 +81,23 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
 
     backend = PfBackend(state_dir)
     pf_status = backend.compile(policy, resolutions)
-    dns_status, dns_changed = DnsBackend(state_dir, dns_resolver).compile(policy, resolutions)
+    resolver = dns_resolver or NetworkResolver(policy.get('interfaces'))
+    dns_status, dns_changed = DnsBackend(state_dir, resolver).compile(policy, resolutions)
+    sni_status, sni_changed = SniBackend().compile(policy, resolutions, resolver)
 
     per_policy = {}
     for uuid, problems in warnings.items():
         pf_item = pf_status.get(uuid, {'entries': 0, 'warnings': []})
         dns_item = dns_status.get(uuid, {'entries': 0, 'warnings': []})
+        sni_item = sni_status.get(uuid, {'entries': 0, 'warnings': []})
         layers = []
         if pf_item['entries']:
             layers.append('pf')
         if dns_item['entries']:
             layers.append('dns')
-        notes = list(problems) + dns_item['warnings']
+        if sni_item['entries']:
+            layers.append('sni')
+        notes = list(problems) + dns_item['warnings'] + sni_item['warnings']
         if not layers and not resolutions[uuid].domain_count():
             notes += pf_item['warnings']
         elif not layers:
@@ -109,6 +115,7 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
         'entries': sum(x['entries'] for x in per_policy.values()),
         'providers': sorted(providers),
         'dns_changed': dns_changed,
+        'sni_changed': sni_changed,
         'policies': per_policy
     }
     _write_status(state_dir, status)

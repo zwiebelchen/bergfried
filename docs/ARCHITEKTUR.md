@@ -30,7 +30,7 @@ Dabei gelten drei Regeln:
         │  Backends übersetzen in die Engines:             │
         │   pf       Tabellen + Filterregeln   (v0.1)      │
         │   dns      Domains über DNSBL/Unbound (v0.4)     │
-        │   suricata SNI/JA4/App-Layer         (geplant)   │
+        │   sni      TLS/QUIC-SNI über Suricata (v0.7)     │
         └──────────────────────────────────────────────────┘
                         │
                         ▼
@@ -167,6 +167,30 @@ Der Reiter *Ad blocking* pflegt eine normale Policy „Ad blocking“
 (`origin = adblock`) mit der gewählten HaGeZi-Stufe und Extras sowie die
 gemeinsame Liste erlaubter Domains. Die Policy bleibt in der Policy-Liste
 sichtbar und kann dort auch bearbeitet werden.
+
+## TLS/QUIC-Schicht (Suricata)
+
+Einstellung *TLS/QUIC layer (Suricata)*. Bergfried schreibt Regeln auf den
+Servernamen (SNI) von TLS- und QUIC-Verbindungen nach
+`/usr/local/etc/suricata/rules/bergfried.rules`. Die Intrusion Detection von
+OPNsense installiert die Datei wie jeden lokalen Regelsatz
+(`configctl ids reload`, Suricata lädt per USR2 neu); die Regeln erscheinen
+dort und können wie andere Regeln angesehen werden.
+
+- Nur Outbound-Policies mit Domains aus Objekten und Anwendungen (Listen mit
+  `sni`-Kennung); Werbe- und Kategorielisten bleiben bei der DNS-Schicht.
+- `block` → `drop`, `reject` → `reject`; Quellnetz wie bei der DNS-Schicht.
+- Erlaubte Domains und Pass-Policies werden zu `pass`-Regeln.
+- `*.example.com` → `tls.sni; dotprefix; content:".example.com"; endswith;`
+- Stabile SIDs (3.000.000.000 + Hash), damit Einstellungen in der IDS-GUI
+  erhalten bleiben. Obergrenze 40.000 Regeln.
+- Voraussetzung: Intrusion Detection aktiv, **IPS-Modus (netmap)** auf den
+  internen Interfaces. Sonst warnt die Policy-Liste (IDS-Modus loggt nur,
+  fehlende Interfaces, Divert-Modus).
+- Die CI lädt die erzeugten Regeln in ein echtes Suricata (`suricata -T`).
+
+Grenze: Mit ECH ist der echte Servername verschlüsselt; dagegen hilft die
+geplante QUIC/ECH/DoH-Kontrolle.
 
 ## Dashboard
 

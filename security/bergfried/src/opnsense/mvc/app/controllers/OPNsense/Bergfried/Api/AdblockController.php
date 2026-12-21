@@ -132,6 +132,9 @@ class AdblockController extends ApiMutableModelControllerBase
         if (strpos($output, 'dns changed') !== false) {
             $backend->configdRun('unbound dnsbl', true);
         }
+        if (strpos($output, 'sni changed') !== false) {
+            $backend->configdRun('ids reload', true);
+        }
         return ['result' => 'saved', 'domain' => $domain];
     }
 

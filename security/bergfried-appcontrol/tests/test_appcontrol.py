@@ -60,3 +60,16 @@ def test_app_policy(tmp_path, monkeypatch):
     names = sorted(f['name'] for f in dns['policies'][0]['domain_files'])
     assert names == ['app:steam', 'app:tiktok']
     assert dns['policies'][0]['source_nets'] == []
+
+
+def test_apps_in_sni_layer(tmp_path, monkeypatch):
+    monkeypatch.setenv('BERGFRIED_APP_DATA', DATA)
+    monkeypatch.setenv('BERGFRIED_SURICATA_RULES', str(tmp_path / 'bergfried.rules'))
+    xml = POLICY.replace('<general><enabled>1</enabled></general>',
+                         '<general><enabled>1</enabled><sni_layer>1</sni_layer></general>')
+    status, _ = compile_policy(render(tmp_path, xml), str(tmp_path / 'state'), dns_resolver=NetworkResolver({}))
+    item = list(status['policies'].values())[0]
+    assert item['layers'] == ['dns', 'sni']
+    rules = (tmp_path / 'bergfried.rules').read_text()
+    assert 'tls.sni; dotprefix; content:".tiktok.com"; endswith; nocase;' in rules
+    assert 'quic.sni; dotprefix; content:".steampowered.com"; endswith; nocase;' in rules

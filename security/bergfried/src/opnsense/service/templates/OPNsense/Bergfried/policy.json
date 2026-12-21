@@ -10,4 +10,6 @@
 {%     do ifaces.update({key: {'if': intf['if']|default(''), 'ipaddr': intf.ipaddr|default(''), 'subnet': intf.subnet|default(''), 'ipaddrv6': intf.ipaddrv6|default(''), 'subnetv6': intf.subnetv6|default('')}}) %}
 {%   endif %}
 {% endfor %}
-{{ {'bergfried': OPNsense.Bergfried|default({}), 'interfaces': ifaces}|tojson }}
+{% set ids = (OPNsense.IDS|default({})).general|default({}) %}
+{{ {'bergfried': OPNsense.Bergfried|default({}), 'interfaces': ifaces,
+    'ids': {'enabled': ids.enabled|default('0'), 'mode': ids.mode|default('pcap'), 'interfaces': ids.interfaces|default('')}}|tojson }}

@@ -11,6 +11,11 @@ and filter rules.
 Plugin Changelog
 ================
 
+0.7
+
+* TLS/QUIC layer: Suricata rules on the server name (SNI) for applications
+  and object domains, installed as local ruleset bergfried.rules
+
 0.6
 
 * Applications tab: block apps and services with one click

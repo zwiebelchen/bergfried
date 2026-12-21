@@ -18,6 +18,12 @@
         <help>Preselect logging for new policies. Logged matches appear in the firewall live view with a "Bergfried:" label.</help>
     </field>
     <field>
+        <id>bergfried.general.sni_layer</id>
+        <label>TLS/QUIC layer (Suricata)</label>
+        <type>checkbox</type>
+        <help>Also block applications and object domains by the server name of TLS and QUIC connections, independent of the DNS server a client uses. Needs Services: Intrusion Detection enabled in IPS mode (netmap) on the internal interfaces. The rules appear there as ruleset "bergfried.rules".</help>
+    </field>
+    <field>
         <id>bergfried.general.dns_forwarders</id>
         <label>DNS forwarders</label>
         <type>select_multiple</type>

@@ -7,10 +7,15 @@ app:steam, ...) for Firewall: Bergfried policies, and enables the
 The application catalog is generated from v2fly/domain-list-community
 (MIT license). Shared infrastructure (AWS, CDNs, Google and Microsoft base
 domains) is left out on purpose, so blocking one service does not break
-others. Applications are enforced by DNS now; a TLS/SNI layer follows.
+others. Applications are enforced by DNS and, when enabled, by the TLS/QUIC
+server name in Suricata.
 
 Plugin Changelog
 ================
+
+0.2
+
+* Applications are also matched by TLS/QUIC server name (Suricata)
 
 0.1
 
