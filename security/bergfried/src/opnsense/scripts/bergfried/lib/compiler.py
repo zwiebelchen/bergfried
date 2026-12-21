@@ -42,6 +42,7 @@ from .providers import Resolution, load_providers
 from .backends.pf import PfBackend
 from .backends.dns import DnsBackend, NetworkResolver
 from .backends.sni import SniBackend
+from .enforce import compile_enforce
 from . import backends as backends_pkg
 
 
@@ -120,6 +121,10 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
         if extra_changed:
             changed.append(extra.name)
 
+    enforce_status, enforce_changed = compile_enforce(policy, resolver, providers, state_dir)
+    if enforce_changed:
+        changed.append('enforce')
+
     per_policy = {}
     for uuid, problems in warnings.items():
         pf_item = pf_status.get(uuid, {'entries': 0, 'warnings': []})
@@ -161,6 +166,7 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
         'dns_changed': dns_changed,
         'sni_changed': sni_changed,
         'changed': changed,
+        'enforce': enforce_status,
         'policies': per_policy
     }
     _write_status(state_dir, status)

@@ -1,0 +1,8 @@
+{
+ "prefix": "bypass",
+ "label": "Filter bypass",
+ "items": {
+  "doh": "Encrypted DNS servers: DoH, DoT, DoQ (HaGeZi Encrypted DNS Bypass)",
+  "vpn-proxy": "Encrypted DNS, VPN, Tor and proxy services (HaGeZi Encrypted DNS/VPN/Tor/Proxy Bypass)"
+ }
+}

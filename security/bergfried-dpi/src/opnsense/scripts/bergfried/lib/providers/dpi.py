@@ -23,8 +23,6 @@
     ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
     POSSIBILITY OF SUCH DAMAGE.
 
-    Resolve every policy through the providers and hand the result to the
-
     Bergfried providers "dpi" (protocols, dpi:bittorrent) and "dpicat"
     (protocol categories, dpicat:vpn) recognised by nDPI, enforced by the
     deep packet inspection backend (lib/backends/dpi.py).

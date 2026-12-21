@@ -33,6 +33,7 @@
 """
 import gzip
 import io
+import ipaddress
 import json
 import os
 import re
@@ -117,9 +118,10 @@ class ListStore:
             return False
         return now - meta.get('last_success', 0) >= MIN_INTERVAL
 
-    def refresh(self, key, url, parser=parse_plain):
+    def refresh(self, key, url, parser=parse_plain, kind='domain'):
         """
         download the list when due
+        :param kind: domain or ip (addresses and networks)
         :return: True when the content changed
         """
         os.makedirs(self.base, exist_ok=True)
@@ -136,7 +138,14 @@ class ListStore:
             domains = set()
             for entry in parser(payload):
                 entry = entry.lower().rstrip('.')
-                if DOMAIN.match(entry):
+                if kind == 'ip':
+                    try:
+                        network = ipaddress.ip_network(entry.split()[0] if entry else '', strict=False)
+                    except ValueError:
+                        continue
+                    if network.is_global:
+                        domains.add(str(network))
+                elif DOMAIN.match(entry):
                     domains.add(entry[2:] if entry.startswith('*.') else entry)
             if not domains:
                 raise ValueError('list is empty')

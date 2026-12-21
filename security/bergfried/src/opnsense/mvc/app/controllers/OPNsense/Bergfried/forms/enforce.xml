@@ -1,0 +1,58 @@
+<form>
+    <field>
+        <id>bergfried.enforce.enabled</id>
+        <label>Enforce the own DNS</label>
+        <type>checkbox</type>
+        <help>Clients on the selected interfaces can only resolve names through this firewall. Only then do DNS policies, ad blocking and the statistics reach every device, and the TLS/QUIC layer keeps seeing server names.</help>
+    </field>
+    <field>
+        <id>bergfried.enforce.interfaces</id>
+        <label>Interfaces</label>
+        <type>select_multiple</type>
+        <help>Interfaces of the clients, usually LAN, guest and WLAN networks.</help>
+    </field>
+    <field>
+        <id>bergfried.enforce.exclude</id>
+        <label>Exceptions</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Hosts or networks that may use other DNS servers, e.g. an internal DNS server (domain controller) or a Pi-hole forwarding to this firewall.</help>
+    </field>
+    <field>
+        <id>bergfried.enforce.redirect_dns</id>
+        <label>Redirect DNS</label>
+        <type>checkbox</type>
+        <help>Answer plain DNS (port 53) sent to any other server, e.g. 8.8.8.8 hard-coded in a device, with Unbound on this firewall.</help>
+    </field>
+    <field>
+        <id>bergfried.enforce.block_dot</id>
+        <label>Block DNS over TLS and QUIC</label>
+        <type>checkbox</type>
+        <help>Block port 853 (DoT, DoQ, e.g. "Private DNS" on Android) to other servers. Devices fall back to the DNS server they got by DHCP.</help>
+    </field>
+    <field>
+        <id>bergfried.enforce.block_doh</id>
+        <label>Block DNS over HTTPS</label>
+        <type>dropdown</type>
+        <help>DoH looks like normal HTTPS. Known servers are blocked by name (DNS, TLS/QUIC layer) and by address. Needs os-bergfried-webfilter, the lists are updated daily.</help>
+    </field>
+    <field>
+        <id>bergfried.enforce.canary</id>
+        <label>Switch off DoH in browsers</label>
+        <type>checkbox</type>
+        <help>Answer the canary domains use-application-dns.net (Firefox) and mask.icloud.com (iCloud Private Relay) with NXDOMAIN: these clients then use the local DNS on their own.</help>
+    </field>
+    <field>
+        <id>bergfried.enforce.block_quic</id>
+        <label>Block QUIC</label>
+        <type>checkbox</type>
+        <help>Block UDP port 443, browsers fall back to HTTPS over TCP. Needed for DNS over HTTP/3 to unknown servers and for the TLS inspection; costs a little speed.</help>
+    </field>
+    <field>
+        <id>bergfried.enforce.strip_https</id>
+        <label>Drop HTTPS records (ECH)</label>
+        <type>checkbox</type>
+        <help>With Encrypted Client Hello browsers hide the server name, the TLS/QUIC layer only sees a shared front name. The configuration comes from HTTPS records in DNS: answer them empty, so browsers connect without ECH. Needs os-bergfried-encdns (dnsdist) enabled; its access list has to allow the clients.</help>
+    </field>
+</form>

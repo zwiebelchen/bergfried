@@ -67,7 +67,7 @@
             toggle: '/api/bergfried/policy/toggle_object/'
         });
 
-        mapDataToFormUI({'frm_settings': '/api/bergfried/settings/get'}).done(function () {
+        mapDataToFormUI({'frm_settings': '/api/bergfried/settings/get', 'frm_enforce': '/api/bergfried/settings/get'}).done(function () {
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');
         });
@@ -168,6 +168,21 @@
                 } else {
                     $("#bergfried_status").text("{{ lang._('Not applied yet') }}");
                 }
+                /* DNS enforcement: port rules plus the virtual policy for names */
+                const enforce = (data && data.enforce) || {};
+                const names = ((data && data.policies) || {})['bergfried-enforce'] || {};
+                const esc = s => $('<div/>').text(s ?? '').html();
+                let html = '';
+                if (enforce.active) {
+                    html += '<div class="text-success"><i class="fa fa-check fa-fw"></i> ' +
+                        "{{ lang._('Active') }}" + (enforce.doh_ips ? ', ' + enforce.doh_ips + " {{ lang._('DoH server addresses blocked') }}" : '') +
+                        (names.entries ? ', ' + names.entries + " {{ lang._('names blocked') }}" : '') +
+                        (enforce.redirect_port && enforce.redirect_port != 53 ? ", {{ lang._('HTTPS records dropped') }}" : '') + '</div>';
+                }
+                (enforce.warnings || []).concat(names.warnings || []).forEach(function (w) {
+                    html += '<div class="text-warning"><i class="fa fa-exclamation-triangle fa-fw"></i> ' + esc(w) + '</div>';
+                });
+                $("#enforce_status").html(html);
             });
         }
         updateStatus();
@@ -176,6 +191,7 @@
             onPreAction: function () {
                 const dfObj = new $.Deferred();
                 saveFormToEndpoint('/api/bergfried/settings/set', 'frm_settings', function () {
+                  saveFormToEndpoint('/api/bergfried/settings/set', 'frm_enforce', function () {
                     const next = function () {
                         saveApps(function () {
                             dfObj.resolve();
@@ -186,6 +202,7 @@
                         return;
                     }
                     saveFormToEndpoint('/api/bergfried/adblock/set', 'frm_adblock', next);
+                  });
                 });
                 return dfObj;
             },
@@ -211,6 +228,7 @@
     <li class="active"><a data-toggle="tab" href="#policies">{{ lang._('Policies') }}</a></li>
     <li><a data-toggle="tab" href="#applications">{{ lang._('Applications') }}</a></li>
     <li><a data-toggle="tab" href="#adblock">{{ lang._('Ad blocking') }}</a></li>
+    <li><a data-toggle="tab" href="#enforce">{{ lang._('DNS enforcement') }}</a></li>
     <li><a data-toggle="tab" href="#objects">{{ lang._('Objects') }}</a></li>
     <li><a data-toggle="tab" href="#settings">{{ lang._('Settings') }}</a></li>
 </ul>
@@ -305,6 +323,10 @@
             </tr>
             </tfoot>
         </table>
+    </div>
+    <div id="enforce" class="tab-pane fade in">
+        <div id="enforce_status" style="padding: 10px 10px 0 10px;"></div>
+        {{ partial("layout_partials/base_form", ['fields': formEnforce, 'id': 'frm_enforce']) }}
     </div>
     <div id="settings" class="tab-pane fade in">
         {{ partial("layout_partials/base_form", ['fields': formSettings, 'id': 'frm_settings']) }}

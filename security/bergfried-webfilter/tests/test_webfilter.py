@@ -122,3 +122,58 @@ def test_failure_backoff(tmp_path, downloads, monkeypatch):
     count = len(downloads)
     run(tmp_path)                     # retry only after an hour
     assert len(downloads) == count
+
+
+ENFORCE = """
+<opnsense><interfaces><lan><if>vtnet1</if><ipaddr>192.168.40.1</ipaddr><subnet>24</subnet></lan></interfaces>
+<OPNsense><Bergfried>
+  <general><enabled>1</enabled></general>
+  <enforce><enabled>1</enabled><interfaces>lan</interfaces><block_doh>doh</block_doh><canary>1</canary></enforce>
+</Bergfried></OPNsense></opnsense>
+"""
+
+
+@pytest.fixture
+def bypass_downloads(monkeypatch):
+    calls = []
+
+    def fake_fetch(url, last_modified=None):
+        calls.append(url)
+        if url.endswith('/doh-onlydomains.txt'):
+            return 200, b'# HaGeZi DoH\ndns.google\ncloudflare-dns.com\n*.nextdns.io\n', 'LM'
+        if url.endswith('doh-ipv4.txt'):
+            return 200, b'1.1.1.1             # cloudflare\n8.8.8.8 # google\n10.0.0.1 # private, dropped\nbogus\n', 'LM'
+        if url.endswith('doh-ipv6.txt'):
+            return 200, b'2606:4700:4700::1111   # cloudflare\n', 'LM'
+        raise OSError('unexpected url %s' % url)
+
+    monkeypatch.setattr(webfilter_lists, 'fetch', fake_fetch)
+    monkeypatch.setenv('BERGFRIED_CATALOG_BYPASS', os.path.join(WEBFILTER, 'data', 'bergfried', 'catalog', 'bypass.json'))
+    monkeypatch.setenv('BERGFRIED_CATALOG_ADS', os.path.join(WEBFILTER, 'data', 'bergfried', 'catalog', 'ads.json'))
+    monkeypatch.setenv('BERGFRIED_CATALOG_CATEGORY',
+                       os.path.join(WEBFILTER, 'data', 'bergfried', 'catalog', 'category.json'))
+    return calls
+
+
+def test_enforce_blocks_doh(tmp_path, bypass_downloads):
+    state = tmp_path / 'state'
+    status = compile_policy(render(tmp_path, ENFORCE), str(state))[0]
+    assert status['enforce']['active'] and status['enforce']['warnings'] == []
+    assert status['enforce']['doh_ips'] == 3
+    assert (state / 'enforce_doh.txt').read_text().split() == ['1.1.1.1/32', '8.8.8.8/32', '2606:4700:4700::1111/128']
+    dns = json.loads((state / 'dns_policies.json').read_text())
+    virtual = [x for x in dns['policies'] if x.get('uuid') == 'bergfried-enforce'][0]
+    assert virtual['rcode'] == 'NXDOMAIN'
+    assert [x['name'] for x in virtual['domain_files']] == ['bypass:doh']
+    with open(virtual['domain_files'][0]['path']) as handle:
+        assert handle.read().split() == ['cloudflare-dns.com', 'dns.google', 'nextdns.io']
+    assert 'use-application-dns.net' in virtual['domains']
+    # second run within 24 hours: no new downloads
+    count = len(bypass_downloads)
+    compile_policy(render(tmp_path, ENFORCE), str(state), update_providers=True)
+    assert len(bypass_downloads) == count
+
+
+def test_bypass_catalog():
+    items = json.load(open(os.path.join(WEBFILTER, 'data', 'bergfried', 'catalog', 'bypass.json')))['items']
+    assert set(items) == {'doh', 'vpn-proxy'}

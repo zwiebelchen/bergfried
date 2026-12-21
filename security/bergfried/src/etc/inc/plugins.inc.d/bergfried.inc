@@ -85,8 +85,93 @@ function bergfried_own_networks($fw)
  * see scripts/bergfried/lib/backends/pf.py for the producer side
  * @param \OPNsense\Firewall\Plugin $fw
  */
+function bergfried_enforce_firewall($fw)
+{
+    $filename = '/var/db/bergfried/enforce.json';
+    if (!is_file($filename)) {
+        return;
+    }
+    $rules = json_decode(file_get_contents($filename), true);
+    if (!is_array($rules) || empty($rules['active']) || empty($rules['interfaces'])) {
+        return;
+    }
+    if ($rules['exclude_table'] != 'bergfried_enf_excl' || $rules['doh_table'] != 'bergfried_enf_doh') {
+        return;
+    }
+    $fw->registerTable($rules['exclude_table'], true, $rules['exclude_file']);
+    $excl = '<' . $rules['exclude_table'] . '>';
+    $doh = !empty($rules['doh_ips']);
+    if ($doh) {
+        $fw->registerTable($rules['doh_table'], true, $rules['doh_file']);
+    }
+    $port = (string)(int)($rules['redirect_port'] ?? 53);
+    $ref = 'ui/bergfried/#enforce';
+    foreach ($rules['interfaces'] as $intf) {
+        if (!empty($rules['redirect_dns'])) {
+            /* plain DNS to any other server ends up at the own resolver */
+            foreach (['inet' => '127.0.0.1', 'inet6' => '::1'] as $proto => $target) {
+                $nat = [
+                    'interface' => $intf,
+                    'pass' => true,
+                    'ipprotocol' => $proto,
+                    'protocol' => 'tcp/udp',
+                    'from' => $excl,
+                    'from_not' => true,
+                    'to' => '(self)',
+                    'to_not' => true,
+                    'to_port' => '53',
+                    'target' => $target,
+                    'localport' => $port,
+                    'natreflection' => 'disable',
+                    'descr' => 'Bergfried DNS enforcement: redirect DNS',
+                    '#ref' => $ref,
+                ];
+                if (!empty($rules['redirect_self'])) {
+                    /* queries to this firewall pass the HTTPS record filter too */
+                    $nat['to'] = 'any';
+                    $nat['to_not'] = false;
+                }
+                $fw->registerDestinationNatRule(240, $nat);
+            }
+        }
+        $blocks = [];
+        if (!empty($rules['block_dot'])) {
+            $blocks[] = ['to' => '(self)', 'to_not' => true, 'port' => '853', 'proto' => 'tcp/udp',
+                'descr' => 'Bergfried DNS enforcement: block DNS over TLS/QUIC'];
+        }
+        if ($doh) {
+            $blocks[] = ['to' => '<' . $rules['doh_table'] . '>', 'to_not' => false, 'port' => '443',
+                'proto' => 'tcp/udp', 'descr' => 'Bergfried DNS enforcement: block DNS over HTTPS servers'];
+        }
+        if (!empty($rules['block_quic'])) {
+            $blocks[] = ['to' => '(self)', 'to_not' => true, 'port' => '443', 'proto' => 'udp',
+                'descr' => 'Bergfried DNS enforcement: block QUIC'];
+        }
+        foreach ($blocks as $block) {
+            $fw->registerFilterRule(149000, [
+                /* reject: clients fall back at once instead of waiting for a timeout */
+                'type' => 'reject',
+                'interface' => $intf,
+                'ipprotocol' => 'inet46',
+                'protocol' => $block['proto'],
+                'direction' => 'in',
+                'quick' => true,
+                'log' => true,
+                'from' => $excl,
+                'from_not' => true,
+                'to' => $block['to'],
+                'to_not' => $block['to_not'],
+                'to_port' => $block['port'],
+                'descr' => $block['descr'],
+                '#ref' => $ref,
+            ], null, 'bergfried');
+        }
+    }
+}
+
 function bergfried_firewall($fw)
 {
+    bergfried_enforce_firewall($fw);
     $filename = '/var/db/bergfried/pf_rules.json';
     if (!is_file($filename)) {
         return;

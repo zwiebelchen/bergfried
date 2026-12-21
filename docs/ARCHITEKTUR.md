@@ -82,6 +82,8 @@ Ein Selektor ist ein String `<prefix>:<key>`:
 | `app` | os-bergfried-appcontrol: 67 Anwendungen, Daten aus v2fly/domain-list-community (MIT), ohne gemeinsame Infrastruktur (AWS, CDNs, Google-/Microsoft-Basisdomains) | v0.6 |
 | `category` | os-bergfried-webfilter: UT1-Kategorien (CC BY-SA 4.0) | v0.4 |
 | `ads` | os-bergfried-webfilter: HaGeZi-Listen (GPL-3.0), `light` … `ultimate`, `popupads`, `fake`, `tif` | v0.4 |
+| `bypass` | os-bergfried-webfilter: Dienste zum Umgehen des eigenen DNS (`doh`, `vpn-proxy`; HaGeZi, DoH-IP-blocklists) | v0.9 |
+| `enforce` | Core, intern: Canary-Domains der DNS-Erzwingung | v0.9 |
 | `dpi` | os-bergfried-dpi: Protokolle, die nDPI erkennt (`dpi:bittorrent`, `dpi:wireguard` …) | v0.8 |
 | `dpicat` | os-bergfried-dpi: Protokoll-Kategorien von nDPI (`dpicat:vpn`, `dpicat:download` …) | v0.8 |
 
@@ -212,6 +214,30 @@ dort und können wie andere Regeln angesehen werden.
 
 Grenze: Mit ECH ist der echte Servername verschlüsselt; dagegen hilft die
 geplante QUIC/ECH/DoH-Kontrolle.
+
+## DNS erzwingen (lib/enforce.py)
+
+Einstellungen unter `//OPNsense/Bergfried/enforce`, Reiter *DNS enforcement*.
+
+* **Namen** (DoH-Server, Canary-Domains) laufen als *virtuelle Policy*
+  `bergfried-enforce` (Origin `enforce`, Aktion `reject` = NXDOMAIN) durch die
+  normalen Backends: DNS und – bei Listen mit `sni: true` – die TLS/QUIC-
+  Schicht. Sie steht nicht im Policy-Grid, aber im Dashboard. Selektoren:
+  `bypass:doh` bzw. `bypass:vpn-proxy` (os-bergfried-webfilter, HaGeZi) und
+  `enforce:canary` (Core, intern).
+* **Ports** schreibt `compile_enforce()` nach `enforce.json`;
+  `bergfried_enforce_firewall()` registriert daraus pro Schnittstelle:
+  `rdr pass` TCP/UDP 53 → `127.0.0.1`/`::1` (Port 53, oder 5357 =
+  dnsdist-Listener ohne HTTPS-Records), `reject` für 853, für die Tabelle
+  `bergfried_enf_doh` (Port 443) und optional UDP 443. Quelle ist jeweils
+  `! <bergfried_enf_excl>` (Ausnahmen).
+* Die DoH-Adressen (dibdot/DoH-IP-blocklists, GPL-3.0) liefert
+  `Provider.networks('doh')` des Providers `bypass`; sie gehen bewusst nicht
+  über den pf-Layer der Policy, damit die Ausnahmen gelten.
+* ECH: os-bergfried-encdns ergänzt dnsdist bei aktivem `strip_https` um
+  `addLocal 127.0.0.1:5357`/`[::1]:5357` und `QTypeRule(65) → NOERROR`
+  (leere Antwort). Ändert sich `enforce.json`, startet der Core dnsdist vor
+  dem Filter-Reload neu.
 
 ## Deep Packet Inspection (os-bergfried-dpi)
 

@@ -23,8 +23,6 @@
     ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
     POSSIBILITY OF SUCH DAMAGE.
 
-    Resolve every policy through the providers and hand the result to the
-
     Bergfried provider "dpicat": protocol categories of nDPI (dpicat:vpn),
     see providers/dpi.py.
 """

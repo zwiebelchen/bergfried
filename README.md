@@ -14,7 +14,7 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Stand |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Modell, Objekte, Compiler, pf-, DNS- und TLS/QUIC-Backend (Suricata), Werbefilter-Reiter, Dashboard und Lobby-Widget | 0.8 (Entwicklung) |
+| `security/bergfried` | `os-bergfried` | Policy-Modell, Objekte, Compiler, pf-, DNS- und TLS/QUIC-Backend (Suricata), Werbefilter-Reiter, DNS-Erzwingung, Dashboard und Lobby-Widget | 0.9 (Entwicklung) |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | Application Control: 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI | 0.2 (Entwicklung) |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`) und 33 Kategorien (`dpicat:`), z. B. BitTorrent, WireGuard, OpenVPN, Tor; pf blockiert die Gegenstelle | 0.1 (Entwicklung) |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump): Umleitung nur für ausgewählte Netze, QUIC-Sperre, nie entschlüsselt werden Banken, Updates, Apps mit Certificate Pinning; CA-Download mit Anleitung, Rechtshinweise | 0.1 (Entwicklung) |
@@ -22,8 +22,22 @@ using unmodified upstream software only.*
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | Webfilter: UT1-Kategorien (`category:`) und Werbe-/Tracking-Listen von HaGeZi (`ads:`), durchgesetzt per DNS | 0.1 (Entwicklung) |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Dashboard-Widget „Access map“ | 1.1 (Entwicklung); liefert Länder als `country:`-Selektoren für Bergfried, funktioniert auch allein |
 
-Als Nächstes: QUIC/ECH/DoH-Kontrolle („DNS erzwingen“), AD-Benutzer und
--Gruppen, HA-Sync und Zeitpläne.
+Als Nächstes: Zeitpläne, HA-Sync, AD-Benutzer und -Gruppen.
+
+### DNS erzwingen (Reiter „DNS enforcement“)
+
+Damit DNS-Policies, Werbefilter, Statistik und die TLS/QUIC-Schicht wirklich
+jedes Gerät erreichen, lässt Bergfried auf den gewählten Schnittstellen nur
+noch das eigene DNS zu (Ausnahmen pro Host möglich):
+
+| Umgehung | Gegenmaßnahme |
+|---|---|
+| fest eingetragenes DNS (8.8.8.8 …) | Port 53 wird per NAT auf Unbound umgeleitet |
+| DNS over TLS / QUIC (Android „Privates DNS“) | Port 853 nach außen gesperrt |
+| DNS over HTTPS | bekannte Server gesperrt: per Name (DNS, TLS/QUIC-Schicht, HaGeZi) und per Adresse (DoH-IP-blocklists); braucht os-bergfried-webfilter |
+| Firefox-DoH, iCloud Private Relay | Canary-Domains antworten NXDOMAIN |
+| QUIC / HTTP/3 | optional UDP 443 gesperrt |
+| Encrypted Client Hello (ECH) | optional: HTTPS-Records werden leer beantwortet (dnsdist aus os-bergfried-encdns), Browser verbinden ohne ECH und der Servername bleibt sichtbar |
 
 ### Deep Packet Inspection (os-bergfried-dpi)
 
@@ -112,5 +126,5 @@ jedem Push.
 ## Lizenz
 
 BSD-2-Clause, siehe [LICENSE](LICENSE). Mitgelieferte Daten und Bibliotheken
-behalten ihre Lizenz: UT1 (CC BY-SA 4.0), HaGeZi (GPL-3.0), v2fly (MIT),
+behalten ihre Lizenz: UT1 (CC BY-SA 4.0), HaGeZi und DoH-IP-blocklists (GPL-3.0), v2fly (MIT),
 nDPI (LGPL-3.0, Lizenztext im Paket os-bergfried-dpi).

@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.4.0</version>
+    <version>0.5.0</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -32,6 +32,57 @@
                 <FqdnWildcardAllowed>Y</FqdnWildcardAllowed>
             </allowlist>
         </general>
+        <enforce>
+            <enabled type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </enabled>
+            <interfaces type="InterfaceField">
+                <Multiple>Y</Multiple>
+                <Constraints>
+                    <check001>
+                        <ValidationMessage>Select at least one interface.</ValidationMessage>
+                        <type>SetIfConstraint</type>
+                        <field>enabled</field>
+                        <check>1</check>
+                    </check001>
+                </Constraints>
+            </interfaces>
+            <exclude type="NetworkField">
+                <AsList>Y</AsList>
+                <FieldSeparator>,</FieldSeparator>
+                <WildcardEnabled>N</WildcardEnabled>
+            </exclude>
+            <redirect_dns type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </redirect_dns>
+            <block_dot type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </block_dot>
+            <block_doh type="OptionField">
+                <Default>doh</Default>
+                <Required>Y</Required>
+                <OptionValues>
+                    <none>Do not block</none>
+                    <doh>Encrypted DNS servers (HaGeZi DoH, DoH IP list)</doh>
+                    <vpn-proxy>Encrypted DNS, VPN, Tor and proxy services (HaGeZi)</vpn-proxy>
+                </OptionValues>
+            </block_doh>
+            <block_quic type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </block_quic>
+            <canary type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </canary>
+            <strip_https type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </strip_https>
+        </enforce>
         <objects>
             <object type="ArrayField">
                 <enabled type="BooleanField">
@@ -127,6 +178,7 @@
                     <OptionValues>
                         <adblock>Ad blocking</adblock>
                         <apps>Applications</apps>
+                        <enforce>DNS enforcement</enforce>
                     </OptionValues>
                 </origin>
             </policy>

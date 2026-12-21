@@ -48,6 +48,22 @@ def _bool(value, default=False):
     return str(value).strip() == '1'
 
 
+def _enforce(raw):
+    """ DNS enforcement settings (Bergfried tab "DNS enforcement") """
+    block_doh = raw.get('block_doh') or 'doh'
+    return {
+        'enabled': _bool(raw.get('enabled')),
+        'interfaces': _csv(raw.get('interfaces')),
+        'exclude': _csv(raw.get('exclude')),
+        'redirect_dns': _bool(raw.get('redirect_dns'), True),
+        'block_dot': _bool(raw.get('block_dot'), True),
+        'block_doh': block_doh if block_doh in ('none', 'doh', 'vpn-proxy') else 'doh',
+        'block_quic': _bool(raw.get('block_quic'), False),
+        'canary': _bool(raw.get('canary'), True),
+        'strip_https': _bool(raw.get('strip_https'), False),
+    }
+
+
 def load_policy(filename):
     """
     :param filename: rendered policy.json
@@ -82,6 +98,7 @@ def load_policy(filename):
             'mode': ids.get('mode') or 'pcap',
             'interfaces': _csv(ids.get('interfaces')),
         },
+        'enforce': _enforce(raw.get('enforce') or {}),
         'objects': {},
         'policies': []
     }
@@ -117,6 +134,10 @@ def load_policy(filename):
             'description': policy.get('description') or '',
             'origin': policy.get('origin') or '',
         })
+    from .enforce import virtual_policy
+    virtual = virtual_policy(result['enforce'])
+    if virtual is not None:
+        result['policies'].append(virtual)
     # stable order: sequence, then uuid
     result['policies'].sort(key=lambda x: (x['sequence'], x['uuid']))
     return result

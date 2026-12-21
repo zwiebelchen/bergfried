@@ -48,6 +48,17 @@ class ServiceController extends ApiControllerBase
         $backend = new Backend();
         $backend->configdRun('template reload OPNsense/Bergfried');
         $output = trim($backend->configdRun('bergfried compile'));
+        if (
+            strpos($output, 'enforce changed') !== false &&
+            is_file('/usr/local/opnsense/service/conf/actions.d/actions_bergfried_encdns.conf')
+        ) {
+            /* the HTTPS record filter of the DNS enforcement is a dnsdist listener of os-bergfried-encdns */
+            $cnf = \OPNsense\Core\Config::getInstance()->object();
+            if (!empty($cnf->OPNsense->BergfriedEncDns) && (string)$cnf->OPNsense->BergfriedEncDns->enabled == '1') {
+                $backend->configdRun('template reload OPNsense/BergfriedEncDns');
+                $backend->configdRun('bergfried_encdns restart');
+            }
+        }
         /* pf picks up the compiled rules and tables through bergfried_firewall() */
         $backend->configdRun('filter reload');
         if (strpos($output, 'dns changed') !== false) {
