@@ -4,8 +4,9 @@ Länderbasierte Firewall-Aliase **ohne Account, ohne Lizenzschlüssel**, mit gra
 Länderauswahl (klickbare Weltkarte) und einem Dashboard-Widget, das zeigt, aus welchen
 Ländern Zugriffe kamen und wie viele davon geblockt wurden.
 
-> Status: erste Version (1.0, devel). Auf echter OPNsense-Hardware noch nicht getestet,
-> bitte zuerst auf einer Test-Firewall ausprobieren.
+> Status: 1.1, Teil des Projekts [Bergfried](../../README.md). Läuft eigenständig;
+> mit `os-bergfried` stehen Länder zusätzlich als `country:`-Selektoren in den
+> Bergfried-Policies zur Verfügung (die Daten lädt weiterhin nur GeoBlock).
 
 ## Funktionen
 
@@ -53,32 +54,28 @@ src/etc/inc/plugins.inc.d/geoblock.inc                  Cron (stündlich update,
 
 Daten liegen unter `/var/db/geoblock` (Länderdaten, Lookup-Index, `stats.db`).
 
-## Zum Testen installieren (ohne Paket)
+## Installieren
 
-Auf der OPNsense als root (Dateien vorher z. B. per `scp` nach `/root/os-geoblock` kopieren):
-
-```sh
-cd /root/os-geoblock
-cp -R src/etc/* /usr/local/etc/
-cp -R src/opnsense/* /usr/local/opnsense/
-chmod +x /usr/local/opnsense/scripts/OPNsense/GeoBlock/geoblockctl.py /usr/local/etc/rc.syshook.d/start/50-geoblock
-service configd restart
-configctl template reload OPNsense/GeoBlock
-rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cache.json
-pluginctl -s cron restart
-```
+Über die Bergfried-Paketquelle (*System ▸ Firmware ▸ Plugins* ▸ `os-geoblock`)
+oder direkt aus dem Repo gebaut – beides beschrieben in
+[docs/INSTALLATION.md](../../docs/INSTALLATION.md).
 
 Danach: *Firewall ▸ GeoBlock* öffnen, Liste anlegen, Länder wählen, **Apply**.
 Beim ersten Apply werden die Länderdaten geladen.
 
-Achtung: Diese Dateien werden bei einem Firmware-Update **nicht** entfernt, aber auch nicht
-gepflegt. Für den Dauerbetrieb das Plugin als Paket bauen.
+## Zusammenspiel mit Bergfried
 
-## Als Paket bauen
+Ist `os-bergfried` installiert, liefert GeoBlock den Provider `country`:
+Länder erscheinen in *Firewall ▸ Bergfried ▸ Policies* als Auswahl
+(„Country: Germany“). Der Provider liest nur die Daten, die GeoBlock ohnehin
+hat; Downloads bleiben bei GeoBlock und seinen Fair-Use-Regeln. Die Karte
+erscheint zusätzlich im Bergfried-Dashboard.
 
-Ordner in einen eigenen Fork von `opnsense/plugins` nach `security/geoblock` legen und auf
-einer OPNsense-Build-Umgebung `make package` ausführen (siehe
-[OPNsense-Doku](https://docs.opnsense.org/development/workflow.html)).
+## Tests
+
+```sh
+python3 -m pytest security/geoblock/tests
+```
 
 ## Beispiel: SSH nur aus Deutschland
 

@@ -155,7 +155,7 @@ Regeln:
 |---|---|
 | Clients fragen Unbound direkt | Policies pro Netz/Client |
 | DNS-Forwarder (AdGuard Home, Windows-DNS) fragt Unbound | Unbound sieht nur den Forwarder. Policies für „any“ wirken für alle; für Netze, die den Forwarder nicht enthalten, warnt die Policy-Liste („clients behind DNS forwarder … not covered“). Forwarder unter *Settings ▸ DNS forwarders* eintragen. |
-| Clients nutzen einen fremden DNS | DNS-Schicht wirkungslos; geplant: „DNS erzwingen“ und SNI-Schicht |
+| Clients nutzen einen fremden DNS | DNS-Schicht wirkungslos; Apps und Objekt-Domains greift die TLS/QUIC-Schicht (Suricata); geplant: „DNS erzwingen“ |
 
 Große Listen bleiben als Datei auf der Platte (`Resolution.domain_files`)
 und werden erst vom Handler gestreamt. Achtung: Der DNSBL hält alle Domains
@@ -191,6 +191,34 @@ dort und können wie andere Regeln angesehen werden.
 
 Grenze: Mit ECH ist der echte Servername verschlüsselt; dagegen hilft die
 geplante QUIC/ECH/DoH-Kontrolle.
+
+## Verschlüsseltes DNS (os-bergfried-encdns)
+
+*Services ▸ Unbound DNS ▸ Encrypted DNS (DoT/DoH/DoQ)*. Unbound in OPNsense
+(1.26, mit nghttp2) könnte DoT und DoH selbst, aber kein DoQ. dnsdist aus den
+OPNsense-Ports (2.1, mit DoQ, DoH3, DoH, DoT) nimmt deshalb alle drei
+Protokolle an und reicht jede Anfrage an Unbound weiter:
+
+```
+Client ──DoT 853/tcp──┐
+Client ──DoH 4443/tcp─┤                      PROXY v2 (Client-IP)
+Client ──DoH3 4443/udp┼──▶ dnsdist ───────────────────────────▶ Unbound 127.0.0.1:5354
+Client ──DoQ 853/udp──┘
+```
+
+- Unbound lauscht zusätzlich auf `127.0.0.1@5354` mit `proxy-protocol-port`
+  (Datei in `/usr/local/etc/unbound.opnsense.d/`, offizieller Weg für
+  Zusatzoptionen). So sieht Unbound die **echte Client-IP**: Zugriffslisten,
+  DNSBL, Bergfried-Policies und Statistik gelten wie bei normalem DNS.
+  Ohne PROXY-Header beantwortet dieser Port nichts.
+- Zertifikat aus *System ▸ Trust*; nach einer Erneuerung (ACME) erneut
+  *Apply*.
+- Freigaberegeln für die aktiven Ports auf den gewählten Interfaces legt das
+  Plugin selbst an (Priorität 140000).
+- Vor dem Start prüft *Apply* die Konfiguration mit `dnsdist --check-config`.
+- Getestet: Konfiguration mit dnsdist 1.8 (`--check-config`, ohne DoQ/DoH3),
+  Ende-zu-Ende DoT und DoH über dnsdist zu Unbound mit PROXY-Protokoll – Unbound
+  protokolliert die Absenderadresse des Clients.
 
 ## Dashboard
 

@@ -1,0 +1,81 @@
+<form>
+    <field>
+        <id>encdns.enabled</id>
+        <label>Enable encrypted DNS</label>
+        <type>checkbox</type>
+        <help>Offer DNS over TLS, HTTPS and QUIC to clients. Queries are answered by Unbound on this firewall, so blocklists, Bergfried policies and statistics apply per client as usual.</help>
+    </field>
+    <field>
+        <id>encdns.interfaces</id>
+        <label>Interfaces</label>
+        <type>select_multiple</type>
+        <help>Interfaces on which clients may connect. Firewall rules for the enabled ports are added automatically.</help>
+    </field>
+    <field>
+        <id>encdns.certificate</id>
+        <label>Certificate</label>
+        <type>dropdown</type>
+        <help>Server certificate from System: Trust: Certificates, e.g. issued by the ACME client. Clients check that its name matches the host name they connect to. Apply again after the certificate was renewed.</help>
+    </field>
+    <field>
+        <id>encdns.dot</id>
+        <label>DNS over TLS (DoT)</label>
+        <type>checkbox</type>
+        <help>Used by Android "Private DNS", Linux systemd-resolved, many routers.</help>
+    </field>
+    <field>
+        <id>encdns.dot_port</id>
+        <label>DoT port (TCP)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>encdns.doh</id>
+        <label>DNS over HTTPS (DoH)</label>
+        <type>checkbox</type>
+        <help>Used by browsers, Windows 11, iOS/macOS profiles.</help>
+    </field>
+    <field>
+        <id>encdns.doh_port</id>
+        <label>DoH port (TCP)</label>
+        <type>text</type>
+        <help>Port 443 is usually taken by the web interface of the firewall.</help>
+    </field>
+    <field>
+        <id>encdns.doh_path</id>
+        <label>DoH path</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>encdns.doh3</id>
+        <label>DoH over HTTP/3</label>
+        <type>checkbox</type>
+        <help>Additionally answer DoH over QUIC (UDP) on the same port.</help>
+    </field>
+    <field>
+        <id>encdns.doq</id>
+        <label>DNS over QUIC (DoQ)</label>
+        <type>checkbox</type>
+        <help>Used by AdGuard apps and some Android apps.</help>
+    </field>
+    <field>
+        <id>encdns.doq_port</id>
+        <label>DoQ port (UDP)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>encdns.acl</id>
+        <label>Allowed networks</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <advanced>true</advanced>
+        <help>Networks allowed to use encrypted DNS. Empty: private address ranges (RFC 1918, ULA, link-local). Unbound access lists apply in addition.</help>
+    </field>
+    <field>
+        <id>encdns.backend_port</id>
+        <label>Internal Unbound port</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>Local port on 127.0.0.1 where Unbound accepts queries with PROXY protocol header from dnsdist.</help>
+    </field>
+</form>

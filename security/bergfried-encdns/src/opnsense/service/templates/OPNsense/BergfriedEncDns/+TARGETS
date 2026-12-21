@@ -1,0 +1,3 @@
+dnsdist.conf:/usr/local/etc/dnsdist/dnsdist.conf
+rc.conf.d:/etc/rc.conf.d/dnsdist
+unbound.conf:/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf

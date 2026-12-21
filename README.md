@@ -16,11 +16,12 @@ using unmodified upstream software only.*
 |---|---|---|---|
 | `security/bergfried` | `os-bergfried` | Policy-Modell, Objekte, Compiler, pf-, DNS- und TLS/QUIC-Backend (Suricata), Werbefilter-Reiter, Dashboard und Lobby-Widget | 0.7 (Entwicklung) |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | Application Control: 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI | 0.2 (Entwicklung) |
+| `security/bergfried-encdns` | `os-bergfried-encdns` | Verschlüsseltes DNS für Clients: DoT, DoH (auch HTTP/3) und DoQ über dnsdist vor Unbound, echte Client-IP per PROXY-Protokoll | 0.1 (Entwicklung) |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | Webfilter: UT1-Kategorien (`category:`) und Werbe-/Tracking-Listen von HaGeZi (`ads:`), durchgesetzt per DNS | 0.1 (Entwicklung) |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Dashboard-Widget „Access map“ | 1.1 (Entwicklung); liefert Länder als `country:`-Selektoren für Bergfried, funktioniert auch allein |
 
-Als Nächstes: DoH/DoT/DoQ-Server,
-QUIC/ECH/DoH-Kontrolle, AD-Benutzer und -Gruppen, HA-Sync und Zeitpläne.
+Als Nächstes: QUIC/ECH/DoH-Kontrolle („DNS erzwingen“), AD-Benutzer und
+-Gruppen, HA-Sync und Zeitpläne. Später: nDPI für Protokolle ohne SNI.
 
 Wie alles zusammenspielt, steht in [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md).
 
@@ -51,11 +52,16 @@ tools/build.sh --install security/bergfried
 
 ## Tests
 
-Der Compiler lässt sich ohne OPNsense testen:
+Alles außer der Oberfläche lässt sich ohne OPNsense testen:
 
 ```sh
 python3 -m pytest security/*/tests
 ```
+
+Sind `suricata` und `dnsdist` installiert, prüfen die Tests die erzeugten
+Suricata-Regeln (`suricata -T`) und die dnsdist-Konfiguration
+(`dnsdist --check-config`) mit den echten Programmen; die CI tut das bei
+jedem Push.
 
 ## Lizenz
 

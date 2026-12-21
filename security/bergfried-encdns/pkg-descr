@@ -1,0 +1,19 @@
+Encrypted DNS for clients: DNS over TLS (DoT), DNS over HTTPS (DoH, also
+over HTTP/3) and DNS over QUIC (DoQ), answered by Unbound on OPNsense.
+
+dnsdist (PowerDNS, GPL-2.0) terminates the encrypted protocols and hands
+every query to Unbound with a PROXY protocol header, so Unbound sees the
+real client address: access lists, blocklists, Bergfried policies and the
+DNS statistics apply to encrypted queries exactly like to plain ones.
+Unbound and dnsdist are used unmodified.
+
+Settings under Services: Unbound DNS: Encrypted DNS (DoT/DoH/DoQ).
+Works on its own; with os-bergfried the ad blocking, application and
+category policies cover encrypted DNS as well.
+
+Plugin Changelog
+================
+
+0.1
+
+* Initial release

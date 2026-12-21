@@ -28,7 +28,7 @@ git clone https://github.com/zwiebelchen/bergfried /root/bergfried
 cd /root/bergfried
 
 # 3. Bauen und installieren (holt einmalig opnsense/plugins + core nach work/)
-sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol
+sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns
 ```
 
 Danach die Seite im Browser neu laden; die Menüpunkte erscheinen unter
@@ -38,10 +38,10 @@ Danach die Seite im Browser neu laden; die Menüpunkte erscheinen unter
 
 ```sh
 cd /root/bergfried && git pull
-sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol
+sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns
 ```
 
-**Entfernen:** `pkg delete os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol`
+**Entfernen:** `pkg delete os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns`
 
 ---
 
@@ -128,7 +128,7 @@ Es sollten `os-bergfried` und `os-geoblock` erscheinen.
 einmal *Check for updates* klicken) – oder in der Shell:
 
 ```sh
-pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol
+pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns
 ```
 
 **Aktualisieren:** Neue Versionen kommen über *System ▸ Firmware ▸ Updates*
@@ -199,6 +199,23 @@ DNS-Server nutzt):
 
 Noch offen: Apps mit verschlüsseltem Client-Hello (ECH) – dafür kommt die
 QUIC/ECH/DoH-Kontrolle.
+
+## Verschlüsseltes DNS (DoT, DoH, DoQ)
+
+Voraussetzung: `os-bergfried-encdns` (installiert dnsdist mit), ein
+Server-Zertifikat für den Hostnamen der Firewall, z. B. über das ACME-Plugin.
+
+1. *Services ▸ Unbound DNS ▸ Encrypted DNS (DoT/DoH/DoQ)*: **Enable**,
+   Interfaces (z. B. LAN), Zertifikat wählen, Protokolle und Ports prüfen
+   (DoT 853/tcp, DoH 4443/tcp und /udp, DoQ 853/udp). **Apply**.
+2. Unten zeigt die Seite die Adressen für die Clients, z. B.
+   - Android: *Einstellungen ▸ Netzwerk ▸ Privates DNS*: nur den Hostnamen
+   - Browser/Windows 11: `https://<hostname>:4443/dns-query`
+   - DoQ-Clients: `quic://<hostname>`
+3. Test: `kdig +tls @<hostname> example.com` bzw.
+   `dig +https=/dns-query -p 4443 @<hostname> example.com`.
+4. Im Dashboard erscheinen die Clients mit ihrer eigenen IP; Werbefilter und
+   App-Sperren gelten auch für verschlüsseltes DNS.
 
 ## Webfilter-Kategorien
 

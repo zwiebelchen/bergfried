@@ -1,0 +1,104 @@
+<?php
+
+/*
+ * Copyright (C) 2026 The Bergfried Project
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ * INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+ * AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+ * OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
+
+/**
+ * @return \OPNsense\BergfriedEncDns\EncDns|null
+ */
+function bergfried_encdns_model()
+{
+    if (!class_exists('\OPNsense\BergfriedEncDns\EncDns')) {
+        return null;
+    }
+    $mdl = new \OPNsense\BergfriedEncDns\EncDns();
+    return (string)$mdl->enabled == '1' ? $mdl : null;
+}
+
+function bergfried_encdns_services()
+{
+    $services = [];
+    if (bergfried_encdns_model() === null) {
+        return $services;
+    }
+    $services[] = [
+        'description' => gettext('Encrypted DNS (DoT/DoH/DoQ)'),
+        'configd' => [
+            'restart' => ['bergfried_encdns restart'],
+            'start' => ['bergfried_encdns start'],
+            'stop' => ['bergfried_encdns stop'],
+        ],
+        'name' => 'dnsdist',
+        'pidfile' => '/var/run/dnsdist.pid',
+    ];
+    return $services;
+}
+
+/**
+ * allow the enabled protocols to the firewall itself on the selected interfaces
+ * @param \OPNsense\Firewall\Plugin $fw
+ */
+function bergfried_encdns_firewall($fw)
+{
+    $mdl = bergfried_encdns_model();
+    if ($mdl === null) {
+        return;
+    }
+    $ports = [];
+    if ((string)$mdl->dot == '1') {
+        $ports[] = ['tcp', (string)$mdl->dot_port, 'DoT'];
+    }
+    if ((string)$mdl->doh == '1') {
+        $ports[] = ['tcp', (string)$mdl->doh_port, 'DoH'];
+        if ((string)$mdl->doh3 == '1') {
+            $ports[] = ['udp', (string)$mdl->doh_port, 'DoH3'];
+        }
+    }
+    if ((string)$mdl->doq == '1') {
+        $ports[] = ['udp', (string)$mdl->doq_port, 'DoQ'];
+    }
+    foreach (array_filter(explode(',', (string)$mdl->interfaces)) as $interface) {
+        foreach ($ports as list($protocol, $port, $name)) {
+            $fw->registerFilterRule(
+                140000,
+                [
+                    'type' => 'pass',
+                    'interface' => $interface,
+                    'ipprotocol' => 'inet46',
+                    'protocol' => $protocol,
+                    'to' => '(self)',
+                    'to_port' => $port,
+                    'statetype' => 'keep',
+                    'quick' => true,
+                    'descr' => "Bergfried: encrypted DNS ({$name})",
+                    '#ref' => 'ui/bergfried/encdns',
+                ],
+                null,
+                'bergfried'
+            );
+        }
+    }
+}
