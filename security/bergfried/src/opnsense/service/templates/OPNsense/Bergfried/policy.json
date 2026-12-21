@@ -1,0 +1,5 @@
+{#
+    Render the Bergfried section of config.xml as JSON for the compiler.
+    The compiler normalises single/multiple items, see lib/config.py.
+#}
+{{ OPNsense.Bergfried|default({})|tojson }}

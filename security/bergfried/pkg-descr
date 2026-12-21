@@ -1,0 +1,16 @@
+Bergfried is a set of open source plugins that add next-generation
+firewall features to OPNsense while reusing unmodified upstream software.
+
+This core package provides the shared policy model: policies combine
+interfaces, local networks and "selectors" (custom objects, and later
+countries, internet services, applications and web categories provided
+by other Bergfried plugins) with an action. A compiler translates the
+policies into the native enforcement engines, starting with pf tables
+and filter rules.
+
+Plugin Changelog
+================
+
+0.1
+
+* Initial policy model, custom objects and pf backend

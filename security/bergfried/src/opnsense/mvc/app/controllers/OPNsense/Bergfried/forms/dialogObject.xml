@@ -1,0 +1,40 @@
+<form>
+    <field>
+        <id>object.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <help>Disabled objects match nothing, policies using them stay in place.</help>
+    </field>
+    <field>
+        <id>object.name</id>
+        <label>Name</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>object.category</id>
+        <label>Category</label>
+        <type>text</type>
+        <help>Free text to group objects, e.g. "Business" or "Streaming".</help>
+    </field>
+    <field>
+        <id>object.networks</id>
+        <label>Networks</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Addresses and networks (IPv4 and IPv6) belonging to this object. Enforced by pf.</help>
+    </field>
+    <field>
+        <id>object.domains</id>
+        <label>Domains</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Domain names, *.example.com matches all subdomains. Domain enforcement requires a DNS backend, which follows in a later version; until then domains are listed as a warning.</help>
+    </field>
+    <field>
+        <id>object.description</id>
+        <label>Description</label>
+        <type>text</type>
+    </field>
+</form>

@@ -1,0 +1,101 @@
+"""
+    Copyright (c) 2026 The Bergfried Project
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+    THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+    INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+    AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+    OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+    SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+    INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+    ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+    POSSIBILITY OF SUCH DAMAGE.
+
+    Load the policy rendered by the OPNsense/Bergfried template and normalise
+    the config.xml structure (single items are dicts, multiple items lists,
+    empty fields are missing).
+"""
+import json
+
+
+def _as_list(value):
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return value
+    return [value]
+
+
+def _csv(value):
+    return [x.strip() for x in (value or '').split(',') if x.strip()]
+
+
+def _bool(value, default=False):
+    if value is None:
+        return default
+    return str(value).strip() == '1'
+
+
+def load_policy(filename):
+    """
+    :param filename: rendered policy.json
+    :return: dict with keys enabled, log_default, objects (by uuid), policies (sorted)
+    """
+    try:
+        with open(filename) as handle:
+            raw = json.load(handle) or {}
+    except FileNotFoundError:
+        raw = {}
+    general = raw.get('general') or {}
+    result = {
+        'enabled': _bool(general.get('enabled')),
+        'log_default': _bool(general.get('log_default'), True),
+        'objects': {},
+        'policies': []
+    }
+    for obj in _as_list((raw.get('objects') or {}).get('object')):
+        if not isinstance(obj, dict) or not obj.get('@uuid'):
+            continue
+        result['objects'][obj['@uuid']] = {
+            'uuid': obj['@uuid'],
+            'enabled': _bool(obj.get('enabled'), True),
+            'name': obj.get('name') or '',
+            'category': obj.get('category') or '',
+            'networks': _csv(obj.get('networks')),
+            'domains': _csv(obj.get('domains')),
+        }
+    for policy in _as_list((raw.get('policies') or {}).get('policy')):
+        if not isinstance(policy, dict) or not policy.get('@uuid'):
+            continue
+        try:
+            sequence = int(policy.get('sequence') or 100)
+        except ValueError:
+            sequence = 100
+        result['policies'].append({
+            'uuid': policy['@uuid'],
+            'enabled': _bool(policy.get('enabled'), True),
+            'sequence': sequence,
+            'action': policy.get('action') or 'block',
+            'traffic': policy.get('traffic') or 'outbound',
+            'interfaces': _csv(policy.get('interfaces')),
+            'ipprotocol': policy.get('ipprotocol') or 'inet46',
+            'network': policy.get('network') or 'any',
+            'selectors': _csv(policy.get('selectors')),
+            'log': _bool(policy.get('log'), True),
+            'description': policy.get('description') or '',
+        })
+    # stable order: sequence, then uuid
+    result['policies'].sort(key=lambda x: (x['sequence'], x['uuid']))
+    return result

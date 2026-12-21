@@ -1,0 +1,61 @@
+<form>
+    <field>
+        <id>policy.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>policy.sequence</id>
+        <label>Sequence</label>
+        <type>text</type>
+        <help>Policies are evaluated in ascending order, the first match wins. Bergfried policies are evaluated before the regular firewall rules.</help>
+    </field>
+    <field>
+        <id>policy.action</id>
+        <label>Action</label>
+        <type>dropdown</type>
+        <help>Block drops the traffic silently, reject answers with a reset or unreachable message, pass allows it and skips all following rules.</help>
+    </field>
+    <field>
+        <id>policy.traffic</id>
+        <label>Traffic</label>
+        <type>dropdown</type>
+        <help>Outbound matches connections from the local network to the selection (e.g. clients reaching an application). Inbound matches connections from the selection to the local network (e.g. countries reaching a published service).</help>
+    </field>
+    <field>
+        <id>policy.interfaces</id>
+        <label>Interfaces</label>
+        <type>select_multiple</type>
+        <help>Interfaces on which the traffic enters the firewall: usually LAN for outbound and WAN for inbound policies.</help>
+    </field>
+    <field>
+        <id>policy.ipprotocol</id>
+        <label>TCP/IP version</label>
+        <type>dropdown</type>
+    </field>
+    <field>
+        <id>policy.network</id>
+        <label>Local network</label>
+        <type>text</type>
+        <hint>any</hint>
+        <help>Local side of the connection: any, a network, a host or a firewall alias.</help>
+    </field>
+    <field>
+        <id>policy.selectors</id>
+        <label>Selection</label>
+        <type>select_multiple</type>
+        <size>15</size>
+        <width>460px</width>
+        <help>Remote side of the connection. Lists custom objects and everything provided by installed Bergfried plugins (countries, services, applications, categories).</help>
+    </field>
+    <field>
+        <id>policy.log</id>
+        <label>Log</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>policy.description</id>
+        <label>Description</label>
+        <type>text</type>
+    </field>
+</form>

@@ -1,0 +1,7 @@
+<menu>
+    <Firewall>
+        <Bergfried VisibleName="Bergfried" cssClass="fa fa-fort-awesome fa-fw" order="65">
+            <Policies order="10" url="/ui/bergfried/"/>
+        </Bergfried>
+    </Firewall>
+</menu>

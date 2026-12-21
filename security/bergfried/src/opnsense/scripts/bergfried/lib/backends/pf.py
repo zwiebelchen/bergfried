@@ -1,0 +1,126 @@
+"""
+    Copyright (c) 2026 The Bergfried Project
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+    THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+    INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+    AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+    OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+    SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+    INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+    ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+    POSSIBILITY OF SUCH DAMAGE.
+
+    pf backend: one table per policy holding the resolved networks, plus one
+    filter rule per policy. The rules are registered by bergfried_firewall()
+    (src/etc/inc/plugins.inc.d/bergfried.inc) on every filter reload, so pf
+    itself stays the single point of enforcement.
+"""
+import hashlib
+import json
+import os
+import subprocess
+
+RULE_PRIORITY = 150000   # after system rules, before floating (200000) and interface (400000) rules
+PFCTL = '/sbin/pfctl'
+
+
+def table_name(policy):
+    """ pf table names are limited to 31 characters, derive a stable name from the full uuid """
+    return 'bergfried_%s' % hashlib.sha1(policy['uuid'].encode()).hexdigest()[:16]
+
+
+def _write_atomic(filename, content):
+    tmp = '%s.tmp' % filename
+    with open(tmp, 'w') as handle:
+        handle.write(content)
+    os.replace(tmp, filename)
+
+
+class PfBackend:
+    name = 'pf'
+
+    def __init__(self, state_dir):
+        self.table_dir = os.path.join(state_dir, 'tables')
+        self.rules_file = os.path.join(state_dir, 'pf_rules.json')
+
+    def compile(self, policy, resolutions):
+        """
+        :param policy: normalised policy (lib.config)
+        :param resolutions: {policy uuid: Resolution}
+        :return: {policy uuid: {'entries': int, 'warnings': []}}
+        """
+        os.makedirs(self.table_dir, exist_ok=True)
+        status = {}
+        rules = []
+        tables = {}
+        for item in policy['policies']:
+            if not item['enabled'] or item['uuid'] not in resolutions:
+                continue
+            resolution = resolutions[item['uuid']]
+            table = table_name(item)
+            networks = sorted(resolution.networks)
+            if item['ipprotocol'] == 'inet':
+                networks = [x for x in networks if ':' not in x]
+            elif item['ipprotocol'] == 'inet6':
+                networks = [x for x in networks if ':' in x]
+            tables[table] = networks
+            status[item['uuid']] = {'entries': len(networks), 'warnings': []}
+            if not networks:
+                status[item['uuid']]['warnings'].append('no addresses to enforce with pf')
+            local = item['network'] if item['network'] != 'any' else ''
+            remote = '<%s>' % table
+            descr = 'Bergfried: %s' % (item['description'] or 'policy %d' % item['sequence'])
+            rules.append({
+                'uuid': item['uuid'],
+                'table': table,
+                'file': os.path.join(self.table_dir, '%s.txt' % table),
+                'rule': {
+                    'type': item['action'],
+                    'interface': ','.join(item['interfaces']),
+                    'ipprotocol': item['ipprotocol'],
+                    'direction': 'in',
+                    'quick': True,
+                    'log': item['log'],
+                    'from': local if item['traffic'] == 'outbound' else remote,
+                    'to': remote if item['traffic'] == 'outbound' else local,
+                    'statetype': 'keep' if item['action'] == 'pass' else None,
+                    'descr': descr[:250],
+                    '#ref': 'ui/bergfried/#policies'
+                }
+            })
+        for table, networks in tables.items():
+            _write_atomic(os.path.join(self.table_dir, '%s.txt' % table), ''.join('%s\n' % x for x in networks))
+        # remove tables of deleted policies
+        for filename in os.listdir(self.table_dir):
+            if filename.endswith('.txt') and filename[:-4] not in tables:
+                os.unlink(os.path.join(self.table_dir, filename))
+        for rule in rules:
+            rule['rule'] = {k: v for k, v in rule['rule'].items() if v is not None}
+        _write_atomic(self.rules_file, json.dumps({'priority': RULE_PRIORITY, 'rules': rules}, indent=2))
+        return status
+
+    def apply_tables(self):
+        """ replace live table contents without a full filter reload (data refresh) """
+        try:
+            with open(self.rules_file) as handle:
+                rules = json.load(handle).get('rules', [])
+        except (FileNotFoundError, ValueError):
+            return
+        for rule in rules:
+            subprocess.run(
+                [PFCTL, '-t', rule['table'], '-T', 'replace', '-f', rule['file']],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+            )

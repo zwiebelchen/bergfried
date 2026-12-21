@@ -1,0 +1,14 @@
+<form>
+    <field>
+        <id>bergfried.general.enabled</id>
+        <label>Enable Bergfried</label>
+        <type>checkbox</type>
+        <help>Enforce the policies below. When disabled, no rules or tables are generated.</help>
+    </field>
+    <field>
+        <id>bergfried.general.log_default</id>
+        <label>Log by default</label>
+        <type>checkbox</type>
+        <help>Preselect logging for new policies. Logged matches appear in the firewall live view with a "Bergfried:" label.</help>
+    </field>
+</form>

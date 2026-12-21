@@ -1,0 +1,9 @@
+<acl>
+    <page-firewall-bergfried>
+        <name>Firewall: Bergfried</name>
+        <patterns>
+            <pattern>ui/bergfried/*</pattern>
+            <pattern>api/bergfried/*</pattern>
+        </patterns>
+    </page-firewall-bergfried>
+</acl>

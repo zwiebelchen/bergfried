@@ -1,0 +1,110 @@
+<model>
+    <mount>//OPNsense/Bergfried</mount>
+    <version>0.1.0</version>
+    <description>Bergfried policy engine</description>
+    <items>
+        <general>
+            <enabled type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </enabled>
+            <log_default type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </log_default>
+        </general>
+        <objects>
+            <object type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <name type="TextField">
+                    <Required>Y</Required>
+                    <Mask>/^[a-zA-Z0-9_\-. ]{1,64}$/u</Mask>
+                    <ValidationMessage>A name may contain up to 64 letters, digits, spaces, dots, underscores or hyphens.</ValidationMessage>
+                    <Constraints>
+                        <check001>
+                            <type>UniqueConstraint</type>
+                            <ValidationMessage>An object with this name already exists.</ValidationMessage>
+                        </check001>
+                    </Constraints>
+                </name>
+                <category type="TextField">
+                    <Mask>/^[a-zA-Z0-9_\-. ]{0,64}$/u</Mask>
+                </category>
+                <networks type="NetworkField">
+                    <AsList>Y</AsList>
+                    <FieldSeparator>,</FieldSeparator>
+                    <WildcardEnabled>N</WildcardEnabled>
+                </networks>
+                <domains type="HostnameField">
+                    <AsList>Y</AsList>
+                    <FieldSeparator>,</FieldSeparator>
+                    <IpAllowed>N</IpAllowed>
+                    <FqdnWildcardAllowed>Y</FqdnWildcardAllowed>
+                </domains>
+                <description type="DescriptionField"/>
+            </object>
+        </objects>
+        <policies>
+            <policy type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <sequence type="IntegerField">
+                    <Default>100</Default>
+                    <Required>Y</Required>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>99999</MaximumValue>
+                </sequence>
+                <action type="OptionField">
+                    <Default>block</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <block>Block</block>
+                        <reject>Reject</reject>
+                        <pass>Pass</pass>
+                    </OptionValues>
+                </action>
+                <traffic type="OptionField">
+                    <Default>outbound</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <outbound>Outbound (local network to selection)</outbound>
+                        <inbound>Inbound (selection to local network)</inbound>
+                    </OptionValues>
+                </traffic>
+                <interfaces type="InterfaceField">
+                    <Required>Y</Required>
+                    <Multiple>Y</Multiple>
+                    <AllowDynamic>Y</AllowDynamic>
+                </interfaces>
+                <ipprotocol type="OptionField">
+                    <Default>inet46</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <inet46>IPv4 + IPv6</inet46>
+                        <inet>IPv4</inet>
+                        <inet6>IPv6</inet6>
+                    </OptionValues>
+                </ipprotocol>
+                <network type="NetworkAliasField">
+                    <Default>any</Default>
+                    <Required>Y</Required>
+                </network>
+                <selectors type=".\SelectorField">
+                    <Required>Y</Required>
+                    <Multiple>Y</Multiple>
+                    <ValidationMessage>Select at least one valid selector.</ValidationMessage>
+                </selectors>
+                <log type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </log>
+                <description type="DescriptionField"/>
+            </policy>
+        </policies>
+    </items>
+</model>
