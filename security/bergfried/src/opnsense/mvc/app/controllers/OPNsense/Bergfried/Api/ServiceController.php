@@ -68,8 +68,13 @@ class ServiceController extends ApiControllerBase
     public function reportAction($hours = 24)
     {
         $hours = max(1, min(168, (int)$hours));
-        $data = json_decode((new Backend())->configdpRun('bergfried report', [$hours]), true);
-        return is_array($data) ? $data : [];
+        $output = (new Backend())->configdpRun('bergfried report', [$hours]);
+        $data = json_decode($output, true);
+        if (!is_array($data)) {
+            /* show what went wrong instead of an empty page */
+            return ['error' => trim(substr((string)$output, 0, 500)) ?: 'no output from configd (bergfried report)'];
+        }
+        return $data;
     }
 
     public function statusAction()

@@ -99,7 +99,12 @@ def main(argv):
             hours = max(1, min(168, int(argv[2]))) if len(argv) > 2 else 24
         except ValueError:
             hours = 24
-        print(json.dumps(report(hours)))
+        try:
+            print(json.dumps(report(hours), default=str))
+        except Exception as exc:
+            import traceback
+            print(json.dumps({'error': '%s: %s' % (exc.__class__.__name__, exc),
+                              'trace': traceback.format_exc().split('\n')[-6:]}))
         return 0
     if command == 'status':
         try:

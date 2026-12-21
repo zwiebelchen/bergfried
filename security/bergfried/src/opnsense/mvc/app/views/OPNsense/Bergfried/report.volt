@@ -66,7 +66,10 @@
             );
 
             $("#bf_notice").hide();
-            if (!data.enabled) {
+            if (data.error) {
+                $("#bf_notice").removeClass('alert-info').addClass('alert-danger')
+                    .text("{{ lang._('Dashboard error') }}: " + data.error + (data.trace ? ' | ' + data.trace.join(' ') : '')).show();
+            } else if (!data.enabled) {
                 $("#bf_notice").html("{{ lang._('Bergfried is disabled.') }} <a href='/ui/bergfried/#settings'>{{ lang._('Settings') }}</a>").show();
             } else if (!dns.available) {
                 $("#bf_notice").text("{{ lang._('No DNS statistics available. Enable reporting under Services: Unbound DNS: General (Enable DNS query logging/statistics).') }}" + (dns.error ? ' (' + dns.error + ')' : '')).show();
@@ -138,9 +141,20 @@
         }
 
         function load() {
-            ajaxGet('/api/bergfried/service/report/' + hours, {}, function (data) {
-                render(data || {});
-            });
+            $("#bf_notice").removeClass('alert-danger').addClass('alert-info');
+            $.ajax({url: '/api/bergfried/service/report/' + hours, dataType: 'json'})
+                .done(function (data) {
+                    try {
+                        render(data || {});
+                    } catch (e) {
+                        $("#bf_notice").removeClass('alert-info').addClass('alert-danger')
+                            .text("{{ lang._('Dashboard error') }}: " + e).show();
+                    }
+                })
+                .fail(function (xhr) {
+                    $("#bf_notice").removeClass('alert-info').addClass('alert-danger')
+                        .text("{{ lang._('Dashboard error') }}: HTTP " + xhr.status + ' ' + (xhr.responseText || '').substring(0, 300)).show();
+                });
             if (window.bergfriedMap) {
                 window.bergfriedMap(hours);
             }
