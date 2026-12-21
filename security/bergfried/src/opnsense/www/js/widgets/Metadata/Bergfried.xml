@@ -1,0 +1,20 @@
+<metadata>
+    <bergfried>
+        <filename>Bergfried.js</filename>
+        <link>/ui/bergfried/report</link>
+        <endpoints>
+            <endpoint>/api/bergfried/service/report/*</endpoint>
+        </endpoints>
+        <translations>
+            <title>Bergfried</title>
+            <queries>DNS queries</queries>
+            <blocked>Blocked</blocked>
+            <bergfried>by Bergfried</bergfried>
+            <clients>Clients</clients>
+            <top>Top blocked</top>
+            <count>Queries</count>
+            <disabled>Bergfried is disabled.</disabled>
+            <nodata>No DNS statistics available.</nodata>
+        </translations>
+    </bergfried>
+</metadata>

@@ -57,6 +57,17 @@ class ServiceController extends ApiControllerBase
         return ['status' => strpos($output, 'OK') === 0 ? 'ok' : 'failed', 'output' => $output];
     }
 
+    /**
+     * dashboard data
+     * @param int $hours period, 1 to 168
+     */
+    public function reportAction($hours = 24)
+    {
+        $hours = max(1, min(168, (int)$hours));
+        $data = json_decode((new Backend())->configdpRun('bergfried report', [$hours]), true);
+        return is_array($data) ? $data : [];
+    }
+
     public function statusAction()
     {
         $data = json_decode(@file_get_contents(self::STATUS_FILE) ?: '{}', true);

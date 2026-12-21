@@ -29,6 +29,7 @@
       compile  render policies into backend configuration (filter reload follows)
       update   refresh provider data and replace live pf tables
       status   print the last compiler status
+      report   dashboard data for the last <hours> hours (default 24)
 """
 import json
 import os
@@ -38,6 +39,39 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from lib import POLICY_FILE, STATE_DIR  # noqa: E402
 from lib.compiler import compile_policy  # noqa: E402
+from lib.config import load_policy  # noqa: E402
+from lib.report import dns_report, pf_report  # noqa: E402
+
+
+def report(hours):
+    policy = load_policy(POLICY_FILE)
+    try:
+        with open(os.path.join(STATE_DIR, 'status.json')) as handle:
+            status = json.load(handle)
+    except (OSError, ValueError):
+        status = {}
+    pf = pf_report(os.path.join(STATE_DIR, 'pf_rules.json'))
+    policies = []
+    for item in policy['policies']:
+        info = status.get('policies', {}).get(item['uuid'], {})
+        policies.append({
+            'uuid': item['uuid'],
+            'enabled': item['enabled'],
+            'sequence': item['sequence'],
+            'action': item['action'],
+            'traffic': item['traffic'],
+            'description': item['description'] or 'policy %d' % item['sequence'],
+            'entries': info.get('entries', 0),
+            'layers': info.get('layers', []),
+            'pf': pf.get(item['uuid'], {'packets': 0, 'bytes': 0, 'states': 0}),
+        })
+    return {
+        'enabled': policy['enabled'],
+        'compiled': status.get('compiled'),
+        'dns_forwarders': policy.get('dns_forwarders', []),
+        'policies': policies,
+        'dns': dns_report(hours),
+    }
 
 
 def main(argv):
@@ -56,6 +90,13 @@ def main(argv):
         print('OK %d policies, %d entries%s' % (
             status['active'], status['entries'], ', dns changed' if status['dns_changed'] else ''
         ))
+        return 0
+    if command == 'report':
+        try:
+            hours = max(1, min(168, int(argv[2]))) if len(argv) > 2 else 24
+        except ValueError:
+            hours = 24
+        print(json.dumps(report(hours)))
         return 0
     if command == 'status':
         try:

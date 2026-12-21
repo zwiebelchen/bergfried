@@ -11,6 +11,13 @@ and filter rules.
 Plugin Changelog
 ================
 
+0.5
+
+* Dashboard (Reporting: Bergfried): DNS activity, top blocked domains with
+  one-click allow, top clients, policy hits, country map with os-geoblock
+* Lobby widget
+* DNS forwarder detection from the Unbound query log
+
 0.4
 
 * DNS backend: domain policies through the DNSBL of Unbound, per source network

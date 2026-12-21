@@ -1,7 +1,11 @@
 <menu>
+    <Reporting>
+        <Bergfried VisibleName="Bergfried" cssClass="fa fa-fort-awesome fa-fw" order="35" url="/ui/bergfried/report"/>
+    </Reporting>
     <Firewall>
         <Bergfried VisibleName="Bergfried" cssClass="fa fa-fort-awesome fa-fw" order="65">
             <Policies order="10" url="/ui/bergfried/"/>
+            <Dashboard order="20" url="/ui/bergfried/report"/>
         </Bergfried>
     </Firewall>
 </menu>

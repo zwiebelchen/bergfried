@@ -1,0 +1,251 @@
+{#
+ # Copyright (C) 2026 The Bergfried Project
+ # All rights reserved.
+ #
+ # Redistribution and use in source and binary forms, with or without
+ # modification, are permitted provided that the following conditions are met:
+ #
+ # 1. Redistributions of source code must retain the above copyright notice,
+ #    this list of conditions and the following disclaimer.
+ #
+ # 2. Redistributions in binary form must reproduce the above copyright
+ #    notice, this list of conditions and the following disclaimer in the
+ #    documentation and/or other materials provided with the distribution.
+ #
+ # THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ # INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+ # AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ # AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+ # OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ # SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ # INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ # CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ # POSSIBILITY OF SUCH DAMAGE.
+ #}
+
+<script src="{{ cache_safe('/ui/js/chart.umd.min.js') }}"></script>
+<style>
+    .bf-tiles { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+    .bf-tile { flex: 1 1 150px; padding: 10px 14px; border-left: 4px solid #d94f00; }
+    .bf-tile .bf-value { font-size: 24px; font-weight: bold; }
+    .bf-tile .bf-label { color: #777; }
+    .bf-section { margin-bottom: 15px; }
+    .bf-section h3 { margin: 10px; font-size: 16px; }
+    .bf-bar { display: inline-block; height: 8px; background: #d94f00; vertical-align: middle; margin-right: 5px; }
+</style>
+
+<script>
+    $(document).ready(function () {
+        let chart = null;
+        let hours = 24;
+        const fmt = n => Number(n || 0).toLocaleString();
+        const esc = s => $('<div/>').text(s ?? '').html();
+
+        function tile(label, value, extra) {
+            return '<div class="bf-tile content-box"><div class="bf-value">' + value + '</div>' +
+                '<div class="bf-label">' + label + (extra ? ' <small>' + extra + '</small>' : '') + '</div></div>';
+        }
+
+        function render(data) {
+            const dns = data.dns || {};
+            const totals = dns.totals || {};
+            const pct = totals.queries ? (100 * totals.blocked / totals.queries).toFixed(1) + ' %' : '';
+            let pfBlocked = 0;
+            (data.policies || []).forEach(function (p) {
+                if (p.action !== 'pass') {
+                    pfBlocked += (p.pf || {}).packets || 0;
+                }
+            });
+            $("#bf_tiles").html(
+                tile("{{ lang._('DNS queries') }}", fmt(totals.queries)) +
+                tile("{{ lang._('Blocked') }}", fmt(totals.blocked), pct) +
+                tile("{{ lang._('Blocked by Bergfried') }}", fmt(totals.bergfried)) +
+                tile("{{ lang._('Clients') }}", fmt(totals.clients)) +
+                tile("{{ lang._('Firewall blocks') }}", fmt(pfBlocked), "{{ lang._('packets since last reload') }}")
+            );
+
+            $("#bf_notice").hide();
+            if (!data.enabled) {
+                $("#bf_notice").html("{{ lang._('Bergfried is disabled.') }} <a href='/ui/bergfried/#settings'>{{ lang._('Settings') }}</a>").show();
+            } else if (!dns.available) {
+                $("#bf_notice").text("{{ lang._('No DNS statistics available. Enable reporting under Services: Unbound DNS: General (Enable DNS query logging/statistics).') }}" + (dns.error ? ' (' + dns.error + ')' : '')).show();
+            }
+            const hint = dns.forwarder_hint;
+            if (hint && !(data.dns_forwarders || []).includes(hint.client)) {
+                $("#bf_forwarder").html(
+                    "{{ lang._('Most DNS queries come from') }} <b>" + esc(hint.hostname || hint.client) + "</b> (" +
+                    hint.share + " %). {{ lang._('This looks like a DNS forwarder (e.g. AdGuard Home): Unbound does not see the clients behind it.') }} " +
+                    "<a href='/ui/bergfried/#settings'>{{ lang._('Add it under Settings: DNS forwarders') }}</a>"
+                ).show();
+            } else {
+                $("#bf_forwarder").hide();
+            }
+
+            // time series
+            const series = dns.series || [];
+            const labels = series.map(x => new Date(x.t * 1000).toLocaleString([], hours > 48 ?
+                {weekday: 'short', hour: '2-digit'} : {hour: '2-digit', minute: '2-digit'}));
+            const datasets = [
+                {label: "{{ lang._('Allowed') }}", data: series.map(x => x.total - x.blocked), backgroundColor: '#7cb342'},
+                {label: "{{ lang._('Blocked') }}", data: series.map(x => x.blocked), backgroundColor: '#d94f00'}
+            ];
+            if (chart) {
+                chart.data.labels = labels;
+                chart.data.datasets = datasets;
+                chart.update();
+            } else {
+                chart = new Chart(document.getElementById('bf_chart'), {
+                    type: 'bar',
+                    data: {labels: labels, datasets: datasets},
+                    options: {
+                        responsive: true, maintainAspectRatio: false, animation: false,
+                        scales: {x: {stacked: true}, y: {stacked: true, beginAtZero: true}},
+                        plugins: {legend: {position: 'bottom'}}
+                    }
+                });
+            }
+
+            // top blocked domains
+            const maxBlocked = Math.max(1, ...(dns.top_blocked || []).map(x => x.count));
+            $("#bf_top_blocked tbody").html((dns.top_blocked || []).map(function (row) {
+                const allow = row.bergfried ?
+                    '<button class="btn btn-xs btn-default bf-allow" data-domain="' + esc(row.domain) + '" title="{{ lang._('Add to allowed domains and apply') }}">' +
+                    '<i class="fa fa-check"></i> {{ lang._('Allow') }}</button>' : '';
+                return '<tr><td>' + esc(row.domain) + '</td><td><span class="bf-bar" style="width:' +
+                    Math.round(60 * row.count / maxBlocked) + 'px"></span>' + fmt(row.count) + '</td><td><small>' +
+                    esc(row.blocklist) + '</small></td><td>' + allow + '</td></tr>';
+            }).join('') || '<tr><td colspan="4"><i>{{ lang._('Nothing blocked in this period.') }}</i></td></tr>');
+
+            // top clients
+            $("#bf_top_clients tbody").html((dns.top_clients || []).map(function (row) {
+                const pc = row.total ? (100 * row.blocked / row.total).toFixed(1) : '0.0';
+                return '<tr><td>' + esc(row.hostname || row.client) + (row.hostname ? ' <small class="text-muted">' +
+                    esc(row.client) + '</small>' : '') + '</td><td>' + fmt(row.total) + '</td><td>' + fmt(row.blocked) +
+                    ' <small class="text-muted">(' + pc + ' %)</small></td></tr>';
+            }).join('') || '<tr><td colspan="3"><i>{{ lang._('No data.') }}</i></td></tr>');
+
+            // policies
+            const byLabel = dns.by_policy || [];
+            $("#bf_policies tbody").html((data.policies || []).filter(p => p.enabled).map(function (p) {
+                const prefix = 'Bergfried: ' + p.description;
+                const dnsBlocks = byLabel.filter(x => x.label === prefix || x.label.startsWith(prefix + ' (')).reduce((a, x) => a + x.count, 0);
+                const layers = (p.layers || []).map(l => '<span class="label label-default">' + esc(l) + '</span>').join(' ');
+                return '<tr><td>' + p.sequence + '</td><td>' + esc(p.description) + '</td><td>' + esc(p.action) +
+                    '</td><td>' + layers + '</td><td>' + fmt(p.entries) + '</td><td>' + fmt(dnsBlocks) + '</td><td>' +
+                    fmt((p.pf || {}).packets) + '</td></tr>';
+            }).join('') || '<tr><td colspan="7"><i>{{ lang._('No active policies.') }}</i></td></tr>');
+        }
+
+        function load() {
+            ajaxGet('/api/bergfried/service/report/' + hours, {}, function (data) {
+                render(data || {});
+            });
+            if (window.bergfriedMap) {
+                window.bergfriedMap(hours);
+            }
+        }
+
+        $("#bf_hours").change(function () {
+            hours = parseInt($(this).val());
+            load();
+        });
+        $("#bf_refresh").click(load);
+        $(document).on('click', '.bf-allow', function () {
+            const $btn = $(this);
+            $btn.prop('disabled', true).find('i').attr('class', 'fa fa-spinner fa-spin');
+            ajaxCall('/api/bergfried/adblock/allow', {domain: $btn.data('domain')}, function (data) {
+                $btn.find('i').attr('class', data.result === 'saved' ? 'fa fa-check text-success' : 'fa fa-times text-danger');
+            });
+        });
+        load();
+        setInterval(load, 60000);
+    });
+</script>
+
+<script type="module">
+    /* country map, only when os-geoblock is installed */
+    try {
+        const {GeoMap, COLORS, scaleColor, flag} = await import('/ui/js/geoblock/geomap.js');
+        $("#bf_map_section").show();
+        const map = new GeoMap(document.getElementById('bf_map'), {
+            tooltip: (cc, name) => {
+                const e = (window.bfCountries || {})[cc];
+                return flag(cc) + ' <b>' + name + '</b>' + (e ? '<br/>' + Number(e.block || 0).toLocaleString() : '');
+            }
+        });
+        await map.render();
+        window.bergfriedMap = async function (hours) {
+            const data = await $.ajax({url: '/api/geoblock/service/stats/' + hours + '/all/block', dataType: 'json'});
+            const countries = (data && data.countries) || {};
+            window.bfCountries = countries;
+            const max = Math.max(1, ...Object.values(countries).map(e => e.block || 0));
+            map.resetFills();
+            for (const [cc, e] of Object.entries(countries)) {
+                if ((e.block || 0) > 0 && cc !== '??') {
+                    map.setFill(cc, scaleColor(COLORS.block, max > 1 ? Math.log(e.block) / Math.log(max) : 1));
+                }
+            }
+        };
+        window.bergfriedMap(parseInt($("#bf_hours").val()));
+    } catch (e) {
+        /* os-geoblock not installed */
+    }
+</script>
+
+<div class="content-box" style="padding: 10px; margin-bottom: 10px;">
+    {{ lang._('Period') }}:
+    <select id="bf_hours" class="selectpicker" data-width="140px">
+        <option value="1">{{ lang._('1 hour') }}</option>
+        <option value="24" selected="selected">{{ lang._('24 hours') }}</option>
+        <option value="168">{{ lang._('7 days') }}</option>
+    </select>
+    <button id="bf_refresh" class="btn btn-default btn-sm"><i class="fa fa-refresh"></i></button>
+    <a href="/ui/bergfried/" class="btn btn-default btn-sm pull-right"><i class="fa fa-cog"></i> {{ lang._('Policies') }}</a>
+</div>
+<div id="bf_notice" class="alert alert-info" style="display: none;"></div>
+<div id="bf_forwarder" class="alert alert-warning" style="display: none;"></div>
+
+<div id="bf_tiles" class="bf-tiles"></div>
+
+<div class="content-box bf-section">
+    <h3>{{ lang._('DNS activity') }}</h3>
+    <div style="height: 260px; padding: 0 10px 10px 10px;"><canvas id="bf_chart"></canvas></div>
+</div>
+
+<div class="row">
+    <div class="col-md-7">
+        <div class="content-box bf-section">
+            <h3>{{ lang._('Top blocked domains') }}</h3>
+            <table id="bf_top_blocked" class="table table-condensed table-striped">
+                <thead><tr><th>{{ lang._('Domain') }}</th><th>{{ lang._('Queries') }}</th><th>{{ lang._('Blocked by') }}</th><th></th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="col-md-5">
+        <div class="content-box bf-section">
+            <h3>{{ lang._('Top clients') }}</h3>
+            <table id="bf_top_clients" class="table table-condensed table-striped">
+                <thead><tr><th>{{ lang._('Client') }}</th><th>{{ lang._('Queries') }}</th><th>{{ lang._('Blocked') }}</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="content-box bf-section">
+    <h3>{{ lang._('Policies') }}</h3>
+    <table id="bf_policies" class="table table-condensed table-striped">
+        <thead><tr>
+            <th>#</th><th>{{ lang._('Description') }}</th><th>{{ lang._('Action') }}</th><th>{{ lang._('Layers') }}</th>
+            <th>{{ lang._('Entries') }}</th><th>{{ lang._('DNS blocks') }}</th><th>{{ lang._('Firewall packets') }}</th>
+        </tr></thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<div id="bf_map_section" class="content-box bf-section" style="display: none;">
+    <h3>{{ lang._('Blocked connections by country (GeoBlock)') }}</h3>
+    <div id="bf_map" style="width: 100%; aspect-ratio: 1000 / 431;"></div>
+</div>

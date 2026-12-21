@@ -85,12 +85,12 @@ class BergfriedBlocklistHandler(BaseBlocklistHandler):
                 if entry:
                     yield entry, policy['id'], {'bl': label, 'wildcard': wildcard}
             for listfile in policy.get('domain_files', []):
-                bl_name = 'Bergfried %s' % listfile.get('name', '')
+                bl_name = '%s (%s)' % (label, listfile.get('name', 'list'))
                 try:
                     with open(listfile['path']) as handle:
                         for line in handle:
                             entry, wildcard = self._entry(line, bool(listfile.get('wildcard')))
                             if entry:
-                                yield entry, policy['id'], {'bl': bl_name.strip(), 'wildcard': wildcard}
+                                yield entry, policy['id'], {'bl': bl_name, 'wildcard': wildcard}
                 except OSError as exc:
                     syslog.syslog(syslog.LOG_ERR, 'bergfried: unable to read %s (%s)' % (listfile['path'], exc))

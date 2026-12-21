@@ -105,6 +105,36 @@ class AdblockController extends ApiMutableModelControllerBase
         ];
     }
 
+    /**
+     * allow a domain from the dashboard: add it to the shared allowlist and apply
+     */
+    public function allowAction()
+    {
+        $domain = strtolower(trim((string)$this->request->getPost('domain')));
+        if (!$this->request->isPost() || !preg_match('/^(\*\.)?([a-z0-9_]([a-z0-9_-]{0,62}\.)+[a-z0-9-]{2,63})$/', $domain)) {
+            return ['result' => 'failed'];
+        }
+        Config::getInstance()->lock();
+        $mdl = $this->getModel();
+        $current = array_filter(explode(',', (string)$mdl->general->allowlist));
+        if (!in_array($domain, $current)) {
+            $current[] = $domain;
+            $mdl->general->allowlist = implode(',', $current);
+            $result = $this->validate();
+            if (!empty($result['validations'])) {
+                return ['result' => 'failed', 'validations' => $result['validations']];
+            }
+            $this->save(false, true);
+        }
+        $backend = new \OPNsense\Core\Backend();
+        $backend->configdRun('template reload OPNsense/Bergfried');
+        $output = trim($backend->configdRun('bergfried compile'));
+        if (strpos($output, 'dns changed') !== false) {
+            $backend->configdRun('unbound dnsbl', true);
+        }
+        return ['result' => 'saved', 'domain' => $domain];
+    }
+
     public function setAction()
     {
         $result = ['result' => 'failed'];

@@ -157,6 +157,6 @@ def test_handler(tmp_path, handler_module):
     first = dns['policies'][0]['id']
     assert ('facebook.com', first, {'bl': 'Bergfried: No social', 'wildcard': True}) in entries
     assert ('tiktok.com', first, {'bl': 'Bergfried: No social', 'wildcard': False}) in entries
-    assert ('ads.example.com', first, {'bl': 'Bergfried ads:multi', 'wildcard': True}) in entries
-    assert ('track.example.com', first, {'bl': 'Bergfried ads:multi', 'wildcard': True}) in entries
+    assert ('ads.example.com', first, {'bl': 'Bergfried: No social (ads:multi)', 'wildcard': True}) in entries
+    assert ('track.example.com', first, {'bl': 'Bergfried: No social (ads:multi)', 'wildcard': True}) in entries
     assert not any(e[0].startswith('not') for e in entries)

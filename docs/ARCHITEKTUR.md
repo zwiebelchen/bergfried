@@ -168,6 +168,25 @@ Der Reiter *Ad blocking* pflegt eine normale Policy „Ad blocking“
 gemeinsame Liste erlaubter Domains. Die Policy bleibt in der Policy-Liste
 sichtbar und kann dort auch bearbeitet werden.
 
+## Dashboard
+
+*Reporting ▸ Bergfried* (auch *Firewall ▸ Bergfried ▸ Dashboard*) und das
+Lobby-Widget „Bergfried“ zeigen:
+
+- DNS-Anfragen, blockierte Anfragen, davon durch Bergfried, aktive Clients
+- Verlauf (erlaubt/blockiert) für 1 Stunde, 24 Stunden oder 7 Tage
+- Top blockierte Domains mit **Allow**-Knopf (trägt die Domain in die
+  erlaubten Domains ein und wendet sofort an)
+- Top Clients mit Hostnamen
+- pro Policy: Schichten, Einträge, DNS-Blocks, Firewall-Pakete (pf-Zähler seit
+  dem letzten Filter-Reload)
+- Länderkarte der geblockten Verbindungen, wenn os-geoblock installiert ist
+
+Datenquellen: das Abfrage-Log von Unbound (`/var/unbound/data/unbound.duckdb`,
+schreibgeschützt über denselben Helfer wie die OPNsense-Statistik; OPNsense
+hält es 7 Tage) und `pfctl -vsr`. Kommt der Großteil der Anfragen von einer
+Adresse, schlägt das Dashboard vor, sie als DNS-Forwarder einzutragen.
+
 ## Listen-Downloads
 
 Für Kategorien und Werbelisten gelten dieselben Regeln wie bei GeoBlock:
