@@ -1,0 +1,33 @@
+<form>
+    <field>
+        <id>identity.enabled</id>
+        <label>Enable user identification</label>
+        <type>checkbox</type>
+        <help>Accept logon events from the agents on the domain controllers, so policies can name users and groups.</help>
+    </field>
+    <field>
+        <id>identity.ldap_server</id>
+        <label>Directory (LDAP server)</label>
+        <type>dropdown</type>
+        <help>Active Directory as configured under System: Access: Servers (type LDAP), used to read group membership, nested groups included. A read-only account is enough.</help>
+    </field>
+    <field>
+        <id>identity.timeout</id>
+        <label>Logon expires after (minutes)</label>
+        <type>text</type>
+        <help>A logon counts until no event for this user and address arrived for this time. Kerberos refreshes it regularly while the user works (default 480, like FSSO).</help>
+    </field>
+    <field>
+        <id>identity.group_refresh</id>
+        <label>Read groups every (minutes)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>identity.ignore_users</id>
+        <label>Ignore users</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Service accounts that log on everywhere (backup, monitoring, admin tools) and would otherwise take over the address of the real user. Computer accounts and system accounts are always ignored.</help>
+    </field>
+</form>

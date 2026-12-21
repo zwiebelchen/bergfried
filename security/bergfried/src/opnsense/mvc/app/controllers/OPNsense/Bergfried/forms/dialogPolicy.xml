@@ -49,6 +49,14 @@
         <help>Remote side of the connection. Lists custom objects and everything provided by installed Bergfried plugins (countries, services, applications, categories).</help>
     </field>
     <field>
+        <id>policy.users</id>
+        <label>Users and groups</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Only for these users: group:Marketing, user:jdoe (Active Directory, needs os-bergfried-identity). The policy then applies to the addresses where they are logged on, inside the local network above. Empty: everyone.</help>
+    </field>
+    <field>
         <id>policy.schedule</id>
         <label>Schedule</label>
         <type>dropdown</type>

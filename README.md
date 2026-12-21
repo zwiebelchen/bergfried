@@ -14,15 +14,36 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Stand |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Modell, Objekte, Compiler, pf-, DNS- und TLS/QUIC-Backend (Suricata), Werbefilter-Reiter, DNS-Erzwingung, Zeitpläne, HA-Sync, Dashboard und Lobby-Widget | 0.10 (Entwicklung) |
+| `security/bergfried` | `os-bergfried` | Policy-Modell, Objekte, Compiler, pf-, DNS- und TLS/QUIC-Backend (Suricata), Werbefilter-Reiter, DNS-Erzwingung, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard und Lobby-Widget | 0.11 (Entwicklung) |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | Application Control: 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI | 0.2 (Entwicklung) |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`) und 33 Kategorien (`dpicat:`), z. B. BitTorrent, WireGuard, OpenVPN, Tor; pf blockiert die Gegenstelle | 0.1 (Entwicklung) |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump): Umleitung nur für ausgewählte Netze, QUIC-Sperre, nie entschlüsselt werden Banken, Updates, Apps mit Certificate Pinning; CA-Download mit Anleitung, Rechtshinweise | 0.1 (Entwicklung) |
+| `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (wie FortiGate FSSO): Agent auf den Domänencontrollern, Benutzer-Monitor, verschachtelte Gruppen per LDAP | 0.1 (Entwicklung) |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | Verschlüsseltes DNS für Clients: DoT, DoH (auch HTTP/3) und DoQ über dnsdist vor Unbound, echte Client-IP per PROXY-Protokoll | 0.1 (Entwicklung) |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | Webfilter: UT1-Kategorien (`category:`) und Werbe-/Tracking-Listen von HaGeZi (`ads:`), durchgesetzt per DNS | 0.1 (Entwicklung) |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Dashboard-Widget „Access map“ | 1.1 (Entwicklung); liefert Länder als `country:`-Selektoren für Bergfried, funktioniert auch allein |
 
-Als Nächstes: AD-Benutzer und -Gruppen.
+### Benutzer und Gruppen (os-bergfried-identity)
+
+Nach dem Vorbild von FortiGate FSSO im „DC Agent Mode“:
+
+| FortiGate | Bergfried |
+|---|---|
+| DC Agent auf jedem Domänencontroller | `bergfried-agent.ps1` (PowerShell, keine Fremdsoftware), geplante Aufgabe als SYSTEM |
+| Collector Agent | die OPNsense selbst (API `/api/bergfried/identity/ingest`, eigener API-Benutzer mit nur diesem Recht) |
+| Ereignisse 4768/4769/4624 | dieselben; 4769 hält die Anmeldung frisch, solange gearbeitet wird |
+| Gruppen per LDAP, Group Filter | LDAP-Server aus *System ▸ Access ▸ Servers*, nur Gruppen aus Policies, verschachtelt |
+| Dead Entry Timeout (480 min), Ignore User List | gleich, Computer- und Systemkonten immer ignoriert |
+| Firewall User Monitor | Reiter „Logged on users“ mit Abmelden |
+| HA: Benutzerliste synchronisiert | der Agent meldet an beide Knoten |
+
+In einer Policy stehen die Benutzer unter „Users and groups“ (`group:Marketing`,
+`user:jdoe`); die Policy gilt dann für die Adressen, an denen diese Benutzer
+angemeldet sind, innerhalb des lokalen Netzes. pf übernimmt An- und
+Abmeldungen ohne Filter-Reload, DNS- und TLS-Schicht laden höchstens alle
+30 Sekunden nach. Noch nicht wie bei FortiGate: Agentless Polling (dafür
+fehlt auf OPNsense eine freie Windows-RPC-Bibliothek), Prüfung der
+Arbeitsstation, Terminalserver mit mehreren Benutzern pro Adresse.
 
 ### Zeitpläne
 

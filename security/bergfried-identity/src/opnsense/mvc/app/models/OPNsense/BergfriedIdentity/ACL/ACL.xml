@@ -1,0 +1,15 @@
+<acl>
+    <page-firewall-bergfried-identity>
+        <name>Firewall: Bergfried: Users</name>
+        <patterns>
+            <pattern>ui/bergfried/identity</pattern>
+            <pattern>api/bergfried/identity/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-identity>
+    <page-firewall-bergfried-identity-agent>
+        <name>Firewall: Bergfried: Users: domain controller agent (report logons only)</name>
+        <patterns>
+            <pattern>api/bergfried/identity/ingest</pattern>
+        </patterns>
+    </page-firewall-bergfried-identity-agent>
+</acl>

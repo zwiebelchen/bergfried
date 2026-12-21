@@ -1,0 +1,148 @@
+#!/usr/local/bin/python3
+"""
+    Copyright (c) 2026 The Bergfried Project
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+    THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+    INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+    AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+    OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+    SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+    INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+    ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+
+    os-bergfried-identity command line, called by configd:
+
+      process         merge events of the agents, expire sessions and update
+                      the policies when an address of a relevant user changed
+      sessions        JSON for the user monitor
+      logoff <addr>   end a session by hand
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from lib import POLICY_FILE  # noqa: E402
+from lib.config import load_policy  # noqa: E402
+from lib.identity_store import IdentityStore  # noqa: E402
+
+SETTINGS = os.environ.get('BERGFRIED_IDENTITY_SETTINGS', '/usr/local/etc/bergfried/identity.json')
+CONFIGCTL = '/usr/local/sbin/configctl'
+# do not recompile the policies more often than this
+MIN_APPLY_INTERVAL = 30
+
+
+def load_settings(filename=SETTINGS):
+    try:
+        with open(filename) as handle:
+            raw = json.load(handle) or {}
+    except (OSError, ValueError):
+        raw = {}
+    try:
+        timeout = max(5, int(raw.get('timeout') or 480))
+    except ValueError:
+        timeout = 480
+    return {
+        'enabled': raw.get('enabled') == '1',
+        'timeout': timeout,
+        'ignore': [x.strip() for x in (raw.get('ignore_users') or '').split(',') if x.strip()],
+    }
+
+
+def policy_entries(policy_file=POLICY_FILE):
+    """ users/groups of the enabled policies, one tuple per policy """
+    try:
+        policy = load_policy(policy_file)
+    except Exception:
+        return []
+    if not policy['enabled']:
+        return []
+    return [tuple(sorted(x['users'])) for x in policy['policies'] if x['enabled'] and x.get('users')]
+
+
+def apply_policies():
+    return subprocess.run([CONFIGCTL, 'bergfried', 'identity'], capture_output=True, text=True).stdout.strip()
+
+
+def process(store, settings, entries, now=None, apply=apply_policies):
+    now = now or time.time()
+    with store.lock():
+        used = store.process(settings['timeout'], settings['ignore'], now=now) if settings['enabled'] else 0
+        if not settings['enabled']:
+            # switched off: no user is known any more
+            store.remove_all()
+        fingerprint = store.fingerprint(entries)
+        state = store.state()
+        result = {'events': used, 'applied': False, 'pending': False}
+        if fingerprint != state.get('fingerprint'):
+            if now - state.get('last_apply', 0) >= MIN_APPLY_INTERVAL:
+                state.update(fingerprint=fingerprint, last_apply=now, last_result=apply())
+                result['applied'] = True
+            else:
+                # the next run (cron every minute) applies it
+                result['pending'] = True
+            store.save_state(state)
+        return result
+
+
+def sessions_report(store, entries):
+    sessions = store.sessions()
+    groups = store.groups()
+    members = {}
+    for key, group in groups.items():
+        for user in group.get('members') or []:
+            members.setdefault(user, []).append(group.get('name') or key)
+    rows = []
+    for address, session in sorted(sessions.items(), key=lambda x: (x[1]['user'], x[0])):
+        rows.append(dict(session, address=address, groups=sorted(members.get(session['user'], []))))
+    return {
+        'now': time.time(),
+        'sessions': rows,
+        'agents': store.agents(),
+        'groups': [{'name': g.get('name') or k, 'members': len(g.get('members') or []),
+                    'synced': g.get('synced'), 'error': g.get('error')} for k, g in sorted(groups.items())],
+        'state': store.state(),
+        'policies': len(entries),
+    }
+
+
+def main(argv):
+    command = argv[1] if len(argv) > 1 else 'sessions'
+    store = IdentityStore()
+    if command == 'process':
+        result = process(store, load_settings(), policy_entries())
+        print(json.dumps(result))
+        return 0
+    if command == 'sessions':
+        print(json.dumps(sessions_report(store, policy_entries())))
+        return 0
+    if command == 'logoff' and len(argv) > 2:
+        with store.lock():
+            removed = store.remove(argv[2])
+        if removed:
+            store.save_state(dict(store.state(), last_apply=0))
+            process(store, load_settings(), policy_entries())
+        print(json.dumps({'removed': removed}))
+        return 0
+    print('ERROR unknown command %s' % command)
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

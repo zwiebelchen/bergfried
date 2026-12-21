@@ -43,6 +43,18 @@
                         };
                         return '<i class="fa fa-fw ' + (icons[row.action] ?? 'fa-question') + '"></i> ' + row.action;
                     },
+                    source: function (column, row) {
+                        const esc = s => $('<div/>').text(s ?? '').html();
+                        let html = esc(row.network);
+                        if (row.users) {
+                            html += '<br/><i class="fa fa-fw fa-users"></i> ' + esc(row.users.split(',').join(', '));
+                            if (row.online !== null && row.online !== undefined) {
+                                html += ' <span class="label label-' + (row.online ? 'success' : 'default') + '">' +
+                                    row.online + ' {{ lang._('online') }}</span>';
+                            }
+                        }
+                        return html;
+                    },
                     warnings: function (column, row) {
                         let html = row.entries === '' ? '' : String(row.entries);
                         (row.layers ? row.layers.split(',') : []).forEach(function (layer) {
@@ -248,7 +260,7 @@
                 <th data-column-id="action" data-width="7em" data-type="string" data-formatter="action">{{ lang._('Action') }}</th>
                 <th data-column-id="traffic" data-type="string">{{ lang._('Traffic') }}</th>
                 <th data-column-id="interfaces" data-type="string">{{ lang._('Interfaces') }}</th>
-                <th data-column-id="network" data-type="string">{{ lang._('Local network') }}</th>
+                <th data-column-id="network" data-type="string" data-formatter="source">{{ lang._('Local network') }}</th>
                 <th data-column-id="selectors" data-type="string">{{ lang._('Selection') }}</th>
                 <th data-column-id="entries" data-width="10em" data-type="string" data-formatter="warnings" data-sortable="false">{{ lang._('Entries') }}</th>
                 <th data-column-id="schedule" data-type="string">{{ lang._('Schedule') }}</th>

@@ -139,6 +139,7 @@ def load_policy(filename):
             'description': policy.get('description') or '',
             'origin': policy.get('origin') or '',
             'schedule': policy.get('schedule') or '',
+            'users': _csv(policy.get('users')),
         })
     from .enforce import virtual_policy
     virtual = virtual_policy(result['enforce'])

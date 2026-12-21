@@ -83,6 +83,7 @@ class PfBackend:
         status = {}
         rules = []
         tables = {}
+        source_tables = {}
         for item in policy['policies']:
             if not item['enabled'] or item['uuid'] not in resolutions:
                 continue
@@ -100,6 +101,10 @@ class PfBackend:
                 continue
             tables[table] = networks
             local = item['network'] if item['network'] != 'any' else ''
+            if item.get('source_table'):
+                # users and groups: the addresses of their logon sessions
+                local = '<%s>' % item['source_table']['table']
+                source_tables[item['source_table']['table']] = item['source_table']['addresses']
             remote = '<%s>' % table
             descr = 'Bergfried: %s' % (item['description'] or 'policy %d' % item['sequence'])
             rules.append({
@@ -121,12 +126,12 @@ class PfBackend:
                     '#ref': 'ui/bergfried/#policies'
                 }
             })
-        for table, networks in tables.items():
+        for table, networks in list(tables.items()) + list(source_tables.items()):
             _write_atomic(os.path.join(self.table_dir, '%s.txt' % table), ''.join('%s\n' % x for x in networks))
         # remove tables of deleted policies
         for filename in os.listdir(self.table_dir):
             name, ext = os.path.splitext(filename)
-            if ext in ('.txt', '.pf') and name not in tables:
+            if ext in ('.txt', '.pf') and name not in tables and name not in source_tables:
                 os.unlink(os.path.join(self.table_dir, filename))
         for rule in rules:
             rule['rule'] = {k: v for k, v in rule['rule'].items() if v is not None}
@@ -134,6 +139,8 @@ class PfBackend:
             'priority': RULE_PRIORITY,
             'protect_local': policy.get('protect_local', True),
             'exclude_file': self.exclude_file,
+            'source_tables': [{'table': x, 'file': os.path.join(self.table_dir, '%s.txt' % x)}
+                              for x in sorted(source_tables)],
             'rules': rules
         }, indent=2))
         return status
@@ -145,6 +152,11 @@ class PfBackend:
                 compiled = json.load(handle)
         except (FileNotFoundError, ValueError):
             return
+        for item in compiled.get('source_tables', []):
+            subprocess.run(
+                [PFCTL, '-t', item['table'], '-T', 'replace', '-f', item['file']],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+            )
         for rule in compiled.get('rules', []):
             merge_table(rule['file'], self.exclude_file, rule['pf_file'], compiled.get('protect_local', True))
             subprocess.run(

@@ -215,6 +215,35 @@ dort und können wie andere Regeln angesehen werden.
 Grenze: Mit ECH ist der echte Servername verschlüsselt; dagegen hilft die
 geplante QUIC/ECH/DoH-Kontrolle.
 
+## Benutzer und Gruppen (lib/sources, os-bergfried-identity)
+
+Policy-Feld `users` (`user:<name>`, `group:<name>`). Der Compiler fragt die
+Quellen (`lib/sources/<name>.py`, Klasse `Source` mit `prefixes` und
+`resolve(entries) -> (adressen, warnungen)`) und ersetzt das lokale Netz der
+Policy durch die Adressen der angemeldeten Benutzer (geschnitten mit dem
+lokalen Netz):
+
+* pf: Quell-Tabelle `bergfried_u_<hash>` (`source_tables` in
+  `pf_rules.json`, registriert von `bergfried_firewall()`); An- und
+  Abmeldungen ersetzen nur den Tabelleninhalt (`pfctl -T replace`).
+* DNS, TLS/QUIC, DPI: über den Resolver (`resolver.static`); ist niemand
+  angemeldet, stehen dort `0.0.0.0/32, ::/128` – die Regeln bleiben, treffen
+  aber niemanden (nie „alle“).
+
+os-bergfried-identity:
+
+```
+Agent (DC) --HTTPS--> /api/bergfried/identity/ingest --> spool/*.json
+   configd "bergfried_identity process" (sofort, und jede Minute per Cron)
+      -> sessions.json (Adresse -> Benutzer, neueste Anmeldung gewinnt, Timeout)
+      -> Fingerabdruck der für Policies relevanten Adressen geändert?
+         -> configctl bergfried identity (höchstens alle 30 s)
+            -> kompilieren, pf-Tabellen live, DNSBL/Suricata nur bei Änderung
+   configd "bergfried_identity groups" (alle n Minuten, PHP/LDAP)
+      -> groups.json (Mitglieder inkl. verschachtelter Gruppen über
+         LDAP_MATCHING_RULE_IN_CHAIN; andere Verzeichnisse: direkte Mitglieder)
+```
+
 ## Zeitpläne (lib/schedule.py)
 
 Feld `schedule` einer Policy = Name eines Zeitplans aus *Firewall ▸

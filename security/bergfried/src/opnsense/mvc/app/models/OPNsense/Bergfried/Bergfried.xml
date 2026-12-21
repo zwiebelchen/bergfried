@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.6.0</version>
+    <version>0.7.0</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -175,6 +175,10 @@
                 </log>
                 <description type="DescriptionField"/>
                 <schedule type=".\ScheduleField"/>
+                <users type="TextField">
+                    <Mask>/^((user|group):[^,:]{1,128})?(,(user|group):[^,:]{1,128})*$/u</Mask>
+                    <ValidationMessage>Enter users as user:name and groups as group:name, separated by commas.</ValidationMessage>
+                </users>
                 <origin type="OptionField">
                     <OptionValues>
                         <adblock>Ad blocking</adblock>

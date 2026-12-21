@@ -58,7 +58,7 @@ class PolicyController extends ApiMutableModelControllerBase
         $result = $this->searchBase(
             'policies.policy',
             ['enabled', 'sequence', 'action', 'traffic', 'interfaces', 'network', 'selectors', 'log', 'description',
-                'schedule'],
+                'schedule', 'users'],
             'sequence'
         );
         $status = $this->compileStatus();
@@ -68,6 +68,7 @@ class PolicyController extends ApiMutableModelControllerBase
             $row['warnings'] = implode(' / ', $status[$row['uuid']]['warnings'] ?? []);
             /* outside its schedule a policy matches nothing until the schedule starts again */
             $row['inactive'] = $status[$row['uuid']]['inactive'] ?? '';
+            $row['online'] = $status[$row['uuid']]['users'] ?? null;
         }
         return $result;
     }

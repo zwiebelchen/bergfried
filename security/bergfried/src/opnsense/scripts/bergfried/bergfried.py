@@ -32,6 +32,7 @@
       report   dashboard data for the last <hours> hours (default 24)
       apply    render, compile and reload everything (after a HA sync)
       schedule apply when a policy schedule started or ended (cron)
+      identity users logged on or off: update the policies with users and groups
 """
 import json
 import os
@@ -69,6 +70,32 @@ def schedule_state(policy):
             timeranges = policy['schedules'].get(item['schedule'])
             result[item['uuid']] = True if timeranges is None else is_active(timeranges)
     return result
+
+
+def _pf_rules():
+    try:
+        with open(os.path.join(STATE_DIR, 'pf_rules.json')) as handle:
+            return json.load(handle).get('rules', [])
+    except (OSError, ValueError):
+        return None
+
+
+def apply_identity():
+    """
+    after logons/logoffs: the source tables change, pf takes them live; a
+    full filter reload only when rules appear or disappear
+    """
+    before = _pf_rules()
+    status, backend = compile_policy(POLICY_FILE, STATE_DIR)
+    if _pf_rules() != before:
+        configctl('filter', 'reload')
+    else:
+        backend.apply_tables()
+    if status['dns_changed']:
+        configctl('unbound', 'dnsbl')
+    if status['sni_changed']:
+        configctl('ids', 'reload')
+    return status
 
 
 def apply(render=True):
@@ -154,6 +181,14 @@ def main(argv):
             print('ERROR %s' % exc)
             return 1
         print('OK %d policies, %d entries applied' % (status['active'], status['entries']))
+        return 0
+    if command == 'identity':
+        try:
+            status = apply_identity()
+        except Exception as exc:
+            print('ERROR %s' % exc)
+            return 1
+        print('OK %d policies with users' % len([x for x in status['policies'].values() if 'users' in x]))
         return 0
     if command == 'report':
         try:

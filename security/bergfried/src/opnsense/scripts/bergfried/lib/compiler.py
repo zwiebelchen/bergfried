@@ -30,7 +30,9 @@
     deep packet inspection of os-bergfried-dpi). Every backend reports per
     policy what it enforces; the GUI shows the combined status.
 """
+import hashlib
 import importlib
+import ipaddress
 import json
 import os
 import pkgutil
@@ -44,6 +46,7 @@ from .backends.dns import DnsBackend, NetworkResolver
 from .backends.sni import SniBackend
 from .enforce import compile_enforce
 from .schedule import is_active
+from .sources import load_sources
 from . import backends as backends_pkg
 
 
@@ -69,6 +72,60 @@ def _write_status(state_dir, status):
     with open(tmp, 'w') as handle:
         json.dump(status, handle, indent=2)
     os.replace(tmp, filename)
+
+
+# matches no client: keeps the rules of a user policy in place while nobody is logged on
+NOBODY = ['0.0.0.0/32', '::/128']
+
+
+def apply_sources(policy, resolutions, warnings, resolver, state_dir):
+    """
+    Policies with users/groups: the local side becomes the addresses of the
+    logged on users (inside the local network of the policy). The backends
+    get a source table name (pf) or the addresses through the resolver.
+    :return: {policy uuid: number of addresses}
+    """
+    result = {}
+    sources = None
+    for item in policy['policies']:
+        if not item['enabled'] or not item.get('users') or item['uuid'] not in resolutions:
+            continue
+        if sources is None:
+            sources = load_sources(state_dir)
+        addresses = set()
+        notes = []
+        missing = sorted(set(x.split(':', 1)[0] for x in item['users']) - set(sources))
+        if missing:
+            notes.append('users and groups need os-bergfried-identity (%s)' % ', '.join(missing))
+        by_source = {}
+        for entry in item['users']:
+            prefix = entry.split(':', 1)[0]
+            if prefix in sources:
+                by_source.setdefault(id(sources[prefix]), (sources[prefix], []))[1].append(entry)
+        for source, entries in by_source.values():
+            found, source_notes = source.resolve(entries)
+            addresses.update(found)
+            notes.extend(source_notes)
+        if item['network'] not in ('', 'any'):
+            local = resolver.resolve(item['network'])
+            if local is None:
+                notes.append('local network "%s" can not be translated, users not limited to it' % item['network'])
+            else:
+                nets = [ipaddress.ip_network(x, strict=False) for x in local]
+                addresses = set(x for x in addresses if any(
+                    ipaddress.ip_network(x, strict=False).version == n.version and
+                    ipaddress.ip_network(x, strict=False).subnet_of(n) for n in nets))
+        addresses = sorted(addresses, key=lambda x: (':' in x, x))
+        table = 'bergfried_u_%s' % hashlib.sha1(item['uuid'].encode()).hexdigest()[:16]
+        item['source_table'] = {'table': table, 'addresses': addresses}
+        token = '<%s>' % table
+        resolver.static[token] = addresses or NOBODY
+        item['network'] = token
+        if not addresses:
+            notes.append('none of these users is logged on')
+        warnings[item['uuid']].extend(notes)
+        result[item['uuid']] = len(addresses)
+    return result
 
 
 def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=None):
@@ -120,9 +177,10 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
         resolutions[item['uuid']] = resolution
         warnings[item['uuid']] = problems
 
+    resolver = dns_resolver or NetworkResolver(policy.get('interfaces'))
+    user_status = apply_sources(policy, resolutions, warnings, resolver, state_dir)
     backend = PfBackend(state_dir)
     pf_status = backend.compile(policy, resolutions)
-    resolver = dns_resolver or NetworkResolver(policy.get('interfaces'))
     dns_status, dns_changed = DnsBackend(state_dir, resolver).compile(policy, resolutions)
     sni_status, sni_changed = SniBackend().compile(policy, resolutions, resolver)
     extra_status = {}
@@ -174,6 +232,9 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
             'warnings': notes
         }
 
+    for uuid, count in user_status.items():
+        if uuid in per_policy:
+            per_policy[uuid]['users'] = count
     for uuid, name in outside.items():
         per_policy[uuid] = {'entries': 0, 'layers': [], 'warnings': [], 'inactive': 'outside schedule %s' % name}
 

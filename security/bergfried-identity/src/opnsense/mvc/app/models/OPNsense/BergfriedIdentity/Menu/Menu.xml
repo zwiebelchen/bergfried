@@ -1,0 +1,7 @@
+<menu>
+    <Firewall>
+        <Bergfried>
+            <Users VisibleName="Users (Active Directory)" order="25" url="/ui/bergfried/identity"/>
+        </Bergfried>
+    </Firewall>
+</menu>

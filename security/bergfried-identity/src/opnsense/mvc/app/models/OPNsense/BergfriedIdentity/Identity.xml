@@ -1,0 +1,42 @@
+<model>
+    <mount>//OPNsense/BergfriedIdentity</mount>
+    <version>0.1.0</version>
+    <description>Bergfried user identification (Active Directory)</description>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <ldap_server type="AuthenticationServerField">
+            <filters>
+                <type>/^ldap/</type>
+            </filters>
+            <Constraints>
+                <check001>
+                    <ValidationMessage>Select the LDAP server of your Active Directory.</ValidationMessage>
+                    <type>SetIfConstraint</type>
+                    <field>enabled</field>
+                    <check>1</check>
+                </check001>
+            </Constraints>
+        </ldap_server>
+        <timeout type="IntegerField">
+            <Default>480</Default>
+            <Required>Y</Required>
+            <MinimumValue>5</MinimumValue>
+            <MaximumValue>10080</MaximumValue>
+            <ValidationMessage>Enter a value between 5 and 10080 minutes.</ValidationMessage>
+        </timeout>
+        <group_refresh type="IntegerField">
+            <Default>10</Default>
+            <Required>Y</Required>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>1440</MaximumValue>
+            <ValidationMessage>Enter a value between 1 and 1440 minutes.</ValidationMessage>
+        </group_refresh>
+        <ignore_users type="CSVListField">
+            <Mask>/^([^,\s]{1,104},)*([^,\s]{1,104})?$/u</Mask>
+            <ValidationMessage>Enter user names separated by commas.</ValidationMessage>
+        </ignore_users>
+    </items>
+</model>

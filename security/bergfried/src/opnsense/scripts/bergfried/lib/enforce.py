@@ -38,7 +38,6 @@
     The names are handled as a virtual policy (origin "enforce"), so the
     regular DNS and TLS/QUIC backends do the work. The port rules are
     registered by bergfried_firewall() from enforce.json.
-\"\"\"
 """
 import json
 import os
@@ -74,6 +73,7 @@ def virtual_policy(enforce):
         'description': 'DNS enforcement',
         'origin': 'enforce',
         'schedule': '',
+        'users': [],
     }
 
 

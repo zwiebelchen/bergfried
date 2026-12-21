@@ -1,0 +1,15 @@
+User identification for Bergfried policies, modelled on FortiGate FSSO:
+policies can name Active Directory users and groups, and apply to the
+addresses where these users are logged on.
+
+- a small agent (PowerShell script, no third-party software) on every
+  domain controller reads the logon events (Kerberos 4768/4769, logon
+  4624) and sends them over HTTPS to the OPNsense API, also to both nodes
+  of a HA cluster
+- OPNsense keeps the logon sessions (address, user, domain controller)
+  and resolves group membership, nested groups included, with the LDAP
+  server configured under System: Access: Servers
+- pf takes changes live, without a filter reload
+- user monitor with all logged on users, manual logoff
+
+WWW: https://github.com/zwiebelchen/bergfried

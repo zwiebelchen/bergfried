@@ -66,6 +66,7 @@ class NetworkResolver:
     """ translate the "local network" of a policy into networks for source_nets """
 
     def __init__(self, interfaces, pfctl=PFCTL, ifconfig=IFCONFIG):
+        self.static = {}
         self.interfaces = interfaces or {}
         self.pfctl = pfctl
         self.ifconfig = ifconfig
@@ -119,6 +120,9 @@ class NetworkResolver:
         """
         if value in ('', 'any'):
             return []
+        if value in self.static:
+            # source tables of user policies (compiler), never "any"
+            return list(self.static[value])
         try:
             return [str(ipaddress.ip_network(value, strict=False))]
         except ValueError:

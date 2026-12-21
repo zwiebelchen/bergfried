@@ -186,6 +186,12 @@ function bergfried_firewall($fw)
     $exclude_file = $compiled['exclude_file'] ?? '/var/db/bergfried/exclude.txt';
     @file_put_contents($exclude_file, implode("\n", $excludes) . "\n");
 
+    /* addresses of logged on users and groups (os-bergfried-identity), replaced live */
+    foreach ($compiled['source_tables'] ?? [] as $source) {
+        if (!empty($source['table']) && preg_match('/^bergfried_u_[a-f0-9]{16}$/', $source['table'])) {
+            $fw->registerTable($source['table'], true, $source['file']);
+        }
+    }
     $priority = (int)($compiled['priority'] ?? 150000);
     foreach ($compiled['rules'] as $item) {
         if (
