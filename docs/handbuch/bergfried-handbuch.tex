@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.30 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.32 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,14 +208,14 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Einrichtungsassistent & 0.31\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Einrichtungsassistent & 0.32\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.0\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.5\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.9\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.7\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.10\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.8\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.2\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
 os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.4\\
@@ -680,7 +680,7 @@ Regel, nie mit der vollen Adresse.
 \begin{hinweis}[Grenzen]
 Die Regeln wirken nur in Verbindungen, die entschlüsselt werden, also nicht bei
 Banken und anderen Ausnahmen der TLS-Inspection. Fällt der Filterdienst aus, sind die
-Seiten erreichbar. Eine ganze Website sperren Sie besser mit einem eigenen
+Seiten erreichbar, wenn Sie nichts anderes wählen (Abschnitt \ref{sec:ausfall}). Eine ganze Website sperren Sie besser mit einem eigenen
 Objekt unter \feld{Applications}, das geht ohne Entschlüsselung.
 \end{hinweis}
 
@@ -1089,7 +1089,7 @@ Für andere Personen kann eine Firewall keine Einwilligung erteilen.
 \end{achtung}
 
 Fällt der Dienst aus, laden Seiten
-ungefiltert. Besuchte Adressen protokolliert er nicht (nur gesperrte Seiten der
+ungefiltert, wenn Sie nichts anderes wählen (Abschnitt \ref{sec:ausfall}). Besuchte Adressen protokolliert er nicht (nur gesperrte Seiten der
 URL-Regeln stehen mit Servername im Ereignis-Log).
 
 \begin{achtung}[YouTube-App]
@@ -1273,7 +1273,7 @@ markierte Domains nutzen viele Seiten gemeinsam – bitte nicht sperren.
 \section{Ereignis-Log und SIEM}
 
 \menu{Firewall\gt Bergfried\gt Events} sammelt jede Minute alles, was Bergfried
-blockiert oder meldet – pf, DNS, TLS/QUIC, URL-Regeln, IPS, DPI, Malware, Quarantäne – mit
+blockiert oder meldet – pf, DNS, TLS/QUIC, URL-Regeln, IPS, DPI, Malware, Quarantäne, Ausfälle – mit
 Benutzer und Policy. Suche, Filter und CSV-Export inklusive. Aufbewahrung und
 Syslog stellen Sie im Reiter \menu{Settings}, Abschnitt \feld{Event log}, ein
 (Standard: 30 Tage). An ein SIEM weiterleiten: \menu{System\gt Settings\gt
@@ -1286,6 +1286,58 @@ alles Erzeugte aktiv ist: Regeln und Tabellen, DNS-Umleitung, Blocklisten in
 Unbound, Suricata, DPI-Daemon, Squid, verschlüsseltes DNS, dnsdist,
 Listen-Downloads, Ereignis-Log, Cron, Quarantäne und die Agenten.
 \textcolor{rot}{Rot} heißt: fehlt; \textcolor{gelb}{Gelb} ist ein Hinweis.
+
+\section{Wenn ein Schutz ausfällt}\label{sec:ausfall}
+
+Jede Minute prüft Bergfried, ob jeder eingeschaltete Schutz wirklich \emph{wirkt}, nicht nur, ob
+der Dienst läuft:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash\sffamily\bfseries\color{stein}}p{4.6cm} L@{}}
+\toprule
+\textsf{Schutz} & \textbf{Was geprüft wird}\\
+\midrule
+TLS-Inspection & Squid nimmt Verbindungen an, die Umleitung ist geladen\\
+Virenprüfung & alle fünf Minuten die harmlose EICAR-Testdatei: Wird sie gefunden?\\
+Angriffe im entschlüsselten Verkehr & alle paar Sekunden eine eigene Testanfrage, die Suricata melden muss\\
+HTML-Filter & der Dienst antwortet und hat Regeln geladen\\
+IPS, DPI, DNS, dnsdist & der Dienst läuft; bei DPI zusätzlich, ob er Verbindungen auswertet\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Schlägt eine Prüfung zweimal hintereinander fehl, erscheint oben rechts in OPNsense eine Meldung
+und im Ereignis-Log ein Eintrag der Schicht \emph{health}, auf Wunsch auch im SIEM. Seine eigenen Dienste
+startet Bergfried neu. Der Zustand aller Prüfungen steht unter \menu{Firewall\gt
+Bergfried\gt Overview}, Abschnitt \feld{Does it really work?}. In den ersten zehn
+Minuten nach einem Neustart der Firewall bleibt es still, dann laden alle Dienste noch.
+
+\subsection*{Sperren oder durchlassen?}
+Das wählen Sie auf der Seite \menu{TLS inspection} unter \feld{Block traffic when these fail}.
+Was ausgewählt ist, sperrt die Verbindungen der entschlüsselten Geräte, bis der Schutz wieder
+arbeitet. Alles andere läuft ohne diesen Schutz weiter.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.9cm} l L@{}}
+\toprule
+\textbf{Auswahl} & \textbf{Vorgabe} & \textbf{Nicht ausgewählt}\\
+\midrule
+Decryption (web proxy) & gesperrt & nach etwa zwei Minuten gehen die Verbindungen ungeprüft direkt ins Internet\\
+Malware scan & gesperrt & Downloads kommen ungeprüft an\\
+Attack detection in decrypted traffic & läuft weiter & Inhalte kommen ungeprüft an\\
+HTML filter and URL rules & läuft weiter & Werbung erscheint, URL-Regeln wirken nicht\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Für die übrigen Teile steht das Verhalten fest: Firewall-Regeln und Länderlisten bleiben in pf
+aktiv. DPI liest nur mit, der Verkehr läuft weiter. Ohne Unbound gibt es keine Namensauflösung.
+Listen und MISP-Daten gelten in ihrer letzten Fassung weiter.
+
+\begin{achtung}[Angriffserkennung auf \enquote{gesperrt}]
+Nach jedem Start lädt Suricata ihre Regeln, das dauert bis zu einer Minute. So lange sehen die
+Benutzer die Seite \enquote{Schutz ausgefallen}.
+\end{achtung}
 
 \section{Hochverfügbarkeit}
 
@@ -1308,6 +1360,7 @@ Backup-Knoten.
 \midrule
 configctl bergfried status & Zustand aller Policies und Listen\\
 configctl bergfried selftest & Selbsttest in der Shell\\
+configctl bergfried health & letzte Prüfung aller Schutzarten\\
 cat /var/db/bergfried/status.json & Ergebnis des letzten Apply\\
 pfctl -sr | grep -i bergfried & erzeugte Filterregeln\\
 pfctl -sn | grep -i bergfried & Umleitungen (DNS-Erzwingung, DoQ/DoH3)\\

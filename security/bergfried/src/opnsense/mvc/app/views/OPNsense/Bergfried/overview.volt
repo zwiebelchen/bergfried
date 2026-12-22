@@ -69,6 +69,13 @@
                     esc([names[x.interface] || x.interface, x.user].filter(y => y).join(', ')) + '</small></td><td>' + esc(new Date(x.last * 1000).toLocaleString()) +
                     '</td><td>' + Number(x.pages) + '</td><td>' + (Number(x.blocked) + Number(x.denied)) + '</td>' + keys.map(k => mark(x.protection[k])).join('') +
                     '</tr>').join('') || '<tr><td colspan="' + (keys.length + 4) + '">' + "{{ lang._('No device yet. Only devices whose traffic is decrypted appear here.') }}" + '</td></tr>');
+                $("#ov_checks tbody").html((data.checks || []).map(x => '<tr><td><i class="fa fa-fw ' + icons[x.failed ? 'part' : 'on'][0] + '"></i> <b>' +
+                    esc(x.name) + '</b></td><td>' + (x.failed ? '<span class="text-danger">' + "{{ lang._('does not work') }}" + '</span>' : "{{ lang._('works') }}") +
+                    ' <small>' + "{{ lang._('since') }} " + esc(new Date(x.since * 1000).toLocaleString()) + '</small></td><td>' + esc(x.detail) + '</td><td>' +
+                    (x.passes === true ? "{{ lang._('traffic passes without it') }}" : x.passes === false ? "{{ lang._('connections are blocked') }}" : '') +
+                    '</td></tr>').join('') || '<tr><td colspan="4">' + "{{ lang._('not checked yet, comes within a minute') }}" + '</td></tr>');
+                $("#ov_checked").text(data.checked ? "{{ lang._('last checked') }} " + new Date(data.checked * 1000).toLocaleString() : '');
+                $("#ov_bypassed").toggle(!!data.bypassed);
                 $("#ov_since").text(data.since ? "{{ lang._('counted since') }} " + new Date(data.since * 1000).toLocaleString() : '');
             });
         }
@@ -95,6 +102,21 @@
         <i class="fa fa-exclamation-triangle fa-fw text-warning"></i> {{ lang._('switched on, but does not work') }} &nbsp;
         <i class="fa fa-minus fa-fw text-muted"></i> {{ lang._('off') }}. {{ lang._('Click a heading to change it.') }}
     </p>
+</div>
+
+<div class="content-box" style="padding: 10px 15px; margin-top: 15px;">
+    <h2 style="font-size: 18px; margin-top: 5px;">{{ lang._('Does it really work?') }}</h2>
+    <div class="alert alert-danger" id="ov_bypassed" style="display: none;">
+        {{ lang._('The web proxy does not answer. Traffic passes without inspection until it does, as chosen on the page TLS inspection.') }}
+    </div>
+    <div class="ov_scroll">
+        <table class="table table-condensed table-striped" id="ov_checks">
+            <thead><tr><th>{{ lang._('Protection') }}</th><th>{{ lang._('State') }}</th><th>{{ lang._('Test result') }}</th>
+                <th>{{ lang._('If it fails') }} (<a href="/ui/bergfried/tls">{{ lang._('change') }}</a>)</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    <p class="text-muted" id="ov_checked"></p>
 </div>
 
 <div class="content-box" style="padding: 10px 15px; margin-top: 15px;">

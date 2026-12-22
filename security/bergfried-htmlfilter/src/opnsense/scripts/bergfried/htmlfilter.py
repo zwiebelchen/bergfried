@@ -112,7 +112,8 @@ def _csv(value):
 
 
 def load_settings(filename=None):
-    raw = _read_json(filename or SETTINGS).get('htmlfilter') or {}
+    data = _read_json(filename or SETTINGS)
+    raw = data.get('htmlfilter') or {}
     return {
         'enabled': raw.get('enabled') == '1',
         'ads': raw.get('ads', '1') == '1',
@@ -126,6 +127,8 @@ def load_settings(filename=None):
         'own_lists': [x for x in (raw.get('own_lists') or '').split() if re.match(r'^https://[^\s"\'<>]+$', x)],
         'youtube': raw.get('youtube') == '1',
         'ips': raw.get('ips') == '1',
+        # page TLS inspection: is traffic blocked when this protection fails?
+        'ips_required': 'attacks' in _csv(data.get('fail_closed')),
         'exempt': [x.lower().lstrip('*.').rstrip('.') for x in _csv(raw.get('exempt'))],
         'rules': [x.strip() for x in (raw.get('rules') or '').splitlines() if x.strip()],
     }
@@ -260,6 +263,11 @@ def token():
     return value
 
 
+def _ips_required(settings):
+    """ without a rule nothing is inspected and nothing can fail """
+    return settings['ips'] and settings['ips_required'] and bool(_read_json(os.path.join(INSPECTION, 'state.json')).get('rules'))
+
+
 def apply(settings, lists=None):
     lists = (lists or Lists()).add_own(settings)
     _public_directory(STATE_DIR)
@@ -292,6 +300,7 @@ def apply(settings, lists=None):
         'clients': settings['clients'],
         'clients_exempt': settings['clients_exempt'],
         'answer_clients': settings['answer_clients'],
+        'ips_required': _ips_required(settings),
         'stats': os.path.join(stats, 'stats.json'),
         'url_rules': url_rules_file(),
         'url_events': os.path.join(stats, 'url_events.jsonl'),
@@ -309,6 +318,11 @@ def inspect(settings, run=subprocess.run):
     def service(command):
         return run([INSPECTION_RC, command], capture_output=True, text=True).returncode == 0
     active = settings['ips'] and _read_json(os.path.join(INSPECTION, 'state.json')).get('rules')
+    # the number of rules may have changed since apply()
+    filename = os.path.join(STATE_DIR, 'icapd.json')
+    config = _read_json(filename)
+    if config and config.get('ips_required') != _ips_required(settings):
+        _write_changed(filename, json.dumps(dict(config, ips_required=_ips_required(settings)), indent=2))
     if not active:
         if running(INSPECTION_PIDFILE):
             service('onestop')

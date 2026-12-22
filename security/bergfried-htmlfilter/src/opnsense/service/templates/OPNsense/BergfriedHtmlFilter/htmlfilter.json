@@ -1,2 +1,2 @@
 {# Settings for scripts/bergfried/htmlfilter.py #}
-{{ {'htmlfilter': OPNsense.BergfriedHtmlFilter|default({})}|tojson }}
+{{ {'htmlfilter': OPNsense.BergfriedHtmlFilter|default({}), 'fail_closed': (OPNsense.BergfriedTls|default({})).fail_closed|default('')}|tojson }}

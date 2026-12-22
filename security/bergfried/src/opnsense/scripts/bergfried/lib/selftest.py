@@ -36,9 +36,11 @@ import re
 import subprocess
 import time
 
+from .icap import finds_malware
 from .ips import push
 
 PFCTL = '/sbin/pfctl'
+HTML_STATE = '/var/db/bergfried-htmlfilter'
 
 
 def run(args):
@@ -63,7 +65,7 @@ def _json(path, default=None):
 class SelfTest:
     def __init__(self, policy, state_dir, runner=run, now=None, unbound_dnsbl='/var/unbound/data/dnsbl.json',
                  suricata_rules='/usr/local/etc/suricata/rules/bergfried.rules', crontab='/var/cron/tabs/root',
-                 icapd='/usr/local/sbin/bergfried-icapd'):
+                 icapd='/usr/local/sbin/bergfried-icapd', html_state=HTML_STATE):
         self.policy = policy
         self.state_dir = state_dir
         self.run = runner
@@ -72,6 +74,9 @@ class SelfTest:
         self.suricata_rules = suricata_rules
         self.crontab = crontab
         self.icapd = icapd
+        self.html_state = html_state
+        # (works, detail) of the malware scan, a caller may set a recent one
+        self.scan_result = None
         self.results = []
 
     def add(self, name, status, detail=''):
@@ -211,6 +216,8 @@ class SelfTest:
                 self.add('TLS inspection', 'fail', '; '.join(tls.get('problems', [])))
             elif not running('squid', self.run):
                 self.add('TLS inspection', 'fail', 'Squid is not running')
+            elif not self.listening(self.state('tls_rules.json', {}).get('https_port')):
+                self.add('TLS inspection', 'fail', 'Squid runs, but does not accept connections')
             else:
                 status, detail = 'warn' if tls.get('notes') else 'ok', ['%d networks inspected' % tls.get('sources', 0)]
                 redirected = self.redirected('<bergfried_tls_src>')
@@ -232,14 +239,19 @@ class SelfTest:
                 self.add('HTML filter', 'warn', 'switched on, but the plugin os-bergfried-htmlfilter is not installed')
             else:
                 seen = tls and tls.get('active')
-                self.add('HTML filter', 'fail' if not ok else 'ok' if seen else 'warn', 'bergfried-icapd is not running'
-                         if not ok else 'running' if seen else 'running, but TLS inspection is not active')
+                empty = ok and self.filter_problem()
+                self.add('HTML filter', 'fail' if not ok or empty else 'ok' if seen else 'warn', 'bergfried-icapd is not running'
+                         if not ok else empty if empty else 'running' if seen else 'running, but TLS inspection is not active')
         if html is not None and str(html.get('ips')) == '1' and os.path.exists(self.icapd):
             rules = self.state(os.path.join('inspection', 'state.json'), {}).get('rules', 0)
             ok = running('bergfried-icapd', self.run) and self.run(['/bin/pgrep', '-F', '/var/run/bergfried_inspection.pid']).strip()
-            self.add('Intrusion prevention in decrypted traffic', 'warn' if not rules else 'ok' if ok else 'fail',
+            # reported by Suricata itself, see Mirror::test in bergfried-icapd
+            silent = ok and (self.filter_stats().get('inspection') or {}).get('watching') is False
+            self.add('Intrusion prevention in decrypted traffic', 'warn' if not rules else 'ok' if ok and not silent else 'fail',
                      'no rules, choose a protection profile in a security policy' if not rules else
-                     '%d rules' % rules if ok else 'bergfried-icapd or the second Suricata is not running')
+                     'bergfried-icapd or the second Suricata is not running' if not ok else
+                     'Suricata does not report the test request, it still loads its rules or hangs' if silent else
+                     '%d rules, the test request was found' % rules)
         encdns = self.policy['extensions'].get('BergfriedEncDns')
         if encdns is not None and str(encdns.get('enabled')) == '1':
             active = os.path.isfile('/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf')
@@ -264,6 +276,37 @@ class SelfTest:
                       if g.get('error')]
             if errors:
                 self.add('Groups (LDAP)', 'fail', 'not readable: %s' % ', '.join(errors[:5]))
+
+    def listening(self, port):
+        return not port or 'squid' in self.run(['/usr/bin/sockstat', '-l', '-p', str(port)])
+
+    def filter_stats(self):
+        """ written by bergfried-icapd every 30 seconds """
+        return _json(os.path.join(self.html_state, 'stats', 'stats.json'), {})
+
+    def filter_problem(self):
+        """ a filter that runs without doing anything """
+        stats = self.filter_stats()
+        if self.now - float(stats.get('updated') or 0) > 180:
+            return 'bergfried-icapd runs, but writes no statistics: does it hang?'
+        lists = _json(os.path.join(self.html_state, 'icapd.json'), {}).get('lists')
+        if lists and not stats.get('hide_rules') and not stats.get('block_rules'):
+            return 'bergfried-icapd runs without rules, press Apply on the page HTML filter'
+        return ''
+
+    def check_scan(self):
+        tls = self.state('tls_status.json', {})
+        if not (tls.get('active') and tls.get('malware_scan') and tls.get('icap_response')):
+            self.scan_result = None
+            return
+        if self.scan_result is None:
+            self.scan_result = finds_malware(tls['icap_response'])
+        self.add('Malware scan', 'ok' if self.scan_result[0] else 'fail', self.scan_result[1])
+
+    def check_resolver(self):
+        if self.state('dns_policies.json', {}).get('policies'):
+            ok = running('unbound', self.run)
+            self.add('DNS policies', 'ok' if ok else 'fail', 'Unbound is running' if ok else 'Unbound is not running')
 
     def check_lists(self):
         failed = []
@@ -304,7 +347,7 @@ class SelfTest:
         status = self.check_compile()
         if self.policy['enabled']:
             for check in (self.check_pf, self.check_dns, lambda: self.check_sni(status),
-                          lambda: self.check_ips(status), self.check_extensions,
+                          lambda: self.check_ips(status), self.check_extensions, self.check_scan,
                           self.check_lists, self.check_events):
                 try:
                     check()

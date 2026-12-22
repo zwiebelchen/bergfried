@@ -50,6 +50,9 @@ DEVICE = 'tap3301'
 SURICATA_DIR = '/usr/local/etc/suricata'
 CONFIGCTL = '/usr/local/sbin/configctl'
 BLOCK_GID = 3301
+# reports the test requests of bergfried-icapd (mirror.rs), only so it knows that Suricata really inspects
+TEST_RULE = 'alert http [192.0.2.1/32] any -> any 80 (gid:3302; msg:"Bergfried check"; flow:established,to_server; http.host; ' \
+            'content:"bergfried-check.invalid"; sid:2147483001; rev:1;)'
 HEAD = re.compile(r'^(alert|drop|reject) (\S+) (.+?) (->|<>) (.+?) \((.*)\)\s*$')
 
 CONFIG = """%%YAML 1.1
@@ -240,7 +243,7 @@ class Backend:
             key = '%d-%d' % (stat.st_mtime_ns, stat.st_size)
         except OSError:
             key = ''
-        key = hashlib.sha256(json.dumps([wanted, key, self.config()]).encode()).hexdigest()
+        key = hashlib.sha256(json.dumps([wanted, key, self.config(), TEST_RULE]).encode()).hexdigest()
         try:
             with open(state_file) as handle:
                 if json.load(handle).get('key') == key:
@@ -254,7 +257,7 @@ class Backend:
                 lines, blocking = convert(handle)
         os.makedirs(self.base, exist_ok=True)
         _write(os.path.join(self.base, 'suricata.yaml'), self.config())
-        changed = _write(os.path.join(self.base, 'inspection.rules'), ''.join('%s\n' % x for x in lines))
+        changed = _write(os.path.join(self.base, 'inspection.rules'), ''.join('%s\n' % x for x in (lines and [TEST_RULE]) + lines))
         _write(state_file, json.dumps({'key': key, 'rules': len(lines), 'blocking': blocking}))
         if changed and os.path.exists(CONFIGCTL):
             subprocess.run([CONFIGCTL, '-d', 'bergfried_htmlfilter', 'inspect'], capture_output=True)

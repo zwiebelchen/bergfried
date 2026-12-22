@@ -46,7 +46,7 @@ ICAPD = os.environ.get('BERGFRIED_ICAPD', '')
 CONFIG = """
 <opnsense><OPNsense>
   <proxy><forward><icap><enable>0</enable><ResponseURL>icap://[::1]:1344/avscan</ResponseURL></icap></forward></proxy>
-  <BergfriedTls><enabled>1</enabled></BergfriedTls>
+  <BergfriedTls><enabled>1</enabled><fail_closed>proxy,malware</fail_closed></BergfriedTls>
   <BergfriedHtmlFilter>
     <enabled>1</enabled><ads>1</ads><ads_lists>easylist,ublock</ads_lists><cookies>1</cookies><youtube>1</youtube>
     <exempt>*.shop.example,Bank.example.</exempt>
@@ -72,6 +72,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(htmlfilter, 'STATE_DIR', str(tmp_path / 'state'))
     monkeypatch.setattr(htmlfilter, 'CATALOG', os.path.join(SRC, 'data', 'bergfried', 'htmlfilter', 'lists.json'))
     monkeypatch.setattr(htmlfilter, 'SOURCES_ACL', str(tmp_path / 'src.acl'))
+    monkeypatch.setattr(htmlfilter, 'INSPECTION', str(tmp_path / 'inspection'))
     monkeypatch.setattr(htmlfilter, 'TLS_STATUS', str(tmp_path / 'tls_status.json'))
     fetched = []
 
@@ -317,6 +318,16 @@ class OtherService(threading.Thread):
         self.sock = socket.create_server(('127.0.0.1', 0))
         self.port = self.sock.getsockname()[1]
         self.scanned = []
+        self.open = []
+
+    def stop(self):
+        self.sock.shutdown(socket.SHUT_RDWR)
+        self.sock.close()
+        for conn in self.open:
+            try:
+                conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     def run(self):
         while True:
@@ -324,6 +335,7 @@ class OtherService(threading.Thread):
                 conn = self.sock.accept()[0]
             except OSError:
                 return
+            self.open.append(conn)
             threading.Thread(target=self.serve, args=(conn,), daemon=True).start()
 
     def serve(self, conn):
@@ -384,7 +396,9 @@ drop tls [127.0.0.0/8] any -> any any (msg:"Not HTTP"; tls.sni; content:"x"; sid
 
 @pytest.fixture(params=['alone', 'chained', 'inspected'])
 def proxy(request):
-    inspected = request.param == 'inspected'
+    # strict: nothing passes without the filter and the intrusion prevention
+    strict = request.param == 'strict'
+    inspected = request.param == 'inspected' or strict
     if inspected and (os.geteuid() != 0 or not shutil.which('suricata') or not os.path.exists('/dev/net/tun')):
         pytest.skip('needs root, Suricata and tap interfaces')
     if not ICAPD or not all(shutil.which(x) for x in ('squid', 'openssl', 'curl')) or not _certgen():
@@ -410,12 +424,14 @@ def proxy(request):
         'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True, 'answer': True}], 'stats': str(d / 'stats.json'),
         'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
         'mirror': {'device': 'tap:bftest0', 'socket': str(d / 'alerts.sock'), 'events': str(d / 'ips_events.jsonl')}
-        if inspected else {}}))
+        if inspected else {}, 'ips_required': strict}))
     other = OtherService()
     other.start()
     config = CONFIG if request.param == 'alone' else CONFIG.replace('<enable>0</enable>', '<enable>1</enable>')
     if inspected:
         config = config.replace('<youtube>1<', '<ips>1</ips><youtube>1<')
+    if strict:
+        config = config.replace('<fail_closed>proxy,malware</fail_closed>', '<fail_closed>proxy,attacks,urls</fail_closed>')
     include = render(config, 'squid.conf').replace('127.0.0.1:1345', '127.0.0.1:%d' % icap_port) \
         .replace('/usr/local/etc/squid/bergfried_src.acl', str(d / 'src.acl'))
     icap = 'icap_enable off' if request.param == 'alone' else \
@@ -464,7 +480,7 @@ coredump_dir {d}
         base.mkdir()
         rules, blocking = inspection.convert(IPS_RULES.strip().split('\n'))
         assert len(rules) == 4 and blocking == 3
-        (base / 'inspection.rules').write_text('\n'.join(rules) + '\n')
+        (base / 'inspection.rules').write_text('\n'.join([inspection.TEST_RULE] + rules) + '\n')
         (base / 'suricata.yaml').write_text(inspection.Backend(str(base)).config(
             'bftest0', str(d / 'alerts.sock'), str(d / 'command.sock'), '/etc/suricata'))
         check = subprocess.run(['suricata', '-T', '-c', str(base / 'suricata.yaml'), '-l', str(base)], capture_output=True, text=True)
@@ -499,9 +515,16 @@ coredump_dir {d}
         def stop_filter():
             icapd.kill()
             icapd.wait()
+
+        stop_scan = other.stop
+
+        @staticmethod
+        def stop_suricata():
+            suricata.kill()
+            suricata.wait()
     try:
-        for _ in range(40):
-            if Proxy.get('news.example', '/fragment')[1]:
+        for _ in range(160 if strict else 40):
+            if Proxy.get('news.example', '/fragment')[0].startswith('HTTP/1.1 200'):
                 break
             time.sleep(0.25)
         yield Proxy
@@ -514,7 +537,10 @@ coredump_dir {d}
                 process.kill()
         server.shutdown()
         server.server_close()
-        other.sock.close()
+        try:
+            other.stop()
+        except OSError:
+            pass
         shutil.rmtree(d, ignore_errors=True)
 
 
@@ -591,6 +617,36 @@ def test_cookie_answers(proxy):
     assert b'.js"></script>' not in proxy.get('ads.example', '/')[1]
 
 
+@pytest.mark.parametrize('proxy', ['chained', 'strict'], indirect=True)
+def test_failures(proxy):
+    """ page TLS inspection, "Block traffic when these fail" """
+    def load():
+        headers, body = proxy.get('news.example', '/', 'document', '-H', 'Accept-Language: de')
+        return headers.split(' ')[1], body
+    assert load()[0] == '200' and b'.css' in load()[1]
+    if proxy.mode == 'chained':
+        # the filter may fail, the malware scan of the web proxy may not
+        proxy.stop_filter()
+        status, body = load()
+        assert status == '200' and b'.css' not in body
+        proxy.stop_scan()
+        assert load()[0] == '500'
+        return
+    proxy.stop_scan()
+    status, body = load()
+    assert status == '200' and b'.css' in body
+    proxy.stop_suricata()
+    for _ in range(60):
+        status, body = load()
+        if status != '200':
+            break
+        time.sleep(1)
+    assert status == '503' and 'Schutz ausgefallen'.encode() in body
+    proxy.stop_filter()
+    status, body = load()
+    assert status == '500' and b'News' not in body
+
+
 def test_not_for_every_client(proxy):
     """ chosen networks: the pages of all others stay as they are """
     file = proxy.folder / 'icapd.json'
@@ -640,7 +696,7 @@ def test_filter_down(proxy):
 
 
 POLICIES = """<opnsense><interfaces><lan><if>vtnet1</if><ipaddr>192.168.40.1</ipaddr><subnet>24</subnet></lan></interfaces><OPNsense>
-<BergfriedTls><enabled>1</enabled></BergfriedTls><BergfriedHtmlFilter><enabled>%s</enabled></BergfriedHtmlFilter>
+<BergfriedTls><enabled>1</enabled><fail_closed>proxy,malware</fail_closed></BergfriedTls><BergfriedHtmlFilter><enabled>%s</enabled></BergfriedHtmlFilter>
 <Bergfried><general><enabled>1</enabled></general><security>
 <policy uuid="aaaaaaaa-0000-0000-0000-000000000001"><enabled>1</enabled><sequence>10</sequence><name>Azubis</name><interfaces>lan</interfaces>
   <network>lan</network><users>group:azubis</users><log>1</log><urls>block example.com/games
@@ -786,6 +842,41 @@ def test_real_rules_for_decrypted_traffic(tmp_path):
         len(used), len(lines), blocking, loaded.group(0), time.time() - before, memory))
     assert len(used) > 5000 and blocking > 1000
     assert int(loaded.group(2)) <= len(used) * 0.01, [x for x in output.splitlines() if x.startswith('E:')][:10]
+
+
+def test_choice_what_passes(env):
+    """ the choice of the page TLS inspection in the web proxy and the service """
+    settings, fetched, tmp_path = env
+    xml = CONFIG.replace('<youtube>1<', '<ips>1</ips><youtube>1<').replace('<enable>0</enable>', '<enable>1</enable>')
+
+    def result(choice):
+        text = xml.replace('<fail_closed>proxy,malware</fail_closed>', '' if choice is None else '<fail_closed>%s</fail_closed>' % choice)
+        include = render(text, 'squid.conf')
+        found = dict(re.findall(r'^icap_service (\S+) .* bypass=(\S+)$', include, re.M))
+        (tmp_path / 'inspection').mkdir(exist_ok=True)
+        (tmp_path / 'inspection' / 'state.json').write_text('{"rules": 5}')
+        htmlfilter.apply(settings(text))
+        assert (' response_mod' in include) != ('bergfried_scan' in found)
+        return found, json.loads((tmp_path / 'state' / 'icapd.json').read_text())['ips_required']
+    names = ['bergfried_html_req', 'bergfried_html_res', 'bergfried_ips_req', 'bergfried_ips_res']
+    # as before the choice existed
+    assert result('proxy,malware') == (dict.fromkeys(names, 'on'), False)
+    found, required = result('proxy,malware,attacks,urls')
+    assert required and found == dict(dict.fromkeys(names, 'off'), bergfried_html_res='on')
+    # nothing chosen: OPNsense leaves empty fields out
+    assert result(None) == result('') == (dict(dict.fromkeys(names, 'on'), bergfried_scan='on'), False)
+    assert result('urls')[0] == {'bergfried_html_req': 'off', 'bergfried_html_res': 'on', 'bergfried_ips_req': 'on',
+                                            'bergfried_ips_res': 'on', 'bergfried_scan': 'on'}
+    # only the malware scan is left, still with a choice
+    text = CONFIG.replace('<fail_closed>proxy,malware</fail_closed>', '<fail_closed>malware</fail_closed>').replace('<enabled>1</enabled><ads>', '<enabled>0</enabled><ads>').replace('<enable>0</enable>', '<enable>1</enable>')
+    assert 'icap_service' not in render(text, 'squid.conf')
+    text = render(text.replace('>malware<', '>proxy<'), 'squid.conf')
+    assert 'adaptation_access bergfried_scan allow bergfried_html_src' in text and 'bergfried_html_req' not in text
+    # the number of rules changes later
+    htmlfilter.apply(settings(xml.replace('<fail_closed>proxy,malware</fail_closed>', '<fail_closed>attacks</fail_closed>')))
+    (tmp_path / 'inspection' / 'state.json').write_text('{"rules": 0}')
+    htmlfilter.inspect(settings(xml.replace('<fail_closed>proxy,malware</fail_closed>', '<fail_closed>attacks</fail_closed>')))
+    assert json.loads((tmp_path / 'state' / 'icapd.json').read_text())['ips_required'] is False
 
 
 def test_inspection_without_the_filter(env):

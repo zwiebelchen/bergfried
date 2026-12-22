@@ -71,4 +71,10 @@
         <type>checkbox</type>
         <help>Block UDP port 443 for these networks. Browsers then fall back to HTTPS over TCP, which the proxy sees. Without it most traffic to Google, YouTube or Facebook bypasses the inspection.</help>
     </field>
+    <field>
+        <id>tls.fail_closed</id>
+        <label>Block traffic when these fail</label>
+        <type>select_multiple</type>
+        <help>What happens when a protection stops working? Selected: the connections of the inspected networks are blocked until it works again (secure). Not selected: the traffic passes without this protection (nobody is disturbed). Either way the firewall reports the failure within two minutes, see Firewall: Bergfried: Overview.</help>
+    </field>
 </form>

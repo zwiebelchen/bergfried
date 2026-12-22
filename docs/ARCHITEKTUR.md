@@ -446,6 +446,32 @@ durch. Listen und Einstellungen liest der Dienst bei Änderung neu ein.
   Regeln der Seite als Daten; Code aus Listen wird nie ausgeführt. Vorhandene Antworten
   überschreibt sie nicht. Ausgeliefert unter dem Namen der Seite, die CSP wird nur dafür ergänzt.
 
+## Überwachung und Ausfallverhalten (lib/health.py)
+
+`bergfried.py collect` (cron, jede Minute) prüft nach den Ereignissen, ob jeder Schutz wirkt.
+Die Prüfungen sind die des Selbsttests, dazu zwei echte Proben:
+
+* **Virenprüfung** (`lib/icap.py`): EICAR per ICAP an den Dienst, den Squid nutzt, alle 5 Minuten.
+* **IPS im entschlüsselten Verkehr**: `bergfried-icapd` zeigt der zweiten Suricata alle 5 s eine
+  eigene Anfrage (192.0.2.1, `bergfried-check.invalid`). Die Regel `TEST_RULE` (gid 3302) meldet sie.
+  Kommt 20 s nichts, gilt die Prüfung als ausgefallen (`Mirror::watching`).
+
+Zwei Fehlschläge hintereinander sind ein Ausfall: Ereignis (`health`), Statusmeldung
+(`BergfriedHealthStatus.php`), Neustart eigener Dienste (`REPAIR`, dann alle 10 Minuten).
+Nach einem Start der Firewall gilt eine Schonfrist von 10 Minuten. Zustand: `/var/db/bergfried/health.json`.
+
+Was dann mit dem Verkehr geschieht, steht im Feld `fail_closed` der TLS-Inspection:
+
+| Schutz | gesperrt durch | durchgelassen durch |
+|---|---|---|
+| `proxy` | Umleitung auf einen toten Port | `health.py` legt `tls_bypass` an, das Firewall-Plugin lässt die Umleitung weg |
+| `malware` | `response_mod` von os-squid (ohne bypass) | eigener ICAP-Dienst `bergfried_scan` mit `bypass=on` |
+| `attacks` | `bypass=off` und 503 von `bergfried-icapd` (`ips_required`), solange die Testanfrage ausbleibt | `bypass=on` |
+| `urls` | `bypass=off` | `bypass=on` |
+
+OPNsense lässt leere Felder in der Konfiguration weg. Deshalb heißt das Feld „sperren“: fehlt es,
+wurde nichts gewählt. Bestehende Installationen bekommen die Vorgabe durch `M0_2_1.php`.
+
 ## Übersicht (lib/overview.py)
 
 `bergfried.py overview` rechnet je Netz (Stichprobe: erste Adresse) und je Gerät aus der Statistik

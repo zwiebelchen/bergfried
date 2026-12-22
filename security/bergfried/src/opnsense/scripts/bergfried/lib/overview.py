@@ -58,6 +58,9 @@ class Overview:
         self.now = now or time.time()
         self.users = users or {}
         self.tls = _json(os.path.join(state_dir, 'tls_status.json'))
+        self.health = _json(os.path.join(state_dir, 'health.json'))
+        # what the watchdog found out: switched on, but does not work
+        self.failed = {k: v.get('detail', '') for k, v in (self.health.get('checks') or {}).items() if v.get('failed')}
         self.inspection = _json(os.path.join(state_dir, 'inspection', 'state.json'))
         self.stats = _json(html_stats)
         extensions = policy.get('extensions', {})
@@ -120,8 +123,10 @@ class Overview:
             good = active and settings['enabled'] and interface in settings.get(field, [])
             put(key, good, '' if good else 'not for this network' if active and settings['enabled'] else 'switched off')
         decrypted = bool(self.tls.get('active')) and in_table(address, self.table)
-        put('decrypt', decrypted, '' if decrypted else '; '.join(self.tls.get('problems') or []) or (
-            'not for this device' if self.tls.get('active') else 'switched off'), bool(self.tls.get('problems')))
+        broken = self.failed.get('TLS inspection') if decrypted else None
+        decrypted = decrypted and not broken
+        put('decrypt', decrypted, '' if decrypted else broken or '; '.join(self.tls.get('problems') or []) or (
+            'not for this device' if self.tls.get('active') else 'switched off'), bool(broken or self.tls.get('problems')))
         wanted = str(self.html.get('enabled')) == '1'
         rules = self.stats.get('hide_rules', 0) + self.stats.get('block_rules', 0)
         chosen = self._chosen(address, 'clients', True) and not self._chosen(address, 'clients_exempt', False)
@@ -130,7 +135,9 @@ class Overview:
         put('html', good, ('answers cookie questions' if answers else '') if good else 'switched off' if not wanted else 'needs decryption' if not decrypted else
             'not chosen on the page HTML filter' if not chosen else 'the service does not run' if not self.html_runs else 'no rules loaded', wanted and decrypted and chosen)
         scan = bool(self.tls.get('malware_scan'))
-        put('malware', scan and decrypted, '' if scan and decrypted else 'needs decryption' if scan else 'switched off')
+        broken = self.failed.get('Malware scan')
+        put('malware', scan and decrypted and not broken, 'needs decryption' if scan and not decrypted else 'switched off' if not scan else
+            broken or '', scan and decrypted)
         put('attacks', *self._attacks(address, interface, decrypted, active))
         item = self._security(address, interface, 'safesearch') if active else None
         good = item is not None and item['safesearch'] != 'off' and not item['users']
@@ -153,14 +160,29 @@ class Overview:
         ids = self.policy.get('ids', {})
         places = []
         if ids.get('enabled') and interface in ids.get('interfaces', []) and interface not in TUNNELS:
-            places.append('network')
-        if str(self.html.get('ips')) == '1' and decrypted and self.inspection.get('rules') and self.html_runs:
+            if not {'Intrusion prevention'} & set(self.failed):
+                places.append('network')
+        if str(self.html.get('ips')) == '1' and decrypted and self.inspection.get('rules') and self.html_runs and \
+                'Intrusion prevention in decrypted traffic' not in self.failed:
             places.append('decrypted traffic')
         if places:
             return True, '%s (%s)' % (text, ' and '.join(places)), True
+        broken = [self.failed[x] for x in ('Intrusion prevention in decrypted traffic', 'Intrusion prevention') if x in self.failed]
+        if broken:
+            return False, broken[0], True
         if interface in TUNNELS:
             return False, 'in a tunnel only in decrypted traffic: page TLS inspection', True
         return False, 'Suricata does not inspect this interface', True
+
+    def checks(self):
+        """ what the watchdog checked, with what happens to the traffic when it fails """
+        allowed = self.tls.get('fail_open') or []
+        effect = {
+            'TLS inspection': 'proxy' in allowed, 'Malware scan': 'malware' in allowed, 'HTML filter': 'urls' in allowed,
+            'Intrusion prevention in decrypted traffic': 'attacks' in allowed, 'Deep packet inspection': True,
+        }
+        return [{'name': k, 'failed': bool(v.get('failed')), 'detail': v.get('detail', ''), 'since': v.get('since'),
+                 'passes': effect.get(k)} for k, v in (self.health.get('checks') or {}).items()]
 
     def build(self):
         networks = self.networks()
@@ -180,4 +202,5 @@ class Overview:
                                 user=self.name_of(text), interface=interface, protection=self.protection(address, interface)))
         devices.sort(key=lambda x: -x['last'])
         return {'enabled': self.policy['enabled'], 'keys': KEYS, 'networks': rows, 'devices': devices[:200],
+                'checks': self.checks(), 'checked': self.health.get('updated'), 'bypassed': bool(self.health.get('bypassed')),
                 'since': self.stats.get('started') if self.html_runs else None}

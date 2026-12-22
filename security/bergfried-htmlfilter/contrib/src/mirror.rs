@@ -24,6 +24,11 @@ use std::time::{Duration, Instant};
 
 /// alerts with this generator number come from rules that block (lib/inspection.py)
 pub const BLOCK_GID: u64 = 3301;
+/// the rule that answers our own test connections, see Mirror::test
+pub const TEST_GID: u64 = 3302;
+const TEST_HOST: &str = "bergfried-check.invalid";
+/// so long an answer of Suricata counts
+const WATCHING: Duration = Duration::from_secs(20);
 /// how much of a body Suricata gets to see
 pub const MAX_BODY: usize = 1024 * 1024;
 const SEGMENT: usize = 1400;
@@ -57,6 +62,7 @@ pub struct Mirror {
     transfers: Mutex<HashMap<u32, Arc<Transfer>>>,
     bans: Mutex<HashMap<(IpAddr, String), (Instant, String)>>,
     recent: Mutex<HashMap<(IpAddr, String, u64), Instant>>,
+    answered: Mutex<Option<Instant>>,
     pub sent: AtomicU64,
     pub lost: AtomicU64,
     pub alerts: AtomicU64,
@@ -89,7 +95,7 @@ impl Mirror {
     pub fn new(settings: Settings) -> Arc<Mirror> {
         let mirror = Arc::new(Mirror {
             settings, device: Mutex::default(), retry: Mutex::default(), next: AtomicU32::new(1), transfers: Mutex::default(),
-            bans: Mutex::default(), recent: Mutex::default(), sent: AtomicU64::new(0), lost: AtomicU64::new(0),
+            bans: Mutex::default(), recent: Mutex::default(), answered: Mutex::default(), sent: AtomicU64::new(0), lost: AtomicU64::new(0),
             alerts: AtomicU64::new(0), blocked: AtomicU64::new(0),
         });
         if mirror.active() {
@@ -130,6 +136,20 @@ impl Mirror {
 
     pub fn attached(&self) -> bool {
         self.device.lock().unwrap().is_some()
+    }
+
+    /// Does Suricata really inspect what we show it? A request of our own that a rule of
+    /// its own reports (lib/backends/inspection.py), sent every few seconds.
+    pub fn test(self: &Arc<Self>) {
+        if self.active() {
+            let mut connection = self.connect(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)), TEST_HOST);
+            connection.client(format!("GET /check HTTP/1.1\r\nHost: {TEST_HOST}\r\n\r\n").as_bytes());
+            connection.server(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        }
+    }
+
+    pub fn watching(&self) -> bool {
+        self.answered.lock().unwrap().is_some_and(|x| x.elapsed() < WATCHING)
     }
 
     /// an empty frame only opens the device
@@ -185,11 +205,18 @@ impl Mirror {
         if data["event_type"] != "alert" {
             return;
         }
+        if data["alert"]["gid"].as_u64() == Some(TEST_GID) {
+            *self.answered.lock().unwrap() = Some(Instant::now());
+            return;
+        }
         let number = |address: &str, port: &str| {
             number_of(data[address].as_str()?.parse().ok()?, data[port].as_u64()? as u16)
         };
         let Some(id) = number("dest_ip", "src_port").or_else(|| number("src_ip", "dest_port")) else { return };
         let Some(transfer) = self.transfers.lock().unwrap().get(&id).cloned() else { return };
+        if transfer.host == TEST_HOST {
+            return; // a rule that likes every request
+        }
         let alert = &data["alert"];
         let sid = alert["signature_id"].as_u64().unwrap_or(0);
         let signature = alert["signature"].as_str().unwrap_or("");
@@ -457,6 +484,9 @@ mod tests {
         let one = mirror.connect(client, "evil.example");
         let text = |gid: u64, port: u16| format!(r#"{{"event_type":"alert","src_ip":"{}","src_port":80,"dest_ip":"192.0.2.7",
             "dest_port":{port},"alert":{{"gid":{gid},"signature_id":7,"signature":"ET X","severity":1}}}}"#, one.server);
+        assert!(!mirror.watching());
+        mirror.alert(text(TEST_GID, one.port).as_bytes());
+        assert!(mirror.watching() && mirror.alerts.load(Relaxed) == 0);
         mirror.alert(text(1, one.port).as_bytes());
         assert!(!one.stopped() && mirror.banned(client, "evil.example").is_none());
         mirror.alert(text(BLOCK_GID, one.port + 1).as_bytes());

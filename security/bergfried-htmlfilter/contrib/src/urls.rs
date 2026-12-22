@@ -212,6 +212,18 @@ pub fn page(host: &str, policy: &str, language: &str) -> String {
 }
 
 /// the intrusion prevention cut the connection to this server
+/// the intrusion prevention does not work and nothing may pass without it
+pub fn failed_page(host: &str, language: &str) -> String {
+    let german = language.trim_start().to_ascii_lowercase().starts_with("de");
+    render(host, "Bergfried", if german {
+        ("de", "Schutz ausgefallen", "Die Angriffserkennung der Firewall arbeitet gerade nicht. Bis sie wieder läuft, bleibt \
+          diese Verbindung gesperrt. Nach einem Neustart dauert das etwa eine Minute.", "Quelle")
+    } else {
+        ("en", "Protection not available", "The attack detection of the firewall is not working. The connection stays blocked until it \
+          is back. After a restart this takes about a minute.", "Source")
+    })
+}
+
 pub fn attack_page(host: &str, rule: &str, language: &str) -> String {
     let german = language.trim_start().to_ascii_lowercase().starts_with("de");
     render(host, rule, if german {

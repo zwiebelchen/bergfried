@@ -23,17 +23,30 @@ erprobt ist davon nur, was die README nennt.
 
 ## Als Nächstes
 
-1. **Praxistest** aller neuen Funktionen, zuerst Security policies und IPS.
-2. **Application Control im Datenpfad**. Namen sperren DNS und Suricata (IPS-Modus) schon
+Erst zuverlässig, dann mehr Funktionen.
+
+1. **Ausfallverhalten und echter Funktionsstatus** – gebaut: Prüfung jede Minute, Meldung bei
+   Ausfall, Wahl „sperren oder durchlassen“ pro Schutz. Offen: Praxistest.
+2. **IPS im entschlüsselten Verkehr, das wartet.** Heute kann eine einzelne Anfrage durchgehen, bevor das
+   Urteil da ist. Suricata meldet nur Treffer, nie „sauber“; auf eine Antwort zu warten geht
+   also nicht. Weg: Der Klartext läuft *durch* Suricata im IPS-Modus (divert); was hinten
+   herauskommt, ist freigegeben. Anfragen und normale Seiten ganz, bei großen Dateien wird das
+   letzte Stück zurückgehalten, Streams laufend. Zuerst ein Prototyp in der FreeBSD-VM mit Messung
+   der Verzögerung.
+3. **Application Control im Datenpfad.** Namen sperren DNS und Suricata (IPS-Modus) schon
    heute vor der Verbindung; Protokolle erkennt nDPI nur an einer Kopie. Weg:
    `bergfried-dpid` bekommt die ersten Pakete über `divert-to` von pf und hält sie bis zur
-   Entscheidung. Vorher zu klären: Was passiert, wenn der Daemon ausfällt (Verkehr muss
-   weiterlaufen), und was kostet es an Durchsatz? Zuerst ein Prototyp in der FreeBSD-VM.
-3. **Berichte per Mail** aus dem Ereignis-Log, täglich oder wöchentlich.
-4. **Verhaltensanalyse**: regelmäßige Verbindungen (Beaconing) und DNS-Tunnel aus den
+   Entscheidung. pf verwirft umgeleitete Pakete, wenn niemand zuhört: Ein Wächter muss die
+   Umleitung dann sofort entfernen.
+4. **Betrieb**: Verhalten bei Hochverfügbarkeit, Lasttests, Rückkehr zur vorigen Version,
+   Stückliste der Software (SBOM).
+5. **Berichte per Mail** aus dem Ereignis-Log, täglich oder wöchentlich.
+6. **Verhaltensanalyse**: regelmäßige Verbindungen (Beaconing) und DNS-Tunnel aus den
    vorhandenen Logs erkennen.
-5. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse, danach `device:` als
+7. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse, danach `device:` als
    Selektor in Policies (Grundlage für NAC).
+
+Parallel zu allem: Praxistest auf echten Firewalls.
 
 ## Danach
 
@@ -41,7 +54,6 @@ erprobt ist davon nur, was die README nennt.
 |---|---|---|
 | Sandbox | CAPEv2 auf eigenem Server; ICAP-Dienst reicht unbekannte Dateien weiter. Die Datei wird nicht aufgehalten, der Client kommt nach dem Befund in Quarantäne | groß |
 | Tiefere Verkehrsanalyse | Zeek optional auf einem Spiegelport | mittel |
-| IPS im entschlüsselten Verkehr, Teil 2 | Anfragen kurz anhalten, bis Suricata geurteilt hat (statt danach abzubrechen) | mittel |
 | Identity | mehrere Domänen, RADIUS-Accounting (deckt 802.1X ab), Entra ID über OIDC am Captive Portal, Terminalserver-Agent | je mittel |
 | DLP | Muster (IBAN, Kreditkarten mit Prüfziffer, Schlüsselwörter, Fingerabdrücke eigener Dokumente) in Uploads, die `bergfried-icapd` schon sieht. Text aus Office und PDF braucht einen eigenen, abgeschotteten Prozess | mittel |
 | Zentrale Verwaltung | Policies und Objekte per API auf mehrere Firewalls verteilen, Stände in Git (Rollback, Audit); für große Umgebungen zusätzlich OPNsense-API und Ansible | groß |

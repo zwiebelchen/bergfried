@@ -43,7 +43,13 @@ class TlsController extends ApiMutableModelControllerBase
     protected static $internalModelName = 'tls';
     protected static $internalModelClass = 'OPNsense\BergfriedTls\Tls';
 
-    const SQUID_INCLUDE = '/usr/local/etc/squid/pre-auth/30-bergfried-tls.conf';
+    const SQUID_INCLUDES = ['/usr/local/etc/squid/pre-auth/30-bergfried-tls.conf', '/usr/local/etc/squid/pre-auth/31-bergfried-htmlfilter.conf'];
+    const HTML_FILTER = '/usr/local/opnsense/scripts/bergfried/htmlfilter.py';
+
+    private function squidIncludes()
+    {
+        return implode(',', array_map(fn($x) => (string)@md5_file($x), self::SQUID_INCLUDES));
+    }
 
     public function reconfigureAction()
     {
@@ -51,10 +57,15 @@ class TlsController extends ApiMutableModelControllerBase
             return ['status' => 'failed'];
         }
         $backend = new Backend();
-        $before = @md5_file(self::SQUID_INCLUDE);
+        $before = $this->squidIncludes();
         $backend->configdRun('template reload OPNsense/BergfriedTls');
         $output = trim($backend->configdRun('bergfried_tls apply'));
-        if (strpos($output, 'acl changed') !== false || $before !== @md5_file(self::SQUID_INCLUDE)) {
+        if (is_file(self::HTML_FILTER)) {
+            /* what passes when a protection fails is carried out by os-bergfried-htmlfilter */
+            $backend->configdRun('template reload OPNsense/BergfriedHtmlFilter');
+            $backend->configdRun('bergfried_htmlfilter apply', false, 600);
+        }
+        if (strpos($output, 'acl changed') !== false || $before !== $this->squidIncludes()) {
             /* Squid rereads its configuration including our ACL, open connections stay */
             $backend->configdRun('proxy reload');
         }

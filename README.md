@@ -311,6 +311,14 @@ auf der Einstellungsseite und müssen bestätigt werden.
 Verkehr entschlüsselt wird, mit allen Schutzarten: aktiv, eingeschaltet aber
 wirkungslos (mit Grund) oder aus.
 
+### Wenn ein Schutz ausfällt
+
+Jede Minute prüft Bergfried, ob jeder Schutz wirklich wirkt: Findet die Virenprüfung
+die EICAR-Testdatei? Meldet Suricata die Testanfrage im entschlüsselten Verkehr? Hat der
+HTML-Filter Regeln? Ein Ausfall steht nach zwei Minuten in der Statusleiste von
+OPNsense, im Ereignis-Log und im SIEM. Auf der Seite *TLS inspection* wählen Sie pro
+Schutz, ob der Verkehr dann gesperrt wird oder ungeprüft weiterläuft.
+
 ### HTML-Filter (os-bergfried-htmlfilter)
 
 Arbeitet in den Seiten, die die TLS-Inspection entschlüsselt. Squid reicht

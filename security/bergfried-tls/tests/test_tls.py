@@ -430,6 +430,33 @@ def test_redirection_passes(plugin, name, rules):
     assert all(x.startswith('rdr pass on openvpn ') for x in lines)
 
 
+@pytest.mark.skipif(not shutil.which('php') or not os.environ.get('OPNSENSE_CORE') or not os.access('/var/db/bergfried', os.W_OK),
+                    reason='PHP, OPNSENSE_CORE or /var/db/bergfried missing')
+def test_no_redirection_to_a_dead_proxy():
+    """ only when the watchdog says so and the traffic may pass """
+    target, marker = pathlib.Path('/var/db/bergfried/tls_rules.json'), pathlib.Path('/var/db/bergfried/tls_bypass')
+    if target.exists() or marker.exists():
+        pytest.skip('in use')
+    try:
+        for fail_open, dead, count in ((True, False, 4), (True, True, 0), (False, True, 4)):
+            target.write_text(json.dumps({'active': True, 'interfaces': ['openvpn'], 'table': 'bergfried_tls_src', 'table_file': '/x',
+                                          'https_port': '3129', 'http_port': '3128', 'http': True, 'fail_open': fail_open}))
+            marker.touch() if dead else marker.unlink(missing_ok=True)
+            result = subprocess.run(['php', os.path.join(HERE, 'nat_harness.php'), os.environ['OPNSENSE_CORE'], os.path.join(
+                HERE, '..', 'src/etc/inc/plugins.inc.d/bergfried_tls.inc'), 'bergfried_tls_firewall'], capture_output=True, text=True)
+            assert len([x for x in result.stdout.splitlines() if x.strip()]) == count, result.stdout + result.stderr
+    finally:
+        target.unlink(missing_ok=True)
+        marker.unlink(missing_ok=True)
+
+
+def test_what_passes_when_something_fails(tmp_path):
+    file = tmp_path / 'tls.json'
+    for choice, passes in ((None, ['proxy', 'malware', 'attacks', 'urls']), ('proxy,malware', ['attacks', 'urls'])):
+        file.write_text(json.dumps({'tls': {} if choice is None else {'fail_closed': choice}}))
+        assert tls.load_settings(str(file))['fail_open'] == passes
+
+
 def test_redirections_use_the_value_of_opnsense():
     for plugin in ('bergfried/src/etc/inc/plugins.inc.d/bergfried.inc', 'bergfried-tls/src/etc/inc/plugins.inc.d/bergfried_tls.inc',
                    'bergfried-dnsdist/src/etc/inc/plugins.inc.d/bergfried_dnsdist.inc'):

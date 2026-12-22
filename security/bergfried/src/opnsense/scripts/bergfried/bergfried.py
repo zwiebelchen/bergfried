@@ -162,10 +162,20 @@ def make_quarantine(policy, pfctl='/sbin/pfctl'):
     return Quarantine(STATE_DIR, dict(settings, exclude=[]), local_networks=local, exclude=exclude, pfctl=pfctl)
 
 
+def check_health(policy):
+    from lib.health import Health
+    try:
+        return Health(policy, STATE_DIR, configctl).check()
+    except Exception as exc:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: the health check failed (%s)' % exc)
+        return []
+
+
 def collect(policy, write_syslog=True):
     collector = Collector(STATE_DIR, policy, label_map(STATE_DIR), load_users())
     events = collector.collect(include_pass=policy['logging']['pass'])
     events.extend(make_quarantine(policy).process(events))
+    events.extend(check_health(policy))
     store = EventStore(EVENTS_DB)
     try:
         store.add(events)
@@ -319,6 +329,13 @@ def main(argv):
                                                 'severity')}, **event)])
             store.close()
         print(json.dumps({'released': event is not None}))
+        return 0
+    if command == 'health':
+        from lib.health import load
+        state = load(STATE_DIR)
+        state['failed'] = [dict(name=k, detail=v['detail'], since=v['since']) for k, v in (state.get('checks') or {}).items() if v['failed']]
+        state['age'] = time.time() - state['updated'] if state.get('updated') else None
+        print(json.dumps(state))
         return 0
     if command == 'overview':
         from lib.overview import Overview

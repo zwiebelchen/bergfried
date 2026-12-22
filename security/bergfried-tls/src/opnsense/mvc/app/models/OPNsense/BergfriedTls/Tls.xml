@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedTls</mount>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
     <description>Bergfried TLS inspection with the Squid web proxy</description>
     <items>
         <enabled type="BooleanField">
@@ -73,5 +73,15 @@
             <Default>1</Default>
             <Required>Y</Required>
         </block_quic>
+        <fail_closed type="OptionField">
+            <Multiple>Y</Multiple>
+            <Default>proxy,malware</Default>
+            <OptionValues>
+                <proxy>Decryption (web proxy)</proxy>
+                <malware>Malware scan</malware>
+                <attacks>Attack detection in decrypted traffic</attacks>
+                <urls>HTML filter and URL rules</urls>
+            </OptionValues>
+        </fail_closed>
     </items>
 </model>

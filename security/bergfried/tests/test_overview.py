@@ -97,3 +97,12 @@ def test_longest_prefix():
     lines = ['10.0.0.0/8', '!10.1.0.0/16', '10.1.2.0/24', '']
     for address, expected in (('10.2.0.1', True), ('10.1.0.1', False), ('10.1.2.3', True), ('192.168.0.1', False), ('::1', False)):
         assert in_table(ipaddress.ip_address(address), lines) == expected
+
+
+def test_failures_seen_by_the_watchdog(tmp_path):
+    names = {'decrypt': 'TLS inspection', 'attacks': 'Intrusion prevention in decrypted traffic'}
+    for key, name in names.items():
+        (tmp_path / 'health.json').write_text(json.dumps({'updated': 990, 'checks': {name: {'failed': True, 'detail': 'broken', 'since': 900}}}))
+        data = overview(tmp_path, tls={'active': True, 'enabled': True, 'fail_open': ['attacks']})
+        assert data['networks'][1]['protection'][key] == ['part', 'broken']
+        assert data['checks'] == [{'name': name, 'failed': True, 'detail': 'broken', 'since': 900, 'passes': key == 'attacks'}]

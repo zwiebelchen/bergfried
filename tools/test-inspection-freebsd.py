@@ -78,7 +78,7 @@ def main():
     backend = inspection.Backend()
     rules, _ = inspection.convert(RULES.splitlines())
     with open(inspection.BASE + '/inspection.rules', 'w') as handle:
-        handle.write('\n'.join(rules) + '\n')
+        handle.write('\n'.join([inspection.TEST_RULE] + rules) + '\n')
     with open(inspection.BASE + '/suricata.yaml', 'w') as handle:
         handle.write(backend.config())
     os.makedirs(STATE + '/stats', exist_ok=True)
@@ -106,6 +106,11 @@ def main():
             print('verdict after %.0f ms' % (delay * 1000), flush=True)
         assert b'403 Forbidden' in icap('ips-request', '192.168.1.7', 'https://evil0.example/')
         assert b' 204 ' in icap('ips-request', '192.168.1.8', 'https://evil0.example/')
+        # Suricata reports the test requests, and its death is noticed
+        def watching():
+            with open(STATE + '/stats/stats.json') as handle:
+                return json.load(handle)['inspection']['watching']
+        assert wait(watching, 60) is not None, 'the test request is not reported'
         # the other direction, IPv6
         icap('ips-response', '2001:db8::7', 'https://files.example/x', b'EVIL' + b'.' * 5000)
         assert wait(lambda: any(x['host'] == 'files.example' for x in events()), 15) is not None, 'nothing for IPv6'

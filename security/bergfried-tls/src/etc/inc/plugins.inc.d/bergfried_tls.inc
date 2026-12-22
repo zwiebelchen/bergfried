@@ -53,6 +53,10 @@ function bergfried_tls_firewall($fw)
     if ($rules === null || !preg_match('/^bergfried_tls_src$/', $rules['table'] ?? '')) {
         return;
     }
+    if (!empty($rules['fail_open']) && is_file('/var/db/bergfried/tls_bypass')) {
+        /* the web proxy does not answer (scripts/bergfried/lib/health.py), traffic may pass uninspected */
+        return;
+    }
     $fw->registerTable($rules['table'], true, $rules['table_file']);
     $table = '<' . $rules['table'] . '>';
     $ports = [['443', (string)$rules['https_port'], 'HTTPS']];

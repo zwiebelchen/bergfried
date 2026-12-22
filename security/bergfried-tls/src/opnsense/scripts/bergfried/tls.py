@@ -125,6 +125,9 @@ def _read(filename):
         return None
 
 
+PROTECTIONS = ('proxy', 'malware', 'attacks', 'urls')
+
+
 def load_settings(filename=SETTINGS):
     try:
         with open(filename) as handle:
@@ -147,6 +150,8 @@ def load_settings(filename=SETTINGS):
         'cicap': raw.get('cicap') or {},
         'clamav': raw.get('clamav') or {},
         'block_quic': tls.get('block_quic', '1') == '1',
+        # what passes when it fails, the page asks for the opposite
+        'fail_open': [x for x in PROTECTIONS if x not in _csv(tls.get('fail_closed'))],
         'interface_config': raw.get('interfaces') or {},
         'proxy': {
             'installed': bool(proxy.get('installed')),
@@ -350,6 +355,8 @@ def apply(settings, resolver=None, providers=None, update=False):
         'http_port': settings['proxy']['port'],
         'http': settings['http'],
         'block_quic': settings['block_quic'],
+        # lib/health.py takes the redirection away while the web proxy does not answer
+        'fail_open': 'proxy' in settings['fail_open'],
     }
     rules_file = os.path.join(STATE_DIR, 'tls_rules.json')
     rules_content = json.dumps(rules, indent=2)
@@ -367,6 +374,9 @@ def apply(settings, resolver=None, providers=None, update=False):
         'sources': len([x for x in entries if not x.startswith('!')]),
         'exceptions': len([x for x in entries if x.startswith('!')]),
         'bypass': len(acl),
+        'fail_open': settings['fail_open'],
+        # for the test of the malware scan in lib/health.py
+        'icap_response': settings['proxy']['icap_response'] if settings['proxy']['icap'] else '',
         'acl_changed': acl_changed,
         'rules_changed': rules_changed,
     }

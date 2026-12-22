@@ -1,0 +1,134 @@
+"""
+    Copyright (c) 2026 The Bergfried Project, BSD-2-Clause (see LICENSE)
+
+    Watches every minute whether each protection really works, not only whether
+    its process runs: a filter without rules, a scanner that misses the test
+    virus or a second Suricata that stays silent are failures too.
+
+    A failure counts when two checks in a row see it. Then it is written to the
+    event log (and syslog), shown in the status area of OPNsense and on the
+    page Overview; our own services are started again. What happens to the
+    traffic meanwhile is chosen on the page TLS inspection. For the web proxy
+    that choice is carried out here: without a redirection the connections of
+    the clients go directly to the servers.
+"""
+import json
+import os
+import re
+import time
+
+from .selftest import SelfTest, run
+
+STRIKES = 2
+# after a start everything loads its rules and signatures first
+GRACE = 600
+REPAIR_EVERY = 10
+SCAN_EVERY = 300
+REPAIR = {
+    'Deep packet inspection': ('bergfried_dpi', 'start'),
+    'HTML filter': ('bergfried_htmlfilter', 'start'),
+    'Intrusion prevention in decrypted traffic': ('bergfried_htmlfilter', 'inspect'),
+}
+
+
+class Health:
+    def __init__(self, policy, state_dir, configctl, runner=run, now=None, selftest=SelfTest):
+        self.policy = policy
+        self.state_dir = state_dir
+        self.configctl = configctl
+        self.run = runner
+        self.now = now or time.time()
+        self.selftest = selftest
+        self.file = os.path.join(state_dir, 'health.json')
+        self.marker = os.path.join(state_dir, 'tls_bypass')
+        try:
+            with open(self.file) as handle:
+                self.state = json.load(handle)
+        except (OSError, ValueError):
+            self.state = {}
+
+    def _uptime(self):
+        match = re.search(r'sec = (\d+)', self.run(['/sbin/sysctl', '-n', 'kern.boottime']))
+        return self.now - int(match.group(1)) if match else GRACE
+
+    def results(self):
+        """ checks of the self test that concern something running """
+        test = self.selftest(self.policy, self.state_dir, runner=self.run, now=self.now)
+        checks = [test.check_extensions]
+        before = self.state.get('scan') or {}
+        if before.get('works') and 0 <= self.now - before.get('time', 0) < SCAN_EVERY:
+            test.scan_result = (True, before.get('detail', ''))
+        checks.append(test.check_scan)
+        if self.policy['enabled']:
+            checks += [test.check_resolver, lambda: test.check_sni({}), lambda: test.check_ips(test.state('status.json', {}))]
+        for check in checks:
+            check()
+        if test.scan_result is None:
+            self.state.pop('scan', None)
+        elif test.scan_result[0] is False or not before.get('works') or self.now - before.get('time', 0) >= SCAN_EVERY:
+            self.state['scan'] = {'time': self.now, 'works': test.scan_result[0], 'detail': test.scan_result[1]}
+        return {x['name']: x for x in test.results if x['status'] in ('ok', 'warn', 'fail')}
+
+    def check(self):
+        """ :return: events for failures and recoveries """
+        events = []
+        before = self.state.get('checks') or {}
+        checks = {}
+        quiet = self._uptime() < GRACE
+        for name, item in self.results().items():
+            old = before.get(name) or {}
+            failed = item['status'] == 'fail'
+            count = old.get('count', 0) + 1 if failed else 0
+            entry = {'failed': bool(old.get('failed')) and failed, 'detail': item['detail'], 'count': count,
+                     'since': old.get('since') or self.now, 'first': (old.get('first') if count > 1 else None) or self.now}
+            if failed and count >= STRIKES and not entry['failed'] and not quiet:
+                entry.update(failed=True, since=entry['first'])
+                events.append(self._event('alert', name, item['detail']))
+            elif old.get('failed') and not failed:
+                entry['since'] = self.now
+                minutes = max(1, round((self.now - old.get('since', self.now)) / 60))
+                events.append(self._event('release', name, 'works again after %d minutes' % minutes))
+            if failed and name in REPAIR and count >= STRIKES and (count - STRIKES) % REPAIR_EVERY == 0:
+                self.configctl(*REPAIR[name])
+            checks[name] = entry
+        self.state.update(checks=checks, updated=self.now)
+        self._proxy(checks.get('TLS inspection') or {})
+        self._save()
+        return events
+
+    def _proxy(self, entry):
+        """ take the redirection to a dead web proxy away, when the traffic may pass uninspected """
+        try:
+            with open(os.path.join(self.state_dir, 'tls_rules.json')) as handle:
+                rules = json.load(handle)
+        except (OSError, ValueError):
+            rules = {}
+        allowed = rules.get('active') and rules.get('fail_open')
+        dead = bool(allowed) and entry.get('count', 0) > 0 and str(entry.get('detail', '')).startswith('Squid')
+        bypassed = os.path.exists(self.marker)
+        if dead and entry['count'] >= STRIKES and not bypassed:
+            with open(self.marker, 'w'):
+                pass
+            self.configctl('filter', 'reload')
+        elif bypassed and not dead:
+            os.remove(self.marker)
+            self.configctl('filter', 'reload')
+        self.state['bypassed'] = os.path.exists(self.marker)
+
+    def _event(self, action, name, detail):
+        return {'time': self.now, 'layer': 'health', 'action': action, 'detail': '%s: %s' % (name, detail),
+                'severity': 1 if action == 'alert' else None}
+
+    def _save(self):
+        tmp = self.file + '.tmp'
+        with open(tmp, 'w') as handle:
+            json.dump(self.state, handle)
+        os.replace(tmp, self.file)
+
+
+def load(state_dir):
+    try:
+        with open(os.path.join(state_dir, 'health.json')) as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return {}

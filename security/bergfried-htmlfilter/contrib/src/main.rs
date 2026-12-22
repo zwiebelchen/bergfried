@@ -438,6 +438,16 @@ impl Service {
         if let Some(rule) = mirror.banned(client, &host) {
             return self.attack(rules, message, reader, writer, &request, &host, &rule);
         }
+        if rules.config.ips_required && !mirror.watching() {
+            let page = if is_navigation(&request) {
+                urls::failed_page(&host, request.get("Accept-Language").unwrap_or(""))
+            } else {
+                String::new()
+            };
+            let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("Retry-After", "30"),
+                          ("X-Bergfried", "not inspected")];
+            return self.answer(rules, message, reader, writer, "503 Service Unavailable", &fields, page.as_bytes());
+        }
         let mut request = request;
         let changed = only_gzip(&mut request);
         let mut connection = mirror.connect(client, &host);
@@ -568,7 +578,7 @@ impl Service {
             "answer_rules": rules.answers.count(),
             "pages": self.pages.load(Relaxed), "blocked": self.blocked.load(Relaxed),
             "youtube": self.videos.load(Relaxed), "url_rules": self.urls.read().unwrap().count(),
-            "inspection": {"active": mirror.active(), "attached": mirror.attached(), "packets": mirror.sent.load(Relaxed),
+            "inspection": {"active": mirror.active(), "attached": mirror.attached(), "watching": mirror.watching(), "packets": mirror.sent.load(Relaxed),
                 "lost": mirror.lost.load(Relaxed), "alerts": mirror.alerts.load(Relaxed), "blocked": mirror.blocked.load(Relaxed)},
             "clients": *self.clients.lock().unwrap(),
             "url_blocked": self.denied.load(Relaxed), "top_blocked": names,
@@ -686,6 +696,9 @@ fn main() {
                         *service.rules.write().unwrap() = Arc::new(rules);
                     }
                 }
+                let mirror = service.mirror.read().unwrap().clone();
+                mirror.test();
+                drop(mirror);
                 if round % 6 == 0 {
                     service.write_stats(started);
                 }

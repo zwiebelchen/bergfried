@@ -1,0 +1,161 @@
+""" the watchdog: does each protection really work? """
+import json
+import os
+import socket
+import sys
+import threading
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'bergfried'))
+sys.path.insert(0, HERE)
+
+from lib import icap  # noqa: E402
+from lib.health import Health  # noqa: E402
+from lib.selftest import SelfTest  # noqa: E402
+
+POLICY = {'enabled': False, 'extensions': {}}
+RULE = 'rdr pass on lan inet proto tcp from <bergfried_tls_src> to any port = https -> 127.0.0.1 port 3129\n  [ Packets: 7 ]\n'
+
+
+class Firewall:
+    """ answers of the commands and what the watchdog asked configd for """
+    def __init__(self, tmp_path, policy=POLICY):
+        self.dir, self.policy, self.calls, self.now = tmp_path, policy, [], 1_800_000_000
+        self.squid = self.icapd = self.suricata = True
+        self.boot = 1_700_000_000
+        self.stats = {'hide_rules': 5, 'block_rules': 5, 'inspection': {'watching': True}}
+
+    def run(self, args):
+        if 'kern.boottime' in args:
+            return '{ sec = %d, usec = 0 } Tue' % self.boot
+        if '-vsn' in args:
+            return RULE
+        if 'sockstat' in args[0]:
+            return 'squid squid 1 tcp4 *:3129' if self.squid else ''
+        if 'squid' in args:
+            return '1' if self.squid else ''
+        if 'bergfried-icapd' in args:
+            return '1' if self.icapd else ''
+        return '1' if self.suricata else ''
+
+    def minute(self):
+        (self.dir / 'html' / 'stats').mkdir(parents=True, exist_ok=True)
+        (self.dir / 'html' / 'stats' / 'stats.json').write_text(json.dumps(dict(self.stats, updated=self.now)))
+        self.now += 60
+
+        def selftest(*args, **kwargs):
+            return SelfTest(*args, icapd=__file__, html_state=str(self.dir / 'html'), **kwargs)
+        health = Health(self.policy, str(self.dir), lambda *x: self.calls.append(' '.join(x)), self.run, self.now, selftest)
+        events = [(x['action'], x['detail']) for x in health.check()]
+        self.state = json.loads((self.dir / 'health.json').read_text())
+        return events
+
+
+def tls(tmp_path, fail_open=False, **status):
+    (tmp_path / 'tls_status.json').write_text(json.dumps(dict({'enabled': True, 'active': True, 'sources': 1}, **status)))
+    (tmp_path / 'tls_rules.json').write_text(json.dumps({'active': True, 'https_port': '3129', 'fail_open': fail_open}))
+
+
+@pytest.mark.parametrize('fail_open', [False, True])
+def test_dead_proxy(tmp_path, fail_open):
+    firewall = Firewall(tmp_path)
+    tls(tmp_path, fail_open)
+    marker = tmp_path / 'tls_bypass'
+    assert firewall.minute() == [] and not firewall.state['checks']['TLS inspection']['failed']
+    firewall.squid = False
+    # once may be a restart
+    assert firewall.minute() == [] and not marker.exists()
+    assert firewall.minute() == [('alert', 'TLS inspection: Squid is not running')]
+    assert marker.exists() == firewall.state['bypassed'] == fail_open
+    assert firewall.calls == (['filter reload'] if fail_open else [])
+    assert firewall.minute() == [] and len(firewall.calls) == fail_open
+    firewall.squid = True
+    assert firewall.minute() == [('release', 'TLS inspection: works again after 3 minutes')]
+    assert not marker.exists() and len(firewall.calls) == 2 * fail_open
+    # another choice while it is dead
+    if fail_open:
+        firewall.squid = False
+        firewall.minute(), firewall.minute()
+        tls(tmp_path, False)
+        firewall.minute()
+        assert not marker.exists() and firewall.calls[-1] == 'filter reload'
+
+
+def test_runs_without_working(tmp_path):
+    policy = {'enabled': False, 'extensions': {'BergfriedHtmlFilter': {'enabled': '1', 'ips': '1'}}}
+    firewall = Firewall(tmp_path, policy)
+    tls(tmp_path)
+    (tmp_path / 'inspection').mkdir()
+    (tmp_path / 'inspection' / 'state.json').write_text('{"rules": 12576}')
+    firewall.minute()
+    (tmp_path / 'html' / 'icapd.json').write_text('{"lists": [{"path": "x"}]}')
+    assert firewall.minute() == []
+    assert '12576 rules, the test request was found' == firewall.state['checks']['Intrusion prevention in decrypted traffic']['detail']
+    firewall.stats = {'hide_rules': 0, 'block_rules': 0, 'inspection': {'watching': False}}
+    firewall.minute()
+    events = firewall.minute()
+    assert [x[1].split(':')[0] for x in events] == ['HTML filter', 'Intrusion prevention in decrypted traffic']
+    assert 'without rules' in events[0][1] and 'does not report the test request' in events[1][1]
+    # started again at once, then every ten minutes
+    assert firewall.calls == ['bergfried_htmlfilter start', 'bergfried_htmlfilter inspect']
+    for _ in range(10):
+        assert firewall.minute() == []
+    assert len(firewall.calls) == 4
+
+
+def test_quiet_after_a_start(tmp_path):
+    firewall = Firewall(tmp_path)
+    tls(tmp_path)
+    firewall.squid, firewall.boot = False, firewall.now
+    assert [firewall.minute() for _ in range(9)] == [[]] * 9
+    assert firewall.minute()[0][0] == 'alert'
+
+
+class Scanner(threading.Thread):
+    """ c-icap: answers as told """
+    def __init__(self, answer):
+        super().__init__(daemon=True)
+        self.answer, self.seen = answer, []
+        self.socket = socket.create_server(('127.0.0.1', 0))
+        self.url = 'icap://127.0.0.1:%d/avscan' % self.socket.getsockname()[1]
+        self.start()
+
+    def run(self):
+        while True:
+            client = self.socket.accept()[0]
+            data = b''
+            while not data.endswith(b'\r\n0\r\n\r\n'):
+                data += client.recv(4096)
+            self.seen.append(data)
+            client.sendall(self.answer)
+            client.close()
+
+
+FOUND = b'ICAP/1.0 200 OK\r\nEncapsulated: res-hdr=0, res-body=50\r\n\r\nHTTP/1.1 403 Forbidden\r\nVia: c-icap\r\n\r\n5\r\nVIRUS\r\n0\r\n\r\n'
+
+
+def test_malware_scan(tmp_path):
+    good, blind, broken = Scanner(FOUND), Scanner(b'ICAP/1.0 204 No Content\r\n\r\n'), Scanner(b'ICAP/1.0 500 Error\r\n\r\n')
+    assert icap.finds_malware(good.url) == (True, 'the test virus was found')
+    # sizes as announced
+    head, _, rest = good.seen[0].partition(b'\r\n\r\n')
+    sizes = [int(x.split(b'=')[1]) for x in head.split(b'Encapsulated: ')[1].split(b', ')]
+    assert rest[sizes[1]:].startswith(b'HTTP/1.1 200') and rest[sizes[2]:].startswith(b'44\r\nX5O!P%@AP')
+    assert not icap.finds_malware(blind.url)[0] and '500' in icap.finds_malware(broken.url)[1]
+    assert 'does not answer' in icap.finds_malware('icap://127.0.0.1:1/avscan')[1]
+    assert not icap.finds_malware('http://x/')[0]
+    firewall = Firewall(tmp_path)
+    good.seen.clear()
+    tls(tmp_path, malware_scan=True, icap_response=good.url)
+    for _ in range(6):
+        assert firewall.minute() == []
+    # not every minute as long as it works
+    assert len(good.seen) == 2
+    tls(tmp_path, malware_scan=True, icap_response=blind.url)
+    assert [x for _ in range(7) for x in firewall.minute()] == [
+        ('alert', 'Malware scan: the test virus was not found: is ClamAV running, are its signatures loaded?')]
+    tls(tmp_path, malware_scan=False)
+    firewall.minute()
+    assert 'Malware scan' not in firewall.state['checks'] and 'scan' not in firewall.state

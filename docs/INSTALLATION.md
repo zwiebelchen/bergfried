@@ -294,6 +294,10 @@ Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
    Die Seite zeigt grün „Downloads are scanned for malware“, wenn die
    Malware-Prüfung läuft. Test mit der EICAR-Testdatei.
 
+**Ausfall testen:** *Firewall ▸ Bergfried ▸ Overview*, Abschnitt „Does it really work?“ zeigt nach
+einer Minute alle Prüfungen grün. Dann `configctl clamav stop`: Nach etwa fünf Minuten erscheint die
+Meldung oben rechts, Downloads werden gesperrt (Vorgabe). `configctl clamav start` hebt es auf.
+
 ## HTML-Filter (Werbung, Cookie-Hinweise)
 
 Voraussetzung: TLS-Inspection läuft auf dem Test-Client.
