@@ -109,7 +109,7 @@ def main():
             answer = icap('ips-request', '192.168.1.7', 'https://evil%d.example/gate.php' % number)
             assert b'403 Forbidden' in answer, answer
         assert b' 204 ' in icap('ips-request', '192.168.1.7', 'https://evil0.example/')
-        assert b' 204 ' in icap('ips-request', '192.168.1.8', 'https://evil0.example/gate.php')
+        assert b' 204 ' in icap('ips-request', '192.168.2.8', 'https://evil0.example/gate.php')
         # Suricata reports the test requests, and its death is noticed
         def watching():
             with open(STATE + '/stats/stats.json') as handle:
@@ -136,6 +136,16 @@ def main():
             if delay is not None:
                 break
         assert delay is not None, 'nothing after a restart of bergfried-icapd'
+        # one interface disappears: nothing passes, and everything recovers
+        print('destroyed:', subprocess.run(['timeout', '60', 'ifconfig', inspection.OUTPUT, 'destroy']).returncode, flush=True)
+        assert wait(lambda: b' 204 ' not in icap('ips-request', '192.168.1.7', 'https://good.example/'), 40) is not None, 'uninspected'
+        assert run(script, 'onerestart')
+        assert wait(lambda: b' 204 ' in icap('ips-request', '192.168.1.7', 'https://good.example/'), 90) is not None, 'no recovery'
+        # the death of Suricata
+        subprocess.run(['pkill', '-9', '-F', '/var/run/bergfried_inspection.pid'])
+        assert b' 204 ' not in icap('ips-request', '192.168.1.7', 'https://good.example/')
+        assert run(script, 'onestart')
+        assert wait(lambda: b' 204 ' in icap('ips-request', '192.168.1.7', 'https://good.example/'), 90) is not None, 'no recovery'
         assert not re.search(r'inet ', subprocess.run(['ifconfig', inspection.DEVICE], capture_output=True, text=True).stdout)
     except AssertionError:
         run('ifconfig', inspection.DEVICE)

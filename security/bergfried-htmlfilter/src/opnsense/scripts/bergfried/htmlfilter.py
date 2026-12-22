@@ -333,7 +333,7 @@ def upgrade(settings, run=subprocess.run):
     return inspect(settings)
 
 
-def inspect(settings, run=subprocess.run):
+def inspect(settings, run=subprocess.run, repair=False):
     """ the rules come from the compiler; without any there is nothing to do for Suricata """
     def service(command):
         return run([INSPECTION_RC, command], capture_output=True, text=True).returncode == 0
@@ -347,8 +347,8 @@ def inspect(settings, run=subprocess.run):
         if running(INSPECTION_PIDFILE):
             service('onestop')
         return 'stopped'
-    if running(INSPECTION_PIDFILE) and _changed_since(os.path.join(INSPECTION, 'suricata.yaml'), INSPECTION_PIDFILE):
-        # only rules can be reloaded
+    # it runs, but does not answer (lib/health.py), or its settings are new: only rules can be reloaded
+    if running(INSPECTION_PIDFILE) and (repair or _changed_since(os.path.join(INSPECTION, 'suricata.yaml'), INSPECTION_PIDFILE)):
         return 'restarted' if service('onerestart') else 'restart failed'
     if running(INSPECTION_PIDFILE):
         return 'reloaded' if service('onereload') else 'reload failed'
@@ -431,8 +431,8 @@ def main(argv):
         changed = apply(settings)
         print('OK %s%s' % ('enabled' if settings['enabled'] else 'disabled', ', settings changed' if changed else ''))
         return 0
-    if command == 'inspect':
-        result = inspect(settings)
+    if command in ('inspect', 'repair'):
+        result = inspect(settings, repair=command == 'repair')
         print('%s %s' % ('ERROR' if 'failed' in result else 'OK', result))
         return 0
     if command == 'upgrade':

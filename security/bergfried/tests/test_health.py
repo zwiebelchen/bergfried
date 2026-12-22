@@ -99,7 +99,7 @@ def test_runs_without_working(tmp_path):
     assert [x[1].split(':')[0] for x in events] == ['HTML filter', 'Intrusion prevention in decrypted traffic']
     assert 'without rules' in events[0][1] and 'does not report the test request' in events[1][1]
     # started again at once, then every ten minutes
-    assert firewall.calls == ['bergfried_htmlfilter start', 'bergfried_htmlfilter inspect']
+    assert firewall.calls == ['bergfried_htmlfilter start', 'bergfried_htmlfilter repair']
     for _ in range(10):
         assert firewall.minute() == []
     assert len(firewall.calls) == 4

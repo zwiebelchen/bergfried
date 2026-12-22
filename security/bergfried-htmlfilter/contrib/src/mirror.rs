@@ -37,6 +37,8 @@ const WATCHING: Duration = Duration::from_secs(20);
 const WINDOW: usize = 32;
 /// so long content waits for the verdict
 const PATIENCE: Duration = Duration::from_secs(2);
+/// under load, while other packets still come out
+const LONG_PATIENCE: Duration = Duration::from_secs(10);
 /// how much of a body Suricata gets to see
 pub const MAX_BODY: usize = 1024 * 1024;
 const SEGMENT: usize = 1400;
@@ -86,6 +88,8 @@ pub struct Mirror {
     recent: Mutex<HashMap<(IpAddr, String, u64), Instant>>,
     answered: Mutex<Option<Instant>>,
     travelling: Mutex<usize>,
+    /// when the last packet came out
+    moved: Mutex<Option<Instant>>,
     room: Condvar,
     pub sent: AtomicU64,
     pub lost: AtomicU64,
@@ -119,7 +123,7 @@ impl Mirror {
     pub fn new(settings: Settings) -> Arc<Mirror> {
         let mirror = Arc::new(Mirror {
             settings, device: Mutex::default(), retry: Mutex::default(), next: AtomicU32::new(1), transfers: Mutex::default(),
-            bans: Mutex::default(), recent: Mutex::default(), answered: Mutex::default(), travelling: Mutex::default(),
+            bans: Mutex::default(), recent: Mutex::default(), answered: Mutex::default(), travelling: Mutex::default(), moved: Mutex::default(),
             room: Condvar::new(), sent: AtomicU64::new(0), lost: AtomicU64::new(0),
             alerts: AtomicU64::new(0), blocked: AtomicU64::new(0),
         });
@@ -186,6 +190,7 @@ impl Mirror {
 
     fn came_out(&self, frame: &[u8]) {
         let Some(id) = number_in(frame) else { return };
+        *self.moved.lock().unwrap() = Some(Instant::now());
         let Some(transfer) = self.transfers.lock().unwrap().get(&id).cloned() else { return };
         let mut way = transfer.way.lock().unwrap();
         if way.1 < way.0 {
@@ -218,13 +223,22 @@ impl Mirror {
     /// its own reports (lib/backends/inspection.py), sent every few seconds.
     pub fn test(self: &Arc<Self>) {
         if self.active() {
+            let start = Instant::now();
             let mut connection = self.connect(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)), TEST_HOST);
             connection.client(format!("GET /check HTTP/1.1\r\nHost: {TEST_HOST}\r\n\r\n").as_bytes());
             connection.server(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
             connection.close();
-            // blocked by some rule is an answer too
-            if self.inline() && connection.verdict() == Verdict::Silent {
-                *self.answered.lock().unwrap() = None;
+            // Reported and passed on? The request itself may be dropped by some rule, the packets
+            // before it are not.
+            if self.inline() {
+                let since = |x: &Mutex<Option<Instant>>| x.lock().unwrap().is_some_and(|x| x >= start);
+                while !(since(&self.answered) && since(&self.moved)) {
+                    if start.elapsed() >= PATIENCE {
+                        *self.answered.lock().unwrap() = None;
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
             }
         }
     }
@@ -547,12 +561,19 @@ impl Connection {
             if way.1 >= way.0 {
                 return Verdict::Pass;
             }
-            let Some(left) = PATIENCE.checked_sub(start.elapsed()) else {
-                // dropped without a word, or is nobody there?
+            if start.elapsed() >= PATIENCE {
+                let moved = self.mirror.moved.lock().unwrap().is_some_and(|x| x.elapsed() < PATIENCE);
                 let answered = self.mirror.answered.lock().unwrap().is_some_and(|x| x > start);
-                return if answered { Verdict::Blocked } else { Verdict::Silent };
-            };
-            way = self.transfer.news.wait_timeout(way, left).unwrap().0;
+                if !moved && !answered {
+                    // nobody is there: the others need not wait for that again
+                    *self.mirror.answered.lock().unwrap() = None;
+                    return Verdict::Silent;
+                }
+                if start.elapsed() >= LONG_PATIENCE {
+                    return Verdict::Blocked; // dropped without a word
+                }
+            }
+            way = self.transfer.news.wait_timeout(way, Duration::from_millis(250)).unwrap().0;
         }
         Verdict::Blocked
     }

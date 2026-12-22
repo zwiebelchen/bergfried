@@ -24,24 +24,44 @@ erprobt ist davon nur, was die README nennt.
 
 ## Als Nächstes
 
-Erst zuverlässig, dann mehr Funktionen.
+Erst zuverlässig, dann mehr Funktionen. Bis zum Meilenstein kommen keine neuen dazu.
 
-1. **Application Control im Datenpfad.** Namen sperren DNS und Suricata (IPS-Modus) schon
+### Meilenstein „Inspection Core 1.0“
+
+Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients stand:
+
+| Prüfung | Stand |
+|---|---|
+| Überlast und Paketverlust | automatisch getestet: 50 Verbindungen gleichzeitig, nichts verloren, kein Angriff vollständig durchgekommen |
+| Absturz von Suricata mitten in einer Übertragung | automatisch getestet, mit Wiederanlauf |
+| Verlust eines TAP-Interfaces und Wiederherstellung | Test auf FreeBSD in der CI |
+| IPv4 und IPv6 | automatisch getestet, auch auf FreeBSD |
+| Große Dateien, zerstückelte Nachrichten | automatisch getestet: 20 MB, Chunks von 7 Byte |
+| Gepackte Antworten, Chunked Transfer | automatisch getestet: gzip |
+| Sperren oder durchlassen bei Ausfall | automatisch getestet, mit echtem Squid |
+| Echte OPNsense mit echten Clients | **offen** |
+
+### Reihenfolge
+
+1. **Betrieb**: Verhalten bei Hochverfügbarkeit, Rückkehr zur vorigen Version, Stückliste der
+   Software (SBOM).
+2. **Application Control im Datenpfad.** Namen sperren DNS und Suricata (IPS-Modus) schon
    heute vor der Verbindung; Protokolle erkennt nDPI nur an einer Kopie. Weg:
    `bergfried-dpid` bekommt die ersten Pakete über `divert-to` von pf und hält sie bis zur
    Entscheidung. pf verwirft umgeleitete Pakete, wenn niemand zuhört: Ein Wächter muss die
    Umleitung dann sofort entfernen.
-2. **Betrieb**: Verhalten bei Hochverfügbarkeit, Lasttests, Rückkehr zur vorigen Version,
-   Stückliste der Software (SBOM).
 3. **Berichte per Mail** aus dem Ereignis-Log, täglich oder wöchentlich.
 4. **Verhaltensanalyse**: regelmäßige Verbindungen (Beaconing) und DNS-Tunnel aus den
    vorhandenen Logs erkennen.
 5. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse, danach `device:` als
    Selektor in Policies (Grundlage für NAC).
 
-Parallel zu allem: Praxistest auf echten Firewalls, zuerst Ausfallverhalten und das IPS im
-entschlüsselten Verkehr. Dessen frühere Betriebsart (nur lauschen) steckt noch in `mirror.rs`
-und entfällt nach dem Praxistest.
+Die frühere Betriebsart des IPS im entschlüsselten Verkehr (nur lauschen) steckt noch in
+`mirror.rs` und entfällt nach dem Praxistest.
+
+Bewusst nicht geplant ist eine neue gemeinsame Engine für alle Prüfungen: Squid reicht den Verkehr
+schon nacheinander an URL-Regeln, ClamAV/YARA und Suricata weiter, `lib/health.py` zeigt den
+Zustand an einer Stelle.
 
 ## Danach
 

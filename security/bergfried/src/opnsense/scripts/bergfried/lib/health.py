@@ -27,7 +27,7 @@ SCAN_EVERY = 300
 REPAIR = {
     'Deep packet inspection': ('bergfried_dpi', 'start'),
     'HTML filter': ('bergfried_htmlfilter', 'start'),
-    'Intrusion prevention in decrypted traffic': ('bergfried_htmlfilter', 'inspect'),
+    'Intrusion prevention in decrypted traffic': ('bergfried_htmlfilter', 'repair'),
 }
 
 

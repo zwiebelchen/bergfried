@@ -21,6 +21,7 @@ import tempfile
 import threading
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 
 import jinja2
 import pytest
@@ -239,6 +240,18 @@ PAGE = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>News</title><scr
        '<body><div class="cookie-banner">Grüße</div>%s</body></html>' % ('<p>text</p>' * 20000)
 
 
+# path: content, encoding, size of the chunks (None: length known), pause between them
+SPECIAL = {
+    '/page': (b'x' * 20000, None, None, 0),
+    '/large': (b'x' * 20_000_000, None, None, 0),
+    '/slow-large': (b'x' * 600000, None, 20000, 0.2),
+    '/evil/gzip': (gzip.compress(b'a' * 30000 + b'EVIL-PAYLOAD' + b'b' * 3000), 'gzip', None, 0),
+    '/evil/gzip-chunked': (gzip.compress(os.urandom(60000) + b'EVIL-PAYLOAD'), 'gzip', 500, 0),
+    '/evil/scattered': (b'c' * 2000 + b'EVIL-PAYLOAD' + b'd' * 2000, None, 7, 0),
+    '/evil/late': (b'c' * 900000 + b'EVIL-PAYLOAD' + b'd' * 90000, None, None, 0),
+}
+
+
 class Origin(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     seen = []
@@ -246,9 +259,28 @@ class Origin(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def special(self, content, encoding, chunk, pause):
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/plain')
+        if encoding:
+            self.send_header('Content-Encoding', encoding)
+        self.send_header(*(('Transfer-Encoding', 'chunked') if chunk else ('Content-Length', str(len(content)))))
+        self.end_headers()
+        try:
+            for start in range(0, len(content), chunk) if chunk else ():
+                part = content[start:start + chunk]
+                self.wfile.write(b'%x\r\n%s\r\n' % (len(part), part))
+                self.wfile.flush()
+                time.sleep(pause)
+            self.wfile.write(b'0\r\n\r\n' if chunk else content)
+        except OSError:
+            pass
+
     def do_GET(self):
         Origin.seen.append((self.headers.get('Host'), self.path, self.headers.get('Accept-Encoding')))
         kind, body, extra = 'text/html; charset=utf-8', PAGE.encode(), {}
+        if self.path in SPECIAL:
+            return self.special(*SPECIAL[self.path])
         if self.path == '/malware':
             # what Suricata recognises comes first, the rest takes a while
             self.send_response(200)
@@ -492,8 +524,10 @@ coredump_dir {d}
             'bftest1' if waiting else '', 'af-packet'))
         check = subprocess.run(['suricata', '-T', '-c', str(base / 'suricata.yaml'), '-l', str(base)], capture_output=True, text=True)
         assert check.returncode == 0, check.stdout + check.stderr
-        suricata = subprocess.Popen(['suricata', '-c', str(base / 'suricata.yaml'), '--af-packet' if waiting else '--pcap=bftest0', '-l', str(base)],
+        def start():
+            return subprocess.Popen(['suricata', '-c', str(base / 'suricata.yaml'), '--af-packet' if waiting else '--pcap=bftest0', '-l', str(base)],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        suricata = start()
         for _ in range(100):
             if (d / 'command.sock').exists():
                 break
@@ -529,6 +563,20 @@ coredump_dir {d}
         def stop_suricata():
             suricata.kill()
             suricata.wait()
+
+        @staticmethod
+        def start_suricata():
+            nonlocal suricata
+            (d / 'command.sock').unlink(missing_ok=True)
+            suricata = start()
+
+        @staticmethod
+        def fetch(path, seconds=30):
+            """ for several at once: (code, body, exit code of curl) """
+            result = subprocess.run(['curl', '-s', '-k', '--compressed', '--max-time', str(seconds), '-x', 'http://127.0.0.1:%d' % port,
+                                     '-w', '\n%{http_code}', 'https://news.example:%d%s' % (origin_port, path)], capture_output=True)
+            body, _, code = result.stdout.rpartition(b'\n')
+            return int(code), body, result.returncode
     try:
         for _ in range(160 if strict else 40):
             if Proxy.get('news.example', '/fragment')[0].startswith('HTTP/1.1 200'):
@@ -802,7 +850,7 @@ def test_waits_for_the_verdict(proxy):
     # reported only: arrives, both directions unchanged
     data = 'secret=1&x=' + 'y' * 100000
     assert proxy.get('news.example', '/echo', 'empty', '--data', data)[1] == data.encode()
-    assert _wait(lambda: len(_ips_events(proxy.folder)) == 3)
+    assert _wait(lambda: len(_ips_events(proxy.folder)) >= 3)
     assert [(x['signature'], x['blocked']) for x in _ips_events(proxy.folder)] == [
         ('Test beacon', True), ('Test download', True), ('Test post', False)]
     times = []
@@ -812,6 +860,41 @@ def test_waits_for_the_verdict(proxy):
         times.append(time.time() - start)
     print('with curl and Squid: %.0f ms' % (sorted(times)[10] * 1000))
     assert sorted(times)[10] < 0.2
+
+
+@pytest.mark.parametrize('proxy', ['waiting'], indirect=True)
+def test_hardening(proxy):
+    """ load, large, packed and scattered content, a crash in the middle of a transfer """
+    for path in ('/evil/gzip', '/evil/gzip-chunked', '/evil/scattered'):
+        code, body, _ = proxy.fetch(path)
+        assert code == 403 and b'EVIL' not in body, path
+    # far behind in a large file: the beginning is on its way, the rest does not come
+    code, body, error = proxy.fetch('/evil/late')
+    assert b'EVIL' not in body and error and len(body) < 900000
+    code, body, error = proxy.fetch('/large')
+    assert (code, len(body), error) == (200, 20_000_000, 0)
+    # many at once: nothing gets lost, nothing gets through
+    with ThreadPoolExecutor(50) as pool:
+        found = list(pool.map(lambda x: proxy.fetch('/evil/scattered' if x % 10 == 0 else '/page'), range(300)))
+    # a slow transfer may be on its way already, then it is cut off
+    assert all(b'EVIL-PAYLOAD' not in x[1] and (x[0] == 403 or x[2]) for x in found[::10])
+    assert all(x[0] == 200 and len(x[1]) == 20000 for i, x in enumerate(found) if i % 10)
+    # many cut transfers do not make Squid leave the inspection out
+    assert all(proxy.fetch('/evil/late')[2] for _ in range(15))
+    assert proxy.fetch('/page')[0] == 200 and proxy.fetch('/evil/gzip')[0] == 403
+    # Suricata dies while something is transferred
+    with ThreadPoolExecutor(1) as pool:
+        transfer = pool.submit(proxy.fetch, '/slow-large')
+        time.sleep(1.5)
+        proxy.stop_suricata()
+        code, body, error = transfer.result()
+    assert error and len(body) < 600000
+    start = time.time()
+    assert [proxy.fetch('/page')[0] for _ in range(5)] == [503] * 5
+    assert time.time() - start < 4
+    proxy.start_suricata()
+    assert _wait(lambda: proxy.fetch('/page')[0] == 200, 60)
+    assert proxy.fetch('/evil/gzip')[0] == 403
 
 
 def test_rules_for_decrypted_traffic():

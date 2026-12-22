@@ -1,18 +1,18 @@
 # Bergfried
 
+**Deutsch** · [English](README.en.md)
+
 Open-Source-Plugins, die OPNsense um Funktionen einer Next-Generation-Firewall
 erweitern – ohne Cloud, ohne Accounts, ohne proprietäre Komponenten, und so,
 dass sich alles wie ein Teil von OPNsense anfühlt.
-
-*Open source plugins adding next-generation firewall features to OPNsense,
-using unmodified upstream software only.*
 
 > OPNsense® ist eine Marke der Deciso B.V. Bergfried ist ein unabhängiges
 > Projekt und nicht mit Deciso verbunden.
 
 > **Stand:** in Entwicklung. Alle Teile haben automatische Tests (CI), auf
 > einer echten OPNsense erprobt sind bisher Policies mit Ländern, App-Sperren,
-> Werbefilter und das Dashboard. Bitte zuerst auf einer Test-Firewall ausprobieren.
+> Werbefilter, Dashboard, Einrichtungsassistent, TLS-Inspection über OpenVPN und der
+> HTML-Filter. Bitte zuerst auf einer Test-Firewall ausprobieren.
 
 ## Grundsätze
 
@@ -26,14 +26,14 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Einrichtungsassistent | 0.30 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Einrichtungsassistent | 0.33 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.0 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.5 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`) | 0.5 |
-| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.9 |
+| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.11 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (nach dem Vorbild von FortiGate FSSO) und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.4 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; ICAP-Dienst mit adblock-rust | 0.6 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; ICAP-Dienst mit adblock-rust | 0.9 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.2 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.2 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.6 |
@@ -133,7 +133,7 @@ Unbound, ohne Entschlüsselung. Gilt für Netze, nicht für Benutzer.
 **URL-Regeln pro Policy:** z. B. `block example.com/games`, `allow
 example.com/games/chess`, auch für Benutzer und Gruppen. Nur in Verbindungen, die die
 TLS-Inspection entschlüsselt; braucht `os-bergfried-htmlfilter`. Ist dessen Dienst
-nicht erreichbar, sind die Seiten offen.
+nicht erreichbar, sind die Seiten offen, wenn Sie nichts anderes wählen.
 
 ### Werbefilter und Webfilter
 
@@ -337,7 +337,7 @@ Anfragen und HTML-Antworten per ICAP an `bergfried-icapd`:
 * YouTube-Werbung (experimentell, nur im Browser): Der Werbeplan wird aus den
   Antworten von YouTube entfernt.
 
-Fällt der Dienst aus, laden die Seiten ungefiltert. Ist im Squid-Plugin schon
+Fällt der Dienst aus, laden die Seiten ungefiltert, wenn Sie nichts anderes wählen. Ist im Squid-Plugin schon
 ICAP eingerichtet (Malware-Prüfung), läuft diese zuerst. Adressen besuchter
 Seiten werden nicht protokolliert, nur die Zahl gesperrter Anfragen pro Server.
 Sperren durch URL-Regeln stehen mit Client, Servername und Regel im Ereignis-Log.
@@ -406,9 +406,9 @@ danach vollständig an.
 
 Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
 
-1. **Test auf echter Hardware**: Ab TLS-Inspection ist nichts auf einer
-   echten OPNsense gelaufen; der Selbsttest hilft dabei. Der DC-Agent ist
-   unter Windows ungetestet.
+1. **Praxistest**: Security policies mit Benutzern, YARA, MISP, DoQ/DoH3, Hochverfügbarkeit,
+   die Überwachung und das IPS im entschlüsselten Verkehr in seiner heutigen Form sind bisher
+   nur automatisch getestet. Der DC-Agent ist unter Windows ungetestet.
 2. **Application Control im Datenpfad**: Protokolle (nDPI) werden an einer Kopie
    erkannt, die ersten Pakete gehen durch. Namen sperren DNS und Suricata sofort.
 3. **Sandbox** (z. B. CAPEv2) für unbekannte Dateien.
@@ -471,7 +471,8 @@ python3 -m pytest security/*/tests
 Sind die Programme installiert, prüfen die Tests mit den echten Programmen:
 Suricata-Regeln (`suricata -T`), DoT und DoH mit einem echten Unbound und
 der gerenderten Konfiguration, den ECH-Filter mit echtem dnsdist vor Unbound, das No-Bump-Verhalten von Squid (echter Squid
-mit SSL-Bump) und den DPI-Daemon gegen die Mitschnitte des nDPI-Projekts
+mit SSL-Bump), HTML-Filter, URL-Regeln, IPS und Ausfallverhalten mit Squid und Suricata
+(`BERGFRIED_ICAPD=…/bergfried-icapd`, als root) und den DPI-Daemon gegen die Mitschnitte des nDPI-Projekts
 (`BERGFRIED_DPID=…/bergfried-dpid NDPI_TESTS=<nDPI>/tests/cfgs/default/pcap`).
 Die CI tut all das bei jedem Push.
 

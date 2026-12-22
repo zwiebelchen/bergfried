@@ -492,8 +492,12 @@ Client -> Squid (SSL-Bump) -ICAP-> bergfried-icapd ---- wartet ----> weiter zum 
 
 * **Urteil**: Suricata meldet nur Treffer, nie „sauber“. Freigegeben ist, was am zweiten
   Interface wieder herauskommt; `bergfried-icapd` zählt die Pakete jeder Verbindung (`Connection::verdict`).
-  Kommt 2 s nichts und auch die Testanfrage bleibt aus, gilt Suricata als ausgefallen, dann
-  entscheidet `ips_required` (siehe Überwachung).
+  Kommt 2 s lang überhaupt kein Paket heraus, gilt Suricata als ausgefallen, dann entscheidet
+  `ips_required` (siehe Überwachung). Kommen andere Pakete heraus, ist Suricata nur ausgelastet:
+  dann wartet die Verbindung bis zu 10 s und wird danach gesperrt.
+* `icap_service_failure_limit -1` in Squid ist Pflicht: Eine abgebrochene Übertragung zählt dort
+  als Fehler des ICAP-Dienstes. Nach zehn davon ließe Squid ihn 30 s aus, Angriffe könnten die
+  Prüfung also abschalten.
 * **Zurückhalten** (`tee` in `main.rs`): Inhalte werden bis 256 kB oder 200 ms gesammelt und nach der
   Freigabe weitergegeben. Normale Seiten werden also ganz gestoppt, große Dateien mitten in der
   Übertragung abgebrochen, Live-Daten nicht aufgehalten.

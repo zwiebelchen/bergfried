@@ -1,0 +1,436 @@
+# Bergfried
+
+[Deutsch](README.md) · **English**
+
+Open source plugins that add the functions of a next-generation firewall to
+OPNsense – no cloud, no accounts, no proprietary components, and made so that
+everything feels like a part of OPNsense.
+
+> OPNsense® is a trademark of Deciso B.V. Bergfried is an independent project
+> and not affiliated with Deciso.
+
+> **Status:** under development. All parts have automatic tests (CI). Tried on a
+> real OPNsense so far: policies with countries, blocked apps, ad blocking,
+> dashboard, setup assistant, TLS inspection through OpenVPN and the HTML
+> filter. Please try it on a test firewall first.
+
+## Principles
+
+1. **Open source only.** No cloud services, no accounts, no API keys.
+2. **All of a piece.** Only the building blocks of OPNsense (MVC, grids, dialogs,
+   configd, templates, widgets), no framework of our own.
+3. **Original software unchanged.** pf, Unbound, Suricata, Squid and nDPI are
+   only configured, never patched.
+
+## Packages
+
+| Directory | Package | Content | Version |
+|---|---|---|---|
+| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant | 0.33 |
+| `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.0 |
+| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.3 |
+| `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.5 |
+| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`) | 0.5 |
+| `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.11 |
+| `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (modelled on FortiGate FSSO) and local users of OpenVPN, IPsec and captive portal | 0.4 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; ICAP service with adblock-rust | 0.9 |
+| `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.2 |
+| `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.2 |
+| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT and DoH for clients, answered by the Unbound of the firewall itself | 0.6 |
+| `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ and DoH over HTTP/3 for clients, ECH filter of the DNS enforcement; with dnsdist, which the CI builds unchanged from the OPNsense ports and ships in the Bergfried repository | 0.2 |
+| `security/geoblock` | `os-geoblock` | Country aliases, country map, widget "Access map"; provides `country:` for Bergfried, also works alone | 1.1 |
+
+Only `os-bergfried` is required, all other packages are extensions. They install the
+plugins of OPNsense they need (os-squid, os-c-icap, os-clamav) themselves.
+
+## Installation and setup
+
+Add the package repository ([docs/INSTALLATION.md](docs/INSTALLATION.md), German; in English
+in the [manual](docs/handbuch/bergfried-manual.pdf)), then:
+
+```sh
+pkg install os-bergfried-suite
+```
+
+The complete package installs all plugins and the ones of OPNsense they need. A notice in the
+user interface then leads to the assistant (*Firewall ▸ Bergfried ▸ Setup assistant*). It can
+be opened again at any time and knows six topics:
+
+| Topic | Content |
+|---|---|
+| Basic protection | Threats, advertisements, DNS, Suricata, TLS inspection with malware scan; recommendations for *Home*, *Company*, *Strict* |
+| Rules for a group | Employees, children, guests, servers: applications, bandwidth, SafeSearch, IPS |
+| Recognise users | Active Directory, VPN, captive portal |
+| Block countries | Countries that must not reach your services |
+| Encrypted DNS | DoT and DoH for your own devices |
+| Threat data from MISP | Your own MISP server |
+
+It names missing plugins and installs them at the push of a button. Before it starts it shows
+what it will change. Everything can be adjusted on the single pages afterwards.
+
+## Policies
+
+*Firewall ▸ Bergfried ▸ Policies*. A policy says: **where** (interfaces), **who** (local
+network, optionally users and groups), **what** (selectors), **when** (schedule),
+**direction** → **action** (block, reject, pass).
+
+Selectors have the form `<prefix>:<key>` and can be mixed freely:
+
+| Selector | Package | Example |
+|---|---|---|
+| `custom:` | os-bergfried | your own objects of networks and domains |
+| `country:` | os-geoblock | `country:CN` |
+| `category:`, `ads:`, `bypass:`, `threat:` | os-bergfried-webfilter | `category:gambling`, `ads:multi`, `bypass:doh`, `threat:c2` |
+| `app:` | os-bergfried-appcontrol | `app:tiktok` |
+| `misp:` | os-bergfried-misp | `misp:all` |
+| `dpi:`, `dpicat:` | os-bergfried-dpi | `dpi:bittorrent`, `dpicat:vpn` |
+
+The compiler distributes every policy to the layers that fit: addresses go into pf tables,
+domains into DNS (Unbound DNSBL), server names into Suricata rules (TLS SNI, QUIC), protocols to
+the DPI daemon. The TLS/QUIC layer uses large lists (advertisements, threats, DoH servers,
+categories) as Suricata datasets: a good 20 rules per policy instead of two per domain,
+subdomains included; only memory limits them (setting "TLS/QUIC layer: names at most", 1.5
+million by default, about 220 MB). The column *Entries* shows for each policy which layers
+enforce it, and warns if something can not be enforced. Your own networks and gateways are never
+blocked ("Protect own networks").
+
+Other tabs: *Security policies*, *Applications* (tiles), *Ad blocking*, *DNS enforcement*,
+*Threat protection*, *Objects*, *Settings* (with the self test). The **dashboard** (*Reporting ▸
+Bergfried*) shows blocked and permitted DNS queries, applications per client, frequent domains
+without an application, top domains and clients, hits per policy, recognised protocols and a
+country map.
+
+## Functions
+
+### Security policies
+
+One policy for a group of clients with one action per application:
+
+| Employees | |
+|---|---|
+| Teams, SharePoint | Allow |
+| Dropbox, AnyDesk, BitTorrent | Block |
+| YouTube | Limit 5 Mbit/s (shared or per client) |
+| Unknown | Inspect (continues, is in the event log) |
+
+Also *Reject* and *Route* (gateway). The first matching line applies. Allow is an exception from
+later blocks, only for these clients. Bergfried creates the pipes for *Limit* in the traffic
+shaper itself; with HA the shaper has to be synchronised too.
+
+**IPS per policy:** profiles *Clients*, *Servers*, *DMZ* and *Virtual patching* (CVE rules only)
+from Emerging Threats Open, restricted to the network of the policy, blocking or only reporting.
+With users or groups the profile follows the user to his address; logons and logoffs go through
+the command socket to the running Suricata, without a reload (restart Suricata once for this). The
+schedule does not apply to the IPS. Do not activate the same rule sets at *Intrusion Detection*
+as well, or alarms appear twice.
+
+**SafeSearch per policy:** filtered search with Google, Bing, DuckDuckGo, Ecosia and Pixabay,
+restricted mode of YouTube (moderate or strict). With views of Unbound, without decryption.
+Applies to networks, not to users.
+
+**URL rules per policy:** e.g. `block example.com/games`, `allow example.com/games/chess`, also
+for users and groups. Only in connections that TLS inspection decrypts; needs
+`os-bergfried-htmlfilter`. If its service can not be reached, the pages are open unless you choose
+otherwise.
+
+### Ad blocking and web filter
+
+Advertisements, tracking, malware domains and categories (UT1) are blocked by DNS; the tab *Ad
+blocking* maintains a normal policy for this with levels from *Light* to *Ultimate* and a list of
+exceptions, and shows at the top whether the filter is working. A click on "Allow" in the dashboard
+releases a domain. Every firewall downloads the lists itself, at most every 24 hours.
+
+### Application control
+
+146 apps (social media, streaming, messengers, games, AI, remote control, VPN …) from the domain
+lists of v2fly, blocked by DNS and – with the TLS/QUIC layer switched on – by the server name in
+Suricata, even if a device uses another DNS server.
+
+Telegram connects directly to fixed addresses without DNS; for this the package includes the
+official list of networks of Telegram, which pf blocks on the interfaces of the policy. The policy
+of the tiles applies to all internal interfaces, OpenVPN and WireGuard included.
+
+### Routing and bandwidth per application
+
+A policy with the action *Pass* can choose a **gateway** and **pipes or queues** of the traffic
+shaper, e.g. "Teams through WAN1, WAN2 if it fails" or "YouTube at most 5 Mbit/s". OPNsense itself
+takes care of failover, load balancing and the measurement of latency and packet loss with its
+gateway groups (*System ▸ Gateways ▸ Group*).
+
+pf has to decide at the first packet and then only knows the address. Bergfried therefore reads the
+cache of Unbound every 10 seconds and enters the addresses that clients got for the names of an
+application into the pf table of the policy (valid for 24 hours). The networks Microsoft publishes
+for Teams, SharePoint and Exchange are included.
+
+Limits:
+
+* The first connection to an address never seen before takes the normal way, existing connections
+  are not moved.
+* The clients have to ask the Unbound of the firewall (see "DNS enforcement").
+* Applications on shared servers (CDN) share addresses. For this reason nothing is ever blocked by
+  learned addresses.
+* *Pass* permits the traffic and skips the normal rules.
+* A gateway only applies to its IP version. IPv4 and IPv6 need two policies.
+
+Protocol selectors (`dpi:`) in pass policies do not block: they report the protocol in the event log
+and redirect from the next connection on. `dpi:unknown` means traffic that nDPI neither recognises
+nor guesses from the port.
+
+### MISP (os-bergfried-misp)
+
+Asks your own [MISP](https://www.misp-project.org) server every hour for attributes with `to_ids` from
+published events. Addresses and domains go into the threat protection (quarantine included), hashes
+become ClamAV signatures. Warning lists of MISP are respected, private and very large networks
+discarded. If the server can not be reached, the last answer remains valid.
+
+On request Bergfried reports hits back as *sightings*: indicator, time and name of the firewall, never
+client or user, each indicator at most once an hour.
+
+### YARA (os-bergfried-yara)
+
+ClamAV reads YARA rules itself, but only understands a part of the language. The plugin downloads YARA
+Forge (core) daily, keeps sources with an open licence, tries every rule with `clamscan` and leaves out
+what ClamAV does not understand or what matches programs of the firewall (about 1,900 of 5,000 rules
+remain). Your own rules work too; the page says why one does not.
+
+### Threat protection and quarantine (tab "Threat protection")
+
+Like the IP reputation and botnet blocking of a FortiGate, with free lists without an account
+(os-bergfried-webfilter, updated daily):
+
+| List | Content | Direction |
+|---|---|---|
+| abuse.ch Feodo Tracker (CC0) | control servers of botnets | inbound and outbound |
+| The Spamhaus Project, DROP | hijacked and criminal networks | inbound and outbound |
+| Emerging Threats, compromised IPs (ET Open) | attacking, compromised hosts | inbound |
+| HaGeZi Threat Intelligence Feeds (GPL-3.0) | malware, phishing and scam domains | outbound (DNS, TLS/QUIC) |
+
+URLhaus and ThreatFox of abuse.ch need an account since 2025 and are therefore missing. The lists are
+also available as `threat:` selectors for your own policies.
+
+The **quarantine** isolates a client automatically when an event points to an infection (contact with a
+botnet server or a malware domain, IPS alarm of level 1, malware in a download, optionally DPI hits) –
+like an "automation stitch" of FortiGate. The client then only reaches the DNS of the firewall, open
+connections are cut; after the chosen time or with a click it is free again. The firewall itself and
+exceptions are never isolated.
+
+### Event log and reports
+
+*Firewall ▸ Bergfried ▸ Events* collects every minute what Bergfried blocks or reports in one place: pf
+hits, DNS blocks, server names (TLS/QUIC), IPS alarms, DPI, malware (c-icap) and quarantines – each with
+user (os-bergfried-identity) and policy. Search, filters by layer and action, CSV export, adjustable
+retention (30 days by default). The dashboard shows a summary (layers, top users, top sources, threats).
+Every event also goes to the OPNsense log "bergfried" as a `key=value` line and can be forwarded to a SIEM
+at *System ▸ Settings ▸ Logging ▸ Remote*.
+
+### Self test
+
+*Settings ▸ Run self test* (or `configctl bergfried selftest`) checks on the real firewall whether
+everything generated is active: pf rules and tables, NAT of the DNS enforcement, Bergfried policies in the
+blocklist of Unbound, Suricata, DPI daemon, Squid, encrypted DNS, list downloads, event log, cron,
+quarantine and the agents on the domain controllers.
+
+### DNS enforcement (tab "DNS enforcement")
+
+So that DNS policies, ad blocking, statistics and the TLS/QUIC layer reach every device, Bergfried only
+permits your own DNS on the chosen interfaces (exceptions per host are possible):
+
+| Way around | Countermeasure |
+|---|---|
+| fixed DNS server (8.8.8.8 …) | port 53 is redirected to Unbound with NAT |
+| DNS over TLS / QUIC (Android "Private DNS") | port 853 to the outside blocked |
+| DNS over HTTPS | known servers blocked: by name (DNS, TLS/QUIC layer) and by address; needs os-bergfried-webfilter |
+| Firefox DoH, iCloud Private Relay | canary domains answer NXDOMAIN |
+| QUIC / HTTP/3 | UDP 443 blocked, optional |
+| Encrypted Client Hello (ECH) | optional: HTTPS records are answered empty (dnsdist from os-bergfried-dnsdist), browsers connect without ECH; if dnsdist does not run, DNS goes directly to Unbound |
+
+### Deep packet inspection (os-bergfried-dpi)
+
+`bergfried-dpid` reads a copy of the first packets of every connection (libpcap, never inline), recognises
+the protocol with [nDPI](https://github.com/ntop/nDPI) and enters the remote address of a hit into the pf
+table of the policy for an adjustable time; the running connection is cut. Only pf blocks – if the daemon
+fails, the traffic continues.
+
+* The first packets of a connection pass until nDPI is sure.
+* Only real recognition blocks; guesses from the port only count in the statistics.
+* **Licence:** nDPI is LGPL-3.0, except for the recognition of TLS, QUIC, DNS and DHCP, which ntop only
+  permits for non-commercial use. The default is the LGPL mode (permitted in companies); Bergfried covers
+  these four protocols with the DNS and TLS/QUIC layers. The full mode is meant for use at home.
+* nDPI is built in the version of the OPNsense port `net/ndpi` (`tools/ndpi.version`), unchanged and
+  statically linked.
+
+### TLS inspection (os-bergfried-tls)
+
+The Squid plugin of OPNsense (os-squid) does the decryption itself – with its SSL bump and its CA. Bergfried
+decides:
+
+* **who**: only chosen networks are transparently redirected to Squid, single hosts can be exempt; QUIC is
+  blocked for them;
+* **what never**: banks, finance, software updates (UT1), applications with certificate pinning, your own
+  domains – appended to the "SSL no bump sites" of os-squid (the CI checks this with a real Squid);
+* **the setup**: one button switches on Squid, SSL inspection, CA and, if wanted, the malware scan; if Squid
+  does not start, the redirection is taken back;
+* **how clients trust the CA**: download and instructions for each system.
+
+Downloads can also be blocked by file type (programs, scripts, Office macros, disk images, archives – by file
+name and reported type), and the page shows whether the malware scan of all downloads with os-c-icap and
+os-clamav (ICAP in Squid) is set up. The CI checks with a real Squid that an `.exe` in a decrypted connection
+is rejected.
+
+Decryption is legally sensitive (secrecy of telecommunications if private use is permitted, rights of a works
+council, GDPR). The notes are on the settings page and have to be confirmed.
+
+### Overview: which protection applies where?
+
+*Firewall ▸ Bergfried ▸ Overview* shows every internal network and every device whose traffic is decrypted, with
+all protections: active, switched on but without effect (with the reason) or off.
+
+### When a protection fails
+
+Every minute Bergfried checks whether each protection really works: does the malware scan find the EICAR test
+file? Does Suricata report the test request in decrypted traffic? Does the HTML filter have rules? A failure is
+in the status area of OPNsense, in the event log and in the SIEM after two minutes. On the page *TLS inspection*
+you choose for each protection whether the traffic is then blocked or continues uninspected.
+
+### HTML filter (os-bergfried-htmlfilter)
+
+Works in the pages that TLS inspection decrypts. Squid passes requests and HTML answers to `bergfried-icapd` with
+ICAP:
+
+* advertisement requests are blocked by their full address (EasyList, uBlock lists), not only by server name; more
+  lists (AdGuard, EasyPrivacy, pop-ups, app banners …) and your own list addresses as you like;
+* pages get a line with a style sheet that hides advertisement spaces and cookie notices;
+* on request (off by default) the filter answers cookie questions itself, on web.de for example. Only then a page
+  gets a script, only where the uBlock list has a rule and only for the chosen devices. Depending on the site the
+  answer is a refusal or "accept all";
+* applies to everything that is decrypted, or only to chosen networks and devices; exceptions are possible. The page
+  shows for each network and device whether it is filtered, and why not;
+* YouTube advertisements (experimental, in browsers only): the schedule of the advertisements is removed from the
+  answers of YouTube.
+
+If the service fails, pages load unfiltered unless you choose otherwise. If ICAP is already set up in the Squid plugin
+(malware scan), it comes first. The addresses of visited pages are not logged, only the number of blocked requests per
+server. Blocks by URL rules are in the event log with client, server name and rule.
+
+**IPS in decrypted traffic:** in TLS connections the normal IPS only sees names and certificates, on OpenVPN and
+WireGuard nothing at all. Switched on on the page *TLS inspection* (also without the HTML filter), the service sends the
+plain text through a second, unmodified Suricata, with the same profiles, networks and users as in the security policies.
+Only what it permits goes on: even the first malicious request does not reach the server. Measured in a FreeBSD VM: 0.05 ms
+per request, 0.5 ms for a page of 50 kB. Allow for 0.5 to 1 GB of additional memory.
+
+### Users and groups (os-bergfried-identity)
+
+Modelled on FortiGate FSSO in "DC Agent Mode":
+
+| FortiGate | Bergfried |
+|---|---|
+| DC agent on every domain controller | `bergfried-agent.ps1` (PowerShell, no third-party software), scheduled task as SYSTEM |
+| Collector agent | OPNsense itself (API, an API user of its own with only this privilege) |
+| Events 4768/4769/4624 | the same; 4769 keeps the logon fresh |
+| Groups by LDAP, group filter | LDAP server from *System ▸ Access ▸ Servers*, only groups from policies, nested |
+| Dead entry timeout (480 min), ignore user list | the same; computer and system accounts are always ignored |
+| Firewall user monitor | *Firewall ▸ Bergfried ▸ Users*, with logoff |
+| HA: list of users synchronised | the agent reports to both nodes |
+
+A policy names users at "Users and groups" (`group:Marketing`, `user:jdoe`); it applies to the addresses at which they are
+logged on. pf takes logons and logoffs without a filter reload.
+
+**Local users:** whoever logs on with a local OPNsense user through OpenVPN, IPsec (mobile clients) or the captive portal
+counts as logged on without an agent – at the address in the tunnel or portal, exactly as long as the connection exists
+(checked every minute). Groups are the groups at *System ▸ Access ▸ Groups*; AD groups of the same name are merged. An LDAP
+server is not needed for this.
+
+### Encrypted DNS (os-bergfried-encdns)
+
+DoT and DoH for your own clients, answered by the Unbound of the firewall itself – OPNsense builds Unbound with HTTP/2
+support, so no additional software is needed. Unbound sees the real address of the client, so ad blocking, blocked apps and
+statistics work for encrypted DNS too. If Unbound does not start with the new options, the plugin takes them back at once.
+
+`os-bergfried-dnsdist` adds DoQ and DoH over HTTP/3 (same page). OPNsense does not ship dnsdist; the CI builds it unchanged
+from the OPNsense ports against the libraries of OPNsense 26.7 and puts it into the Bergfried repository with the missing
+libraries. dnsdist accepts QUIC and passes every query to Unbound with the address of the client (PROXY protocol).
+
+### Schedules
+
+Every policy can have a schedule from *Firewall ▸ Schedules*. Bergfried evaluates it like OPNsense and checks every 15
+minutes; all layers are only reloaded when a schedule begins or ends.
+
+### High availability (CARP/HA)
+
+All plugins register for synchronisation at *System ▸ High Availability*. On the backup node the services "Bergfried
+policies", "Bergfried TLS inspection", "Encrypted DNS" and dnsdist then apply the complete settings.
+
+## What is still missing
+
+Compared with a commercial NGFW (e.g. FortiGate):
+
+1. **Practical experience**: security policies with users, YARA, MISP, DoQ/DoH3, high availability, the monitoring and the
+   IPS in decrypted traffic in its present form have only been tested automatically so far. The DC agent is untested on
+   Windows.
+2. **Application control in the data path**: protocols (nDPI) are recognised in a copy, the first packets pass. DNS and
+   Suricata block names at once.
+3. **Sandbox** (e.g. CAPEv2) for unknown files.
+4. **Reports by mail**, DLP, ZTNA, central management of several firewalls.
+5. Identity: terminal servers, several domains, RADIUS/802.1X, device recognition.
+
+Order and approach: [docs/FAHRPLAN.md](docs/FAHRPLAN.md) (German).
+
+Limits that remain: quality and freshness of the signatures (community lists instead of maintained vendor data) and
+performance without special hardware.
+
+## Documentation
+
+**Manual** (PDF, installation and use of all plugins):
+[Deutsch](docs/handbuch/bergfried-handbuch.pdf) ·
+[English](docs/handbuch/bergfried-manual.pdf).
+The source is next to it (`xelatex`), changes always in both languages.
+
+Step by step – with GitHub as the package repository or directly from the source:
+[docs/INSTALLATION.md](docs/INSTALLATION.md). How everything works together:
+[docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) (both German).
+
+## Building
+
+The directories follow the layout of [opnsense/plugins](https://github.com/opnsense/plugins) and use its build system
+unchanged. On an OPNsense or FreeBSD build machine:
+
+```sh
+tools/build.sh                 # all packages
+tools/build.sh security/bergfried
+tools/build.sh --install security/bergfried   # build and install
+```
+
+The script fetches `opnsense/plugins` and `opnsense/core` into `work/`, copies the Bergfried directories there and runs
+`make package`. For os-bergfried-dpi it builds nDPI first (`tools/build-ndpi.sh`, needs
+`git autoconf automake libtool pkgconf gmake`). The packages end up in `work/packages/`.
+
+On every push to `main` GitHub Actions builds all packages in a FreeBSD VM, signs them and publishes them as a pkg
+repository at `https://zwiebelchen.github.io/bergfried/repo`.
+
+A separate workflow (`dnsdist`, `tools/build-dnsdist.sh`) builds dnsdist for `os-bergfried-dnsdist` from the unmodified
+OPNsense port when the version in `tools/dnsdist.conf` changes, and on the 1st of every month, so that security updates of
+the libraries (quiche, OpenSSL …) arrive (about 25 minutes). The packages are attached to the release `deps` and are added
+to the repository in every run.
+
+## Tests
+
+Everything but the user interface can be tested without OPNsense:
+
+```sh
+python3 -m pytest security/*/tests
+```
+
+If the programs are installed, the tests use the real ones: Suricata rules (`suricata -T`), DoT and DoH with a real Unbound
+and the rendered configuration, the ECH filter with a real dnsdist in front of Unbound, the no-bump behaviour of Squid (a
+real Squid with SSL bump), HTML filter, URL rules, IPS and behaviour in case of failures with Squid and Suricata
+(`BERGFRIED_ICAPD=…/bergfried-icapd`, as root) and the DPI daemon against the captures of the nDPI project
+(`BERGFRIED_DPID=…/bergfried-dpid NDPI_TESTS=<nDPI>/tests/cfgs/default/pcap`). The CI does all of this on every push.
+
+## Licence
+
+BSD-2-Clause, see [LICENSE](LICENSE). Included data and libraries keep their licence: UT1 (CC BY-SA 4.0), HaGeZi and
+DoH-IP-blocklists (GPL-3.0), v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats (ET Open), nDPI (LGPL-3.0, text of
+the licence in the package os-bergfried-dpi), the list of networks of Telegram (officially published), EasyList (GPL-3.0/CC
+BY-SA 3.0), uBlock lists (GPL-3.0), adblock-rust (MPL-2.0, in bergfried-icapd). Packages shipped in the repository keep their
+licence: dnsdist (GPL-2.0), quiche (BSD-2-Clause), LLVM (Apache-2.0 with LLVM exception). The DROP list is provided by The
+Spamhaus Project and is free to use; every firewall downloads it itself and at most once a day.
