@@ -68,6 +68,10 @@ be opened again at any time and knows six topics:
 It names missing plugins and installs them at the push of a button. Before it starts it shows
 what it will change. Everything can be adjusted on the single pages afterwards.
 
+**Hardware, roughly estimated** (up to about 50 devices, OPNsense included): 2 cores and 4 GB for countries, ad blocking
+and applications; 4 cores and 8 GB with IPS and DPI; 4 to 8 cores with AES-NI and 16 GB with TLS inspection, malware scan
+and IPS in decrypted traffic. Details are in the manual.
+
 ## Policies
 
 *Firewall ▸ Bergfried ▸ Policies*. A policy says: **where** (interfaces), **who** (local

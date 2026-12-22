@@ -289,6 +289,40 @@ Bergfried ist in Entwicklung. Probieren Sie jede Funktion zuerst auf einer
 Test-Firewall aus, zum Beispiel einer OPNsense-VM in Proxmox.
 \end{achtung}
 
+\section{Welche Hardware?}\label{sec:hardware}
+
+Grobe Richtwerte für ein Büro oder Zuhause mit bis zu etwa 50 Geräten, einschließlich OPNsense
+selbst:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L l l l@{}}
+\toprule
+\textbf{Was eingeschaltet ist} & \textbf{Prozessor} & \textbf{Speicher} & \textbf{SSD}\\
+\midrule
+Länder, Werbefilter, Anwendungen, DNS, bekannte Angreifer & 2 Kerne & 4\,GB & 20\,GB\\
+zusätzlich Angriffsschutz (IPS) und Deep Packet Inspection & 4 Kerne & 8\,GB & 40\,GB\\
+zusätzlich TLS-Inspection, Virenprüfung, HTML-Filter und IPS im entschlüsselten Verkehr & 4 bis 8 Kerne mit AES-NI & 16\,GB & 60\,GB\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Das sind Schätzungen aus dem gemessenen Speicherbedarf der Teile, keine Messungen auf bestimmter
+Hardware. Die größten Posten:
+
+\begin{itemize}
+\item \textbf{ClamAV}: etwa 2\,GB, beim Laden neuer Signaturen kurz das Doppelte.
+\item \textbf{Suricata im IPS-Modus}: etwa 1\,GB, mit großen Listen in der TLS/QUIC-Schicht rund 220\,MB mehr.
+\item \textbf{Zweite Suricata} für entschlüsselten Verkehr: 0,5 bis 1\,GB.
+\item \textbf{Squid}: kostet vor allem Rechenzeit. Jede neue verschlüsselte Verbindung wird zweimal
+  aufgebaut, zur Website und zum Gerät.
+\item \textbf{HTML-Filter und DPI}: zusammen unter 200\,MB.
+\end{itemize}
+
+Beim Prozessor zählt die Leistung des einzelnen Kerns mehr als die Zahl der Kerne. Für den Angriffsschutz
+sind Netzwerkkarten von Intel eine gute Wahl, weil ihr Treiber netmap direkt unterstützt. In einer virtuellen Maschine
+stellen Sie den Prozessortyp auf \emph{host}, sonst fehlt oft AES-NI. Mit mehr Geräten oder einer Leitung ab
+1\,Gbit/s entschlüsseln Sie am besten nur ausgewählte Netze.
+
 \section{Bergfried-Paketquelle einrichten}
 
 Bergfried wird wie jedes OPNsense-Plugin über eine Paketquelle installiert.

@@ -67,6 +67,10 @@ Er lässt sich jederzeit wieder öffnen und kennt sechs Themen:
 Fehlende Plugins nennt er und installiert sie auf Knopfdruck. Vor dem Start zeigt er, was er ändert. Alles lässt sich danach auf den einzelnen Seiten
 anpassen.
 
+**Hardware, grob geschätzt** (bis etwa 50 Geräte, mit OPNsense): 2 Kerne und 4 GB für Länder, Werbefilter und
+Anwendungen; 4 Kerne und 8 GB mit IPS und DPI; 4 bis 8 Kerne mit AES-NI und 16 GB mit TLS-Inspection,
+Virenprüfung und IPS im entschlüsselten Verkehr. Einzelheiten im Handbuch.
+
 ## Policies
 
 *Firewall ▸ Bergfried ▸ Policies*. Eine Policy sagt: **wo** (Schnittstellen),

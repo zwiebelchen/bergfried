@@ -24,7 +24,8 @@ erprobt ist davon nur, was die README nennt.
 
 ## Als Nächstes
 
-Erst zuverlässig, dann mehr Funktionen. Bis zum Meilenstein kommen keine neuen dazu.
+Erst zuverlässig, dann mehr Funktionen. Der Praxistest für den Meilenstein läuft neben den neuen
+Funktionen weiter.
 
 ### Meilenstein „Inspection Core 1.0“
 
@@ -68,6 +69,7 @@ Zustand an einer Stelle.
 | Thema | Weg | Aufwand |
 |---|---|---|
 | Sandbox | CAPEv2 auf eigenem Server; ICAP-Dienst reicht unbekannte Dateien weiter. Die Datei wird nicht aufgehalten, der Client kommt nach dem Befund in Quarantäne | groß |
+| Oberfläche mehrsprachig | Englisch bleibt die erste Sprache, Deutsch als zweite. Alle Texte stehen schon in `lang._()`; zu klären ist, wie ein Plugin eigene Übersetzungen neben denen von OPNsense mitbringt | mittel |
 | Tiefere Verkehrsanalyse | Zeek optional auf einem Spiegelport | mittel |
 | Identity | mehrere Domänen, RADIUS-Accounting (deckt 802.1X ab), Entra ID über OIDC am Captive Portal, Terminalserver-Agent | je mittel |
 | DLP | Muster (IBAN, Kreditkarten mit Prüfziffer, Schlüsselwörter, Fingerabdrücke eigener Dokumente) in Uploads, die `bergfried-icapd` schon sieht. Text aus Office und PDF braucht einen eigenen, abgeschotteten Prozess | mittel |

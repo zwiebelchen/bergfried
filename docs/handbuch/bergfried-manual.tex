@@ -285,6 +285,38 @@ Bergfried is under development. Try every function on a test firewall first, for
 example an OPNsense VM in Proxmox.
 \end{achtung}
 
+\section{Which hardware?}\label{sec:hardware}
+
+Rough guide values for an office or home with up to about 50 devices, OPNsense itself included:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L l l l@{}}
+\toprule
+\textbf{What is switched on} & \textbf{Processor} & \textbf{Memory} & \textbf{SSD}\\
+\midrule
+Countries, ad blocking, applications, DNS, known attackers & 2 cores & 4\,GB & 20\,GB\\
+additionally intrusion prevention (IPS) and deep packet inspection & 4 cores & 8\,GB & 40\,GB\\
+additionally TLS inspection, malware scan, HTML filter and IPS in decrypted traffic & 4 to 8 cores with AES-NI & 16\,GB & 60\,GB\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+These are estimates based on the memory the parts need, not measurements on certain hardware. The largest items:
+
+\begin{itemize}
+\item \textbf{ClamAV}: about 2\,GB, briefly twice as much while it loads new signatures.
+\item \textbf{Suricata in IPS mode}: about 1\,GB, with large lists in the TLS/QUIC layer about 220\,MB more.
+\item \textbf{Second Suricata} for decrypted traffic: 0.5 to 1\,GB.
+\item \textbf{Squid}: mostly costs computing time. Every new encrypted connection is established twice, to the
+  website and to the device.
+\item \textbf{HTML filter and DPI}: less than 200\,MB together.
+\end{itemize}
+
+The performance of a single core matters more than the number of cores. Network cards by Intel are a good choice for
+intrusion prevention because their driver supports netmap directly. In a virtual machine set the type of the processor to
+\emph{host}, or AES-NI is often missing. With more devices or a line of 1\,Gbit/s and above it is best to decrypt chosen
+networks only.
+
 \section{Setting up the Bergfried repository}
 
 Bergfried is installed from a package repository like any OPNsense plugin.
