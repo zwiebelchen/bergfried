@@ -267,7 +267,7 @@ function bergfried_cron()
     /* suspicious behaviour in the DNS log, reports by mail */
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried behavior', '41'];
     /* devices in the internal networks */
-    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried devices', '*/5'];
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried devices', '*'];
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried mail scheduled', '7', '6'];
     /* event log and quarantine */
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried collect', '*'];

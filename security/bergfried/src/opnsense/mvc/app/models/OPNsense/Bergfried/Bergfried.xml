@@ -293,9 +293,9 @@
                     <Required>Y</Required>
                 </network>
                 <users type="CSVListField">
-                    <Mask>/^(user|group):[^,:]{1,128}$/u</Mask>
+                    <Mask>/^(user|group|device):[^,:]{1,128}$/u</Mask>
                     <MaskPerItem>Y</MaskPerItem>
-                    <ValidationMessage>Enter users as user:name and groups as group:name.</ValidationMessage>
+                    <ValidationMessage>Enter users as user:name, groups as group:name and devices as device:name or device:00-1b-a9-11-22-33.</ValidationMessage>
                 </users>
                 <schedule type=".\ScheduleField"/>
                 <entries type="TextField">
@@ -410,9 +410,9 @@
                 <schedule type=".\ScheduleField"/>
                 <!-- a list field: the tokenizer of the dialog needs a list, a text field breaks the dialog -->
                 <users type="CSVListField">
-                    <Mask>/^(user|group):[^,:]{1,128}$/u</Mask>
+                    <Mask>/^(user|group|device):[^,:]{1,128}$/u</Mask>
                     <MaskPerItem>Y</MaskPerItem>
-                    <ValidationMessage>Enter users as user:name and groups as group:name.</ValidationMessage>
+                    <ValidationMessage>Enter users as user:name, groups as group:name and devices as device:name or device:00-1b-a9-11-22-33.</ValidationMessage>
                 </users>
                 <gateway type="JsonKeyValueStoreField">
                     <ConfigdPopulateAct>interface gateways list -g</ConfigdPopulateAct>

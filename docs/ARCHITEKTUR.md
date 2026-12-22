@@ -502,6 +502,10 @@ von Dnsmasq und Kea. Schlüssel ist die MAC-Adresse, Zustand `devices.json`. Eig
 Multicast-Adressen fallen weg, ebenso alles außerhalb der internen Netze. Hostnamen stammen vom Gerät und
 werden nur mit erlaubten Zeichen übernommen. Ereignisse der Schicht `device`.
 
+`lib/sources/device.py` löst `device:<Name oder MAC>` in Policies auf, wie `user:` und `group:`. Solange eine Policy das nutzt,
+läuft die Suche jede Minute; ändern sich Adressen, werden nur die Tabellen neu geschrieben. Eine Adresse gehört dem
+Gerät, das sie zuletzt hatte.
+
 ## Verhalten und Mailberichte (lib/behavior.py, lib/mail.py)
 
 `bergfried.py behavior` (cron, Minute 41) liest das Abfrage-Log von Unbound:

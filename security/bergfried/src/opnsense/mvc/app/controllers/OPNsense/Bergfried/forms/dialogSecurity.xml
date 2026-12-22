@@ -35,11 +35,11 @@
     </field>
     <field>
         <id>security.users</id>
-        <label>Users and groups</label>
+        <label>Users, groups and devices</label>
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>Only for these users: user:jdoe, group:Employees (needs os-bergfried-identity). Empty: everyone in the network above.</help>
+        <help>Only for these users: user:jdoe, group:Employees (needs os-bergfried-identity), or for these devices: device:printer, device:00-1b-a9-11-22-33 (names and addresses are on the page Overview). Empty: everyone in the network above.</help>
     </field>
     <field>
         <id>security.schedule</id>

@@ -54,8 +54,8 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
 4. **WAF für eigene Webserver** (`os-bergfried-waf`) – gebaut: [Coraza](https://github.com/corazawaf/coraza) mit dem OWASP
    Core Rule Set vor dem Reverse Proxy, Ausnahmen mit einem Klick. Offen: Praxistest, Prüfung der Antworten,
    Anmeldung vor der Seite (Grundlage für ZTNA).
-5. **Geräteerkennung** – gebaut: Name, Hersteller, Meldung bei neuen Geräten. Offen: Geräte als Ziel von
-   Policies und Quarantäne für unbekannte Geräte (Grundlage für NAC).
+5. **Geräteerkennung** – gebaut: Name, Hersteller, Meldung bei neuen Geräten, Policies für einzelne Geräte
+   (`device:`). Offen: Freigabe neuer Geräte, vorher nur eingeschränkter Zugang (Grundlage für NAC).
 
 Die frühere Betriebsart des IPS im entschlüsselten Verkehr (nur lauschen) steckt noch in
 `mirror.rs` und entfällt nach dem Praxistest.

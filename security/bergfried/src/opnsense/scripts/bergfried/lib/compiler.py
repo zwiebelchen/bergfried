@@ -142,7 +142,8 @@ def apply_sources(policy, resolutions, warnings, resolver, lookup):
         resolver.static[token] = addresses or NOBODY
         item['network'] = token
         if not addresses:
-            notes.append('none of these users is logged on')
+            notes.append('none of these devices is in the network' if all(x.startswith('device:') for x in item['users'])
+                         else 'none of these users is logged on')
         warnings[item['uuid']].extend(notes)
         result[item['uuid']] = len(addresses)
     return result

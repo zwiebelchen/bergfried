@@ -207,7 +207,7 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.36\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.37\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.3\\
@@ -562,7 +562,7 @@ Unknown & \textbf{Inspect} & continues, every connection is in the event log\\
 
 \begin{enumerate}
 \item \btn{+}, enter a \feld{Name}, choose \feld{Interfaces} and \feld{Network} and, if
-  needed, \feld{Users and groups}, for example \texttt{group:Employees}.
+  needed, \feld{Users, groups and devices}, for example \texttt{group:Employees}.
 \item Add applications at \feld{Applications} and choose an action for each line. The first
   matching line applies; change the order with the arrows. Unknown applications are at
   \emph{Protocol (DPI)} as \enquote{Unknown (not recognised)}.
@@ -628,7 +628,7 @@ The column \feld{Protection} shows how many rules apply and how many of them blo
 only report.
 
 \subsection*{Users and groups}
-If the policy has \feld{Users and groups}, the profile follows the user to the address where he
+If the policy has \feld{Users, groups and devices}, the profile follows the user to the address where he
 is logged on. All other clients in the same network get the profile of the next matching
 policy. The policy for users therefore needs the smaller \feld{Sequence}.
 
@@ -713,7 +713,7 @@ block shop.example.org
 
 A name includes its subdomains, an address everything below it (\texttt{/games} matches
 \texttt{/games/x}, but not \texttt{/gamestop}). The asterisk stands for any text, upper and lower case
-do not matter. Lines with \texttt{\#} are comments. With \feld{Users and groups} the rules apply to
+do not matter. Lines with \texttt{\#} are comments. With \feld{Users, groups and devices} the rules apply to
 the users logged on.
 
 The browser shows a page that the site is blocked, with the name of the policy. The event log has
@@ -973,6 +973,18 @@ A device seen for the first time is listed at \menu{Events}, layer \emph{New dev
 there already. Telephones make up a MAC address of their own for every wireless network; they appear as \emph{private
 address} and once as new in each network. VPN clients have no MAC address and only appear in the overview when their
 traffic is decrypted. After 90 days without a sign of life Bergfried forgets a device.
+
+\subsection*{Policies for single devices}
+
+In every policy you can also enter devices at \feld{Users, groups and devices}: \texttt{device:printer} with the name or
+\texttt{device:00-1b-a9-11-22-33} with the MAC address (both are in the overview). The policy follows the device when it gets a
+new address, within a minute. This way you block tracking and unknown services for the television, for example, without
+assigning fixed addresses.
+
+\begin{hinweis}[Not a passport]
+Name and MAC address can be forged. That is usually good enough to block something; for exceptions with special rights better
+use users.
+\end{hinweis}
 
 % ---------------------------------------------------------------- MISP
 \section{MISP – threat data from your own server}
@@ -1240,7 +1252,7 @@ as local users of the firewall who are connected through VPN or the captive port
 \item Tab \menu{Settings}: \feld{Enable user identification} and \feld{Local users (VPN, captive portal)};
   the LDAP server may stay empty. \btn{Apply}.
 \item Maintain groups at \menu{System\gt Access\gt Groups}, for example \enquote{VPN-Children}.
-\item Enter \texttt{user:max} or \texttt{group:VPN-Children} at \feld{Users and groups} of a policy, with
+\item Enter \texttt{user:max} or \texttt{group:VPN-Children} at \feld{Users, groups and devices} of a policy, with
   \enquote{OpenVPN} among its interfaces.
 \end{enumerate}
 Connected users count as logged on at their address in the tunnel or portal, exactly as long as the
@@ -1267,7 +1279,7 @@ powershell -ExecutionPolicy Bypass -File bergfried-agent.ps1 -Install `
   -Firewall https://firewall.example.com -ApiKey KEY -ApiSecret SECRET
 \end{lstlisting}
 \item After the next logon the user appears at \menu{Logged on users}. Enter for example
-  \texttt{group:Marketing} or \texttt{user:jdoe} at \feld{Users and groups} of a policy.
+  \texttt{group:Marketing} or \texttt{user:jdoe} at \feld{Users, groups and devices} of a policy.
 \end{enumerate}
 
 With high availability give the agent both firewalls. The log of the agent is at\\

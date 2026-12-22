@@ -66,7 +66,7 @@
                 $("#ov_devices thead").html('<tr><th>' + "{{ lang._('Device') }}" + '</th><th>' + "{{ lang._('Last seen') }}" + '</th><th>' +
                     "{{ lang._('Pages filtered') }}" + '</th><th>' + "{{ lang._('Advertisements blocked') }}" + '</th>' + head + '</tr>');
                 $("#ov_devices tbody").html((data.devices || []).map(x => '<tr><td><b>' + esc(x.name || x.address) + '</b><small>' +
-                    esc([x.name ? x.address : '', names[x.interface] || x.interface, x.user, x.maker].filter(y => y).join(', ')) + '</small></td><td>' + esc(new Date(x.last * 1000).toLocaleString()) +
+                    esc([x.name ? x.address : '', names[x.interface] || x.interface, x.user, x.mac, x.maker].filter(y => y).join(', ')) + '</small></td><td>' + esc(new Date(x.last * 1000).toLocaleString()) +
                     '</td><td>' + Number(x.pages) + '</td><td>' + (Number(x.blocked) + Number(x.denied)) + '</td>' + keys.map(k => mark(x.protection[k])).join('') +
                     '</tr>').join('') || '<tr><td colspan="' + (keys.length + 4) + '">' + "{{ lang._('No device yet. OPNsense is asked for the devices in the network every five minutes.') }}" + '</td></tr>');
                 $("#ov_checks tbody").html((data.checks || []).map(x => '<tr><td><i class="fa fa-fw ' + icons[x.failed ? 'part' : 'on'][0] + '"></i> <b>' +

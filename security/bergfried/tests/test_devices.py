@@ -53,6 +53,39 @@ def test_devices(tmp_path):
     assert list(devices.load(str(tmp_path))['devices']) == ['00:1b:a9:11:22:33']
 
 
+def test_policy_for_a_device(tmp_path):
+    from lib.sources import load_sources
+    source = load_sources(str(tmp_path))['device']
+    assert source.resolve(['device:printer']) == (set(), ['device "printer" is not in the network'])
+    item = {'maker': '', 'interface': 'lan', 'first': NOW}
+    (tmp_path / 'devices.json').write_text(json.dumps({'devices': {
+        '00:1b:a9:11:22:33': dict(item, name='Printer.lan', addresses=['192.168.40.20', 'fd00:40::5'], last=NOW),
+        '6e:00:00:00:00:07': dict(item, name='tv', addresses=['192.168.40.50'], last=NOW - 50),
+        # had the address of the television before
+        '6e:00:00:00:00:08': dict(item, name='tv', addresses=['192.168.40.50', 'fd00:40::8'], last=NOW - 99)}}))
+    source = load_sources(str(tmp_path))['device']
+    for entry in ('device:printer', 'device:PRINTER.lan', 'device:00-1b-a9-11-22-33', 'device:001BA9112233'):
+        assert source.resolve([entry]) == ({'192.168.40.20', 'fd00:40::5'}, []), entry
+    assert source.resolve(['device:6e-00-00-00-00-08']) == ({'fd00:40::8'}, [])
+    assert source.resolve(['device:tv']) == ({'192.168.40.50', 'fd00:40::8'}, ['2 devices are called "tv"'])
+
+
+def test_compiled_policy(tmp_path):
+    from lib.compiler import compile_policy
+    from test_compiler import render
+    (tmp_path / 'devices.json').write_text(json.dumps({'devices': {'00:1b:a9:11:22:33': {
+        'name': 'printer', 'maker': '', 'interface': 'lan', 'first': NOW, 'addresses': ['192.168.40.20'], 'last': NOW}}}))
+    policy = '''<opnsense><OPNsense><Bergfried><general><enabled>1</enabled></general>
+      <objects><object uuid="o"><enabled>1</enabled><name>cloud</name><type>network</type><content>203.0.113.0/24</content></object></objects>
+      <policies>%s</policies></Bergfried></OPNsense></opnsense>''' % ''.join('''<policy uuid="p%d"><enabled>1</enabled><sequence>%d</sequence><action>block</action>
+      <traffic>outbound</traffic><interfaces>lan</interfaces><network>any</network><users>device:%s</users><selectors>custom:cloud</selectors></policy>''' % (
+        i, i, x) for i, x in enumerate(('printer', 'gone'), 1))
+    status, _ = compile_policy(render(tmp_path, policy), str(tmp_path))
+    first, second = status['policies']['p1'], status['policies']['p2']
+    assert first['users'] == 1 and not [x for x in first['warnings'] if 'device' in x], first
+    assert second['users'] == 0 and 'none of these devices is in the network' in second['warnings'], second
+
+
 def test_nothing_known(tmp_path):
     """ OPNsense answers with nothing: no baseline, or everything would be new the next time """
     assert devices.refresh(NETWORKS, str(tmp_path), lambda args: '', NOW) == []
@@ -72,4 +105,4 @@ def test_in_the_overview(tmp_path):
         'name': 'printer', 'maker': 'Brother', 'interface': 'lan', 'addresses': ['192.168.40.20', 'fd00:40::5'], 'first': now, 'last': now}}}))
     found = {x['address']: x for x in overview(tmp_path)['devices']}
     assert found['192.168.40.20']['name'] == 'printer' and found['192.168.40.20']['interface'] == 'lan'
-    assert 'fd00:40::5' not in found
+    assert 'fd00:40::5' not in found and found['192.168.40.20']['mac'] == '00:1b:a9:11:22:33'

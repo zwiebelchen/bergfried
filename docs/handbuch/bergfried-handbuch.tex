@@ -208,7 +208,7 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Einrichtungsassistent & 0.36\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Einrichtungsassistent & 0.37\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
@@ -574,7 +574,7 @@ Unknown & \textbf{Inspect} & läuft weiter, jede Verbindung steht im Ereignis-Lo
 
 \begin{enumerate}
 \item \btn{+}, \feld{Name} vergeben, \feld{Interfaces} und \feld{Network} wählen,
-  bei Bedarf \feld{Users and groups}, zum Beispiel \texttt{group:Mitarbeiter}.
+  bei Bedarf \feld{Users, groups and devices}, zum Beispiel \texttt{group:Mitarbeiter}.
 \item Unter \feld{Applications} Anwendungen hinzufügen und je Zeile die Aktion
   wählen. Die erste passende Zeile gilt; mit den Pfeilen umsortieren. Unbekannte
   Anwendungen stehen unter \emph{Protocol (DPI)} als \enquote{Unknown (not recognised)}.
@@ -641,7 +641,7 @@ Die Spalte \feld{Protection} zeigt, wie viele Regeln gelten und wie viele davon
 sperren. Alle übrigen melden nur.
 
 \subsection*{Benutzer und Gruppen}
-Stehen in der Policy \feld{Users and groups}, folgt das Profil dem Benutzer an die
+Stehen in der Policy \feld{Users, groups and devices}, folgt das Profil dem Benutzer an die
 Adresse, an der er angemeldet ist. Alle anderen Clients im selben Netz bekommen das
 Profil der nächsten passenden Policy. Die Policy für Benutzer braucht deshalb die
 kleinere \feld{Sequence}.
@@ -732,7 +732,7 @@ block shop.example.org
 Ein Name meint auch seine Subdomains, eine Adresse alles darunter
 (\texttt{/games} trifft \texttt{/games/x}, aber nicht \texttt{/gamestop}). Der Stern
 steht für beliebigen Text, Groß- und Kleinschreibung sind egal. Zeilen mit
-\texttt{\#} sind Kommentare. Mit \feld{Users and groups} gelten die Regeln für die
+\texttt{\#} sind Kommentare. Mit \feld{Users, groups and devices} gelten die Regeln für die
 angemeldeten Benutzer.
 
 Im Browser erscheint die Seite \enquote{Seite gesperrt} mit dem Namen der Policy. Im
@@ -1008,6 +1008,18 @@ Taucht ein Gerät zum ersten Mal auf, steht es unter \menu{Events}, Schicht \emp
 was schon da ist. Handys denken sich für jedes WLAN eine eigene MAC-Adresse aus; sie erscheinen als
 \emph{private address} und in jedem WLAN einmal als neu. VPN-Clients haben keine MAC-Adresse und tauchen nur
 in der Übersicht auf, wenn ihr Verkehr entschlüsselt wird. Nach 90 Tagen ohne Lebenszeichen vergisst Bergfried ein Gerät.
+
+\subsection*{Policies für einzelne Geräte}
+
+In jeder Policy können Sie unter \feld{Users, groups and devices} auch Geräte eintragen: \texttt{device:drucker} mit dem Namen
+oder \texttt{device:00-1b-a9-11-22-33} mit der MAC-Adresse (beides steht in der Übersicht). Die Policy folgt dem Gerät,
+wenn es eine neue Adresse bekommt, nach spätestens einer Minute. So sperren Sie zum Beispiel dem Fernseher Tracking und
+unbekannte Dienste, ohne feste Adressen zu vergeben.
+
+\begin{hinweis}[Kein Ausweis]
+Name und MAC-Adresse lassen sich fälschen. Für Sperren reicht das meist, für Ausnahmen mit besonderen Rechten nehmen
+Sie besser Benutzer.
+\end{hinweis}
 
 % ---------------------------------------------------------------- MISP
 \section{MISP – Bedrohungsdaten vom eigenen Server}
@@ -1289,7 +1301,7 @@ Active Directory (über einen Agenten) und als lokale Benutzer der Firewall, die
   \feld{Local users (VPN, captive portal)}; der LDAP-Server darf leer bleiben. \btn{Apply}.
 \item Gruppen unter \menu{System\gt Access\gt Groups} pflegen, zum Beispiel
   \enquote{VPN-Kinder}.
-\item In einer Policy unter \feld{Users and groups} \texttt{user:max} oder
+\item In einer Policy unter \feld{Users, groups and devices} \texttt{user:max} oder
   \texttt{group:VPN-Kinder} eintragen, Interfaces mit \enquote{OpenVPN}.
 \end{enumerate}
 Verbundene Benutzer gelten an ihrer Tunnel- bzw. Portal-Adresse als
@@ -1317,7 +1329,7 @@ powershell -ExecutionPolicy Bypass -File bergfried-agent.ps1 -Install `
   -Firewall https://firewall.example.com -ApiKey KEY -ApiSecret SECRET
 \end{lstlisting}
 \item Nach der nächsten Anmeldung erscheint der Benutzer unter
-  \menu{Logged on users}. In Policies unter \feld{Users and groups} zum
+  \menu{Logged on users}. In Policies unter \feld{Users, groups and devices} zum
   Beispiel \texttt{group:Marketing} oder \texttt{user:jdoe} eintragen.
 \end{enumerate}
 

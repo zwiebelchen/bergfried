@@ -205,6 +205,7 @@ class Overview:
             interface = max(fits, key=lambda x: x[1].prefixlen)[0] if fits else ''
             devices.append(dict({k: seen.get(k, 0) for k in ('pages', 'blocked', 'denied', 'requests', 'last')}, address=text,
                                 name=self.known.get(text, {}).get('name', ''), maker=self.known.get(text, {}).get('maker', ''),
+                                mac=self.known.get(text, {}).get('mac', ''),
                                 user=self.name_of(text), interface=interface, protection=self.protection(address, interface)))
         devices.sort(key=lambda x: -x['last'])
         return {'enabled': self.policy['enabled'], 'keys': KEYS, 'networks': rows, 'devices': devices[:200],

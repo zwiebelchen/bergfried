@@ -391,8 +391,17 @@ def main(argv):
         if not (policy['enabled'] and policy['devices']['enabled']):
             print('OK switched off')
             return 0
+        wanted = {x.split(':', 1)[1] for y in policy['policies'] + policy.get('security', []) if y['enabled']
+                  for x in y.get('users') or [] if x.startswith('device:')}
+        if not wanted and int(time.time() / 60) % 5 and len(argv) < 3:
+            # every minute only while a policy follows a device
+            print('OK not due')
+            return 0
+        before = {k: v['mac'] for k, v in devices.by_address(STATE_DIR).items()}
         new = devices.refresh(Overview(policy, NetworkResolver(policy.get('interfaces')), STATE_DIR).networks(), STATE_DIR)
         store_events(policy, devices.events(new) if policy['devices']['report'] else [])
+        if wanted and before != {k: v['mac'] for k, v in devices.by_address(STATE_DIR).items()}:
+            apply_identity()
         print('OK %d new' % len(new))
         return 0
     if command == 'mail':
