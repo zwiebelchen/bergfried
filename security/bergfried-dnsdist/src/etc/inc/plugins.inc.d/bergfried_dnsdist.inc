@@ -80,7 +80,7 @@ function bergfried_dnsdist_firewall($fw)
             foreach (['inet' => '127.0.0.1', 'inet6' => '::1'] as $proto => $target) {
                 $fw->registerDestinationNatRule(250, [
                     'interface' => $interface,
-                    'pass' => true,
+                    'pass' => 'pass',
                     'ipprotocol' => $proto,
                     'protocol' => 'udp',
                     'to' => '(self)',

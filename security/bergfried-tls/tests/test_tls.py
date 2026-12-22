@@ -405,3 +405,33 @@ def test_squid_reads_what_configd_created(monkeypatch):
     finally:
         os.umask(old)
         shutil.rmtree(base)
+
+
+@pytest.mark.skipif(not shutil.which('php') or not os.environ.get('OPNSENSE_CORE') or not os.access('/var/db/bergfried', os.W_OK),
+                    reason='PHP, OPNSENSE_CORE or /var/db/bergfried missing')
+@pytest.mark.parametrize('plugin,name,rules', [
+    ('bergfried-tls/src/etc/inc/plugins.inc.d/bergfried_tls.inc', 'tls_rules.json', {
+        'active': True, 'interfaces': ['openvpn'], 'table': 'bergfried_tls_src', 'table_file': '/x', 'https_port': '3129',
+        'http_port': '3128', 'http': True}),
+])
+def test_redirection_passes(plugin, name, rules):
+    """ "pass" as OPNsense wants it: without it a strict rule set blocks what was redirected """
+    target = pathlib.Path('/var/db/bergfried') / name
+    before = target.read_text() if target.exists() else None
+    target.write_text(json.dumps(rules))
+    try:
+        result = subprocess.run(['php', os.path.join(HERE, 'nat_harness.php'), os.environ['OPNSENSE_CORE'],
+                                 os.path.join(HERE, '..', '..', plugin), 'bergfried_tls_firewall'], capture_output=True, text=True)
+    finally:
+        target.unlink() if before is None else target.write_text(before)
+    lines = [x for x in result.stdout.splitlines() if x.strip()]
+    assert len(lines) == 4, result.stdout + result.stderr
+    assert lines[0].startswith('rdr pass on openvpn inet proto tcp from {<bergfried_tls_src>} to {!(self)} port {443} -> 127.0.0.1 port 3129')
+    assert all(x.startswith('rdr pass on openvpn ') for x in lines)
+
+
+def test_redirections_use_the_value_of_opnsense():
+    for plugin in ('bergfried/src/etc/inc/plugins.inc.d/bergfried.inc', 'bergfried-tls/src/etc/inc/plugins.inc.d/bergfried_tls.inc',
+                   'bergfried-dnsdist/src/etc/inc/plugins.inc.d/bergfried_dnsdist.inc'):
+        text = open(os.path.join(HERE, '..', '..', plugin)).read()
+        assert "'pass' => 'pass'" in text and "'pass' => true" not in text

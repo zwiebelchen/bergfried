@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.28 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.29 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,19 +208,19 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Einrichtungsassistent & 0.28\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Einrichtungsassistent & 0.29\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.0\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.5\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.7\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.8\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.4\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.2\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
 os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.4\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.6\\
-os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.1\\
+os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.2\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -991,8 +991,17 @@ Arbeitsspeicher. Test mit der EICAR-Testdatei.
 
 \begin{pruefen}
 Im Browser zeigt das Zertifikat einer normalen Seite die eigene CA als
-Aussteller, eine Bankseite das Original-Zertifikat.
+Aussteller, eine Bankseite das Original-Zertifikat. Der Selbsttest nennt die Zahl der
+umgeleiteten Pakete.
 \end{pruefen}
+
+\begin{hinweis}[Überall das Original-Zertifikat?]
+Dann kommt der Verkehr nicht beim Webproxy an. Bei VPN-Clients muss \emph{aller} Verkehr
+durch den Tunnel gehen (\menu{VPN\gt OpenVPN\gt Instances}, \feld{Redirect gateway}),
+auch IPv6: Hat das Handy im Mobilfunk IPv6 und der Tunnel nicht, geht es daran vorbei.
+Unter Android vertrauen die meisten Apps einer selbst installierten CA nicht; Chrome
+schon.
+\end{hinweis}
 
 % ---------------------------------------------------------------- HTML-Filter
 \section{HTML-Filter – Werbung und Cookie-Hinweise}

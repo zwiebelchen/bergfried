@@ -121,7 +121,7 @@ function bergfried_enforce_firewall($fw)
             foreach (['inet' => '127.0.0.1', 'inet6' => '::1'] as $proto => $target) {
                 $nat = [
                     'interface' => $intf,
-                    'pass' => true,
+                    'pass' => 'pass',
                     'ipprotocol' => $proto,
                     'protocol' => 'tcp/udp',
                     'from' => $excl,

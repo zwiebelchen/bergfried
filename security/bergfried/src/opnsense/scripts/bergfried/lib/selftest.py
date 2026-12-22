@@ -32,6 +32,7 @@
 import glob
 import json
 import os
+import re
 import subprocess
 import time
 
@@ -175,6 +176,18 @@ class SelfTest:
             self.add('Intrusion prevention', 'warn' if warnings else 'ok', '; '.join(
                 ['%d policies, %d rules' % (len(profiles), rules)] + warnings[:3]))
 
+    def redirected(self, table):
+        """ packets that matched the redirections of a source table, None without such a rule """
+        result, ours = None, False
+        for line in self.run([PFCTL, '-vsn']).split('\n'):
+            if line.startswith(('rdr', 'no rdr', 'nat', 'no nat', 'binat')):
+                ours = line.startswith('rdr') and table in line
+                if ours:
+                    result = result or 0
+            elif ours and 'Packets:' in line:
+                result += int(re.search(r'Packets:\s*(\d+)', line).group(1))
+        return result
+
     def check_extensions(self):
         dpi = self.policy['extensions'].get('BergfriedDpi')
         if dpi is not None and str(dpi.get('enabled')) == '1':
@@ -199,8 +212,18 @@ class SelfTest:
             elif not running('squid', self.run):
                 self.add('TLS inspection', 'fail', 'Squid is not running')
             else:
-                self.add('TLS inspection', 'warn' if tls.get('notes') else 'ok', '; '.join(
-                    ['%d networks inspected' % tls.get('sources', 0)] + tls.get('notes', [])))
+                status, detail = 'warn' if tls.get('notes') else 'ok', ['%d networks inspected' % tls.get('sources', 0)]
+                redirected = self.redirected('<bergfried_tls_src>')
+                if redirected is None:
+                    status = 'fail'
+                    detail.append('the redirection to the web proxy is not loaded in pf, press Apply on the page TLS inspection')
+                elif redirected == 0:
+                    status = 'warn'
+                    detail.append('no connection was redirected since the last filter reload: do the devices send all their traffic '
+                                  'through this firewall (VPN: redirect gateway, IPv6 too)?')
+                else:
+                    detail.append('%d packets redirected since the last filter reload' % redirected)
+                self.add('TLS inspection', status, '; '.join(detail + tls.get('notes', [])))
         html = self.policy['extensions'].get('BergfriedHtmlFilter')
         if html is not None and str(html.get('enabled')) == '1':
             ok = running('bergfried-icapd', self.run)

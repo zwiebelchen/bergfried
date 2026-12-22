@@ -67,7 +67,7 @@ function bergfried_tls_firewall($fw)
             foreach (['inet' => '127.0.0.1', 'inet6' => '::1'] as $proto => $target) {
                 $fw->registerDestinationNatRule(250, [
                     'interface' => $intf,
-                    'pass' => true,
+                    'pass' => 'pass',
                     'ipprotocol' => $proto,
                     'protocol' => 'tcp',
                     'from' => $table,

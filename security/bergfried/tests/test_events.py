@@ -217,6 +217,19 @@ def test_selftest(tmp_path):
     assert results['Quarantine']['status'] == 'fail'
 
 
+def test_selftest_sees_unused_redirection(tmp_path):
+    rule = 'rdr pass on openvpn inet proto tcp from <bergfried_tls_src> to ! (self) port = https -> 127.0.0.1 port 3129\n' \
+        '  [ Evaluations: 7         Packets: %d         Bytes: 0           States: 0     ]\n'
+    other = 'rdr on vtnet1 inet proto udp from any to any port = domain -> 127.0.0.1\n  [ Evaluations: 7  Packets: 99  Bytes: 0  States: 0 ]\n'
+    (tmp_path / 'tls_status.json').write_text(json.dumps({'enabled': True, 'active': True, 'sources': 1}))
+    for output, status, text in ((other, 'fail', 'not loaded'), (rule % 0 + other, 'warn', 'redirect gateway'),
+                                 (rule % 12 + other + rule % 3, 'ok', '15 packets')):
+        test = SelfTest({'extensions': {}}, str(tmp_path), runner=lambda args: output if args[-1] == '-vsn' else '1')
+        test.check_extensions()
+        result = [x for x in test.results if x['name'] == 'TLS inspection'][0]
+        assert result['status'] == status and text in result['detail'], result
+
+
 def test_collect_dns(logs):
     duckdb = pytest.importorskip('duckdb')
     tmp_path, state, paths = logs
