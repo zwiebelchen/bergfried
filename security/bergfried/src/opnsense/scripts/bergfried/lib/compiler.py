@@ -250,7 +250,15 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
     for uuid, name in outside.items():
         per_policy[uuid] = {'entries': 0, 'layers': [], 'warnings': [], 'inactive': 'outside schedule %s' % name}
 
+    # security policies: result per line (application)
+    security = {}
+    for item in policy['policies']:
+        if item.get('parent'):
+            security.setdefault(item['parent'], []).append(dict(
+                per_policy.get(item['uuid'], {'entries': 0, 'layers': [], 'warnings': []}),
+                entry=item['entry'], uuid=item['uuid']))
     status = {
+        'security': security,
         'compiled': time.strftime('%Y-%m-%d %H:%M:%S'),
         'schedule_state': schedule_state,
         'enabled': policy['enabled'],

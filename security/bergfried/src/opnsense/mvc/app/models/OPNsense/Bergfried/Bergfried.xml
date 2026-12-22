@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.9.0</version>
+    <version>0.10.0</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -204,6 +204,84 @@
                 <description type="DescriptionField"/>
             </object>
         </objects>
+        <security>
+            <policy type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <sequence type="IntegerField">
+                    <Default>50</Default>
+                    <Required>Y</Required>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>99999</MaximumValue>
+                </sequence>
+                <name type="TextField">
+                    <Required>Y</Required>
+                    <Mask>/^[\p{L}\p{N}_\-. ]{1,64}$/u</Mask>
+                    <ValidationMessage>A name may contain up to 64 letters, digits, spaces, dots, underscores or hyphens.</ValidationMessage>
+                    <Constraints>
+                        <check001>
+                            <type>UniqueConstraint</type>
+                            <ValidationMessage>A policy with this name already exists.</ValidationMessage>
+                        </check001>
+                    </Constraints>
+                </name>
+                <interfaces type="InterfaceField">
+                    <filters>
+                        <if>/^(?!lo[0-9])/</if>
+                    </filters>
+                    <Required>Y</Required>
+                    <Multiple>Y</Multiple>
+                    <AllowDynamic>Y</AllowDynamic>
+                </interfaces>
+                <network type="NetworkAliasField">
+                    <Default>any</Default>
+                    <Required>Y</Required>
+                </network>
+                <users type="CSVListField">
+                    <Mask>/^(user|group):[^,:]{1,128}$/u</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter users as user:name and groups as group:name.</ValidationMessage>
+                </users>
+                <schedule type=".\ScheduleField"/>
+                <entries type="TextField">
+                    <Mask>/^([a-z0-9_]+:[A-Za-z0-9_.\-]+=(allow|block|reject|inspect|limit:[1-9][0-9]{0,8}:(all|client)|route:[A-Za-z0-9_]+)(,(?!$)|$))*$/</Mask>
+                    <ValidationMessage>Check the list of applications: a limit needs a bandwidth, a route needs a gateway.</ValidationMessage>
+                </entries>
+                <log type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </log>
+                <ips type="OptionField">
+                    <BlankDesc>none</BlankDesc>
+                    <OptionValues>
+                        <clients>Clients</clients>
+                        <servers>Servers</servers>
+                        <dmz>DMZ (strict)</dmz>
+                        <patch>Virtual patching</patch>
+                    </OptionValues>
+                </ips>
+                <ips_mode type="OptionField">
+                    <Default>protect</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <protect>Block attacks</protect>
+                        <detect>Only report</detect>
+                    </OptionValues>
+                </ips_mode>
+                <ips_exclude type="NetworkField">
+                    <AsList>Y</AsList>
+                    <FieldSeparator>,</FieldSeparator>
+                    <WildcardEnabled>N</WildcardEnabled>
+                </ips_exclude>
+                <ips_off type="CSVListField">
+                    <Mask>/^[0-9]{1,10}$/</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter rule numbers (SID).</ValidationMessage>
+                </ips_off>
+            </policy>
+        </security>
         <policies>
             <policy type="ArrayField">
                 <enabled type="BooleanField">

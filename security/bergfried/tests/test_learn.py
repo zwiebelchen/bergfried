@@ -160,3 +160,34 @@ def test_real_unbound(tmp_path):
         for server in servers:
             server.terminate()
             server.wait()
+
+
+def test_look_up(tmp_path):
+    """ ask a real Unbound for names that it does not cache """
+    import shutil
+    import socket
+    import subprocess
+    import time
+    import pytest
+    pytest.importorskip('dns')
+    if not shutil.which('unbound'):
+        pytest.skip('unbound not installed')
+    from lib.learn import look_up
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    (tmp_path / 'u.conf').write_text(
+        'server:\n  interface: 127.0.0.1\n  port: %d\n  chroot: ""\n  username: ""\n  directory: "%s"\n  pidfile: ""\n'
+        '  use-syslog: no\n  do-daemonize: no\n  module-config: "iterator"\n  local-zone: "example." static\n'
+        '  local-data: "www.meet.example. 300 IN A 8.8.4.10"\n'
+        '  local-data: "www.meet.example. 300 IN AAAA 2001:4860::10"\nremote-control:\n  control-enable: no\n' % (port, tmp_path))
+    binary = str(tmp_path / 'unbound')
+    shutil.copy(shutil.which('unbound'), binary)
+    server = subprocess.Popen([binary, '-c', str(tmp_path / 'u.conf')], stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(1)
+        lines = look_up({'www.meet.example', 'none.example'}, port=port)
+        assert match(['*.meet.example'], *parse_cache(lines)) == {'8.8.4.10', '2001:4860::10'}
+    finally:
+        server.terminate()
+        server.wait()

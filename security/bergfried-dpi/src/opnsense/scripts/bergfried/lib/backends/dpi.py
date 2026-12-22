@@ -140,7 +140,7 @@ class Backend:
             table = table_name(item)
             kind = 'rule'
             if watch:
-                kind = 'watch' if not steering(item) else 'steer-log' if item['log'] else 'steer'
+                kind = 'pass' if item.get('quiet') and not steering(item) else 'watch' if not steering(item) else 'steer-log' if item['log'] else 'steer'
             lines.append('%s %s %s %s' % (kind, table, ','.join(local) if local else 'any', ','.join(protocols)))
             remote = '<%s>' % table
             local_pf = item['network'] if item['network'] != 'any' else ''

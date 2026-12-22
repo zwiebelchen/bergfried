@@ -178,6 +178,62 @@ def dump_cache(run=subprocess.run):
     return result.stdout.split('\n') if result.returncode == 0 else []
 
 
+def asked_names(seconds, db_path=None, now=None):
+    """ names that clients asked recently and got an answer for, from the query log of Unbound """
+    from .report import UNBOUND_DB, _connection, _rows
+    db_path = db_path or UNBOUND_DB
+    if not os.path.isfile(db_path):
+        return set()
+    try:
+        with _connection(db_path) as db:
+            if db.connection is None:
+                return set()
+            rows = _rows(db.connection, "SELECT DISTINCT domain FROM query WHERE time >= ? AND action = 0 "
+                                        "AND client NOT IN ('127.0.0.1', '::1')", [int((now or time.time()) - seconds)])
+    except Exception:
+        return set()
+    return set(str(x['domain']).lower().rstrip('.') for x in rows)
+
+
+def look_up(names, server='127.0.0.1', port=53, limit=100):
+    """
+    Names that are part of any DNSBL policy are never cached by Unbound: ask
+    for them. :return: answers in the format of the cache dump
+    """
+    try:
+        import dns.message
+        import dns.query
+        import dns.rdatatype
+    except ImportError:
+        return []
+    lines = []
+    for name in sorted(names)[:limit]:
+        for kind in ('A', 'AAAA'):
+            try:
+                answer = dns.query.udp(dns.message.make_query(name, kind), server, timeout=2, port=port)
+            except Exception:
+                continue
+            for rrset in answer.answer:
+                for record in rrset:
+                    lines.append('%s 60 IN %s %s' % (rrset.name, dns.rdatatype.to_text(rrset.rdtype), record.to_text()))
+    return lines
+
+
+def missing_names(state_dir, lines, asked):
+    """ asked names that belong to a policy but are not in the cache """
+    wanted = _read(os.path.join(state_dir, 'learn.json'))
+    exact = set(x for names in wanted.values() for x in names if not x.startswith('*.'))
+    wild = set(x[2:] for names in wanted.values() for x in names if x.startswith('*.'))
+    addresses, aliases = parse_cache(lines)
+    result = set()
+    for name in asked:
+        labels = name.split('.')
+        if (name in exact or any('.'.join(labels[i:]) in wild for i in range(len(labels)))) and \
+                name not in addresses and name not in aliases:
+            result.add(name)
+    return result
+
+
 def learn(state_dir, lines, now=None):
     """
     one round: read the cache, remember addresses

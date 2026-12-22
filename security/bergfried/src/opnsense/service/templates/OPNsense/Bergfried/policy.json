@@ -20,5 +20,6 @@
 {% endfor %}
 {{ {'bergfried': OPNsense.Bergfried|default({}), 'interfaces': ifaces,
     'extensions': extensions,
+    'pipes': ((OPNsense.TrafficShaper|default({})).pipes|default({})).pipe|default([]),
     'schedules': (schedules|default({})).schedule|default([]),
     'ids': {'enabled': ids.enabled|default('0'), 'mode': ids.mode|default('pcap'), 'interfaces': ids.interfaces|default('')}}|tojson }}

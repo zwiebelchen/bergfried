@@ -84,6 +84,154 @@
             }
         });
 
+        /* security policies: the lines are stored as "app:teams=allow,app:youtube=limit:5000:all" */
+        const actionNames = {
+            allow: ["{{ lang._('Allow') }}", 'success'], block: ["{{ lang._('Block') }}", 'danger'],
+            reject: ["{{ lang._('Reject') }}", 'danger'], limit: ["{{ lang._('Limit') }}", 'warning'],
+            route: ["{{ lang._('Route') }}", 'info'], inspect: ["{{ lang._('Inspect') }}", 'primary']
+        };
+        const escText = s => $('<div/>').text(s ?? '').html();
+        let selectorNames = {};
+        let gatewayOptions = [];
+        const parseLines = value => String(value || '').split(',').filter(x => x).map(function (item) {
+            const pos = item.indexOf('=');
+            const parts = item.substring(pos + 1).split(':');
+            return {selector: item.substring(0, pos), action: parts[0], value: parts[1] || '', scope: parts[2] || 'all'};
+        });
+        const mbit = kbit => Number(kbit) / 1000 + ' Mbit/s';
+        const plainName = selector => (selectorNames[selector] || selector).replace(/^(Application|Protocol \(DPI\)|Protocol category \(DPI\)|Category): /, '');
+
+        $("#grid-security").UIBootgrid({
+            search: '/api/bergfried/security/search_policy',
+            get: '/api/bergfried/security/get_policy/',
+            set: '/api/bergfried/security/set_policy/',
+            add: '/api/bergfried/security/add_policy/',
+            del: '/api/bergfried/security/del_policy/',
+            toggle: '/api/bergfried/security/toggle_policy/',
+            options: {
+                formatters: {
+                    who: function (column, row) {
+                        return escText(row.interfaces) + '<br/>' + escText(row.network) + (row.users ?
+                            '<br/><i class="fa fa-fw fa-users"></i> ' + escText(row.users.split(',').join(', ')) : '') + (row.schedule ?
+                            '<br/><i class="fa fa-fw fa-clock-o"></i> ' + escText(row.schedule) : '');
+                    },
+                    apps: function (column, row) {
+                        const states = {};
+                        (row.lines || []).forEach(x => { states[x.entry.split('=')[0]] = x; });
+                        return parseLines(row.entries).map(function (line) {
+                            const name = actionNames[line.action] || [line.action, 'default'];
+                            const extra = line.action === 'limit' ? ' ' + mbit(line.value) +
+                                (line.scope === 'client' ? " {{ lang._('per client') }}" : '') : line.action === 'route' ? ' ' + line.value : '';
+                            const warnings = (states[line.selector] || {}).warnings || [];
+                            return '<span class="label label-' + name[1] + '">' + escText(name[0] + extra) + '</span> ' + escText(plainName(line.selector)) +
+                                (warnings.length ? ' <i class="fa fa-exclamation-triangle text-warning" data-toggle="tooltip" title="' +
+                                    escText(warnings.join(' / ')).replace(/"/g, '&quot;') + '"></i>' : '');
+                        }).join('<br/>');
+                    },
+                    ips: function (column, row) {
+                        const state = row.ips_status || {};
+                        if (!row.ips) {
+                            return '';
+                        }
+                        return escText(row.ips) + '<br/><small>' + escText(row.ips_mode) + (state.rules ? ', ' + Number(state.rules) +
+                            " {{ lang._('rules') }}" : '') + '</small>' + ((state.warnings || []).length ?
+                            ' <i class="fa fa-exclamation-triangle text-warning" data-toggle="tooltip" title="' +
+                            escText(state.warnings.join(' / ')).replace(/"/g, '&quot;') + '"></i>' : '');
+                    }
+                }
+            }
+        });
+
+        /* editor of the lines, in place of the text field */
+        const $entries = $('[id="security.entries"]');
+        $entries.hide().after('<table class="table table-condensed" id="sec_lines" style="margin-bottom: 5px;"><tbody></tbody></table>' +
+            '<select id="sec_add" class="selectpicker" data-live-search="true" data-size="12" data-width="348px" title="' +
+            "{{ lang._('Add application …') }}" + '"></select>');
+        function storeLines() {
+            const lines = $("#sec_lines tbody tr").map(function () {
+                const action = $(this).find('.sec-action').val();
+                let line = $(this).data('selector') + '=' + action;
+                if (action === 'limit') {
+                    const rate = parseFloat(String($(this).find('.sec-rate').val()).replace(',', '.'));
+                    line += ':' + (rate > 0 ? Math.max(1, Math.round(rate * 1000)) : '') + ':' + $(this).find('.sec-scope').val();
+                } else if (action === 'route') {
+                    line += ':' + ($(this).find('.sec-gateway').val() || '');
+                }
+                return line;
+            }).get();
+            $entries.val(lines.join(','));
+        }
+        function showParameters($row) {
+            const action = $row.find('.sec-action').val();
+            $row.find('.sec-limit').toggle(action === 'limit');
+            $row.find('.sec-gateway').toggle(action === 'route');
+        }
+        function addLine(line) {
+            const actions = Object.keys(actionNames).map(k => '<option value="' + k + '">' + actionNames[k][0] + '</option>').join('');
+            const gateways = gatewayOptions.map(g => '<option value="' + escText(g.key) + '">' + escText(g.name) + '</option>').join('');
+            const $row = $('<tr><td class="sec-name"></td><td style="white-space: nowrap;">' +
+                '<select class="form-control sec-action" style="display: inline-block; width: 110px;">' + actions + '</select> ' +
+                '<span class="sec-limit"><input type="text" class="form-control sec-rate" style="display: inline-block; width: 65px;"/> Mbit/s ' +
+                '<select class="form-control sec-scope" style="display: inline-block; width: 130px;"><option value="all">' +
+                "{{ lang._('all together') }}" + '</option><option value="client">' + "{{ lang._('per client') }}" + '</option></select></span>' +
+                '<select class="form-control sec-gateway" style="display: inline-block; width: 200px;">' + gateways + '</select></td>' +
+                '<td style="white-space: nowrap;"><button type="button" class="btn btn-xs btn-default sec-up"><i class="fa fa-arrow-up"></i></button> ' +
+                '<button type="button" class="btn btn-xs btn-default sec-del"><i class="fa fa-trash-o"></i></button></td></tr>');
+            $row.data('selector', line.selector);
+            $row.find('.sec-name').text(plainName(line.selector));
+            $row.find('.sec-action').val(line.action);
+            if (line.action === 'limit') {
+                $row.find('.sec-rate').val(line.value ? Number(line.value) / 1000 : '');
+                $row.find('.sec-scope').val(line.scope);
+            } else if (line.action === 'route') {
+                $row.find('.sec-gateway').val(line.value);
+            }
+            showParameters($row);
+            $("#sec_lines tbody").append($row);
+        }
+        $("#sec_lines").on('change keyup', 'select, input', function () {
+            showParameters($(this).closest('tr'));
+            storeLines();
+        }).on('click', '.sec-del', function () {
+            $(this).closest('tr').remove();
+            storeLines();
+        }).on('click', '.sec-up', function () {
+            const $row = $(this).closest('tr');
+            $row.prev().before($row);
+            storeLines();
+        });
+        $("#sec_add").on('changed.bs.select', function () {
+            const selector = $(this).val();
+            if (!selector) {
+                return;
+            }
+            if (!$("#sec_lines tbody tr").filter((i, x) => $(x).data('selector') === selector).length) {
+                addLine({selector: selector, action: selector === 'dpi:unknown' ? 'inspect' : 'block'});
+                storeLines();
+            }
+            $(this).selectpicker('val', '');
+        });
+        $("#DialogSecurity").on('opnsense_bootgrid_mapped', function () {
+            $("#sec_lines tbody").empty();
+            parseLines($entries.val()).forEach(addLine);
+        });
+        ajaxGet('/api/bergfried/security/options', {}, function (data) {
+            const groups = {app: "{{ lang._('Applications') }}", dpi: "{{ lang._('Protocols (DPI)') }}", dpicat: "{{ lang._('Protocol categories (DPI)') }}",
+                            category: "{{ lang._('Web categories') }}", custom: "{{ lang._('Objects') }}"};
+            let html = '';
+            Object.keys(groups).forEach(function (prefix) {
+                const items = (data.selectors || {})[prefix] || [];
+                items.forEach(x => { selectorNames[x.key] = x.name; });
+                if (items.length) {
+                    html += '<optgroup label="' + escText(groups[prefix]) + '">' + items.map(x => '<option value="' + escText(x.key) + '">' +
+                        escText(x.name.replace(/^[^:]+: /, '')) + '</option>').join('') + '</optgroup>';
+                }
+            });
+            gatewayOptions = data.gateways || [];
+            $("#sec_add").html(html).selectpicker('refresh');
+            $("#grid-security").bootgrid('reload');
+        });
+
         $("#grid-objects").UIBootgrid({
             search: '/api/bergfried/policy/search_object',
             get: '/api/bergfried/policy/get_object/',
@@ -291,6 +439,7 @@
                 loadAdblock();
                 loadApps();
                 $("#grid-policies").bootgrid('reload');
+                $("#grid-security").bootgrid('reload');
             }
         });
 
@@ -312,6 +461,7 @@
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#policies">{{ lang._('Policies') }}</a></li>
+    <li><a data-toggle="tab" href="#security">{{ lang._('Security policies') }}</a></li>
     <li><a data-toggle="tab" href="#applications">{{ lang._('Applications') }}</a></li>
     <li><a data-toggle="tab" href="#adblock">{{ lang._('Ad blocking') }}</a></li>
     <li><a data-toggle="tab" href="#enforce">{{ lang._('DNS enforcement') }}</a></li>
@@ -336,6 +486,35 @@
                 <th data-column-id="entries" data-width="10em" data-type="string" data-formatter="warnings" data-sortable="false">{{ lang._('Entries') }}</th>
                 <th data-column-id="schedule" data-type="string">{{ lang._('Schedule') }}</th>
                 <th data-column-id="description" data-type="string">{{ lang._('Description') }}</th>
+                <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Commands') }}</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+            <tfoot>
+            <tr>
+                <td></td>
+                <td>
+                    <button data-action="add" type="button" class="btn btn-xs btn-primary"><span class="fa fa-fw fa-plus"></span></button>
+                    <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default"><span class="fa fa-fw fa-trash-o"></span></button>
+                </td>
+            </tr>
+            </tfoot>
+        </table>
+    </div>
+    <div id="security" class="tab-pane fade in">
+        <p class="text-muted" style="padding: 10px 10px 0 10px;">
+            {{ lang._('One policy for a group of clients: an action per application.') }}
+        </p>
+        <table id="grid-security" class="table table-condensed table-hover table-striped table-responsive"
+               data-editDialog="DialogSecurity" data-editAlert="bergfriedChangeMessage">
+            <thead>
+            <tr>
+                <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">{{ lang._('ID') }}</th>
+                <th data-column-id="enabled" data-width="6em" data-type="string" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                <th data-column-id="sequence" data-width="6em" data-type="numeric">{{ lang._('Sequence') }}</th>
+                <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
+                <th data-column-id="network" data-type="string" data-formatter="who">{{ lang._('Who') }}</th>
+                <th data-column-id="entries" data-type="string" data-formatter="apps" data-sortable="false">{{ lang._('Applications') }}</th>
                 <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Commands') }}</th>
             </tr>
             </thead>
@@ -461,4 +640,5 @@
 </section>
 
 {{ partial("layout_partials/base_dialog", ['fields': formDialogPolicy, 'id': 'DialogPolicy', 'label': lang._('Edit policy')]) }}
+{{ partial("layout_partials/base_dialog", ['fields': formDialogSecurity, 'id': 'DialogSecurity', 'label': lang._('Edit security policy')]) }}
 {{ partial("layout_partials/base_dialog", ['fields': formDialogObject, 'id': 'DialogObject', 'label': lang._('Edit object')]) }}

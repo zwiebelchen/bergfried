@@ -143,12 +143,16 @@ class SniBackend:
                 if item['enabled'] and item['action'] == 'pass' and item['traffic'] == 'outbound' \
                         and item['uuid'] in resolutions:
                     allowed.update(resolutions[item['uuid']].domains)
-                    allowed.update(names_of(resolutions[item['uuid']], MAX_EXCEPTIONS)[0])
+                    if not item.get('scoped'):
+                        allowed.update(names_of(resolutions[item['uuid']], MAX_EXCEPTIONS)[0])
             for entry in sorted(x for x in allowed if _valid(x)):
                 for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
                     rules.append('pass %s any any -> any any (msg:"Bergfried: allowed %s"; %s %s '
                                  'sid:%d; rev:1;)' % (proto, entry, buffer, _match(entry),
                                                       self._sid('pass|%s|%s' % (proto, entry))))
+            blocked = set()
+            scoped = [x for x in policy['policies'] if x['enabled'] and x.get('scoped') and x['action'] == 'pass'
+                      and x['uuid'] in resolutions]
             for item in policy['policies']:
                 if not item['enabled'] or item['uuid'] not in resolutions or item['action'] == 'pass' \
                         or item['traffic'] != 'outbound':
@@ -162,6 +166,8 @@ class SniBackend:
                     status[item['uuid']] = {'entries': 0, 'warnings': notes + [
                         'TLS/QUIC layer: local network "%s" can not be translated' % item['network']]}
                     continue
+                if scoped:
+                    blocked.update(entries)
                 source = '[%s]' % ','.join(networks) if networks else 'any'
                 action = 'reject' if item['action'] == 'reject' else 'drop'
                 label = (item['description'] or 'policy %d' % item['sequence']).replace('"', "'").replace(';', ',')
@@ -180,6 +186,7 @@ class SniBackend:
                     names_used += len(entries)
                     rules.extend(self._dataset_rules(item, entries, action, source, label, datasets))
                 status[item['uuid']] = {'entries': len(entries), 'warnings': notes + self._ids_warnings(policy, item)}
+            rules = self._scoped_rules(scoped, resolutions, resolver, blocked) + rules
             if len(rules) > MAX_RULES:
                 for item in status.values():
                     item['warnings'].append('TLS/QUIC layer: more than %d rules, layer disabled' % MAX_RULES)
@@ -200,6 +207,36 @@ class SniBackend:
         if changed:
             _write_atomic(self.rules_file, content)
         return status, changed or dataset_changed
+
+    def _scoped_rules(self, scoped, resolutions, resolver, blocked):
+        """
+        exceptions for the clients of one policy. A pass rule also ends the
+        intrusion detection for the connection, so only names that are
+        blocked somewhere get one.
+        """
+        wild = set(x[2:] for x in blocked if x.startswith('*.'))
+        plain = set(x[2:] if x.startswith('*.') else x for x in blocked)
+        parents = set()
+        for name in plain:
+            labels = name.split('.')
+            parents.update('.'.join(labels[i:]) for i in range(1, len(labels)))
+        rules = []
+        for item in scoped:
+            networks = resolver.resolve(item['network'])
+            if networks is None:
+                continue
+            source = '[%s]' % ','.join(networks) if networks else 'any'
+            for entry in names_of(resolutions[item['uuid']], MAX_EXCEPTIONS)[0]:
+                bare = entry[2:] if entry.startswith('*.') else entry
+                labels = bare.split('.')
+                if not _valid(entry) or not (bare in plain or (entry.startswith('*.') and bare in parents) or any(
+                        '.'.join(labels[i:]) in wild for i in range(len(labels)))):
+                    continue
+                for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
+                    rules.append('pass %s %s any -> any any (msg:"Bergfried: allowed %s"; %s %s sid:%d; rev:1;)' % (
+                        proto, source, entry, buffer, _match(entry),
+                        self._sid('%s|%s|%s' % (item['uuid'], proto, entry))))
+        return rules
 
     def _dataset_rules(self, item, entries, action, source, label, datasets):
         """ a fixed number of rules for any number of names """

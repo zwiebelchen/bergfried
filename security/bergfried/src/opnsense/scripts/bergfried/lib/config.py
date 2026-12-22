@@ -29,6 +29,7 @@
 """
 import json
 
+from .apppolicy import expand
 from .schedule import parse_schedules
 
 
@@ -129,11 +130,14 @@ def load_policy(filename):
     ids = {}
     extensions = {}
     schedules = []
+    pipes = {}
     if 'bergfried' in raw or 'interfaces' in raw:
         schedules = raw.get('schedules') or []
         interfaces = raw.get('interfaces') or {}
         ids = raw.get('ids') or {}
         extensions = raw.get('extensions') or {}
+        pipes = {x.get('description'): x['@uuid'] for x in _as_list(raw.get('pipes'))
+                 if isinstance(x, dict) and x.get('@uuid') and _bool(x.get('enabled'), True)}
         raw = raw.get('bergfried') or {}
     general = raw.get('general') or {}
     result = {
@@ -198,6 +202,29 @@ def load_policy(filename):
             'shaper_up': policy.get('shaper_up') or '',
             'shaper_down': policy.get('shaper_down') or '',
         })
+    result['security'] = []
+    for policy in _as_list((raw.get('security') or {}).get('policy')):
+        if not isinstance(policy, dict) or not policy.get('@uuid'):
+            continue
+        result['security'].append({
+            'uuid': policy['@uuid'],
+            'enabled': _bool(policy.get('enabled'), True),
+            'sequence': _int(policy.get('sequence'), 50, 1, 99999),
+            'name': policy.get('name') or '',
+            'interfaces': _csv(policy.get('interfaces')),
+            'network': policy.get('network') or 'any',
+            'users': _csv(policy.get('users')),
+            'schedule': policy.get('schedule') or '',
+            'log': _bool(policy.get('log'), True),
+            'entries': policy.get('entries') or '',
+            'ips': policy.get('ips') or '',
+            'ips_mode': policy.get('ips_mode') or 'protect',
+            'ips_exclude': _csv(policy.get('ips_exclude')),
+            'ips_off': [int(x) for x in _csv(policy.get('ips_off')) if x.isdigit()],
+        })
+    result['security'].sort(key=lambda x: (x['sequence'], x['uuid']))
+    dpi = _bool((result['extensions'].get('BergfriedDpi') or {}).get('enabled'))
+    result['policies'].extend(expand(result['security'], result['objects'], pipes, dpi))
     from .enforce import virtual_policy
     from .threat import virtual_policies
     virtual = virtual_policy(result['enforce'])
@@ -206,5 +233,5 @@ def load_policy(filename):
     result['policies'].extend(virtual_policies(
         result['threat'], str((result['extensions'].get('BergfriedMisp') or {}).get('enabled')) == '1'))
     # stable order: sequence, then uuid
-    result['policies'].sort(key=lambda x: (x['sequence'], x['uuid']))
+    result['policies'].sort(key=lambda x: (x.get('order', x['sequence']), x['uuid']))
     return result

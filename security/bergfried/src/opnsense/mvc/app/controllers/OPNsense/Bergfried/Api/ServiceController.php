@@ -29,6 +29,8 @@
 namespace OPNsense\Bergfried\Api;
 
 use OPNsense\Base\ApiControllerBase;
+use OPNsense\Bergfried\Bergfried;
+use OPNsense\Bergfried\ShaperPipes;
 use OPNsense\Core\Backend;
 
 /**
@@ -45,6 +47,8 @@ class ServiceController extends ApiControllerBase
         if (!$this->request->isPost()) {
             return ['status' => 'failed'];
         }
+        /* pipes for bandwidth limits first, the compiler looks them up */
+        $error = ShaperPipes::sync(new Bergfried());
         $backend = new Backend();
         $backend->configdRun('template reload OPNsense/Bergfried');
         $output = trim($backend->configdRun('bergfried compile'));
@@ -64,6 +68,9 @@ class ServiceController extends ApiControllerBase
         if (strpos($output, 'sni changed') !== false) {
             /* installs bergfried.rules like any local ruleset and reloads Suricata (USR2) */
             $backend->configdRun('ids reload', true);
+        }
+        if ($error !== null) {
+            return ['status' => 'failed', 'output' => $error];
         }
         return ['status' => strpos($output, 'OK') === 0 ? 'ok' : 'failed', 'output' => $output];
     }

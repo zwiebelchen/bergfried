@@ -1,0 +1,65 @@
+<form>
+    <field>
+        <id>security.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>security.name</id>
+        <label>Name</label>
+        <type>text</type>
+        <hint>Employees</hint>
+    </field>
+    <field>
+        <id>security.sequence</id>
+        <label>Sequence</label>
+        <type>text</type>
+        <help>Policies are evaluated in ascending order, together with the single policies. The first match wins.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Who</label>
+    </field>
+    <field>
+        <id>security.interfaces</id>
+        <label>Interfaces</label>
+        <type>select_multiple</type>
+        <help>Interfaces on which these clients connect.</help>
+    </field>
+    <field>
+        <id>security.network</id>
+        <label>Network</label>
+        <type>text</type>
+        <hint>any</hint>
+        <help>any, a network, a host, an interface net (e.g. lan) or a firewall alias.</help>
+    </field>
+    <field>
+        <id>security.users</id>
+        <label>Users and groups</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Only for these users: user:jdoe, group:Employees (needs os-bergfried-identity). Empty: everyone in the network above.</help>
+    </field>
+    <field>
+        <id>security.schedule</id>
+        <label>Schedule</label>
+        <type>dropdown</type>
+        <help>Only at the times of a schedule (Firewall: Schedules).</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Applications</label>
+    </field>
+    <field>
+        <id>security.entries</id>
+        <label>Applications</label>
+        <type>text</type>
+        <help>The first matching line wins. Allow: exception from later blocks, for these clients only. Limit: bandwidth in each direction, the pipes are created with Apply. Route: over a gateway or gateway group. Inspect: pass and write an event. Unknown applications: "Unknown (not recognised)" under Protocol (DPI). Limit and route learn addresses from the DNS of this firewall, the first connection to a new address is not covered yet.</help>
+    </field>
+    <field>
+        <id>security.log</id>
+        <label>Log</label>
+        <type>checkbox</type>
+    </field>
+</form>

@@ -56,7 +56,7 @@ from lib.report import dns_report, dpi_report, pf_report  # noqa: E402
 from lib.schedule import is_active  # noqa: E402
 from lib.events import Collector, EventStore, label_map, load_users, to_syslog  # noqa: E402
 from lib.backends.pf import PfBackend  # noqa: E402
-from lib.learn import dump_cache, learn  # noqa: E402
+from lib.learn import asked_names, dump_cache, learn, look_up, missing_names  # noqa: E402
 from lib.quarantine import Quarantine  # noqa: E402
 from lib.backends.dns import NetworkResolver  # noqa: E402
 
@@ -131,7 +131,9 @@ def learn_addresses(seconds=50, pause=10):
         count = 0
         end = time.time() + seconds
         while True:
-            changed = learn(STATE_DIR, dump_cache())
+            lines = dump_cache()
+            lines = look_up(missing_names(STATE_DIR, lines, asked_names(pause * 3))) + lines
+            changed = learn(STATE_DIR, lines)
             if changed:
                 count += len(changed)
                 with open(os.path.join(STATE_DIR, 'learned.json')) as handle:

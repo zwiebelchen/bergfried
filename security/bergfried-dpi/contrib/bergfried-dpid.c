@@ -41,6 +41,7 @@
  *   expire <seconds>     remove blocked addresses after this time (default 3600)
  *   watch, steer, steer-log   like rule, for policies that do not block: report
  *                        the protocol, fill the table (gateway, shaper) or both
+ *   pass                 like rule, an exception: later rules do not apply
  *   events <file>        append one JSON line per block (Bergfried event log)
  *
  * Usage:
@@ -256,17 +257,18 @@ load_config(const char *filename)
 		} else if (argc == 2 && strcmp(argv[0], "stats") == 0) {
 			snprintf(stats_file, sizeof(stats_file), "%s", argv[1]);
 		} else if (argc == 4 && (strcmp(argv[0], "rule") == 0 || strcmp(argv[0], "watch") == 0 ||
+		    strcmp(argv[0], "pass") == 0 ||
 		    strcmp(argv[0], "steer") == 0 || strcmp(argv[0], "steer-log") == 0) && num_rules < MAX_RULES) {
 			struct rule *r = &rules[num_rules];
 			char *item, *save2 = NULL;
 
 			memset(r, 0, sizeof(*r));
 			snprintf(r->table, sizeof(r->table), "%s", argv[1]);
-			if (strcmp(argv[0], "watch") == 0)
+			if (strcmp(argv[0], "watch") == 0 || strcmp(argv[0], "pass") == 0)
 				r->watch = WATCH_ONLY;
 			else if (argv[0][0] == 's')
 				r->watch = WATCH_STEER;
-			r->log = strcmp(argv[0], "steer") != 0;
+			r->log = strcmp(argv[0], "steer") != 0 && strcmp(argv[0], "pass") != 0;
 			if (strcmp(argv[2], "any") == 0) {
 				r->any = 1;
 			} else {

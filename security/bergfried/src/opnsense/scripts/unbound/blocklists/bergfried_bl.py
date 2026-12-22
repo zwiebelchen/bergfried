@@ -65,7 +65,7 @@ class BergfriedBlocklistHandler(BaseBlocklistHandler):
                 'rcode': policy.get('rcode', 'NOERROR'),
                 'description': policy.get('description', 'Bergfried'),
                 'id': policy['id'],
-                'passlist': self.compiled.get('passlist', '')
+                'passlist': '|'.join(x for x in (self.compiled.get('passlist', ''), policy.get('passlist', '')) if x)
             })
         return result
 

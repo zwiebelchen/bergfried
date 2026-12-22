@@ -246,6 +246,7 @@ class Collector:
         except (OSError, ValueError):
             self.state = {}
         self.tail = Tail(self.state)
+        self.inspected = set(x['uuid'] for x in policy['policies'] if x.get('inspect'))
         self.names = {x['uuid']: x['description'] or 'policy %d' % x['sequence'] for x in policy['policies']}
 
     def save(self):
@@ -277,9 +278,11 @@ class Collector:
             if parsed is None or parsed[0] not in self.label_map:
                 continue
             label, action, direction, proto, src, dst, dport = parsed
-            if action == 'pass' and not include_pass:
-                continue
             uuid, layer = self.label_map[label]
+            if action == 'pass' and uuid in self.inspected:
+                action = 'alert'
+            elif action == 'pass' and not include_pass:
+                continue
             result.append(self.event(time=_syslog_time(line, self.now), layer=layer, action=action,
                                      policy_uuid=uuid, src=src, dst=dst, dport=dport, proto=proto,
                                      detail=label if not uuid else None))

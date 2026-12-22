@@ -46,7 +46,11 @@ jobs:
           cargo test --release --locked
           cargo build --release --locked
           echo "BERGFRIED_ICAPD=$PWD/target/release/bergfried-icapd" >> "$GITHUB_ENV"
-      - run: pip install pytest jinja2 duckdb
+      - name: OPNsense core (original DNS blocklist code for the tests)
+        run: |
+          git clone -q --depth 1 --branch stable/26.7 https://github.com/opnsense/core work/core
+          echo "OPNSENSE_CORE=$PWD/work/core" >> "$GITHUB_ENV"
+      - run: pip install pytest jinja2 duckdb dnspython
       - name: PHP syntax
         run: find security -name '*.php' -o -name '*.inc' | xargs -n1 php -l
       - run: python -m pytest -q security/*/tests

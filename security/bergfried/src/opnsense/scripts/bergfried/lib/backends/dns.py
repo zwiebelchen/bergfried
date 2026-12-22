@@ -65,6 +65,20 @@ def _pattern(domain):
     return r'^%s$' % re.escape(domain)
 
 
+LOCALHOST = ['127.0.0.1/32', '::1/128']
+
+
+def _covers(outer, inner):
+    """ does every client of "inner" belong to "outer"? [] is any """
+    if not outer:
+        return True
+    if not inner:
+        return False
+    nets = [ipaddress.ip_network(x, strict=False) for x in outer]
+    return all(any(i.version == n.version and i.subnet_of(n) for n in nets)
+               for i in (ipaddress.ip_network(x, strict=False) for x in inner))
+
+
 class NetworkResolver:
     """ translate the "local network" of a policy into networks for source_nets """
 
@@ -147,6 +161,80 @@ class DnsBackend:
         self.output = os.path.join(state_dir, 'dns_policies.json')
         self.resolver = resolver
 
+    @staticmethod
+    def _drop_needless(dns_policies):
+        """
+        Unbound does not cache names that are part of a DNSBL policy. An
+        exception is only written when a later policy blocks some of its names.
+        """
+        exact, wild = set(), set()
+        for item in dns_policies:
+            if item.get('pass'):
+                continue
+            exact.update(item['domains'])
+            for listfile in item['domain_files']:
+                try:
+                    with open(listfile['path']) as handle:
+                        exact.update(x.strip().lower() if not listfile.get('wildcard') or x.startswith('*.')
+                                     else '*.' + x.strip().lower() for x in handle if x.strip())
+                except OSError:
+                    continue
+        wild = set(x[2:] for x in exact if x.startswith('*.'))
+        plain = set(x.lstrip('*.') for x in exact) if any(x.get('pass') for x in dns_policies) else set()
+        parents = set()
+        for name in plain:
+            labels = name.split('.')
+            parents.update('.'.join(labels[i:]) for i in range(1, len(labels)))
+
+        def blocked(name):
+            bare = name[2:] if name.startswith('*.') else name
+            labels = bare.split('.')
+            return bare in plain or any('.'.join(labels[i:]) in wild for i in range(len(labels))) or \
+                (name.startswith('*.') and bare in parents)
+        result = []
+        for item in dns_policies:
+            if item.get('pass'):
+                names = [x for x in item['domains'] if blocked(x)]
+                if not names:
+                    continue
+                item = dict(item, domains=names, passlist='|'.join(sorted(_pattern(x) for x in names)))
+            result.append(item)
+        return result
+
+    @staticmethod
+    def _scoped_pass(item, resolution, resolver, allowed, dns_policies, warnings):
+        """
+        Exception for the clients of one policy. The DNSBL asks the policy
+        with the smallest network first; one that lists the names and passes
+        all of them ends the search for these clients.
+        """
+        names, note = names_of(resolution, MAX_EXCEPTIONS)
+        if note:
+            warnings.append('DNS: %s' % note.replace('addresses are not learned', 'too many for DNS exceptions'))
+        if not names:
+            return 0
+        networks = resolver.resolve(item['network'])
+        if networks is None:
+            warnings.append('local network "%s" can not be translated for DNS' % item['network'])
+            return 0
+        patterns = sorted(_pattern(x) for x in names)
+        allowed.append((networks, patterns))
+        if networks:
+            dns_policies.append({
+                'id': 'bergfried_%s' % item['uuid'].replace('-', ''),
+                'uuid': item['uuid'],
+                'pass': True,
+                'description': 'Bergfried: %s' % item['description'],
+                # the firewall itself looks the names up to learn addresses (lib/learn.py)
+                'source_nets': networks + LOCALHOST,
+                'rcode': 'NOERROR',
+                'address': '0.0.0.0',
+                'domains': names,
+                'domain_files': [],
+                'passlist': '|'.join(patterns),
+            })
+        return len(names)
+
     def compile(self, policy, resolutions):
         """
         :return: ({policy uuid: {'entries': int, 'warnings': []}}, changed)
@@ -162,6 +250,7 @@ class DnsBackend:
         status = {}
         passlist = set(_pattern(x) for x in policy.get('allowlist', []))
         dns_policies = []
+        allowed = []        # scoped pass policies so far: (networks, patterns)
         for item in policy['policies']:
             if not item['enabled'] or item['uuid'] not in resolutions:
                 continue
@@ -173,6 +262,10 @@ class DnsBackend:
             if item['traffic'] != 'outbound':
                 warnings.append('domains are only enforced by DNS for outbound policies')
                 status[item['uuid']] = {'entries': 0, 'warnings': warnings}
+                continue
+            if item['action'] == 'pass' and item.get('scoped'):
+                count = self._scoped_pass(item, resolution, resolver, allowed, dns_policies, warnings)
+                status[item['uuid']] = {'entries': count, 'warnings': warnings}
                 continue
             if item['action'] == 'pass':
                 # exceptions for all Bergfried DNS policies
@@ -205,8 +298,13 @@ class DnsBackend:
                 'domains': sorted(resolution.domains),
                 'domain_files': resolution.domain_files,
             })
+            # exceptions of earlier policies that hold for all clients of this one
+            own = sorted(set(x for nets, patterns in allowed if _covers(nets, networks) for x in patterns))
+            if own:
+                dns_policies[-1]['passlist'] = '|'.join(own)
             status[item['uuid']] = {'entries': count, 'warnings': warnings}
 
+        dns_policies = self._drop_needless(dns_policies)
         result = {'passlist': '|'.join(sorted(passlist)), 'policies': dns_policies}
         content = json.dumps(result, indent=1, sort_keys=True)
         previous = None
