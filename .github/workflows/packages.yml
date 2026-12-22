@@ -80,7 +80,7 @@ jobs:
       - run: python -m pytest -q -rP -k 'real_rules' security/bergfried-htmlfilter/tests
       - run: python -m pytest -q security/*/tests
       - name: Tests that need root (tap interface, permissions), with a real Suricata and Squid
-        run: sudo -E "$(command -v python)" -m pytest -q -rs -k 'intrusion or configd' security/bergfried-htmlfilter/tests security/bergfried-tls/tests
+        run: sudo env "PATH=$PATH" "BERGFRIED_ICAPD=$BERGFRIED_ICAPD" "$(command -v python)" -m pytest -q -rs -k 'intrusion or configd' security/bergfried-htmlfilter/tests security/bergfried-tls/tests
 
   build:
     needs: test
