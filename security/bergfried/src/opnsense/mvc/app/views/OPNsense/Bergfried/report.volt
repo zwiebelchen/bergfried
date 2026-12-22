@@ -128,6 +128,20 @@
                     ' <small class="text-muted">(' + pc + ' %)</small></td></tr>';
             }).join('') || '<tr><td colspan="3"><i>{{ lang._('No data.') }}</i></td></tr>');
 
+            // security events of all layers (event log)
+            const ev = data.events || {};
+            $("#bf_events_section").toggle(!!ev.available);
+            if (ev.available) {
+                const list = (items, empty) => (items || []).map(r => '<tr><td>' + esc(r.name) + '</td><td class="text-right">' +
+                    fmt(r.count) + '</td></tr>').join('') || '<tr><td colspan="2"><i>' + empty + '</i></td></tr>';
+                $("#bf_ev_layers tbody").html((ev.by_layer || []).map(r => '<tr><td>' + esc(r.layer) + '</td><td>' + esc(r.action) +
+                    '</td><td class="text-right">' + fmt(r.count) + '</td></tr>').join('') ||
+                    '<tr><td colspan="3"><i>{{ lang._('No events.') }}</i></td></tr>');
+                $("#bf_ev_users tbody").html(list(ev.top_users, "{{ lang._('No users known.') }}"));
+                $("#bf_ev_sources tbody").html(list(ev.top_sources, "{{ lang._('No events.') }}"));
+                $("#bf_ev_threats tbody").html(list(ev.threats, "{{ lang._('No threats found.') }}"));
+            }
+
             // deep packet inspection (os-bergfried-dpi)
             const dpi = data.dpi || {};
             $("#bf_dpi_section").toggle(!!dpi.available);
@@ -269,6 +283,16 @@
         </tr></thead>
         <tbody></tbody>
     </table>
+</div>
+
+<div id="bf_events_section" class="content-box bf-section" style="display: none;">
+    <h3>{{ lang._('Security events') }} <small><a href="/ui/bergfried/events">{{ lang._('all events') }}</a></small></h3>
+    <div class="row" style="padding: 0 10px;">
+        <div class="col-md-3"><table id="bf_ev_layers" class="table table-condensed"><thead><tr><th>{{ lang._('Layer') }}</th><th>{{ lang._('Action') }}</th><th class="text-right">{{ lang._('Events') }}</th></tr></thead><tbody></tbody></table></div>
+        <div class="col-md-3"><table id="bf_ev_users" class="table table-condensed"><thead><tr><th>{{ lang._('User') }}</th><th class="text-right">{{ lang._('Events') }}</th></tr></thead><tbody></tbody></table></div>
+        <div class="col-md-3"><table id="bf_ev_sources" class="table table-condensed"><thead><tr><th>{{ lang._('Source') }}</th><th class="text-right">{{ lang._('Events') }}</th></tr></thead><tbody></tbody></table></div>
+        <div class="col-md-3"><table id="bf_ev_threats" class="table table-condensed"><thead><tr><th>{{ lang._('Threat (IPS, malware)') }}</th><th class="text-right">{{ lang._('Events') }}</th></tr></thead><tbody></tbody></table></div>
+    </div>
 </div>
 
 <div id="bf_dpi_section" class="content-box bf-section" style="display: none;">

@@ -1,0 +1,10 @@
+{
+ "prefix": "threat",
+ "label": "Threats",
+ "items": {
+  "c2": "Botnet command and control servers (abuse.ch Feodo Tracker)",
+  "drop": "Hijacked and criminal networks (Spamhaus DROP)",
+  "compromised": "Compromised hosts seen attacking (Emerging Threats)",
+  "malware": "Malware, phishing and scam domains (HaGeZi Threat Intelligence Feeds)"
+ }
+}

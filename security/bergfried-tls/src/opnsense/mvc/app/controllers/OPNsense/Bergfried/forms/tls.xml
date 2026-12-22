@@ -54,6 +54,12 @@
         <help>Own domains, health insurers, doctors, works council and other confidential services. Subdomains are included.</help>
     </field>
     <field>
+        <id>tls.block_filetypes</id>
+        <label>Block downloads</label>
+        <type>select_multiple</type>
+        <help>Block these file types for the inspected networks, by file name and by the type the server reports. Works for HTTPS only together with the inspection. Malware scanning of all downloads: see below.</help>
+    </field>
+    <field>
         <id>tls.http</id>
         <label>Redirect HTTP too</label>
         <type>checkbox</type>

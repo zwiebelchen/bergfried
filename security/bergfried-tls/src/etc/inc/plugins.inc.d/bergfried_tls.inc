@@ -95,6 +95,7 @@ function bergfried_tls_firewall($fw)
                 'to' => 'any',
                 'to_port' => '443',
                 'descr' => 'Bergfried TLS inspection: block QUIC',
+                'label' => 'bergfried_tls_quic',
                 '#ref' => 'ui/bergfried/tls',
             ], null, 'bergfried');
         }

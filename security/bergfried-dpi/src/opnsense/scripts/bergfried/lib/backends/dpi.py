@@ -176,6 +176,7 @@ class Backend:
             'license %s\n' % settings['license'],
             'expire %d\n' % settings['expire'],
             'stats %s\n' % STATS_FILE,
+            'events %s\n' % os.path.join(state_dir, 'dpi_events.jsonl'),
         ] + ['interface %s\n' % x for x in sorted(devices)]
           + ['exclude %s\n' % x for x in sorted(excludes)]
           + ['%s\n' % x for x in lines])

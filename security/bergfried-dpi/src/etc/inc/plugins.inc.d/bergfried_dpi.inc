@@ -91,7 +91,7 @@ function bergfried_dpi_firewall($fw)
         exec('/sbin/pfctl -t ' . escapeshellarg($item['table']) . ' -T show 2>/dev/null', $current);
         @file_put_contents($file, implode("\n", array_map('trim', $current)) . "\n");
         $fw->registerTable($item['table'], true, $file);
-        $fw->registerFilterRule($priority, $item['rule'], null, 'bergfried');
+        $fw->registerFilterRule($priority, array_merge($item['rule'], ['label' => $item['table']]), null, 'bergfried');
     }
 }
 

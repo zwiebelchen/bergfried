@@ -66,6 +66,41 @@ def _enforce(raw):
     }
 
 
+def _threat(raw):
+    """ threat protection settings (Bergfried tab "Threat protection") """
+    return {
+        'enabled': _bool(raw.get('enabled')),
+        'inbound_interfaces': _csv(raw.get('inbound_interfaces')),
+        'outbound_interfaces': _csv(raw.get('outbound_interfaces')),
+        'lists': _csv(raw.get('lists') if raw.get('lists') is not None else 'c2,drop,compromised,malware'),
+    }
+
+
+def _int(value, default, low, high):
+    try:
+        return max(low, min(high, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _quarantine(raw):
+    return {
+        'enabled': _bool(raw.get('enabled')),
+        'interfaces': _csv(raw.get('interfaces')),
+        'triggers': _csv(raw.get('triggers') if raw.get('triggers') is not None else 'threat,ips'),
+        'minutes': _int(raw.get('minutes'), 60, 1, 10080),
+        'exclude': _csv(raw.get('exclude')),
+    }
+
+
+def _logging(raw):
+    return {
+        'retention': _int(raw.get('retention'), 30, 1, 365),
+        'syslog': _bool(raw.get('syslog'), True),
+        'pass': _bool(raw.get('pass'), False),
+    }
+
+
 def load_policy(filename):
     """
     :param filename: rendered policy.json
@@ -103,6 +138,9 @@ def load_policy(filename):
             'interfaces': _csv(ids.get('interfaces')),
         },
         'enforce': _enforce(raw.get('enforce') or {}),
+        'threat': _threat(raw.get('threat') or {}),
+        'quarantine': _quarantine(raw.get('quarantine') or {}),
+        'logging': _logging(raw.get('logging') or {}),
         'schedules': parse_schedules(schedules),
         'objects': {},
         'policies': []
@@ -142,9 +180,11 @@ def load_policy(filename):
             'users': _csv(policy.get('users')),
         })
     from .enforce import virtual_policy
+    from .threat import virtual_policies
     virtual = virtual_policy(result['enforce'])
     if virtual is not None:
         result['policies'].append(virtual)
+    result['policies'].extend(virtual_policies(result['threat']))
     # stable order: sequence, then uuid
     result['policies'].sort(key=lambda x: (x['sequence'], x['uuid']))
     return result

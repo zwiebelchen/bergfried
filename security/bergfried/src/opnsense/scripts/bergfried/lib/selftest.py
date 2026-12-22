@@ -1,0 +1,247 @@
+"""
+    Copyright (c) 2026 The Bergfried Project
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+    THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+    INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+    AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+    OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+    SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+    INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+    ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+    POSSIBILITY OF SUCH DAMAGE.
+
+    Self test for a real firewall ("configctl bergfried selftest", button in
+    Settings): does everything Bergfried generated actually run? Checks pf
+    rules and tables, the DNSBL of Unbound, Suricata, the daemons of the
+    plugins, list downloads, the event log and the identity agents.
+    Each check: {"name", "status": ok|warn|fail|info, "detail"}.
+"""
+import glob
+import json
+import os
+import subprocess
+import time
+
+PFCTL = '/sbin/pfctl'
+
+
+def run(args):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+
+
+def running(name, runner=run):
+    return bool(runner(['/bin/pgrep', '-x', name]).strip())
+
+
+def _json(path, default=None):
+    try:
+        with open(path) as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return default
+
+
+class SelfTest:
+    def __init__(self, policy, state_dir, runner=run, now=None, unbound_dnsbl='/var/unbound/data/dnsbl.json',
+                 suricata_rules='/usr/local/etc/suricata/rules/bergfried.rules', crontab='/var/cron/tabs/root'):
+        self.policy = policy
+        self.state_dir = state_dir
+        self.run = runner
+        self.now = now or time.time()
+        self.unbound_dnsbl = unbound_dnsbl
+        self.suricata_rules = suricata_rules
+        self.crontab = crontab
+        self.results = []
+
+    def add(self, name, status, detail=''):
+        self.results.append({'name': name, 'status': status, 'detail': detail})
+
+    def state(self, name, default=None):
+        return _json(os.path.join(self.state_dir, name), default)
+
+    def check_compile(self):
+        status = self.state('status.json', {})
+        if not self.policy['enabled']:
+            self.add('Bergfried', 'info', 'disabled in Settings')
+            return status
+        if not status.get('compiled'):
+            self.add('Policies compiled', 'fail', 'never applied, press Apply')
+            return status
+        warned = [p for p in status.get('policies', {}).values() if p.get('warnings')]
+        self.add('Policies compiled', 'warn' if warned else 'ok', '%s, %d active, %d with warnings' % (
+            status['compiled'], status.get('active', 0), len(warned)))
+        return status
+
+    def check_pf(self):
+        compiled = self.state('pf_rules.json', {})
+        rules = compiled.get('rules', [])
+        tables = set(self.run([PFCTL, '-sT']).split())
+        loaded = self.run([PFCTL, '-sr'])
+        if not rules and not compiled.get('source_tables'):
+            self.add('pf rules', 'info', 'no policy with addresses')
+        else:
+            missing_tables = [r['table'] for r in rules if r['table'] not in tables]
+            missing_rules = [r['table'] for r in rules if '"%s"' % r['table'] not in loaded]
+            if missing_tables or missing_rules:
+                self.add('pf rules', 'fail', 'not loaded: %s - run Firewall: Diagnostics or press Apply again'
+                         % ', '.join(sorted(set(missing_tables + missing_rules))[:5]))
+            else:
+                counts = []
+                for rule in rules[:50]:
+                    entries = [x for x in self.run([PFCTL, '-t', rule['table'], '-T', 'show']).split('\n') if x.strip()]
+                    counts.append(len(entries))
+                empty = len([x for x in counts if x == 0])
+                self.add('pf rules', 'warn' if empty else 'ok', '%d rules, %d tables loaded%s' % (
+                    len(rules), len(rules), ', %d empty tables' % empty if empty else ''))
+        enforce = self.state('enforce.json', {})
+        if enforce.get('active'):
+            nat = self.run([PFCTL, '-sn'])
+            if enforce.get('redirect_dns') and 'bergfried_enf_excl' not in nat:
+                self.add('DNS enforcement', 'fail', 'redirect of port 53 not loaded')
+            else:
+                self.add('DNS enforcement', 'ok', 'active on %s, %d DoH addresses' % (
+                    ', '.join(enforce.get('interfaces', [])), enforce.get('doh_ips', 0)))
+
+    def check_dns(self):
+        compiled = self.state('dns_policies.json', {})
+        policies = compiled.get('policies', [])
+        if not policies:
+            self.add('DNS layer', 'info', 'no policy with domains')
+            return
+        if not running('unbound', self.run):
+            self.add('DNS layer', 'fail', 'Unbound is not running')
+            return
+        try:
+            with open(self.unbound_dnsbl, 'rb') as handle:
+                content = handle.read()
+        except OSError:
+            self.add('DNS layer', 'fail', 'no blocklist compiled by Unbound (Services: Unbound DNS: Blocklist, Apply)')
+            return
+        missing = [p['description'] for p in policies if p['id'].encode() not in content]
+        if missing:
+            self.add('DNS layer', 'fail', 'not in the Unbound blocklist: %s (run "configctl unbound dnsbl")'
+                     % ', '.join(missing[:3]))
+        else:
+            self.add('DNS layer', 'ok', '%d policies in the Unbound blocklist' % len(policies))
+        if not os.path.isfile('/var/unbound/data/unbound.duckdb'):
+            self.add('DNS statistics', 'warn', 'enable Reporting: Settings: Unbound DNS statistics for the dashboard')
+
+    def check_sni(self, status):
+        layers = [p.get('layers', []) for p in status.get('policies', {}).values()]
+        wanted = self.policy.get('sni_layer') and os.path.isfile(self.suricata_rules)
+        if not wanted:
+            self.add('TLS/QUIC layer', 'info', 'off (Settings)')
+            return
+        if not running('suricata', self.run):
+            self.add('TLS/QUIC layer', 'fail', 'Suricata is not running (Services: Intrusion Detection)')
+            return
+        count = len([x for x in open(self.suricata_rules) if x.startswith(('drop', 'reject', 'alert'))])
+        self.add('TLS/QUIC layer', 'ok', '%d Suricata rules, %d policies' % (count, len([x for x in layers if 'sni' in x])))
+
+    def check_extensions(self):
+        dpi = self.policy['extensions'].get('BergfriedDpi')
+        if dpi is not None and str(dpi.get('enabled')) == '1':
+            rc = ''
+            try:
+                rc = open('/etc/rc.conf.d/bergfried_dpid').read()
+            except OSError:
+                pass
+            if 'YES' not in rc:
+                self.add('Deep packet inspection', 'info', 'enabled, but no policy uses protocol selectors')
+            elif not running('bergfried-dpid', self.run):
+                self.add('Deep packet inspection', 'fail', 'bergfried-dpid is not running')
+            else:
+                stats = self.state('dpi_stats.json', {})
+                age = self.now - float(stats.get('updated') or 0)
+                self.add('Deep packet inspection', 'ok' if age < 120 else 'warn', '%d connections recognised, '
+                         '%d blocked, statistics %d s old' % (stats.get('flows', 0), stats.get('blocked', 0), age))
+        tls = self.state('tls_status.json')
+        if tls and tls.get('enabled'):
+            if not tls.get('active'):
+                self.add('TLS inspection', 'fail', '; '.join(tls.get('problems', [])))
+            elif not running('squid', self.run):
+                self.add('TLS inspection', 'fail', 'Squid is not running')
+            else:
+                self.add('TLS inspection', 'warn' if tls.get('notes') else 'ok', '; '.join(
+                    ['%d networks inspected' % tls.get('sources', 0)] + tls.get('notes', [])))
+        encdns = self.policy['extensions'].get('BergfriedEncDns')
+        if encdns is not None and str(encdns.get('enabled')) == '1':
+            self.add('Encrypted DNS', 'ok' if running('dnsdist', self.run) else 'fail',
+                     'dnsdist running' if running('dnsdist', self.run) else 'dnsdist is not running')
+        identity = self.policy['extensions'].get('BergfriedIdentity')
+        if identity is not None and str(identity.get('enabled')) == '1':
+            base = os.path.join(self.state_dir, 'identity')
+            agents = _json(os.path.join(base, 'agents.json'), {})
+            sessions = _json(os.path.join(base, 'sessions.json'), {})
+            late = [dc for dc, a in agents.items() if self.now - float(a.get('last_seen') or 0) > 300]
+            if not agents:
+                self.add('Users (Active Directory)', 'warn', 'no domain controller agent has reported yet')
+            else:
+                self.add('Users (Active Directory)', 'warn' if late else 'ok', '%d agents%s, %d users logged on' % (
+                    len(agents), ' (silent: %s)' % ', '.join(late) if late else '', len(sessions)))
+            errors = [g.get('name', k) for k, g in _json(os.path.join(base, 'groups.json'), {}).items()
+                      if g.get('error')]
+            if errors:
+                self.add('Groups (LDAP)', 'fail', 'not readable: %s' % ', '.join(errors[:5]))
+
+    def check_lists(self):
+        failed = []
+        for meta_file in glob.glob(os.path.join(self.state_dir, 'lists', '*', '*.json')):
+            meta = _json(meta_file, {})
+            if meta.get('error'):
+                failed.append('%s/%s: %s' % (os.path.basename(os.path.dirname(meta_file)),
+                                             os.path.basename(meta_file)[:-5], meta['error']))
+        if failed:
+            self.add('List downloads', 'warn', '; '.join(failed[:5]))
+        elif glob.glob(os.path.join(self.state_dir, 'lists', '*', '*.txt')):
+            self.add('List downloads', 'ok', 'all lists downloaded')
+
+    def check_events(self):
+        state = self.state('collect_state.json')
+        try:
+            age = self.now - os.path.getmtime(os.path.join(self.state_dir, 'collect_state.json'))
+        except OSError:
+            age = None
+        if state is None or age is None:
+            self.add('Event log', 'warn', 'not collected yet (cron runs every minute)')
+        else:
+            self.add('Event log', 'ok' if age < 300 else 'warn', 'last collected %d s ago' % age)
+        try:
+            crontab = open(self.crontab).read()
+        except OSError:
+            crontab = None
+        if crontab is not None and 'bergfried collect' not in crontab:
+            self.add('Cron jobs', 'warn', 'Bergfried jobs missing in cron, save System: Settings: Cron once')
+        quarantine = self.policy.get('quarantine', {})
+        if self.policy['enabled'] and quarantine.get('enabled'):
+            loaded = 'bergfried_quarantine' in self.run([PFCTL, '-sT'])
+            hosts = self.state('quarantine.json', {})
+            self.add('Quarantine', 'ok' if loaded else 'fail', '%d clients in quarantine' % len(hosts) if loaded
+                     else 'table bergfried_quarantine not loaded, press Apply')
+
+    def run_all(self):
+        status = self.check_compile()
+        if self.policy['enabled']:
+            for check in (self.check_pf, self.check_dns, lambda: self.check_sni(status), self.check_extensions,
+                          self.check_lists, self.check_events):
+                try:
+                    check()
+                except Exception as exc:
+                    self.add(getattr(check, '__name__', 'check'), 'fail', 'self test failed: %s' % exc)
+        return self.results

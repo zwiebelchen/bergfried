@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.7.0</version>
+    <version>0.8.0</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -83,6 +83,74 @@
                 <Required>Y</Required>
             </strip_https>
         </enforce>
+        <threat>
+            <enabled type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </enabled>
+            <inbound_interfaces type="InterfaceField">
+                <Multiple>Y</Multiple>
+            </inbound_interfaces>
+            <outbound_interfaces type="InterfaceField">
+                <Multiple>Y</Multiple>
+            </outbound_interfaces>
+            <lists type="OptionField">
+                <Multiple>Y</Multiple>
+                <Default>c2,drop,compromised,malware</Default>
+                <OptionValues>
+                    <c2>Botnet servers (abuse.ch Feodo Tracker)</c2>
+                    <drop>Hijacked and criminal networks (Spamhaus DROP)</drop>
+                    <compromised>Compromised hosts (Emerging Threats, inbound only)</compromised>
+                    <malware>Malware and phishing domains (HaGeZi TIF, outbound only)</malware>
+                </OptionValues>
+            </lists>
+        </threat>
+        <quarantine>
+            <enabled type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </enabled>
+            <interfaces type="InterfaceField">
+                <Multiple>Y</Multiple>
+            </interfaces>
+            <triggers type="OptionField">
+                <Multiple>Y</Multiple>
+                <Default>threat,ips</Default>
+                <OptionValues>
+                    <threat>Contact to a botnet server or malware domain (threat protection)</threat>
+                    <ips>Intrusion detection alert with severity 1 (Suricata)</ips>
+                    <av>Malware found in a download (ClamAV)</av>
+                    <dpi>Protocol blocked by deep packet inspection</dpi>
+                </OptionValues>
+            </triggers>
+            <minutes type="IntegerField">
+                <Default>60</Default>
+                <Required>Y</Required>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>10080</MaximumValue>
+            </minutes>
+            <exclude type="NetworkField">
+                <AsList>Y</AsList>
+                <FieldSeparator>,</FieldSeparator>
+                <WildcardEnabled>N</WildcardEnabled>
+            </exclude>
+        </quarantine>
+        <logging>
+            <retention type="IntegerField">
+                <Default>30</Default>
+                <Required>Y</Required>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>365</MaximumValue>
+            </retention>
+            <syslog type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </syslog>
+            <pass type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </pass>
+        </logging>
         <objects>
             <object type="ArrayField">
                 <enabled type="BooleanField">
@@ -184,6 +252,7 @@
                         <adblock>Ad blocking</adblock>
                         <apps>Applications</apps>
                         <enforce>DNS enforcement</enforce>
+                        <threat>Threat protection</threat>
                     </OptionValues>
                 </origin>
             </policy>

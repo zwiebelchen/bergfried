@@ -1,0 +1,64 @@
+<form>
+    <field>
+        <type>header</type>
+        <label>Threat protection</label>
+    </field>
+    <field>
+        <id>bergfried.threat.enabled</id>
+        <label>Block known threats</label>
+        <type>checkbox</type>
+        <help>Block known attackers, botnet servers and malware with free lists (needs os-bergfried-webfilter, updated daily). Hits are logged; on the internal side they usually mean an infected client.</help>
+    </field>
+    <field>
+        <id>bergfried.threat.inbound_interfaces</id>
+        <label>From the internet on</label>
+        <type>select_multiple</type>
+        <help>Usually WAN: traffic from listed attackers and criminal networks is dropped.</help>
+    </field>
+    <field>
+        <id>bergfried.threat.outbound_interfaces</id>
+        <label>Protect clients on</label>
+        <type>select_multiple</type>
+        <help>Usually LAN, guests, WLAN: clients can not reach botnet servers, criminal networks and malware domains.</help>
+    </field>
+    <field>
+        <id>bergfried.threat.lists</id>
+        <label>Lists</label>
+        <type>select_multiple</type>
+        <help>abuse.ch Feodo Tracker (CC0), The Spamhaus Project DROP list, Emerging Threats compromised IPs (ET Open), HaGeZi Threat Intelligence Feeds (GPL-3.0). abuse.ch lists that need an account (URLhaus, ThreatFox) are not used.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Quarantine</label>
+    </field>
+    <field>
+        <id>bergfried.quarantine.enabled</id>
+        <label>Quarantine infected clients</label>
+        <type>checkbox</type>
+        <help>Isolate a client automatically when an event shows that it is infected. It can then only reach the DNS of this firewall until the time is over or it is released below.</help>
+    </field>
+    <field>
+        <id>bergfried.quarantine.interfaces</id>
+        <label>Interfaces</label>
+        <type>select_multiple</type>
+        <help>Only clients of these networks are quarantined. The firewall itself never.</help>
+    </field>
+    <field>
+        <id>bergfried.quarantine.triggers</id>
+        <label>Triggers</label>
+        <type>select_multiple</type>
+    </field>
+    <field>
+        <id>bergfried.quarantine.minutes</id>
+        <label>Duration (minutes)</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>bergfried.quarantine.exclude</id>
+        <label>Never quarantine</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Servers and devices that must stay reachable, e.g. domain controllers, the mail server, monitoring.</help>
+    </field>
+</form>

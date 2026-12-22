@@ -260,6 +260,12 @@ Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
    Stammzertifizierungsstelle installieren (Anleitung auf der Seite).
 5. Test: Im Browser zeigt das Zertifikat einer normalen Seite die eigene CA
    als Aussteller, eine Bank-Seite das Original-Zertifikat.
+6. Optional: *Block downloads* (z. B. Programme, Skripte, Office-Makros).
+   Malware-Prüfung: `os-c-icap` und `os-clamav` installieren, ClamAV und
+   c-icap aktivieren, im Squid unter *Forward Proxy ▸ ICAP Settings* ICAP
+   einschalten (Response URL `icap://[::1]:1344/avscan`). Die Seite zeigt
+   grün „Downloads are scanned for malware“, wenn alles passt. Test mit der
+   EICAR-Testdatei.
 
 ## Benutzer und Gruppen (Active Directory)
 
@@ -295,6 +301,31 @@ Log des Agenten: `C:\ProgramData\Bergfried\agent.log`.
 *Firewall ▸ Schedules*: Zeitplan anlegen (z. B. Mo–Fr 8–17 Uhr), dann in der
 Policy unter *Schedule* auswählen. Außerhalb der Zeiten zeigt die Policy-Liste
 ein Uhr-Symbol; umgeschaltet wird spätestens nach 15 Minuten.
+
+## Bedrohungsschutz und Quarantäne
+
+Voraussetzung: `os-bergfried-webfilter`.
+
+1. *Firewall ▸ Bergfried ▸ Policies*, Reiter *Threat protection*: **Block known
+   threats**, *From the internet on* = WAN, *Protect clients on* = LAN (und
+   weitere interne Netze), Listen auswählen.
+2. Optional **Quarantine infected clients**: Interfaces (LAN …), Auslöser,
+   Dauer, Ausnahmen (Server, Domänencontroller). **Apply**.
+3. Treffer stehen unter *Firewall ▸ Bergfried ▸ Events*; isolierte Clients
+   unten im Reiter *Threat protection*, mit „Release“ zum Freigeben.
+
+## Ereignis-Log, SIEM
+
+*Firewall ▸ Bergfried ▸ Events* füllt sich von selbst (Cron, jede Minute).
+Aufbewahrung und Syslog unter Reiter *Settings*, Abschnitt *Event log*.
+Weiterleiten an ein SIEM: *System ▸ Settings ▸ Logging ▸ Remote* ▸ **+**,
+Ziel eintragen, bei *Applications* „bergfried“ wählen.
+
+## Selbsttest
+
+Reiter *Settings* ▸ **Run self test**. Rote Einträge nennen, was fehlt (z. B.
+„Unbound is not running“ oder „pf rules not loaded“); gelbe sind Hinweise.
+In der Shell: `configctl bergfried selftest`.
 
 ## Webfilter-Kategorien
 

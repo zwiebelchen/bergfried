@@ -88,6 +88,15 @@ class ServiceController extends ApiControllerBase
         return $data;
     }
 
+    /**
+     * self test: is everything Bergfried generated active?
+     */
+    public function selftestAction()
+    {
+        $data = json_decode((new Backend())->configdRun('bergfried selftest'), true);
+        return ['checks' => is_array($data) ? $data : []];
+    }
+
     public function statusAction()
     {
         $data = json_decode(@file_get_contents(self::STATUS_FILE) ?: '{}', true);

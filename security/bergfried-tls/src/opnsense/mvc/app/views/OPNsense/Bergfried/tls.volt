@@ -42,7 +42,10 @@
                 (data.notes || []).forEach(p => html += '<div class="text-warning"><i class="fa fa-exclamation-triangle fa-fw"></i> ' + esc(p) + '</div>');
                 if (data.active) {
                     html += '<div class="text-muted">' + data.sources + " {{ lang._('networks inspected') }}, " + data.exceptions +
-                        " {{ lang._('exceptions') }}, " + data.bypass + " {{ lang._('sites never decrypted') }}</div>";
+                        " {{ lang._('exceptions') }}, " + data.bypass + " {{ lang._('sites never decrypted') }}" +
+                        (data.blocked_types ? ', ' + data.blocked_types + " {{ lang._('file types blocked') }}" : '') + '</div>';
+                    html += data.malware_scan ? '<div class="text-success"><i class="fa fa-shield fa-fw"></i> ' +
+                        "{{ lang._('Downloads are scanned for malware (c-icap, ClamAV).') }}</div>" : '';
                 }
                 $("#tls_messages").html(html);
             });

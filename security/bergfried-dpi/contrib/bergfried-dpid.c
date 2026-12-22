@@ -39,6 +39,7 @@
  *   rule <table> <source nets|any> <protocol,protocol,cat:category,...>
  *   exclude <net>        own networks and gateways, never added to a table
  *   expire <seconds>     remove blocked addresses after this time (default 3600)
+ *   events <file>        append one JSON line per block (Bergfried event log)
  *
  * Usage:
  *   bergfried-dpid -c <config> [-d]           run in the foreground (-d: log to stderr)
@@ -59,6 +60,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -128,6 +130,7 @@ static int num_excludes;
 static char interfaces[MAX_INTERFACES][32];
 static int num_interfaces;
 static char stats_file[512];
+static char events_file[512];
 static int license_full;
 static int expire_secs = 3600;
 static int dry_run;
@@ -221,6 +224,7 @@ load_config(const char *filename)
 	license_full = 0;
 	expire_secs = 3600;
 	stats_file[0] = '\0';
+	events_file[0] = '\0';
 	while (fgets(line, sizeof(line), fp) != NULL) {
 		char *argv[4] = {NULL}, *p = line, *save = NULL;
 		int argc = 0;
@@ -241,6 +245,8 @@ load_config(const char *filename)
 			expire_secs = atoi(argv[1]);
 			if (expire_secs < 60)
 				expire_secs = 60;
+		} else if (argc == 2 && strcmp(argv[0], "events") == 0) {
+			snprintf(events_file, sizeof(events_file), "%s", argv[1]);
 		} else if (argc == 2 && strcmp(argv[0], "stats") == 0) {
 			snprintf(stats_file, sizeof(stats_file), "%s", argv[1]);
 		} else if (argc == 4 && strcmp(argv[0], "rule") == 0 && num_rules < MAX_RULES) {
@@ -496,6 +502,33 @@ stat_for(const char *client, const char *proto)
  * but never blocks (port 443 is not proof of TLS, port 1194 not of OpenVPN)
  */
 static void
+write_event(const char *table, const char *protocol, const char *local, const char *remote, time_t now)
+{
+	FILE *fp;
+	struct stat st;
+
+	if (events_file[0] == '\0' || dry_run)
+		return;
+	/* the collector reads it every minute; never let it grow without bounds */
+	if (stat(events_file, &st) == 0 && st.st_size > 20 * 1024 * 1024)
+		if (truncate(events_file, 0) != 0)
+			return;
+	fp = fopen(events_file, "a");
+	if (fp == NULL)
+		return;
+	fprintf(fp, "{\"time\": %ld, \"table\": ", (long)now);
+	json_string(fp, table);
+	fprintf(fp, ", \"protocol\": ");
+	json_string(fp, protocol);
+	fprintf(fp, ", \"src\": ");
+	json_string(fp, local);
+	fprintf(fp, ", \"dst\": ");
+	json_string(fp, remote);
+	fprintf(fp, "}\n");
+	fclose(fp);
+}
+
+static void
 classified(struct flow *f, ndpi_protocol proto, time_t now, int guessed)
 {
 	char master[48], app[48], category[48], client[INET6_ADDRSTRLEN], server[INET6_ADDRSTRLEN];
@@ -554,6 +587,7 @@ classified(struct flow *f, ndpi_protocol proto, time_t now, int guessed)
 			char *kill[] = {PFCTL, "-k", localstr, "-k", remotestr, NULL};
 
 			logmsg(LOG_NOTICE, "%s: %s from %s to %s blocked", rules[i].table, shown, localstr, remotestr);
+			write_event(rules[i].table, shown, localstr, remotestr, now);
 			run_pfctl(add);
 			run_pfctl(kill);
 		}

@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedTls</mount>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <description>Bergfried TLS inspection with the Squid web proxy</description>
     <items>
         <enabled type="BooleanField">
@@ -51,6 +51,16 @@
             <Mask>/^([a-zA-Z0-9\.\-\*]+,)*([a-zA-Z0-9\.\-\*]+)?$/</Mask>
             <ValidationMessage>Enter domain names separated by commas.</ValidationMessage>
         </bypass_domains>
+        <block_filetypes type="OptionField">
+            <Multiple>Y</Multiple>
+            <OptionValues>
+                <executables>Programs and installers (exe, msi, scr, dll, apk, dmg, jar ...)</executables>
+                <scripts>Scripts and shortcuts (bat, cmd, ps1, vbs, js, hta, lnk ...)</scripts>
+                <macros>Office documents with macros (docm, xlsm, pptm ...)</macros>
+                <images>Disk images (iso, img, vhd)</images>
+                <archives>Archives (zip, rar, 7z, cab)</archives>
+            </OptionValues>
+        </block_filetypes>
         <http type="BooleanField">
             <Default>1</Default>
             <Required>Y</Required>

@@ -48,6 +48,26 @@ STATE_DIR = os.environ.get('BERGFRIED_STATE_DIR', '/var/db/bergfried')
 ACL_FILE = os.environ.get('BERGFRIED_TLS_ACL', '/usr/local/etc/squid/bergfried_nobump.acl')
 DATA_DIR = os.environ.get('BERGFRIED_TLS_DATA', '/usr/local/opnsense/data/bergfried/tls')
 TABLE = 'bergfried_tls_src'
+SQUID_DIR = os.environ.get('BERGFRIED_TLS_SQUID_DIR', '/usr/local/etc/squid')
+FILE_TYPES = {
+    'executables': (['exe', 'msi', 'msix', 'msp', 'scr', 'com', 'pif', 'cpl', 'dll', 'sys', 'appx', 'apk', 'dmg',
+                     'pkg', 'deb', 'rpm', 'jar', 'elf', 'bin', 'run'],
+                    ['application/x-msdownload', 'application/x-dosexec', 'application/x-msi',
+                     'application/x-ms-installer', 'application/vnd.microsoft.portable-executable',
+                     'application/x-executable', 'application/vnd.android.package-archive',
+                     'application/x-apple-diskimage', 'application/java-archive']),
+    'scripts': (['bat', 'cmd', 'ps1', 'psm1', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'hta', 'lnk', 'reg', 'scf',
+                 'inf'],
+                ['application/x-bat', 'application/x-ms-shortcut', 'application/hta']),
+    'macros': (['docm', 'dotm', 'xlsm', 'xltm', 'xlam', 'pptm', 'potm', 'ppam', 'ppsm', 'sldm'],
+               ['application/vnd.ms-word.document.macroenabled.12', 'application/vnd.ms-excel.sheet.macroenabled.12',
+                'application/vnd.ms-powerpoint.presentation.macroenabled.12']),
+    'images': (['iso', 'img', 'vhd', 'vhdx'],
+               ['application/x-iso9660-image', 'application/x-raw-disk-image']),
+    'archives': (['zip', 'rar', '7z', 'cab', 'ace', 'arj', 'gz', 'tgz', 'bz2', 'xz'],
+                 ['application/zip', 'application/x-zip-compressed', 'application/vnd.rar', 'application/x-rar',
+                  'application/x-7z-compressed', 'application/vnd.ms-cab-compressed']),
+}
 
 
 def _csv(value):
@@ -88,6 +108,9 @@ def load_settings(filename=SETTINGS):
         'bypass_pinned': tls.get('bypass_pinned', '1') == '1',
         'bypass_domains': [x.lower().lstrip('*.').rstrip('.') for x in _csv(tls.get('bypass_domains'))],
         'http': tls.get('http', '1') == '1',
+        'block_filetypes': [x for x in _csv(tls.get('block_filetypes')) if x in FILE_TYPES],
+        'cicap': raw.get('cicap') or {},
+        'clamav': raw.get('clamav') or {},
         'block_quic': tls.get('block_quic', '1') == '1',
         'interface_config': raw.get('interfaces') or {},
         'proxy': {
@@ -100,6 +123,8 @@ def load_settings(filename=SETTINGS):
             'sslurlonly': proxy.get('sslurlonly') == '1',
             'transparent': proxy.get('transparent') == '1',
             'certificate': proxy.get('certificate') or '',
+            'icap': proxy.get('icap') == '1',
+            'icap_response': proxy.get('icap_response') or '',
         },
     }
 
@@ -131,6 +156,36 @@ def proxy_notes(settings):
         notes.append('the web proxy does not listen on %s: add it to its interfaces, '
                      'otherwise Squid refuses these clients' % ', '.join(missing))
     return notes
+
+
+def malware_scan(settings):
+    """ state of the malware scan chain Squid -> c-icap -> ClamAV: (active, notes) """
+    notes = []
+    cicap = settings['cicap']
+    clamav = settings['clamav']
+    if not cicap.get('installed'):
+        notes.append('malware scanning: install os-c-icap and os-clamav')
+    elif cicap.get('enabled') != '1' or cicap.get('clamav') != '1':
+        notes.append('malware scanning: enable c-icap and its ClamAV scanning (Services: C-ICAP)')
+    if cicap.get('installed') and not clamav.get('installed'):
+        notes.append('malware scanning: install os-clamav')
+    elif clamav.get('installed') and clamav.get('enabled') != '1':
+        notes.append('malware scanning: enable ClamAV (Services: ClamAV)')
+    if cicap.get('installed') and not settings['proxy']['icap']:
+        notes.append('malware scanning: enable ICAP in the web proxy (Forward Proxy: ICAP Settings, '
+                     'response URL icap://[::1]:1344/avscan)')
+    return not notes, notes
+
+
+def file_type_lists(settings):
+    """ Squid ACL contents: (name regexes, MIME types) """
+    extensions = []
+    mimes = []
+    for key in settings['block_filetypes']:
+        extensions.extend(FILE_TYPES[key][0])
+        mimes.extend(FILE_TYPES[key][1])
+    regex = ['\\.%s(\\?.*)?$' % x for x in sorted(set(extensions))]
+    return regex, ['^%s$' % x.replace('.', '\\.').replace('+', '\\+') for x in sorted(set(mimes))]
 
 
 def source_entries(settings, resolver):
@@ -268,6 +323,23 @@ def apply(settings, resolver=None, providers=None, update=False):
         'acl_changed': acl_changed,
         'rules_changed': rules_changed,
     }
+    # blocked file types (squid include, only with entries)
+    regex, mimes = file_type_lists(settings)
+    squid_files = {
+        'bergfried_src.acl': [x for x in entries if not x.startswith('!')] or ['0.0.0.0/32'],
+        'bergfried_filetypes.acl': regex or ['^$nothing'],
+        'bergfried_mimetypes.acl': mimes or ['^$nothing'],
+    }
+    for name, lines in squid_files.items():
+        content = ''.join('%s\n' % x for x in lines)
+        filename = os.path.join(SQUID_DIR, name)
+        if _read(filename) != content:
+            _write_atomic(filename, content)
+            status['acl_changed'] = True
+    scan_active, scan_notes = malware_scan(settings) if settings['enabled'] else (False, [])
+    status['malware_scan'] = scan_active
+    status['notes'].extend(scan_notes)
+    status['blocked_types'] = len(regex)
     _write_atomic(os.path.join(STATE_DIR, 'tls_status.json'), json.dumps(status, indent=2))
     return status
 

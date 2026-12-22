@@ -83,7 +83,8 @@
             toggle: '/api/bergfried/policy/toggle_object/'
         });
 
-        mapDataToFormUI({'frm_settings': '/api/bergfried/settings/get', 'frm_enforce': '/api/bergfried/settings/get'}).done(function () {
+        mapDataToFormUI({'frm_settings': '/api/bergfried/settings/get', 'frm_enforce': '/api/bergfried/settings/get',
+                         'frm_threat': '/api/bergfried/settings/get'}).done(function () {
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');
         });
@@ -203,11 +204,41 @@
         }
         updateStatus();
 
+        /* self test */
+        $("#selftestAct").click(function () {
+            const esc = s => $('<div/>').text(s ?? '').html();
+            const icons = {ok: 'fa-check text-success', warn: 'fa-exclamation-triangle text-warning',
+                           fail: 'fa-times text-danger', info: 'fa-info-circle text-muted'};
+            $("#selftestAct i").attr('class', 'fa fa-spinner fa-pulse fa-fw');
+            ajaxGet('/api/bergfried/service/selftest', {}, function (data) {
+                $("#selftestAct i").attr('class', 'fa fa-stethoscope fa-fw');
+                $("#selftest").show().find('tbody').html((data.checks || []).map(c => '<tr><td><i class="fa fa-fw ' +
+                    (icons[c.status] || '') + '"></i></td><td>' + esc(c.name) + '</td><td>' + esc(c.detail) + '</td></tr>').join(''));
+            });
+        });
+
+        /* quarantine */
+        function loadQuarantine() {
+            ajaxGet('/api/bergfried/events/quarantine', {}, function (data) {
+                const esc = s => $('<div/>').text(s ?? '').html();
+                const rows = (data.rows || []).map(r => '<tr><td>' + esc(r.address) + '</td><td>' + esc(r.user) + '</td><td>' +
+                    esc(r.reason) + '</td><td>' + esc(r.since) + '</td><td>' + esc(r.until) +
+                    '</td><td><button class="btn btn-xs btn-default release" data-address="' + esc(r.address) + '">' +
+                    "{{ lang._('Release') }}</button></td></tr>");
+                $("#quarantine tbody").html(rows.join('') || '<tr><td colspan="6"><i>{{ lang._('No client in quarantine.') }}</i></td></tr>');
+            });
+        }
+        loadQuarantine();
+        $(document).on('click', '.release', function () {
+            ajaxCall('/api/bergfried/events/release', {address: $(this).data('address')}, loadQuarantine);
+        });
+
         $("#reconfigureAct").SimpleActionButton({
             onPreAction: function () {
                 const dfObj = new $.Deferred();
                 saveFormToEndpoint('/api/bergfried/settings/set', 'frm_settings', function () {
                   saveFormToEndpoint('/api/bergfried/settings/set', 'frm_enforce', function () {
+                   saveFormToEndpoint('/api/bergfried/settings/set', 'frm_threat', function () {
                     const next = function () {
                         saveApps(function () {
                             dfObj.resolve();
@@ -218,6 +249,7 @@
                         return;
                     }
                     saveFormToEndpoint('/api/bergfried/adblock/set', 'frm_adblock', next);
+                   });
                   });
                 });
                 return dfObj;
@@ -245,6 +277,7 @@
     <li><a data-toggle="tab" href="#applications">{{ lang._('Applications') }}</a></li>
     <li><a data-toggle="tab" href="#adblock">{{ lang._('Ad blocking') }}</a></li>
     <li><a data-toggle="tab" href="#enforce">{{ lang._('DNS enforcement') }}</a></li>
+    <li><a data-toggle="tab" href="#threat">{{ lang._('Threat protection') }}</a></li>
     <li><a data-toggle="tab" href="#objects">{{ lang._('Objects') }}</a></li>
     <li><a data-toggle="tab" href="#settings">{{ lang._('Settings') }}</a></li>
 </ul>
@@ -345,8 +378,28 @@
         <div id="enforce_status" style="padding: 10px 10px 0 10px;"></div>
         {{ partial("layout_partials/base_form", ['fields': formEnforce, 'id': 'frm_enforce']) }}
     </div>
+    <div id="threat" class="tab-pane fade in">
+        {{ partial("layout_partials/base_form", ['fields': formThreat, 'id': 'frm_threat']) }}
+        <div style="padding: 10px;">
+            <h3 style="font-size: 16px;">{{ lang._('Quarantined clients') }}</h3>
+            <table id="quarantine" class="table table-condensed">
+                <thead><tr><th>{{ lang._('Address') }}</th><th>{{ lang._('User') }}</th><th>{{ lang._('Reason') }}</th>
+                    <th>{{ lang._('Since') }}</th><th>{{ lang._('Until') }}</th><th></th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
     <div id="settings" class="tab-pane fade in">
         {{ partial("layout_partials/base_form", ['fields': formSettings, 'id': 'frm_settings']) }}
+        <div style="padding: 10px;">
+            <h3 style="font-size: 16px;">{{ lang._('Self test') }}</h3>
+            <p class="text-muted">{{ lang._('Checks that everything Bergfried generated is active: pf rules and tables, the Unbound blocklist, Suricata, the plugin services, list downloads, the event log and the domain controller agents.') }}</p>
+            <button class="btn btn-default" id="selftestAct" type="button"><i class="fa fa-stethoscope fa-fw"></i> {{ lang._('Run self test') }}</button>
+            <table id="selftest" class="table table-condensed" style="margin-top: 10px; display: none;">
+                <thead><tr><th style="width: 2em;"></th><th>{{ lang._('Check') }}</th><th>{{ lang._('Result') }}</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
     </div>
 </div>
 

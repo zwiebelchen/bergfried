@@ -177,3 +177,34 @@ def test_enforce_blocks_doh(tmp_path, bypass_downloads):
 def test_bypass_catalog():
     items = json.load(open(os.path.join(WEBFILTER, 'data', 'bergfried', 'catalog', 'bypass.json')))['items']
     assert set(items) == {'doh', 'vpn-proxy'}
+
+
+def test_threat_lists(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_fetch(url, last_modified=None):
+        calls.append(url)
+        if 'feodotracker' in url:
+            return 200, b'# Feodo\n185.100.87.1\n185.100.87.2\n', None
+        if 'drop_v4' in url:
+            return 200, b'{"cidr":"45.9.148.0/24","sblid":"SBL1","rir":"ripencc"}\n{"type":"metadata","timestamp":1}\n', None
+        if 'drop_v6' in url:
+            return 200, b'{"cidr":"2a0e:fe40::/32","sblid":"SBL2","rir":"ripencc"}\n', None
+        if 'compromised' in url:
+            return 200, b'91.92.0.66\n10.1.1.1\n', None
+        if 'tif' in url:
+            return 200, b'# TIF\nevil.example\n', None
+        raise OSError(url)
+
+    monkeypatch.setattr(webfilter_lists, 'fetch', fake_fetch)
+    monkeypatch.setenv('BERGFRIED_CATALOG_THREAT', os.path.join(WEBFILTER, 'data', 'bergfried', 'catalog', 'threat.json'))
+    from lib.providers.threat import Provider
+    provider = Provider({'policies': []}, str(tmp_path))
+    c2 = provider.resolve('c2')
+    assert c2.networks == {'185.100.87.1/32', '185.100.87.2/32'} and not c2.domain_files
+    drop = provider.resolve('drop')
+    assert drop.networks == {'45.9.148.0/24', '2a0e:fe40::/32'}
+    assert provider.resolve('compromised').networks == {'91.92.0.66/32'}     # private address dropped
+    malware = provider.resolve('malware')
+    assert malware.domain_files[0]['sni'] and open(malware.domain_files[0]['path']).read() == 'evil.example\n'
+    assert provider.resolve('unknown') is None

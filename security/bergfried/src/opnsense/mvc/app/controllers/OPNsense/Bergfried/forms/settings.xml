@@ -31,4 +31,26 @@
         <allownew>true</allownew>
         <help>Addresses of DNS servers in your network that forward to Unbound on this firewall (e.g. AdGuard Home or a Windows DNS server). Unbound only sees these servers, not the clients behind them: domain policies for specific networks are then also enforced by the other layers, and the status warns about it. Leave empty when the clients ask Unbound directly.</help>
     </field>
+    <field>
+        <type>header</type>
+        <label>Event log</label>
+    </field>
+    <field>
+        <id>bergfried.logging.retention</id>
+        <label>Keep events (days)</label>
+        <type>text</type>
+        <help>Firewall: Bergfried: Events keeps all blocks, alerts and quarantines this long.</help>
+    </field>
+    <field>
+        <id>bergfried.logging.syslog</id>
+        <label>Write events to syslog</label>
+        <type>checkbox</type>
+        <help>One line per event (key=value) in the log file "bergfried", can be forwarded to a SIEM under System: Settings: Logging, Remote.</help>
+    </field>
+    <field>
+        <id>bergfried.logging.pass</id>
+        <label>Log allowed connections too</label>
+        <type>checkbox</type>
+        <help>Also log hits of pass policies with logging enabled. Can be a lot.</help>
+    </field>
 </form>

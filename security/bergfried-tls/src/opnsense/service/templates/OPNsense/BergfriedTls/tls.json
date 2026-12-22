@@ -11,9 +11,16 @@
 {% endfor %}
 {% set proxy = OPNsense.proxy|default({}) %}
 {% set forward = proxy.forward|default({}) %}
+{% set icap = forward.icap|default({}) %}
+{% set cicap = OPNsense.cicap|default({}) %}
 {{ {'tls': OPNsense.BergfriedTls|default({}), 'interfaces': ifaces,
     'proxy': {'installed': OPNsense.proxy is defined, 'enabled': (proxy.general|default({})).enabled|default('0'),
               'interfaces': forward.interfaces|default(''), 'port': forward.port|default('3128'),
               'sslbumpport': forward.sslbumpport|default('3129'), 'sslbump': forward.sslbump|default('0'),
               'sslurlonly': forward.sslurlonly|default('0'), 'transparent': forward.transparentMode|default('0'),
-              'certificate': forward.sslcertificate|default('')}}|tojson }}
+              'certificate': forward.sslcertificate|default(''),
+              'icap': icap.enable|default('0'), 'icap_response': icap.ResponseURL|default('')},
+    'cicap': {'installed': OPNsense.cicap is defined, 'enabled': (cicap.general|default({})).enabled|default('0'),
+              'clamav': (cicap.antivirus|default({})).enable_clamav|default('0')},
+    'clamav': {'installed': OPNsense.clamav is defined,
+               'enabled': ((OPNsense.clamav|default({})).general|default({})).enabled|default('0')}}|tojson }}

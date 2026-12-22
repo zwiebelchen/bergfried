@@ -91,6 +91,7 @@ Ein Selektor ist ein String `<prefix>:<key>`:
 | `app` | os-bergfried-appcontrol: 67 Anwendungen, Daten aus v2fly/domain-list-community (MIT), ohne gemeinsame Infrastruktur (AWS, CDNs, Google-/Microsoft-Basisdomains) | v0.6 |
 | `category` | os-bergfried-webfilter: UT1-Kategorien (CC BY-SA 4.0) | v0.4 |
 | `ads` | os-bergfried-webfilter: HaGeZi-Listen (GPL-3.0), `light` … `ultimate`, `popupads`, `fake`, `tif` | v0.4 |
+| `threat` | os-bergfried-webfilter: Bedrohungslisten (`c2`, `drop`, `compromised`, `malware`) | v0.12 |
 | `bypass` | os-bergfried-webfilter: Dienste zum Umgehen des eigenen DNS (`doh`, `vpn-proxy`; HaGeZi, DoH-IP-blocklists) | v0.9 |
 | `enforce` | Core, intern: Canary-Domains der DNS-Erzwingung | v0.9 |
 | `dpi` | os-bergfried-dpi: Protokolle, die nDPI erkennt (`dpi:bittorrent`, `dpi:wireguard` …) | v0.8 |
@@ -223,6 +224,48 @@ dort und können wie andere Regeln angesehen werden.
 
 Grenze: Mit ECH ist der echte Servername verschlüsselt; dagegen hilft die
 geplante QUIC/ECH/DoH-Kontrolle.
+
+## Bedrohungsschutz (lib/threat.py)
+
+Zwei virtuelle Policies aus `//OPNsense/Bergfried/threat` (wie DNS-Erzwingung,
+nicht im Grid, aber im Dashboard und im Ereignis-Log):
+`bergfried-threat-in` (eingehend auf WAN: `threat:drop`, `threat:compromised`,
+`threat:c2`) und `bergfried-threat-out` (ausgehend: `threat:c2`, `threat:drop`,
+`threat:malware`). Der Provider `threat` (os-bergfried-webfilter) liefert
+Adressen für pf und Domains (mit `sni`) für DNS und TLS/QUIC.
+
+## Ereignis-Log (lib/events.py) und Quarantäne (lib/quarantine.py)
+
+```
+cron jede Minute: configctl bergfried collect
+  Quellen (nur Neues seit dem letzten Lauf, Position pro Datei):
+    /var/log/filter/latest.log   filterlog, Label = Tabellenname -> Policy
+    Unbound duckdb               blockierte Anfragen mit Blocklist "Bergfried: …"
+    /var/log/suricata/eve.json   Alarme; SID ≥ 3e9 = TLS/QUIC-Schicht, sonst IPS
+    dpi_events.jsonl             Sperren von bergfried-dpid
+    /var/log/cicap/latest.log    "VIRUS DETECTED: …" von c-icap
+  + Benutzer aus identity/sessions.json
+  -> Quarantäne (Auslöser prüfen, Tabelle bergfried_quarantine, pfctl -k)
+  -> events.db (SQLite, Aufbewahrung), syslog "bergfried" (key=value)
+```
+
+Alle Bergfried-Filterregeln tragen ihren Tabellennamen als pf-Label
+(`registerFilterRule` mit `label`), so ordnet der Collector Log-Zeilen
+eindeutig zu; feste Labels: `bergfried_enf_dot/doh/quic`, `bergfried_tls_quic`,
+`bergfried_quarantine`. Die GUI liest `events.db` direkt (PHP SQLite3,
+nur lesend).
+
+Quarantäne: Regeln Priorität 147000 auf den gewählten Schnittstellen – DNS zur
+Firewall erlaubt, alles andere von `<bergfried_quarantine>` blockiert.
+Nur Adressen aus den Netzen dieser Schnittstellen, nie Adressen der Firewall
+oder Ausnahmen.
+
+## Selbsttest (lib/selftest.py)
+
+Vergleicht Erzeugtes mit dem Laufenden: `pf_rules.json` gegen `pfctl -sT/-sr`,
+`enforce.json` gegen `pfctl -sn`, `dns_policies.json` gegen die
+Unbound-Blockliste, Prozesse (unbound, suricata, bergfried-dpid, squid,
+dnsdist), Listen-Metadaten, Alter des Collectors, Cron, Agenten.
 
 ## Benutzer und Gruppen (lib/sources, os-bergfried-identity)
 

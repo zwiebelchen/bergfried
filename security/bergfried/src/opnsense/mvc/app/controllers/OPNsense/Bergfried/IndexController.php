@@ -41,6 +41,7 @@ class IndexController extends \OPNsense\Base\IndexController
         $this->view->formSettings = $this->getForm('settings');
         $this->view->formAdblock = $this->getForm('adblock');
         $this->view->formEnforce = $this->getForm('enforce');
+        $this->view->formThreat = $this->getForm('threat');
         $this->view->pick('OPNsense/Bergfried/index');
     }
 }

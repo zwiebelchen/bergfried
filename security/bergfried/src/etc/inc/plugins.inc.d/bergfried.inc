@@ -136,15 +136,15 @@ function bergfried_enforce_firewall($fw)
         }
         $blocks = [];
         if (!empty($rules['block_dot'])) {
-            $blocks[] = ['to' => '(self)', 'to_not' => true, 'port' => '853', 'proto' => 'tcp/udp',
+            $blocks[] = ['label' => 'bergfried_enf_dot', 'to' => '(self)', 'to_not' => true, 'port' => '853', 'proto' => 'tcp/udp',
                 'descr' => 'Bergfried DNS enforcement: block DNS over TLS/QUIC'];
         }
         if ($doh) {
-            $blocks[] = ['to' => '<' . $rules['doh_table'] . '>', 'to_not' => false, 'port' => '443',
+            $blocks[] = ['label' => 'bergfried_enf_doh', 'to' => '<' . $rules['doh_table'] . '>', 'to_not' => false, 'port' => '443',
                 'proto' => 'tcp/udp', 'descr' => 'Bergfried DNS enforcement: block DNS over HTTPS servers'];
         }
         if (!empty($rules['block_quic'])) {
-            $blocks[] = ['to' => '(self)', 'to_not' => true, 'port' => '443', 'proto' => 'udp',
+            $blocks[] = ['label' => 'bergfried_enf_quic', 'to' => '(self)', 'to_not' => true, 'port' => '443', 'proto' => 'udp',
                 'descr' => 'Bergfried DNS enforcement: block QUIC'];
         }
         foreach ($blocks as $block) {
@@ -163,15 +163,52 @@ function bergfried_enforce_firewall($fw)
                 'to_not' => $block['to_not'],
                 'to_port' => $block['port'],
                 'descr' => $block['descr'],
+                'label' => $block['label'],
                 '#ref' => $ref,
             ], null, 'bergfried');
         }
     }
 }
 
+/**
+ * quarantine: hosts isolated by the event log (lib/quarantine.py)
+ * @param \OPNsense\Firewall\Plugin $fw
+ */
+function bergfried_quarantine_firewall($fw)
+{
+    $cnf = \OPNsense\Core\Config::getInstance()->object();
+    if (!isset($cnf->OPNsense->Bergfried->quarantine) || (string)$cnf->OPNsense->Bergfried->general->enabled != '1') {
+        return;
+    }
+    $q = $cnf->OPNsense->Bergfried->quarantine;
+    if ((string)$q->enabled != '1' || (string)$q->interfaces === '') {
+        return;
+    }
+    $file = '/var/db/bergfried/quarantine.txt';
+    if (!is_file($file)) {
+        @touch($file);
+    }
+    $fw->registerTable('bergfried_quarantine', true, $file);
+    foreach (explode(',', (string)$q->interfaces) as $intf) {
+        /* DNS to the firewall still works, so the user sees what happens instead of a dead network */
+        $fw->registerFilterRule(147000, [
+            'type' => 'pass', 'interface' => $intf, 'ipprotocol' => 'inet46', 'protocol' => 'tcp/udp',
+            'direction' => 'in', 'quick' => true, 'from' => '<bergfried_quarantine>', 'to' => '(self)',
+            'to_port' => '53', 'descr' => 'Bergfried quarantine: DNS', 'label' => 'bergfried_quarantine_dns',
+            '#ref' => 'ui/bergfried/#threat',
+        ], null, 'bergfried');
+        $fw->registerFilterRule(147001, [
+            'type' => 'block', 'interface' => $intf, 'ipprotocol' => 'inet46', 'direction' => 'in',
+            'quick' => true, 'log' => true, 'from' => '<bergfried_quarantine>', 'to' => 'any',
+            'descr' => 'Bergfried quarantine', 'label' => 'bergfried_quarantine', '#ref' => 'ui/bergfried/#threat',
+        ], null, 'bergfried');
+    }
+}
+
 function bergfried_firewall($fw)
 {
     bergfried_enforce_firewall($fw);
+    bergfried_quarantine_firewall($fw);
     $filename = '/var/db/bergfried/pf_rules.json';
     if (!is_file($filename)) {
         return;
@@ -206,7 +243,8 @@ function bergfried_firewall($fw)
         }
         @file_put_contents($item['pf_file'], implode("\n", $entries) . "\n");
         $fw->registerTable($item['table'], true, $item['pf_file']);
-        $fw->registerFilterRule($priority, $item['rule'], null, 'bergfried');
+        /* the table name as label: the event log maps log lines back to the policy */
+        $fw->registerFilterRule($priority, array_merge($item['rule'], ['label' => $item['table']]), null, 'bergfried');
     }
 }
 
@@ -217,6 +255,8 @@ function bergfried_cron()
 {
     $jobs = [];
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried update', '17'];
+    /* event log and quarantine */
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried collect', '*'];
     if (bergfried_has_schedule()) {
         /* same times as OPNsense uses for scheduled firewall rules */
         $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried schedule', '1,16,31,46'];

@@ -33,11 +33,16 @@
       apply    render, compile and reload everything (after a HA sync)
       schedule apply when a policy schedule started or ended (cron)
       identity users logged on or off: update the policies with users and groups
+      collect  event log and quarantine (cron, every minute)
+      quarantine        list quarantined hosts (JSON)
+      release <address> end a quarantine
+      selftest          check that everything generated is active (JSON)
 """
 import json
 import os
 import subprocess
 import sys
+import syslog
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -46,6 +51,11 @@ from lib.compiler import compile_policy  # noqa: E402
 from lib.config import load_policy  # noqa: E402
 from lib.report import dns_report, dpi_report, pf_report  # noqa: E402
 from lib.schedule import is_active  # noqa: E402
+from lib.events import Collector, EventStore, label_map, load_users, to_syslog  # noqa: E402
+from lib.quarantine import Quarantine  # noqa: E402
+from lib.backends.dns import NetworkResolver  # noqa: E402
+
+EVENTS_DB = os.path.join(STATE_DIR, 'events.db')
 
 CONFIGCTL = '/usr/local/sbin/configctl'
 
@@ -98,6 +108,40 @@ def apply_identity():
     return status
 
 
+def make_quarantine(policy, pfctl='/sbin/pfctl'):
+    """ clients of the quarantine interfaces, never the firewall itself """
+    settings = dict(policy['quarantine'], enabled=policy['enabled'] and policy['quarantine']['enabled'])
+    resolver = NetworkResolver(policy.get('interfaces'))
+    local = []
+    for name in settings['interfaces']:
+        local.extend(resolver.resolve(name) or [])
+    own = []
+    for name in (policy.get('interfaces') or {}):
+        own.extend(resolver.resolve(name + 'ip') or [])
+    exclude = own
+    for value in settings['exclude']:
+        exclude.extend(resolver.resolve(value) or [])
+    return Quarantine(STATE_DIR, dict(settings, exclude=[]), local_networks=local, exclude=exclude, pfctl=pfctl)
+
+
+def collect(policy, write_syslog=True):
+    collector = Collector(STATE_DIR, policy, label_map(STATE_DIR), load_users())
+    events = collector.collect(include_pass=policy['logging']['pass'])
+    events.extend(make_quarantine(policy).process(events))
+    store = EventStore(EVENTS_DB)
+    try:
+        store.add(events)
+        store.purge(policy['logging']['retention'])
+    finally:
+        store.close()
+    collector.save()
+    if write_syslog and policy['logging']['syslog'] and events:
+        syslog.openlog('bergfried', syslog.LOG_PID, syslog.LOG_LOCAL4)
+        for event in events:
+            syslog.syslog(syslog.LOG_NOTICE if event['action'] != 'alert' else syslog.LOG_WARNING, to_syslog(event))
+    return events
+
+
 def apply(render=True):
     """ same steps as Apply in the GUI (Api/ServiceController) """
     if render:
@@ -145,7 +189,18 @@ def report(hours):
         'policies': policies,
         'dns': dns_report(hours),
         'dpi': dpi_report(os.path.join(STATE_DIR, 'dpi_stats.json')),
+        'events': events_summary(hours),
     }
+
+
+def events_summary(hours):
+    if not os.path.isfile(EVENTS_DB):
+        return {'available': False}
+    store = EventStore(EVENTS_DB)
+    try:
+        return dict(store.summary(hours), available=True)
+    finally:
+        store.close()
 
 
 def main(argv):
@@ -189,6 +244,26 @@ def main(argv):
             print('ERROR %s' % exc)
             return 1
         print('OK %d policies with users' % len([x for x in status['policies'].values() if 'users' in x]))
+        return 0
+    if command == 'collect':
+        events = collect(load_policy(POLICY_FILE))
+        print('OK %d events' % len(events))
+        return 0
+    if command == 'quarantine':
+        print(json.dumps(make_quarantine(load_policy(POLICY_FILE), pfctl=None).hosts))
+        return 0
+    if command == 'release' and len(argv) > 2:
+        event = make_quarantine(load_policy(POLICY_FILE)).release(argv[2])
+        if event:
+            store = EventStore(EVENTS_DB)
+            store.add([dict({f: None for f in ('policy_uuid', 'policy', 'user', 'dst', 'dport', 'proto',
+                                                'severity')}, **event)])
+            store.close()
+        print(json.dumps({'released': event is not None}))
+        return 0
+    if command == 'selftest':
+        from lib.selftest import SelfTest
+        print(json.dumps(SelfTest(load_policy(POLICY_FILE), STATE_DIR).run_all()))
         return 0
     if command == 'report':
         try:

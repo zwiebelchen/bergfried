@@ -42,14 +42,17 @@ CONFIG = """
       <interfaces>lan</interfaces><port>3128</port><sslbumpport>3129</sslbumpport>
       <sslbump>1</sslbump><sslurlonly>0</sslurlonly><transparentMode>1</transparentMode>
       <sslcertificate>abc123</sslcertificate>
+      <icap><enable>1</enable><ResponseURL>icap://[::1]:1344/avscan</ResponseURL></icap>
     </forward>
   </proxy>
+  <cicap><general><enabled>1</enabled></general><antivirus><enable_clamav>1</enable_clamav></antivirus></cicap>
+  <clamav><general><enabled>1</enabled></general></clamav>
   <BergfriedTls>
     <enabled>1</enabled><legal_ack>1</legal_ack><interfaces>lan</interfaces>
     <sources></sources><exclude_sources>192.168.40.10,192.168.40.128/28</exclude_sources>
     <bypass_categories>bank</bypass_categories><bypass_pinned>1</bypass_pinned>
     <bypass_domains>example-health.de,*.intranet.example,sub.example-health.de</bypass_domains>
-    <http>1</http><block_quic>1</block_quic>
+    <http>1</http><block_quic>1</block_quic><block_filetypes>executables,macros</block_filetypes>
   </BergfriedTls>
 </OPNsense>
 </opnsense>
@@ -79,6 +82,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(tls, 'STATE_DIR', str(tmp_path / 'state'))
     monkeypatch.setattr(tls, 'ACL_FILE', str(tmp_path / 'bergfried_nobump.acl'))
     monkeypatch.setattr(tls, 'DATA_DIR', os.path.join(TLS, 'data', 'bergfried', 'tls'))
+    monkeypatch.setattr(tls, 'SQUID_DIR', str(tmp_path / 'squid'))
     bank = tmp_path / 'bank.txt'
     bank.write_text('mybank.de\nonline.mybank.de\nsparkasse.de\n')
 
@@ -166,7 +170,7 @@ def _certgen():
 @pytest.mark.skipif(not shutil.which('squid') or not shutil.which('openssl') or not shutil.which('curl')
                     or not _certgen(), reason='squid with SSL bump, openssl or curl missing')
 def test_squid_splices_listed_sites(tmp_path):
-    """ same ssl_bump rules as os-squid, Bergfried ACL included afterwards """
+    """ same order as os-squid: ssl_bump rules, the Bergfried include (pre-auth), then http_access """
     # Squid started as root switches to its own user, which needs access
     d = pathlib.Path(tempfile.mkdtemp(prefix='bergfried-squid-'))
     run = lambda *args: subprocess.run(args, check=True, capture_output=True)  # noqa: E731
@@ -180,8 +184,15 @@ def test_squid_splices_listed_sites(tmp_path):
     (d / 'hosts').write_text('127.0.0.1 bank.example news.example\n')
     (d / 'own.acl').write_text('# os-squid list\n')
     (d / 'bergfried.acl').write_text('# Bergfried\n.bank.example\n')
-    (d / 'include.conf').write_text(render(tmp_path, CONFIG, 'squid.conf').replace(
-        '/usr/local/etc/squid/bergfried_nobump.acl', str(d / 'bergfried.acl')))
+    (d / 'src.acl').write_text('127.0.0.0/8\n')
+    regex, mimes = tls.file_type_lists({'block_filetypes': ['executables']})
+    (d / 'filetypes.acl').write_text('\n'.join(regex) + '\n')
+    (d / 'mimetypes.acl').write_text('\n'.join(mimes) + '\n')
+    (d / 'include.conf').write_text(render(tmp_path, CONFIG, 'squid.conf')
+                                    .replace('/usr/local/etc/squid/bergfried_nobump.acl', str(d / 'bergfried.acl'))
+                                    .replace('/usr/local/etc/squid/bergfried_src.acl', str(d / 'src.acl'))
+                                    .replace('/usr/local/etc/squid/bergfried_filetypes.acl', str(d / 'filetypes.acl'))
+                                    .replace('/usr/local/etc/squid/bergfried_mimetypes.acl', str(d / 'mimetypes.acl')))
     proxy_port, origin_port = _free_port(), _free_port()
     certgen = _certgen()
     run(certgen, '-c', '-s', str(d / 'ssl_db'), '-M', '4MB')
@@ -200,9 +211,9 @@ ssl_bump stare bump_step2
 ssl_bump bump bump_step3
 sslproxy_cert_error allow all
 tls_outgoing_options flags=DONT_VERIFY_PEER
+include {d}/include.conf
 http_access allow localhost
 http_access deny all
-include {d}/include.conf
 hosts_file {d}/hosts
 pid_filename {d}/squid.pid
 cache_log {d}/cache.log
@@ -237,6 +248,14 @@ coredump_dir {d}
         log = (d / 'cache.log').read_text() if (d / 'cache.log').exists() else ''
         assert 'CN=origin' in issuers.get('bank.example', ''), (issuers, log[-2000:])   # passed through
         assert 'Bergfried Test CA' in issuers.get('news.example', ''), issuers   # decrypted
+        # decrypted: a program download is refused, a normal page is not
+        codes = {}
+        for path in ('/setup.exe', '/index.html'):
+            codes[path] = subprocess.run(['curl', '-s', '-k', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '5',
+                                          '-x', 'http://127.0.0.1:%d' % proxy_port,
+                                          'https://news.example:%d%s' % (origin_port, path)],
+                                         capture_output=True, text=True).stdout
+        assert codes == {'/setup.exe': '403', '/index.html': '200'}, codes
     finally:
         squid.terminate()
         origin.terminate()
@@ -246,3 +265,23 @@ coredump_dir {d}
             squid.kill()
         origin.wait(timeout=5)
         shutil.rmtree(d, ignore_errors=True)
+
+
+def test_file_types_and_malware_scan(env):
+    run, tmp_path = env
+    status = run()
+    assert status['malware_scan'] and status['blocked_types'] > 20
+    regex = (tmp_path / 'squid' / 'bergfried_filetypes.acl').read_text().split()
+    import re
+    assert any(re.search(x, '/download/setup.exe?id=1') for x in regex)
+    assert any(re.search(x, '/Rechnung.docm') for x in regex)
+    assert not any(re.search(x, '/index.html') for x in regex)
+    assert (tmp_path / 'squid' / 'bergfried_src.acl').read_text().split() == ['192.168.40.0/24']
+    assert '^application/x-msdownload$' in (tmp_path / 'squid' / 'bergfried_mimetypes.acl').read_text().split()
+    include = render(tmp_path, CONFIG, 'squid.conf')
+    assert 'http_access deny bergfried_tls_src bergfried_filetypes' in include
+    # without c-icap: hints instead
+    start = CONFIG.index('<cicap>')
+    xml = CONFIG[:start] + CONFIG[CONFIG.index('</clamav>') + len('</clamav>'):]
+    status = run(xml)
+    assert not status['malware_scan'] and any('os-c-icap' in x for x in status['notes'])

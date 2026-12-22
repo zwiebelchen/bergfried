@@ -26,11 +26,11 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter-Reiter, DNS-Erzwingung, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget | 0.11 |
-| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`) | 0.2 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget | 0.12 |
+| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI | 0.2 |
-| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`) | 0.2 |
-| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump) | 0.2 |
+| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`) | 0.3 |
+| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.3 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory nach dem Vorbild von FortiGate FSSO | 0.1 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT, DoH (auch HTTP/3) und DoQ für Clients über dnsdist vor Unbound; Filter für HTTPS-Records (ECH) | 0.3 |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Widget „Access map“; liefert `country:` für Bergfried, läuft auch allein | 1.1 |
@@ -49,7 +49,7 @@ Selektoren haben die Form `<prefix>:<key>` und lassen sich frei mischen:
 |---|---|---|
 | `custom:` | os-bergfried | eigene Objekte aus Netzen und Domains |
 | `country:` | os-geoblock | `country:CN` |
-| `category:`, `ads:`, `bypass:` | os-bergfried-webfilter | `category:gambling`, `ads:multi`, `bypass:doh` |
+| `category:`, `ads:`, `bypass:`, `threat:` | os-bergfried-webfilter | `category:gambling`, `ads:multi`, `bypass:doh`, `threat:c2` |
 | `app:` | os-bergfried-appcontrol | `app:tiktok` |
 | `dpi:`, `dpicat:` | os-bergfried-dpi | `dpi:bittorrent`, `dpicat:vpn` |
 
@@ -61,7 +61,7 @@ nicht durchgesetzt werden kann. Eigene Netze und Gateways werden nie
 gesperrt („Protect own networks“).
 
 Weitere Reiter: *Applications* (Kacheln), *Ad blocking*, *DNS enforcement*,
-*Objects*, *Settings*. Das **Dashboard** (*Reporting ▸ Bergfried*) zeigt
+*Threat protection*, *Objects*, *Settings* (mit Selbsttest). Das **Dashboard** (*Reporting ▸ Bergfried*) zeigt
 blockierte und erlaubte DNS-Anfragen, Top-Domains und -Clients, Treffer pro
 Policy, erkannte Protokolle und eine Länderkarte.
 
@@ -81,6 +81,50 @@ höchstens alle 24 Stunden.
 aus den Domainlisten von v2fly, gesperrt per DNS und – mit eingeschalteter
 TLS/QUIC-Schicht – anhand des Servernamens in Suricata, auch wenn ein Gerät
 einen anderen DNS-Server nutzt.
+
+### Bedrohungsschutz und Quarantäne (Reiter „Threat protection“)
+
+Wie IP-Reputation und Botnetz-Sperre einer FortiGate, mit freien Listen ohne
+Account (os-bergfried-webfilter, täglich aktualisiert):
+
+| Liste | Inhalt | Richtung |
+|---|---|---|
+| abuse.ch Feodo Tracker (CC0) | Steuerserver von Botnetzen | ein- und ausgehend |
+| The Spamhaus Project, DROP | gekaperte und kriminelle Netze | ein- und ausgehend |
+| Emerging Threats, compromised IPs (ET Open) | angreifende, kompromittierte Hosts | eingehend |
+| HaGeZi Threat Intelligence Feeds (GPL-3.0) | Malware-, Phishing- und Betrugs-Domains | ausgehend (DNS, TLS/QUIC) |
+
+URLhaus und ThreatFox von abuse.ch brauchen seit 2025 einen Account und
+fehlen deshalb. Die Listen stehen auch als `threat:`-Selektoren für eigene
+Policies bereit.
+
+Die **Quarantäne** isoliert einen Client automatisch, wenn ein Ereignis auf
+eine Infektion hinweist (Kontakt zu einem Botnetz-Server oder einer
+Malware-Domain, IPS-Alarm der Stufe 1, Malware im Download, optional
+DPI-Treffer) – wie eine „Automation Stitch“ der FortiGate. Der Client
+erreicht dann nur noch das DNS der Firewall, offene Verbindungen werden
+getrennt; nach der eingestellten Zeit oder per Klick ist er wieder frei.
+Die Firewall selbst und Ausnahmen werden nie isoliert.
+
+### Ereignis-Log und Berichte
+
+*Firewall ▸ Bergfried ▸ Events* sammelt jede Minute alles, was Bergfried
+blockiert oder meldet, an einer Stelle: pf-Treffer, DNS-Sperren,
+Servernamen (TLS/QUIC), IPS-Alarme, DPI, Malware-Funde (c-icap) und
+Quarantänen – jeweils mit Benutzer (os-bergfried-identity) und Policy.
+Suche, Filter nach Schicht und Aktion, CSV-Export, Aufbewahrung einstellbar
+(Standard 30 Tage). Das Dashboard zeigt eine Zusammenfassung (Schichten, Top-
+Benutzer, Top-Quellen, Bedrohungen). Jedes Ereignis geht zusätzlich als
+`key=value`-Zeile ins OPNsense-Log „bergfried“ und lässt sich unter *System ▸
+Settings ▸ Logging ▸ Remote* an ein SIEM weiterleiten.
+
+### Selbsttest
+
+*Settings ▸ Run self test* (oder `configctl bergfried selftest`) prüft auf
+der echten Firewall, ob alles Erzeugte aktiv ist: pf-Regeln und Tabellen,
+NAT der DNS-Erzwingung, Bergfried-Policies in der Unbound-Blockliste,
+Suricata, DPI-Daemon, Squid, dnsdist, Listen-Downloads, Ereignis-Log, Cron,
+Quarantäne und die Agenten auf den Domänencontrollern.
 
 ### DNS erzwingen (Reiter „DNS enforcement“)
 
@@ -127,6 +171,12 @@ seinem SSL-Bump und seiner CA. Bergfried legt fest:
   von os-squid (die CI prüft das mit einem echten Squid);
 * **wie Clients der CA vertrauen**: Download und Anleitung pro System.
 
+Zusätzlich lassen sich Downloads nach Dateityp sperren (Programme, Skripte,
+Office-Makros, Disk-Images, Archive – nach Dateiname und gemeldetem Typ), und
+die Seite zeigt, ob die Malware-Prüfung aller Downloads über os-c-icap und
+os-clamav (ICAP im Squid) eingerichtet ist. Die CI prüft mit einem echten
+Squid, dass eine `.exe` in einer entschlüsselten Verbindung abgewiesen wird.
+
 Entschlüsseln ist rechtlich heikel (Fernmeldegeheimnis bei erlaubter
 Privatnutzung, Mitbestimmung des Betriebsrats, DSGVO). Die Hinweise stehen
 auf der Einstellungsseite und müssen bestätigt werden.
@@ -170,21 +220,16 @@ danach vollständig an.
 
 ## Was noch fehlt
 
-Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate), grob nach
-Priorität:
+Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
 
-1. **Test auf echter Hardware** für TLS-Inspection, DPI, DNS-Erzwingung und
-   Identity, der DC-Agent unter Windows.
-2. **Bedrohungsdaten** (`threat:`): Botnetz-Server und Malware-Adressen aus
-   freien Listen (abuse.ch, Spamhaus DROP), optional CrowdSec.
-3. **Logs und Reports**: gemeinsames Protokoll mit Benutzer, App und Policy,
-   Suche, Berichte, Weitergabe an ein SIEM.
-4. **Malware-Prüfung** von Downloads (ClamAV über ICAP) und Dateityp-Sperren
-   pro Policy.
-5. **Quarantäne-Automatik**: auffällige Hosts automatisch isolieren.
-6. **IPS-Profil pro Policy**, **Routing nach App** (SD-WAN), Traffic-Shaping
+1. **Test auf echter Hardware**: Ab TLS-Inspection ist nichts auf einer
+   echten OPNsense gelaufen; der Selbsttest hilft dabei. Der DC-Agent ist
+   unter Windows ungetestet.
+2. **IPS-Profil pro Policy**, **Routing nach App** (SD-WAN), Traffic-Shaping
    pro App und Benutzer.
-7. Identity: Terminalserver, Prüfung der Arbeitsstation.
+3. **Berichte per Mail** (täglich, wöchentlich) und gespeicherte Suchen.
+4. Identity: Terminalserver, Prüfung der Arbeitsstation, Agentless-Modus.
+5. Sandbox für unbekannte Dateien (z. B. CAPEv2), Geräteerkennung.
 
 Grenzen, die bleiben: Qualität und Aktualität der Signaturen (Community-Listen
 statt gepflegter Herstellerdaten) und Leistung ohne Spezial-Hardware.
@@ -236,4 +281,7 @@ Die CI tut all das bei jedem Push.
 
 BSD-2-Clause, siehe [LICENSE](LICENSE). Mitgelieferte Daten und Bibliotheken
 behalten ihre Lizenz: UT1 (CC BY-SA 4.0), HaGeZi und DoH-IP-blocklists
-(GPL-3.0), v2fly (MIT), nDPI (LGPL-3.0, Lizenztext im Paket os-bergfried-dpi).
+(GPL-3.0), v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats
+(ET Open), nDPI (LGPL-3.0, Lizenztext im Paket os-bergfried-dpi). Die DROP-Liste
+stammt von The Spamhaus Project und ist frei nutzbar; jede Firewall lädt sie
+selbst und höchstens einmal am Tag.

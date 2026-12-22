@@ -1,0 +1,109 @@
+"""
+    Copyright (c) 2026 The Bergfried Project
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+    THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+    INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+    AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+    OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+    SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+    INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+    ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+    POSSIBILITY OF SUCH DAMAGE.
+
+    Bergfried provider "threat": known attackers, botnet servers and
+    malware, from free lists that need no account:
+
+      threat:c2           botnet command and control servers
+                          (abuse.ch Feodo Tracker, recommended list, CC0)
+      threat:drop         hijacked and criminal networks
+                          (The Spamhaus Project, DROP list, free for any use)
+      threat:compromised  compromised hosts seen attacking
+                          (Emerging Threats, ET Open)
+      threat:malware      malware, phishing and scam domains
+                          (HaGeZi Threat Intelligence Feeds, GPL-3.0)
+
+    Every list is downloaded at most once per 24 hours by each firewall.
+"""
+import json
+import os
+
+from . import BaseProvider, Resolution
+from .webfilter_lists import ListStore, parse_plain, used_keys
+
+PREFIX = 'threat'
+CATALOG = '/usr/local/opnsense/data/bergfried/catalog/threat.json'
+SOURCES = {
+    'c2': [('ip', 'https://feodotracker.abuse.ch/downloads/ipblocklist_recommended.txt')],
+    'drop': [('ip', 'https://www.spamhaus.org/drop/drop_v4.json'),
+             ('ip', 'https://www.spamhaus.org/drop/drop_v6.json')],
+    'compromised': [('ip', 'https://rules.emergingthreats.net/blockrules/compromised-ips.txt')],
+    'malware': [('domain', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif-onlydomains.txt')],
+}
+
+
+def parse_any(payload):
+    """ plain lists (one entry per line, # comments) and Spamhaus JSON lines {"cidr": ...} """
+    for line in payload.decode('utf-8', 'replace').split('\n'):
+        line = line.strip()
+        if line.startswith('{'):
+            try:
+                yield str(json.loads(line).get('cidr') or '')
+            except ValueError:
+                continue
+        else:
+            yield line.split('#')[0].split(';')[0].strip()
+
+
+class Provider(BaseProvider):
+    def __init__(self, policy, state_dir):
+        super().__init__(policy, state_dir)
+        self.store = ListStore(state_dir, PREFIX)
+        catalog = os.environ.get('BERGFRIED_CATALOG_THREAT', CATALOG)
+        with open(catalog) as handle:
+            self.known = set(json.load(handle)['items'])
+
+    @staticmethod
+    def _names(key):
+        return ['%s%s' % (key, '' if i == 0 else i + 1) for i in range(len(SOURCES[key]))]
+
+    def _refresh(self, key):
+        changed = False
+        for name, (kind, url) in zip(self._names(key), SOURCES[key]):
+            changed = self.store.refresh(name, url, parse_any, kind=kind) or changed
+        return changed
+
+    def resolve(self, key):
+        if key not in self.known or key not in SOURCES:
+            return None
+        if not all(self.store.available(x) for x in self._names(key)):
+            self._refresh(key)
+        result = Resolution()
+        for name, (kind, url) in zip(self._names(key), SOURCES[key]):
+            if not self.store.available(name):
+                result.warnings.append('list %s not downloaded yet (%s)' % (
+                    name, self.store.meta(name).get('error') or 'retry later'))
+            elif kind == 'ip':
+                with open(self.store.path(name)) as handle:
+                    result.networks.update(x.strip() for x in handle if x.strip())
+            else:
+                result.domain_files.append(dict(self.store.domain_file(name), sni=True))
+        return result
+
+    def update(self):
+        changed = False
+        for key in sorted(used_keys(self.policy, PREFIX) & self.known):
+            changed = self._refresh(key) or changed
+        return changed
