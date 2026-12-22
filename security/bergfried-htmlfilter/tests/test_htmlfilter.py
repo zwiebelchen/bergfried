@@ -692,7 +692,8 @@ def test_real_rules_for_decrypted_traffic(tmp_path):
         lines += ips.render(rule, 0, '[192.168.1.0/24]', 'alert', helper=True)
     used, blocking = inspection.convert(lines)
     (tmp_path / 'inspection.rules').write_text('\n'.join(used) + '\n')
-    (tmp_path / 'suricata.yaml').write_text(inspection.Backend(str(tmp_path)).config(suricata='/etc/suricata'))
+    config = inspection.Backend(str(tmp_path)).config(suricata='/etc/suricata')
+    (tmp_path / 'suricata.yaml').write_text(config.replace('- console:\n        enabled: no', '- console:\n        enabled: yes'))
     before = time.time()
     result = subprocess.run(['suricata', '-T', '-v', '-c', str(tmp_path / 'suricata.yaml'), '-l', str(tmp_path)],
                             capture_output=True, text=True)
