@@ -50,3 +50,15 @@ def test_missing_plugins_do_not_open_the_error_dialog():
     assert len(calls) == PAGE.count('$.ajax(') == 2
     assert all('global: false' in x for x in calls)
     assert 'ajaxGet(' not in PAGE and 'ajaxCall(' not in PAGE
+
+
+def test_missing_plugins_can_be_installed():
+    block = re.search(r"const plugins = \{(.*?)\n        \};", PAGE, re.S).group(1)
+    packages = dict(re.findall(r"(\w+): \['(os-[a-z-]+)'", block))
+    assert len(packages) == 10
+    for name, package in packages.items():
+        assert os.path.isfile(os.path.join(SECURITY, package[3:], 'Makefile')), package
+        controller = os.path.join(SECURITY, package[3:], 'src', 'opnsense', 'mvc', 'app', 'controllers', 'OPNsense', 'Bergfried',
+                                  'Api', '%sController.php' % name.capitalize())
+        # without an address of their own: seen in other answers
+        assert os.path.isfile(controller) or name in ('webfilter', 'appcontrol', 'geoblock'), name

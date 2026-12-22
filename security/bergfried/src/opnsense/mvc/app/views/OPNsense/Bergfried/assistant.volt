@@ -65,6 +65,20 @@
             apps: "{{ lang._('Applications') }}", extras: "{{ lang._('Web and attacks') }}", users: "{{ lang._('Users') }}",
             countries: "{{ lang._('Countries') }}", encdns: "{{ lang._('Encrypted DNS') }}", misp: 'MISP', summary: "{{ lang._('Start') }}"
         };
+        /* pages of plugins that can be installed later: package, name */
+        const plugins = {
+            webfilter: ['os-bergfried-webfilter', "{{ lang._('Ad blocking and web categories') }}"],
+            appcontrol: ['os-bergfried-appcontrol', "{{ lang._('Applications') }}"],
+            geoblock: ['os-geoblock', "{{ lang._('Countries') }}"],
+            tls: ['os-bergfried-tls', "{{ lang._('TLS inspection') }}"],
+            htmlfilter: ['os-bergfried-htmlfilter', "{{ lang._('HTML filter') }}"],
+            yara: ['os-bergfried-yara', 'YARA'],
+            dpi: ['os-bergfried-dpi', "{{ lang._('Deep packet inspection') }}"],
+            identity: ['os-bergfried-identity', "{{ lang._('Users') }}"],
+            misp: ['os-bergfried-misp', 'MISP'],
+            encdns: ['os-bergfried-encdns', "{{ lang._('Encrypted DNS') }}"]
+        };
+        let absent = [];
         let topic = '';
         let pages = [];
         let current = 0;
@@ -73,7 +87,7 @@
             /* not global: a missing plugin is no reason for the error dialog of OPNsense */
             url: url, type: data === undefined ? 'GET' : 'POST', dataType: 'json', timeout: 900000, global: false,
             contentType: 'application/json', data: data === undefined ? undefined : JSON.stringify(data)
-        }).done(resolve).fail(xhr => reject(new Error((xhr.responseJSON || {}).errorMessage || xhr.statusText || 'error'))));
+        }).done(resolve).fail(xhr => reject(Object.assign(new Error((xhr.responseJSON || {}).errorMessage || xhr.statusText || 'error'), {status: xhr.status}))));
         /* model APIs answer with "saved" or a list of messages */
         const store = (url, data) => call(url, data).then(function (answer) {
             if (answer.result !== 'saved') {
@@ -93,7 +107,13 @@
         }
 
         function load() {
-            const get = (url, use, data) => call(url, data).then(use).catch(() => {});
+            absent = [];
+            const get = (url, use, data) => call(url, data).then(use).catch(function (error) {
+                const plugin = url.split('/')[3];
+                if (error.status === 404 && plugins[plugin] && !absent.includes(plugin)) {
+                    absent.push(plugin);
+                }
+            });
             return Promise.all([
                 call('/api/bergfried/settings/get').then(x => { have.settings = x.bergfried; }),
                 get('/api/bergfried/adblock/get', x => { have.adblock = x.adblock; }),
@@ -125,6 +145,18 @@
             const s = have.settings;
             const badge = {on: ['success', "{{ lang._('active') }}"], off: ['default', "{{ lang._('not set up') }}"], missing: ['warning', "{{ lang._('plugin missing') }}"]};
             const state = (model, active) => !model ? 'missing' : active ? 'on' : 'off';
+            if (have.adblock && have.adblock.installed !== '1') {
+                absent.push('webfilter');
+            }
+            if (!(have.apps || []).length) {
+                absent.push('appcontrol');
+            }
+            if (!Object.keys(have.countries || {}).length) {
+                absent.push('geoblock');
+            }
+            absent = Object.keys(plugins).filter(x => absent.includes(x));
+            $("#as_absent").toggle(absent.length > 0);
+            $("#as_absent_names").text(absent.map(x => plugins[x][1]).join(', '));
             const cards = [
                 ['basics', 'fa-shield', "{{ lang._('Basic protection') }}", s.general.enabled === '1' ? 'on' : 'off',
                  "{{ lang._('Start here: known attackers, advertisements, DNS, attacks, encrypted traffic. With recommended settings for home, company and strict protection.') }}"],
@@ -143,6 +175,43 @@
                 (x[3] === 'missing' ? ' disabled' : '') + '><span class="label label-' + badge[x[3]][0] + '">' + badge[x[3]][1] + '</span><i class="fa fa-fw ' + x[1] +
                 '"></i> <b>' + esc(x[2]) + '</b><small>' + esc(x[4]) + '</small></button>').join(''));
         }
+        /* the same call as on System: Firmware: Plugins, one after the other */
+        $("#as_install").click(async function () {
+            const note = text => $("#as_install_note").text(text);
+            const pause = time => new Promise(resolve => setTimeout(resolve, time));
+            $(this).prop('disabled', true).find('i').attr('class', 'fa fa-spinner fa-pulse fa-fw');
+            let log = '';
+            try {
+                for (const plugin of absent) {
+                    note("{{ lang._('Installing') }} " + plugins[plugin][1] + ' ...');
+                    const answer = await call('/api/core/firmware/install/' + plugins[plugin][0], {});
+                    if (answer.status !== 'ok') {
+                        throw new Error("{{ lang._('the installation could not be started') }}");
+                    }
+                    for (let i = 0; i < 450; i++) {
+                        await pause(2000);
+                        /* the web interface may be busy for a moment */
+                        const state = await call('/api/core/firmware/upgradestatus').catch(() => ({}));
+                        log = state.log || log;
+                        if (state.status === 'done' || state.status === 'reboot') {
+                            break;
+                        }
+                    }
+                }
+                const before = absent.length;
+                await load();
+                home();
+                if (absent.length) {
+                    const lines = log.split('\n').filter(x => x.trim() && !x.startsWith('***')).slice(-4).join(' / ');
+                    throw new Error((absent.length < before ? "{{ lang._('not all plugins could be installed') }}: " : "{{ lang._('the installation failed') }}: ") + lines);
+                }
+                /* new entries in the menu */
+                location.reload();
+            } catch (error) {
+                note(error.message);
+            }
+            $(this).prop('disabled', false).find('i').attr('class', 'fa fa-download fa-fw');
+        });
         $("#as_topics").on('click', 'button', function () {
             topic = $(this).data('topic');
             pages = topics[topic].concat('summary');
@@ -652,6 +721,11 @@
     <div id="as_home" style="display: none; padding: 15px 20px;">
         <h2 style="font-size: 20px; margin-top: 5px;">{{ lang._('What do you want to set up?') }}</h2>
         <p>{{ lang._('Every topic asks a few questions, shows what it will do and starts only when you say so. You can come back at any time.') }}</p>
+        <div id="as_absent" class="alert alert-warning" style="display: none;" role="alert">
+            <b>{{ lang._('Not installed') }}:</b> <span id="as_absent_names"></span>
+            <button type="button" class="btn btn-default btn-sm" id="as_install" style="margin-left: 10px;"><i class="fa fa-download fa-fw"></i> {{ lang._('Install now') }}</button>
+            <div id="as_install_note" style="margin-top: 5px;"></div>
+        </div>
         <div id="as_topics"></div>
     </div>
     <div id="as_body" style="display: none;">

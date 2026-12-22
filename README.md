@@ -64,7 +64,7 @@ Er lässt sich jederzeit wieder öffnen und kennt sechs Themen:
 | Encrypted DNS | DoT und DoH für die eigenen Geräte |
 | Threat data from MISP | eigener MISP-Server |
 
-Vor dem Start zeigt er, was er ändert. Alles lässt sich danach auf den einzelnen Seiten
+Fehlende Plugins nennt er und installiert sie auf Knopfdruck. Vor dem Start zeigt er, was er ändert. Alles lässt sich danach auf den einzelnen Seiten
 anpassen.
 
 ## Policies
