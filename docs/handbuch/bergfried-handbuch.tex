@@ -1,0 +1,804 @@
+% Bergfried – Handbuch
+% Übersetzen: xelatex bergfried-handbuch.tex (zweimal, für Inhaltsverzeichnis und Verweise)
+% Schriften: Fira Sans und DejaVu Sans Mono (frei, z. B. Pakete fonts-firacode/fonts-dejavu bzw. Google Fonts)
+\documentclass[a4paper,11pt,parskip=half,toc=listof,headings=normal]{scrreprt}
+
+\usepackage{amssymb}
+\usepackage{fontspec}
+\setmainfont{Fira Sans Light}[BoldFont={Fira Sans SemiBold},
+  ItalicFont={Fira Sans Light Italic}, BoldItalicFont={Fira Sans SemiBold Italic}]
+\setsansfont{Fira Sans Light}[BoldFont={Fira Sans SemiBold},
+  ItalicFont={Fira Sans Light Italic}, BoldItalicFont={Fira Sans SemiBold Italic}]
+\setmonofont{DejaVu Sans Mono}[Scale=0.84]
+\usepackage[ngerman]{babel}
+\usepackage[autostyle]{csquotes}
+\usepackage{microtype}
+\usepackage[margin=2.4cm,top=2.6cm,bottom=2.8cm]{geometry}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds}
+\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+\usepackage{scrlayer-scrpage}
+
+% ---------------------------------------------------------------- Farben
+\definecolor{burg}{HTML}{C2410C}      % Akzent (warmes Orange)
+\definecolor{burgdark}{HTML}{7C2D12}
+\definecolor{stein}{HTML}{334155}     % Schiefer für Überschriften
+\definecolor{steinhell}{HTML}{F1F5F9}
+\definecolor{rand}{HTML}{CBD5E1}
+\definecolor{gruen}{HTML}{15803D}
+\definecolor{gelb}{HTML}{B45309}
+\definecolor{rot}{HTML}{B91C1C}
+
+% ---------------------------------------------------------------- Überschriften
+\setkomafont{disposition}{\sffamily\bfseries\color{stein}}
+\setkomafont{chapter}{\Huge\sffamily\bfseries\color{stein}}
+\setkomafont{section}{\Large\sffamily\bfseries\color{stein}}
+\setkomafont{subsection}{\large\sffamily\bfseries\color{burgdark}}
+\setkomafont{chapterentry}{\sffamily\bfseries\color{stein}}
+\renewcommand*{\chapterformat}{%
+  \textcolor{burg}{\fontsize{44}{44}\selectfont\thechapter}\enskip}
+\RedeclareSectionCommand[beforeskip=-1sp,afterskip=1.6\baselineskip]{chapter}
+\RedeclareSectionCommand[beforeskip=1.4\baselineskip,afterskip=.5\baselineskip]{section}
+\RedeclareSectionCommand[beforeskip=1\baselineskip,afterskip=.3\baselineskip]{subsection}
+
+% ---------------------------------------------------------------- Kopf/Fuß
+\pagestyle{scrheadings}
+\clearpairofpagestyles
+\ihead{\small\color{stein}Bergfried – Handbuch}
+\ohead{\small\color{stein}\leftmark}
+\cfoot{\small\color{stein}\pagemark}
+\automark{chapter}
+\setkomafont{pageheadfoot}{\normalfont\sffamily}
+\KOMAoptions{headsepline=0.4pt}
+\addtokomafont{headsepline}{\color{rand}}
+
+% ---------------------------------------------------------------- Listen
+\setlist{itemsep=2pt,topsep=4pt}
+\setlist[itemize]{label=\textcolor{burg}{\small$\blacktriangleright$}}
+\setlist[enumerate]{label=\textcolor{burg}{\bfseries\arabic*.}}
+
+% ---------------------------------------------------------------- Befehle
+\newcommand{\menu}[1]{\textsf{\textbf{\color{stein}#1}}}
+\newcommand{\gt}{\,\textcolor{burg}{\small$\blacktriangleright$}\,\allowbreak}
+\newcommand{\pkg}[1]{\texttt{\color{burgdark}#1}}
+\newcommand{\btn}[1]{\tikz[baseline=(b.base)]\node[draw=burg,fill=burg!8,rounded corners=2pt,
+  inner xsep=4pt,inner ysep=1.5pt,font=\sffamily\small\bfseries\color{burgdark}](b){#1};}
+\newcommand{\feld}[1]{\enquote{\textsf{#1}}}
+
+% ---------------------------------------------------------------- Kästen
+\newtcolorbox{hinweis}[1][Hinweis]{enhanced,breakable,colback=steinhell,colframe=stein,
+  boxrule=0pt,leftrule=3pt,arc=0pt,outer arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
+  fonttitle=\sffamily\bfseries\color{stein},coltitle=stein,colbacktitle=steinhell,
+  title={#1},attach title to upper={\ \ }}
+\newtcolorbox{achtung}[1][Achtung]{enhanced,breakable,colback=burg!6,colframe=burg,
+  boxrule=0pt,leftrule=3pt,arc=0pt,outer arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
+  fonttitle=\sffamily\bfseries,coltitle=burgdark,colbacktitle=burg!6,
+  title={#1},attach title to upper={\ \ }}
+\newtcolorbox{pruefen}{enhanced,breakable,colback=gruen!5,colframe=gruen,
+  boxrule=0pt,leftrule=3pt,arc=0pt,outer arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
+  fonttitle=\sffamily\bfseries,coltitle=gruen!70!black,colbacktitle=gruen!5,
+  title={So prüfen Sie es},attach title to upper={\\[2pt]},before upper=\raggedright}
+
+% Steckbrief eines Plugins
+\newcommand{\sblabel}[1]{\textsf{\textbf{\textcolor{stein}{#1}}}}
+\newcommand{\steckbrief}[4]{%
+  \begin{tcolorbox}[enhanced,colback=white,colframe=rand,boxrule=.6pt,arc=2pt,
+    left=8pt,right=8pt,top=4pt,bottom=4pt]
+  \small\renewcommand{\arraystretch}{1.15}%
+  \begin{tabularx}{\linewidth}{@{}p{2.9cm}L@{}}
+  \sblabel{Paket} & \pkg{#1}\\
+  \sblabel{Menü} & #2\\
+  \sblabel{Voraussetzung} & #3\\
+  \sblabel{Gut für} & #4
+  \end{tabularx}
+  \end{tcolorbox}}
+
+% ---------------------------------------------------------------- Code
+\lstdefinestyle{shell}{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,
+  backgroundcolor=\color{steinhell},frame=leftline,framerule=2.5pt,rulecolor=\color{stein},
+  xleftmargin=10pt,framexleftmargin=6pt,aboveskip=6pt,belowskip=6pt,
+  breaklines=true,postbreak=\mbox{\textcolor{burg}{$\hookrightarrow$}\space},
+  literate={ä}{{\"a}}1 {ö}{{\"o}}1 {ü}{{\"u}}1 {Ä}{{\"A}}1 {Ö}{{\"O}}1 {Ü}{{\"U}}1 {ß}{{\ss}}1
+           {–}{{--}}1 {▸}{{$\blacktriangleright$}}1 {→}{{$\rightarrow$}}1}
+\lstset{style=shell}
+
+% ---------------------------------------------------------------- Tabellen
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\setlength{\emergencystretch}{2.5em}
+\hypersetup{pdftitle={Bergfried – Handbuch},pdfauthor={The Bergfried Project},
+  pdfsubject={Open-Source-NGFW-Plugins für OPNsense}}
+
+\begin{document}
+
+% ================================================================ Titelseite
+\begin{titlepage}
+\newgeometry{margin=0cm}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[stein] (current page.north west) rectangle ([yshift=-13.5cm]current page.north east);
+  \fill[burg] ([yshift=-13.5cm]current page.north west) rectangle ([yshift=-14.0cm]current page.north east);
+  % stilisierter Bergfried (Turm mit Zinnen)
+  \begin{scope}[shift={([xshift=-5.2cm,yshift=-11.6cm]current page.north east)},scale=1.05]
+    \fill[white,opacity=.10] (-.4,0) rectangle (3.4,.25);
+    \fill[white,opacity=.92] (0,.25) rectangle (3,7);
+    \foreach \x in {0,.9,1.8,2.6} \fill[white,opacity=.92] (\x,7) rectangle (\x+.4,7.6);
+    \fill[stein] (1.15,.25) rectangle (1.85,1.6);
+    \fill[stein] (1.15,1.6) arc (180:0:.35);
+    \foreach \y in {3.2,5.1} \fill[stein] (1.3,\y) rectangle (1.7,\y+.8);
+    \fill[burg] (2.95,7.6) rectangle (3.0,9.0);
+    \fill[burg] (3.0,9.0) -- (3.9,8.7) -- (3.0,8.4) -- cycle;
+  \end{scope}
+  \node[anchor=north west,text=white,font=\sffamily\bfseries\fontsize{54}{54}\selectfont]
+    at ([xshift=2.3cm,yshift=-4.2cm]current page.north west) {Bergfried};
+  \node[anchor=north west,text=white!85!stein,font=\sffamily\Large,text width=12.5cm,align=left]
+    at ([xshift=2.35cm,yshift=-6.4cm]current page.north west)
+    {Next-Generation-Firewall-Funktionen\\ für OPNsense – nur mit Open Source};
+  \node[anchor=north west,text=burg!40!white,font=\sffamily\bfseries\Large]
+    at ([xshift=2.35cm,yshift=-8.9cm]current page.north west) {Handbuch};
+  \node[anchor=north west,text=white!70!stein,font=\sffamily\normalsize]
+    at ([xshift=2.35cm,yshift=-9.8cm]current page.north west)
+    {Installation und Bedienung aller Plugins};
+  \node[anchor=north west,text=stein,font=\sffamily\normalsize,text width=16cm,align=left]
+    at ([xshift=2.35cm,yshift=-16.0cm]current page.north west)
+    {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
+      Stand & Dezember 2026\\
+      Für & OPNsense 26.7\\
+      Pakete & \texttt{os-bergfried} 0.15 und Erweiterungen\\
+      Projekt & \texttt{github.com/zwiebelchen/bergfried}
+     \end{tabular}};
+  \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
+    at ([xshift=2.35cm,yshift=-19.4cm]current page.north west)
+    {\begin{tcolorbox}[enhanced,colback=steinhell,colframe=steinhell,arc=2pt,left=10pt,right=10pt,top=8pt,bottom=8pt]
+     \textsf{\textbf{\textcolor{stein}{Was drinsteckt}}}\\[4pt]
+     \begin{tabularx}{\linewidth}{@{}XX@{}}
+     \textcolor{burg}{$\blacktriangleright$} Policies mit Ländern, Apps, Kategorien & \textcolor{burg}{$\blacktriangleright$} Bedrohungsschutz und Quarantäne\\
+     \textcolor{burg}{$\blacktriangleright$} Werbefilter und DNS-Erzwingung & \textcolor{burg}{$\blacktriangleright$} Deep Packet Inspection (nDPI)\\
+     \textcolor{burg}{$\blacktriangleright$} TLS-Inspection mit Virenprüfung & \textcolor{burg}{$\blacktriangleright$} Benutzer und Gruppen aus dem AD\\
+     \textcolor{burg}{$\blacktriangleright$} DoT, DoH, DoQ und DoH3 für Clients & \textcolor{burg}{$\blacktriangleright$} Ereignis-Log, Dashboard, Selbsttest
+     \end{tabularx}
+     \end{tcolorbox}};
+  \node[anchor=south west,text=stein!70,font=\sffamily\footnotesize,text width=16.5cm,align=left]
+    at ([xshift=2.35cm,yshift=2.0cm]current page.south west)
+    {OPNsense\textsuperscript{®} ist eine Marke der Deciso B.V. Bergfried ist ein unabhängiges
+     Open-Source-Projekt und nicht mit Deciso verbunden. Bergfried ist in Entwicklung: Bitte jede
+     Funktion zuerst auf einer Test-Firewall ausprobieren.\\[4pt]
+     Lizenz der Software: BSD-2-Clause.};
+\end{tikzpicture}
+\restoregeometry
+\end{titlepage}
+
+\tableofcontents
+
+% ================================================================ 1 Überblick
+\chapter{Überblick}
+
+Bergfried erweitert OPNsense um Funktionen, die man von kommerziellen
+Next-Generation-Firewalls kennt: Sperren nach Anwendung, Webkategorie und Land,
+Werbefilter, Schutz vor bekannten Angreifern, Deep Packet Inspection,
+TLS-Inspection, Regeln pro Benutzer und Gruppe aus dem Active Directory sowie
+verschlüsseltes DNS für die eigenen Clients.
+
+\section{Grundsätze}
+
+\begin{description}[font=\sffamily\bfseries\color{stein},leftmargin=0pt]
+  \item[Nur Open Source.] Keine Cloud-Dienste, keine Accounts, keine API-Schlüssel.
+    Listen lädt jede Firewall selbst von freien Quellen.
+  \item[Aus einem Guss.] Alle Seiten nutzen die Bausteine von OPNsense: Grids,
+    Dialoge, Apply-Knopf, Widgets, Dienste, Hochverfügbarkeit.
+  \item[Originalsoftware unverändert.] pf, Unbound, Suricata, Squid, nDPI und
+    dnsdist werden nur konfiguriert, nie verändert.
+\end{description}
+
+\section{Die Pakete}
+
+Nur \pkg{os-bergfried} ist Pflicht. Alle anderen Pakete sind Erweiterungen und
+lassen sich einzeln installieren.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily\color{burgdark}}l L r@{}}
+\toprule
+\textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
+\midrule
+os-bergfried & Policy-Engine, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest & 0.15\\
+os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
+os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
+os-bergfried-appcontrol & 67 Anwendungen als Kacheln (\texttt{app:}) & 0.3\\
+os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.3\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.3\\
+os-bergfried-identity & Benutzer und Gruppen aus dem Active Directory & 0.1\\
+os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.5\\
+os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.1\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Wie Bergfried arbeitet}
+
+Alles beginnt mit einer \textbf{Policy}. Eine Policy beschreibt
+\emph{wo} (Schnittstellen), \emph{wer} (Netz, Benutzer, Gruppen), \emph{was}
+(Selektoren), \emph{wann} (Zeitplan) und \emph{was passiert} (blockieren,
+ablehnen, erlauben). Bergfried verteilt jede Policy auf die Schichten, die sie
+durchsetzen können:
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw=stein,fill=steinhell,rounded corners=3pt,font=\sffamily\small,
+    minimum height=1.0cm,text width=2.75cm,align=center},
+  layer/.style={draw=burg,fill=burg!7,rounded corners=3pt,font=\sffamily\small,
+    minimum height=1.05cm,text width=2.9cm,align=center},
+  arr/.style={-{Latex[length=2.4mm]},thick,color=stein}]
+  \node[box,text width=3.2cm] (pol) {\textbf{Policy}\\ \footnotesize Selektoren, Netz, Zeit};
+  \node[box,right=1.1cm of pol] (comp) {\textbf{Compiler}\\ \footnotesize prüft und verteilt};
+  \node[layer,right=1.3cm of comp,yshift=1.95cm] (pf) {\textbf{pf}\\ \footnotesize Adressen, Länder};
+  \node[layer,below=.22cm of pf] (dns) {\textbf{DNS (Unbound)}\\ \footnotesize Domains, Werbung};
+  \node[layer,below=.22cm of dns] (sni) {\textbf{TLS/QUIC (Suricata)}\\ \footnotesize Servernamen};
+  \node[layer,below=.22cm of sni] (dpi) {\textbf{DPI (nDPI)}\\ \footnotesize Protokolle};
+  \draw[arr] (pol) -- (comp);
+  \foreach \n in {pf,dns,sni,dpi} \draw[arr] (comp.east) -- (\n.west);
+\end{tikzpicture}
+\end{center}
+
+Selektoren haben die Form \texttt{präfix:schlüssel} und lassen sich in einer
+Policy beliebig mischen:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l l L@{}}
+\toprule
+\textsf{\textbf{Selektor}} & \textbf{Paket} & \textbf{Beispiel}\\
+\midrule
+custom: & os-bergfried & eigene Objekte aus Netzen und Domains\\
+country: & os-geoblock & \texttt{country:CN}\\
+category: & os-bergfried-webfilter & \texttt{category:gambling}\\
+ads: & os-bergfried-webfilter & \texttt{ads:multi} (Werbung, Stufe \enquote{Normal})\\
+bypass: & os-bergfried-webfilter & \texttt{bypass:doh} (DNS-over-HTTPS-Server)\\
+threat: & os-bergfried-webfilter & \texttt{threat:c2} (Botnetz-Steuerserver)\\
+app: & os-bergfried-appcontrol & \texttt{app:tiktok}\\
+dpi:, dpicat: & os-bergfried-dpi & \texttt{dpi:bittorrent}, \texttt{dpicat:vpn}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ================================================================ 2 Installation
+\chapter{Installation}
+
+\section{Voraussetzungen}
+
+\begin{itemize}
+  \item OPNsense 26.7 (FreeBSD 15.1).
+  \item Zugang zur Shell als \texttt{root}: \menu{System\gt Settings\gt Administration\gt Secure Shell}
+    einschalten, per SSH anmelden und im Menü \textbf{8) Shell} wählen.
+  \item Internetzugang der Firewall (für Pakete und Listen).
+\end{itemize}
+
+\begin{achtung}[Test-Firewall zuerst]
+Bergfried ist in Entwicklung. Probieren Sie jede Funktion zuerst auf einer
+Test-Firewall aus, zum Beispiel einer OPNsense-VM in Proxmox.
+\end{achtung}
+
+\section{Bergfried-Paketquelle einrichten}
+
+Bergfried wird wie jedes OPNsense-Plugin über eine Paketquelle installiert.
+Die Pakete baut GitHub bei jeder Änderung, signiert sie und stellt sie unter
+\url{https://zwiebelchen.github.io/bergfried/repo} bereit.
+
+\begin{enumerate}
+\item \textbf{Öffentlichen Schlüssel holen} (prüft die Signatur der Pakete):
+\begin{lstlisting}
+fetch -o /usr/local/etc/ssl/bergfried.pub \
+    https://raw.githubusercontent.com/zwiebelchen/bergfried/main/keys/bergfried.pub
+\end{lstlisting}
+\item \textbf{Paketquelle eintragen:}
+\begin{lstlisting}
+cat > /usr/local/etc/pkg/repos/bergfried.conf <<'EOF'
+bergfried: {
+  url: "https://zwiebelchen.github.io/bergfried/repo",
+  signature_type: "pubkey",
+  pubkey: "/usr/local/etc/ssl/bergfried.pub",
+  enabled: yes
+}
+EOF
+\end{lstlisting}
+\item \textbf{Prüfen,} ob die Quelle funktioniert. Es erscheinen alle
+  Bergfried-Pakete und \pkg{os-geoblock}:
+\begin{lstlisting}
+pkg update -f
+pkg search -r bergfried os-
+\end{lstlisting}
+\end{enumerate}
+
+\section{Plugins installieren}
+
+In der Oberfläche unter \menu{System\gt Firmware\gt Plugins} (gegebenenfalls
+vorher \btn{Check for updates}) oder in der Shell:
+
+\begin{lstlisting}
+pkg install -y os-bergfried os-geoblock os-bergfried-webfilter \
+    os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist \
+    os-bergfried-dpi os-bergfried-tls os-bergfried-identity
+\end{lstlisting}
+
+Wählen Sie nur, was Sie brauchen. \pkg{os-bergfried-dnsdist} bringt dnsdist und
+die Bibliothek \pkg{quiche} aus der Bergfried-Quelle mit, alle übrigen
+Bibliotheken kommen von OPNsense. Nach der Installation die Seite im Browser
+neu laden: Die Menüpunkte erscheinen unter \menu{Firewall\gt Bergfried},
+\menu{Firewall\gt GeoBlock}, \menu{Reporting\gt Bergfried} und
+\menu{Services\gt Unbound DNS\gt Encrypted DNS}.
+
+\section{Aktualisieren und entfernen}
+
+Neue Versionen erscheinen wie bei allen Plugins unter
+\menu{System\gt Firmware\gt Updates}. Entfernen:
+
+\begin{lstlisting}
+pkg delete os-bergfried-dnsdist os-bergfried-encdns os-bergfried-identity \
+    os-bergfried-tls os-bergfried-dpi os-bergfried-appcontrol \
+    os-bergfried-webfilter os-geoblock os-bergfried
+rm /usr/local/etc/pkg/repos/bergfried.conf      # Quelle austragen
+\end{lstlisting}
+
+\section{Für Entwickler: eigene Paketquelle}
+
+Wer das Projekt auf GitHub forkt, braucht einen eigenen Signaturschlüssel:
+
+\begin{enumerate}
+\item Schlüssel erzeugen (\texttt{openssl genrsa -out bergfried.key 4096}, den
+  öffentlichen Teil mit \texttt{openssl rsa -in bergfried.key -pubout}).
+\item Den privaten Schlüssel als Secret \texttt{PKG\_SIGNING\_KEY} unter
+  \menu{Settings\gt Secrets and variables\gt Actions} hinterlegen, den
+  öffentlichen als \texttt{keys/bergfried.pub} ins Repository legen.
+\item \menu{Settings\gt Pages}: Quelle \enquote{GitHub Actions}. Danach baut jeder
+  Push alle Pakete. dnsdist baut ein eigener Workflow, nur wenn sich
+  \texttt{tools/dnsdist.conf} ändert (rund 25 Minuten).
+\end{enumerate}
+
+Alternativ lässt sich jedes Plugin direkt auf einer Test-Firewall aus dem
+Git-Repository bauen: \texttt{sh tools/build.sh --install security/bergfried}.
+
+% ================================================================ 3 Policies
+\chapter{Policies – das Herzstück}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}}{–}
+{alles, was gesperrt oder erlaubt werden soll}
+
+\section{Bergfried einschalten}
+
+\begin{enumerate}
+\item Reiter \menu{Settings}: \feld{Enable Bergfried} anhaken.
+\item \feld{Protect own networks} angeschaltet lassen: Eigene Netze und Gateways
+  werden dann nie gesperrt, auch wenn sie in einer Liste stehen.
+\item Hängt ein anderer DNS-Server (AdGuard Home, Windows-DNS) vor Unbound,
+  dessen Adresse bei \feld{DNS forwarders} eintragen. Sonst sieht Bergfried nur
+  diesen einen Client.
+\item \btn{Apply}.
+\end{enumerate}
+
+\section{Eine Policy anlegen}
+
+Im Reiter \menu{Policies} mit \btn{+} eine neue Policy anlegen:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{stein}}l L@{}}
+\toprule
+\textsf{Feld} & \textbf{Bedeutung}\\
+\midrule
+Sequence & Reihenfolge; kleinere Zahlen werden zuerst ausgewertet\\
+Action & \emph{Block} (still verwerfen), \emph{Reject} (ablehnen, im DNS: \enquote{gibt es nicht}), \emph{Pass}\\
+Traffic & \emph{Outbound}: vom lokalen Netz zur Auswahl (z.\,B. Webseiten);
+          \emph{Inbound}: von der Auswahl zum lokalen Netz (z.\,B. Länder auf WAN)\\
+Interfaces & Schnittstellen, auf denen die Policy gilt; auch OpenVPN und WireGuard\\
+Local network & Netz, Alias oder \texttt{any}\\
+Selection & die Selektoren (Länder, Kategorien, Apps …)\\
+Users and groups & optional, z.\,B. \texttt{group:Marketing} (os-bergfried-identity)\\
+Schedule & optionaler Zeitplan aus \menu{Firewall\gt Schedules}\\
+Log & Treffer im Firewall-Log und im Ereignis-Log\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Nach \btn{Apply} zeigt die Spalte \feld{Entries}, wie viele Einträge die
+Policy umfasst und welche Schichten greifen (\texttt{pf}, \texttt{dns},
+\texttt{sni}, \texttt{dpi}). Ein gelbes Warndreieck erklärt per Tooltip, was
+nicht durchgesetzt werden kann.
+
+\begin{hinweis}[Typische Warnung]
+\enquote{Suricata does not inspect interface(s) …}: Die TLS/QUIC-Schicht ist
+eingeschaltet, Suricata läuft aber nicht auf dieser Schnittstelle. Entweder die
+Schnittstelle unter \menu{Services\gt Intrusion Detection} aufnehmen oder die
+Warnung hinnehmen – DNS und pf sperren trotzdem. OpenVPN-Schnittstellen kann
+Suricata im IPS-Modus grundsätzlich nicht prüfen.
+\end{hinweis}
+
+\section{Objekte und Zeitpläne}
+
+Im Reiter \menu{Objects} fassen Sie eigene Netze und Domains zu Objekten
+zusammen; sie stehen dann als \texttt{custom:}-Selektoren in jeder Policy
+bereit. Zeitpläne legen Sie unter \menu{Firewall\gt Schedules} an (zum Beispiel
+Mo–Fr 8–17 Uhr) und wählen sie in der Policy aus. Außerhalb der Zeiten zeigt
+die Liste ein Uhr-Symbol; umgeschaltet wird spätestens nach 15 Minuten.
+
+\section{Die TLS/QUIC-Schicht}
+
+DNS-Sperren wirken nur, wenn die Geräte den DNS-Server der Firewall nutzen. Die
+TLS/QUIC-Schicht prüft zusätzlich den Servernamen jeder verschlüsselten
+Verbindung:
+
+\begin{enumerate}
+\item \menu{Services\gt Intrusion Detection\gt Administration}: \feld{Enabled},
+  Modus \textbf{IPS (netmap)}, interne Schnittstellen, \btn{Apply}.
+\item In Bergfried, Reiter \menu{Settings}: \feld{TLS/QUIC layer (Suricata)}, \btn{Apply}.
+\end{enumerate}
+
+% ================================================================ 4 Plugins
+\chapter{Die Plugins im Einzelnen}
+
+% ---------------------------------------------------------------- GeoBlock
+\section{GeoBlock – Länder sperren}
+
+\steckbrief{os-geoblock}{\menu{Firewall\gt GeoBlock}}{–}
+{Angriffe aus bestimmten Ländern abwehren, Zugriffe nach Land auswerten}
+
+\begin{enumerate}
+\item Reiter \menu{Settings}: \feld{Enabled}, Datenquelle wählen –
+  \emph{ipdeny.com} (ohne Account) oder die GeoIP-Datenbank von OPNsense.
+  \btn{Apply}. Die Länderdaten werden einmal geladen, danach höchstens alle
+  24 Stunden.
+\item Reiter \menu{Country lists}: eigene Listen anlegen (Name, Länder,
+  IPv4/IPv6). Länder lassen sich auch auf der Karte im Reiter \menu{Map}
+  anklicken. Jede Liste wird zum Alias \texttt{\_\_geoblock\_name}, nutzbar in
+  normalen Firewall-Regeln.
+\item Mit Bergfried: In einer Policy (\emph{Inbound}, WAN) unter Selection
+  einfach die Länder wählen.
+\end{enumerate}
+
+Mit \feld{Access statistics} zählt GeoBlock eingehende Verbindungen pro Land
+für das Widget \enquote{Access map} (nur Regeln mit eingeschaltetem Logging).
+
+% ---------------------------------------------------------------- Werbefilter
+\section{Werbefilter und Webkategorien}
+
+\steckbrief{os-bergfried-webfilter}{\menu{Firewall\gt Bergfried\gt Policies}, Reiter \menu{Ad blocking}}
+{Clients nutzen Unbound auf der Firewall als DNS}
+{Werbung und Tracking im ganzen Netz, Jugendschutz, Glücksspiel sperren}
+
+\subsection*{Werbung blockieren}
+\begin{enumerate}
+\item \feld{Block ads and trackers} anhaken.
+\item \feld{Protection level} wählen: von \emph{Light} (fast nie Probleme) über
+  \emph{Normal} (empfohlen) bis \emph{Ultimate} (sehr streng).
+\item Optional unter \feld{Additionally block} Pop-ups, Fake-Shops oder
+  Bedrohungen hinzunehmen; \feld{Apply to} grenzt auf ein Netz ein.
+\item \btn{Apply}. Der Reiter zeigt danach die Zahl der gesperrten Domains.
+\end{enumerate}
+
+Funktioniert eine Seite nicht mehr, tragen Sie die Domain unter
+\feld{Allowed domains} ein oder klicken im Dashboard bei der Domain auf
+\btn{Allow}.
+
+\subsection*{Webkategorien}
+Neue Policy: Action \emph{Block}, Traffic \emph{Outbound}, Interfaces \emph{LAN},
+Selection zum Beispiel \emph{Category: Gambling}. Die Kategorien stammen aus der
+Liste UT1 der Universität Toulouse und lassen sich mit Werbelisten in einer
+Policy kombinieren.
+
+\begin{pruefen}
+Vom Client: \texttt{nslookup doubleclick.net} liefert \texttt{0.0.0.0}.
+\end{pruefen}
+
+% ---------------------------------------------------------------- Apps
+\section{Anwendungen sperren}
+
+\steckbrief{os-bergfried-appcontrol}{\menu{Firewall\gt Bergfried\gt Policies}, Reiter \menu{Applications}}
+{Clients nutzen Unbound als DNS; für mehr Wirkung die TLS/QUIC-Schicht}
+{TikTok, YouTube, Messenger, Spiele, KI-Dienste, Fernwartung, VPN-Apps}
+
+\begin{enumerate}
+\item Kacheln anklicken – rot heißt gesperrt.
+\item Optional unter \feld{Apply to} nur ein Netz wählen, etwa das Kinder-WLAN.
+\item \btn{Apply}.
+\end{enumerate}
+
+Die Kacheln pflegen eine Policy \enquote{Blocked applications}. Sie gilt für alle
+internen Schnittstellen einschließlich OpenVPN und WireGuard. Gesperrt wird per
+DNS, mit TLS/QUIC-Schicht zusätzlich anhand des Servernamens.
+
+\begin{hinweis}[Telegram]
+Telegram verbindet sich direkt mit fest eingebauten Adressen, ganz ohne DNS.
+Bergfried sperrt dafür zusätzlich die offiziellen Netze von Telegram per pf.
+Nach dem Sperren die App einmal ganz beenden, damit bestehende Verbindungen
+abbrechen.
+\end{hinweis}
+
+\begin{pruefen}
+Vom Client: \texttt{nslookup www.tiktok.com} liefert \texttt{0.0.0.0}, wenn
+TikTok gesperrt ist.
+\end{pruefen}
+
+% ---------------------------------------------------------------- DNS erzwingen
+\section{DNS erzwingen}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}, Reiter \menu{DNS enforcement}}
+{Unbound als DNS; für DoH-Listen os-bergfried-webfilter; für ECH os-bergfried-dnsdist}
+{Geräte, die DNS-Sperren umgehen wollen}
+
+Viele Geräte und Apps nutzen eigene DNS-Server. Die DNS-Erzwingung lässt auf den
+gewählten Schnittstellen nur noch das DNS der Firewall zu:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.6cm} L@{}}
+\toprule
+\textbf{Umgehung} & \textbf{Gegenmaßnahme (Schalter)}\\
+\midrule
+fest eingetragenes DNS (8.8.8.8) & Umleitung auf Unbound (\feld{Redirect DNS})\\
+DNS over TLS/QUIC (Android) & Port 853 nach außen gesperrt\\
+DNS over HTTPS & bekannte DoH-Server gesperrt (\feld{Block DNS over HTTPS})\\
+Firefox-DoH, iCloud Private Relay & Canary-Domains (\feld{Switch off DoH in browsers})\\
+QUIC/HTTP3 & optional UDP 443 gesperrt (\feld{Block QUIC})\\
+Encrypted Client Hello (ECH) & HTTPS-Einträge leer beantworten (\feld{Drop HTTPS records}, braucht os-bergfried-dnsdist)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{enumerate}
+\item \feld{Enforce the own DNS}, Schnittstellen wählen (z.\,B. LAN, Gäste).
+\item Unter \feld{Exceptions} Geräte eintragen, die selbst nach außen auflösen
+  dürfen (Domänencontroller, interner DNS-Server).
+\item Schalter wählen, \btn{Apply}.
+\end{enumerate}
+
+\begin{pruefen}
+\texttt{nslookup example.com 8.8.8.8} wird trotzdem von der Firewall
+beantwortet; \texttt{nslookup use-application-dns.net} meldet \enquote{Non-existent
+domain}; mit ECH-Filter liefert \texttt{dig HTTPS cloudflare.com} keine Einträge.
+\end{pruefen}
+
+% ---------------------------------------------------------------- Threat
+\section{Bedrohungsschutz und Quarantäne}
+
+\steckbrief{os-bergfried, os-bergfried-webfilter}{\menu{Firewall\gt Bergfried\gt Policies}, Reiter \menu{Threat protection}}
+{os-bergfried-webfilter für die Listen}
+{bekannte Angreifer abwehren, infizierte Geräte automatisch isolieren}
+
+Bergfried nutzt freie Listen, täglich aktualisiert:
+\begin{itemize}
+\item \textbf{abuse.ch Feodo Tracker} – Steuerserver von Botnetzen (ein- und ausgehend),
+\item \textbf{Spamhaus DROP} – gekaperte und kriminelle Netze (ein- und ausgehend),
+\item \textbf{Emerging Threats} – angreifende Hosts (eingehend),
+\item \textbf{HaGeZi Threat Intelligence} – Malware-, Phishing- und Betrugsdomains (ausgehend).
+\end{itemize}
+
+\begin{enumerate}
+\item \feld{Block known threats}; \feld{From the internet on} = WAN,
+  \feld{Protect clients on} = interne Netze; Listen wählen.
+\item Optional \feld{Quarantine infected clients}: Schnittstellen,
+  \feld{Triggers} (Botnetz-Kontakt, IPS-Alarm, Malware im Download, DPI),
+  \feld{Duration}, und unter \feld{Never quarantine} Server und
+  Domänencontroller. \btn{Apply}.
+\end{enumerate}
+
+Ein isolierter Client erreicht nur noch das DNS der Firewall. Er steht unten im
+Reiter und wird nach Ablauf der Zeit oder mit \btn{Release} wieder frei.
+
+% ---------------------------------------------------------------- DPI
+\section{Deep Packet Inspection}
+
+\steckbrief{os-bergfried-dpi}{\menu{Firewall\gt Bergfried\gt Deep packet inspection}}{–}
+{BitTorrent, VPN-Protokolle, Fernwartung erkennen – auch ohne DNS}
+
+Der DPI-Daemon liest eine Kopie der ersten Pakete jeder Verbindung, erkennt das
+Protokoll mit nDPI und sperrt die Gegenstelle für eine einstellbare Zeit. Er
+arbeitet nie inline: Fällt er aus, läuft der Verkehr weiter.
+
+\begin{enumerate}
+\item \feld{Enable deep packet inspection}.
+\item \feld{nDPI mode}: \emph{LGPL only} in Firmen, \emph{Full} nur privat
+  (nDPI gibt die Erkennung von TLS, QUIC, DNS und DHCP nur nicht-kommerziell frei).
+\item \feld{Block remote address for (minutes)}, \btn{Apply}.
+\item Policy anlegen, Selection zum Beispiel \emph{Protocol (DPI): BitTorrent}
+  oder \emph{Protocol category (DPI): VPN}.
+\end{enumerate}
+
+Die Seite zeigt erkannte Protokolle pro Client; \btn{Unblock all addresses}
+hebt alle Sperren auf. Der Daemon läuft nur, solange eine Policy DPI-Selektoren nutzt.
+
+% ---------------------------------------------------------------- TLS
+\section{TLS-Inspection}
+
+\steckbrief{os-bergfried-tls}{\menu{Firewall\gt Bergfried\gt TLS inspection}}
+{os-squid; für Virenprüfung os-c-icap und os-clamav}
+{Inhalte verschlüsselter Verbindungen prüfen, Downloads filtern}
+
+\begin{achtung}[Rechtlich heikel]
+Entschlüsseln berührt das Fernmeldegeheimnis (bei erlaubter Privatnutzung), die
+Mitbestimmung des Betriebsrats und die DSGVO. Klären Sie das vorher; die Seite
+verlangt, dass Sie die Hinweise bestätigen.
+\end{achtung}
+
+\begin{enumerate}
+\item \menu{Services\gt Squid Web Proxy}: Proxy an, LAN, \feld{Transparent HTTP
+  proxy} und \feld{SSL inspection} an, eine CA wählen (anlegen unter
+  \menu{System\gt Trust\gt Authorities}).
+\item Bergfried-Seite: \feld{Legal notes read}, \feld{Enable TLS inspection},
+  Schnittstellen und zum Testen unter \feld{Inspected networks} nur einen
+  Test-Client. \btn{Apply}. Die Seite meldet, was in Squid noch fehlt.
+\item CA-Zertifikat herunterladen und auf den Clients als vertrauenswürdig
+  installieren (Anleitung pro Betriebssystem auf der Seite).
+\item Ausnahmen prüfen: Banken, Finanzen, Software-Updates und Apps mit
+  Certificate Pinning werden nie entschlüsselt; eigene Domains unter
+  \feld{Never decrypt domains}.
+\item Optional \feld{Block downloads}: Programme, Skripte, Office-Makros,
+  Disk-Images, Archive.
+\end{enumerate}
+
+\textbf{Virenprüfung:} \pkg{os-c-icap} und \pkg{os-clamav} installieren und
+aktivieren, in Squid unter \menu{Forward Proxy\gt ICAP Settings} ICAP einschalten
+(Response URL \texttt{icap://[::1]:1344/avscan}). Die Seite zeigt grün
+\enquote{Downloads are scanned for malware}. Test mit der EICAR-Testdatei.
+
+\begin{pruefen}
+Im Browser zeigt das Zertifikat einer normalen Seite die eigene CA als
+Aussteller, eine Bankseite das Original-Zertifikat.
+\end{pruefen}
+
+% ---------------------------------------------------------------- Identity
+\section{Benutzer und Gruppen (Active Directory)}
+
+\steckbrief{os-bergfried-identity}{\menu{Firewall\gt Bergfried\gt Users (Active Directory)}}
+{LDAP-Server unter \menu{System\gt Access\gt Servers}}
+{Regeln pro Benutzer oder AD-Gruppe statt pro IP-Adresse}
+
+Ein kleines PowerShell-Skript auf jedem Domänencontroller meldet Anmeldungen an
+die Firewall – nach dem Vorbild von FortiGate FSSO, ohne Fremdsoftware.
+
+\begin{enumerate}
+\item LDAP-Server für das AD anlegen (ein Lese-Konto genügt) und mit
+  \menu{System\gt Access\gt Tester} prüfen.
+\item Reiter \menu{Settings}: \feld{Enable user identification}, LDAP-Server
+  wählen, Dienstkonten unter \feld{Ignore users}. \btn{Apply}.
+\item API-Benutzer anlegen (\menu{System\gt Access\gt Users}), einziges Recht
+  \emph{Firewall: Bergfried: Users: domain controller agent}, API-Schlüssel erzeugen.
+\item Reiter \menu{Domain controller agent}: Skript herunterladen und auf jedem
+  Domänencontroller als Administrator ausführen – erst testen, dann installieren:
+\begin{lstlisting}
+powershell -ExecutionPolicy Bypass -File bergfried-agent.ps1 -Test
+powershell -ExecutionPolicy Bypass -File bergfried-agent.ps1 -Install `
+  -Firewall https://firewall.example.com -ApiKey KEY -ApiSecret SECRET
+\end{lstlisting}
+\item Nach der nächsten Anmeldung erscheint der Benutzer unter
+  \menu{Logged on users}. In Policies unter \feld{Users and groups} zum
+  Beispiel \texttt{group:Marketing} oder \texttt{user:jdoe} eintragen.
+\end{enumerate}
+
+Bei Hochverfügbarkeit beide Firewalls beim Agenten angeben. Das Log des
+Agenten liegt unter\\
+\texttt{C:\textbackslash ProgramData\textbackslash Bergfried\textbackslash agent.log}.
+
+% ---------------------------------------------------------------- encdns
+\section{Verschlüsseltes DNS für Clients}
+
+\steckbrief{os-bergfried-encdns, os-bergfried-dnsdist}{\menu{Services\gt Unbound DNS\gt Encrypted DNS}}
+{Server-Zertifikat für den Hostnamen der Firewall, z.\,B. vom ACME-Plugin}
+{Android \enquote{Privates DNS}, Browser, Windows 11 mit eigenem, gefiltertem DNS}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l l l L@{}}
+\toprule
+\textbf{Protokoll} & \textbf{Port} & \textbf{Wer antwortet} & \textbf{Paket}\\
+\midrule
+DNS over TLS (DoT) & 853/TCP & Unbound & os-bergfried-encdns\\
+DNS over HTTPS (DoH) & 4443/TCP & Unbound & os-bergfried-encdns\\
+DNS over QUIC (DoQ) & 853/UDP & dnsdist → Unbound & + os-bergfried-dnsdist\\
+DoH über HTTP/3 & 4443/UDP & dnsdist → Unbound & + os-bergfried-dnsdist\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{enumerate}
+\item \feld{Enable encrypted DNS}, Schnittstellen, Zertifikat, Protokolle und
+  Ports prüfen.
+\item \btn{Apply}. Unbound startet dabei neu. Startet er mit den neuen
+  Einstellungen nicht, nimmt Bergfried sie sofort zurück und meldet den Fehler –
+  DNS fällt nie aus.
+\item Unten zeigt die Seite die Adressen für die Clients, etwa
+  \url{https://firewall.example.com:4443/dns-query} für Browser oder nur den
+  Hostnamen für Android.
+\end{enumerate}
+
+Mit \pkg{os-bergfried-dnsdist} erscheinen auf derselben Seite die Schalter für
+DoQ und DoH über HTTP/3, der Status steht neben \enquote{QUIC (dnsdist)}.
+dnsdist reicht jede Anfrage mit der echten Client-Adresse an Unbound weiter;
+Werbefilter, App-Sperren und Statistik gelten wie bei normalem DNS.
+
+\begin{pruefen}
+\texttt{kdig +tls @firewall.example.com example.com},
+\texttt{dig +https=/dns-query -p 4443 @firewall.example.com example.com},
+mit dnsdist zusätzlich \texttt{kdig +quic @firewall.example.com example.com}.
+\end{pruefen}
+
+% ================================================================ 5 Betrieb
+\chapter{Betrieb}
+
+\section{Dashboard}
+
+\menu{Reporting\gt Bergfried} zeigt erlaubte und blockierte DNS-Anfragen
+(1 Stunde, 24 Stunden, 7 Tage), Top-Domains und Top-Clients, Treffer pro Policy,
+erkannte Protokolle, Ereignisse und eine Länderkarte. Für die Startseite gibt es
+das Widget \enquote{Bergfried}.
+
+\section{Ereignis-Log und SIEM}
+
+\menu{Firewall\gt Bergfried\gt Events} sammelt jede Minute alles, was Bergfried
+blockiert oder meldet – pf, DNS, TLS/QUIC, IPS, DPI, Malware, Quarantäne – mit
+Benutzer und Policy. Suche, Filter und CSV-Export inklusive. Aufbewahrung und
+Syslog stellen Sie im Reiter \menu{Settings}, Abschnitt \feld{Event log}, ein
+(Standard: 30 Tage). An ein SIEM weiterleiten: \menu{System\gt Settings\gt
+Logging\gt Remote}, Anwendung \enquote{bergfried}.
+
+\section{Selbsttest}
+
+Reiter \menu{Settings}\gt\btn{Run self test} prüft auf der echten Firewall, ob
+alles Erzeugte aktiv ist: Regeln und Tabellen, DNS-Umleitung, Blocklisten in
+Unbound, Suricata, DPI-Daemon, Squid, verschlüsseltes DNS, dnsdist,
+Listen-Downloads, Ereignis-Log, Cron, Quarantäne und die Agenten.
+\textcolor{rot}{Rot} heißt: fehlt; \textcolor{gelb}{Gelb} ist ein Hinweis.
+
+\section{Hochverfügbarkeit}
+
+Alle Plugins melden sich unter \menu{System\gt High Availability} zur
+Synchronisation an. Nach dem Abgleich wenden die Dienste auf dem
+Backup-Knoten die Einstellungen vollständig an.
+
+\section{Fehlersuche}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}p{6.6cm} L@{}}
+\toprule
+\textsf{\textbf{Befehl}} & \textbf{Zeigt}\\
+\midrule
+configctl bergfried status & Zustand aller Policies und Listen\\
+configctl bergfried selftest & Selbsttest in der Shell\\
+cat /var/db/bergfried/status.json & Ergebnis des letzten Apply\\
+pfctl -sr | grep -i bergfried & erzeugte Filterregeln\\
+pfctl -sn | grep -i bergfried & Umleitungen (DNS-Erzwingung, DoQ/DoH3)\\
+pfctl -sT | grep bergfried & Tabellen der Policies\\
+configctl bergfried\_encdns apply & verschlüsseltes DNS neu anwenden\\
+configctl bergfried\_dnsdist apply & dnsdist neu anwenden\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Meldungen stehen unter \menu{Firewall\gt Bergfried\gt Log file} sowie unter
+\menu{System\gt Log Files\gt General}.
+
+\section{Verwendete Ports}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+\textbf{Port} & \textbf{Wo} & \textbf{Wofür}\\
+\midrule
+853/TCP, 4443/TCP & Firewall & DoT, DoH (Unbound)\\
+853/UDP, 4443/UDP & Firewall & DoQ, DoH3 (umgeleitet zu dnsdist)\\
+127.0.0.1:5354 & lokal & Unbound für dnsdist (PROXY-Protokoll)\\
+127.0.0.1:5357 & lokal & ECH-Filter (dnsdist)\\
+127.0.0.1:5358, :5359 & lokal & DoQ, DoH3 (dnsdist)\\
+\verb|[::1]:1344| & lokal & ICAP zu c-icap (Virenprüfung)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Lizenzen der Daten}
+
+Bergfried selbst steht unter BSD-2-Clause. Mitgelieferte und geladene Daten
+behalten ihre Lizenz: UT1 (CC BY-SA 4.0), HaGeZi und DoH-IP-blocklists (GPL-3.0),
+v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats (ET Open),
+Spamhaus DROP (frei nutzbar), nDPI (LGPL-3.0), dnsdist (GPL-2.0), quiche
+(BSD-2-Clause), LLVM (Apache-2.0 mit LLVM-Ausnahme).
+
+\end{document}

@@ -248,7 +248,11 @@ Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
 Grenzen, die bleiben: Qualität und Aktualität der Signaturen (Community-Listen
 statt gepflegter Herstellerdaten) und Leistung ohne Spezial-Hardware.
 
-## Installieren
+## Installieren und bedienen
+
+**Handbuch** (PDF, Installation und Bedienung aller Plugins):
+[docs/handbuch/bergfried-handbuch.pdf](docs/handbuch/bergfried-handbuch.pdf),
+Quelltext daneben (`xelatex bergfried-handbuch.tex`).
 
 Schritt für Schritt – über GitHub als Paketquelle oder direkt aus dem Repo:
 [docs/INSTALLATION.md](docs/INSTALLATION.md). Wie alles zusammenspielt:
