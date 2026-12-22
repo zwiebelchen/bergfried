@@ -42,3 +42,11 @@ def test_recommended_rules_exist():
     assert len(rules) > 10
     for rule in rules:
         assert rule in groups or rule in known, rule
+
+
+def test_missing_plugins_do_not_open_the_error_dialog():
+    """ the layout of OPNsense shows a dialog for every failed global request """
+    calls = re.findall(r"\$\.ajax\(\{.*?timeout: 900000,([^\n]*)", PAGE, re.S)
+    assert len(calls) == PAGE.count('$.ajax(') == 2
+    assert all('global: false' in x for x in calls)
+    assert 'ajaxGet(' not in PAGE and 'ajaxCall(' not in PAGE

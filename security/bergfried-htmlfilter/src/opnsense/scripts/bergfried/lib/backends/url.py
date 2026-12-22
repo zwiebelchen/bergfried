@@ -106,7 +106,9 @@ class Backend:
         except OSError:
             if not result:
                 return {}, False
-        os.makedirs(os.path.dirname(self.output), mode=0o755, exist_ok=True)
+        os.makedirs(os.path.dirname(self.output), exist_ok=True)
+        # read by bergfried-icapd (nobody), the umask of configd is 027
+        os.chmod(os.path.dirname(self.output), 0o755)
         with open(self.output + '.tmp', 'w') as handle:
             handle.write(content)
         os.chmod(self.output + '.tmp', 0o644)

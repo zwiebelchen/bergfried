@@ -374,3 +374,34 @@ class TestSetup:
         icap = config.find('OPNsense/proxy/forward/icap')
         assert icap.findtext('enable') == '1' and icap.findtext('ResponseURL') == 'icap://[::1]:1344/avscan'
         assert result['log'].index('clamav start') < result['log'].index('cicap start') < result['log'].index('proxy start')
+
+
+@pytest.mark.skipif(os.geteuid() != 0 or not shutil.which('squid') or not shutil.which('setpriv'),
+                    reason='needs root, squid and setpriv')
+def test_squid_reads_what_configd_created(monkeypatch):
+    """ umask 027 like configd, Squid started as its own user like the rc script does """
+    user = 'proxy'
+    base = pathlib.Path(tempfile.mkdtemp(prefix='bergfried-perm-'))
+    base.chmod(0o755)
+    old = os.umask(0o027)
+    try:
+        (base / 'squid' / 'pre-auth').mkdir(parents=True)
+        (base / 'squid' / 'pre-auth' / '30.conf').write_text('visible_hostname test\n')
+        (base / 'squid' / 'squid.conf').write_text(
+            f'http_port 127.0.0.1:3199\npid_filename none\ncache_log /dev/null\ninclude {base}/squid/pre-auth/*.conf\n')
+
+        def parse():
+            return subprocess.run(['setpriv', '--reuid', user, '--regid', user, '--clear-groups', 'squid', '-k', 'parse',
+                                   '-f', str(base / 'squid' / 'squid.conf')], capture_output=True, text=True).stderr
+        assert 'Permission denied' in parse()
+        monkeypatch.setattr(tls, 'SQUID_DIR', str(base / 'squid'))
+        monkeypatch.setattr(tls, 'SQUID_GROUP', user)
+        assert tls.squid_permissions() == 4
+        assert tls.squid_permissions() == 0
+        output = parse()
+        assert 'Permission denied' not in output and '30.conf' in output, output
+        # still nothing for everybody
+        assert (base / 'squid' / 'squid.conf').stat().st_mode & 0o007 == 0
+    finally:
+        os.umask(old)
+        shutil.rmtree(base)

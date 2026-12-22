@@ -106,6 +106,20 @@ def test_apply(env):
     assert not htmlfilter.apply(settings()) and len(fetched) == count
 
 
+def test_readable_for_the_service(env):
+    """ bergfried-icapd runs as nobody, configd starts the script with umask 027 """
+    settings, fetched, tmp_path = env
+    old = os.umask(0o027)
+    try:
+        htmlfilter.apply(settings())
+    finally:
+        os.umask(old)
+    for base, dirs, files in os.walk(tmp_path / 'state'):
+        assert os.stat(base).st_mode & 0o005 == 0o005, base
+        for name in files:
+            assert os.stat(os.path.join(base, name)).st_mode & 0o004, name
+
+
 def test_refresh(env):
     settings, fetched, tmp_path = env
     htmlfilter.apply(settings())

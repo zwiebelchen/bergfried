@@ -75,6 +75,13 @@ def _read_json(filename):
         return {}
 
 
+def _public_directory(path):
+    """ bergfried-icapd runs as nobody, configd starts us with umask 027 """
+    os.makedirs(path, exist_ok=True)
+    if path.startswith(STATE_DIR) and os.stat(path).st_mode & 0o055 != 0o055:
+        os.chmod(path, 0o755)
+
+
 def _write_changed(filename, content):
     """ replace the file only when its content changes, bergfried-icapd watches the time """
     try:
@@ -83,7 +90,7 @@ def _write_changed(filename, content):
                 return False
     except OSError:
         pass
-    os.makedirs(os.path.dirname(filename), exist_ok=True)
+    _public_directory(os.path.dirname(filename))
     tmp = '%s.tmp' % filename
     with open(tmp, 'w') as handle:
         handle.write(content)
@@ -226,9 +233,9 @@ def token():
 
 def apply(settings, lists=None):
     lists = lists or Lists()
-    os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
+    _public_directory(STATE_DIR)
     stats = os.path.join(STATE_DIR, 'stats')
-    os.makedirs(stats, mode=0o755, exist_ok=True)
+    _public_directory(stats)
     if os.geteuid() == 0:
         try:
             os.chown(stats, pwd.getpwnam(USER).pw_uid, -1)

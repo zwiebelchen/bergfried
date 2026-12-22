@@ -35,8 +35,10 @@
     block are registered by bergfried_tls_firewall() from tls_rules.json.
 """
 import ipaddress
+import grp
 import json
 import os
+import stat
 import sys
 import time
 
@@ -49,6 +51,7 @@ ACL_FILE = os.environ.get('BERGFRIED_TLS_ACL', '/usr/local/etc/squid/bergfried_n
 DATA_DIR = os.environ.get('BERGFRIED_TLS_DATA', '/usr/local/opnsense/data/bergfried/tls')
 TABLE = 'bergfried_tls_src'
 SQUID_DIR = os.environ.get('BERGFRIED_TLS_SQUID_DIR', '/usr/local/etc/squid')
+SQUID_GROUP = os.environ.get('BERGFRIED_TLS_SQUID_GROUP', 'squid')
 FILE_TYPES = {
     'executables': (['exe', 'msi', 'msix', 'msp', 'scr', 'com', 'pif', 'cpl', 'dll', 'sys', 'appx', 'apk', 'dmg',
                      'pkg', 'deb', 'rpm', 'jar', 'elf', 'bin', 'run'],
@@ -68,6 +71,38 @@ FILE_TYPES = {
                  ['application/zip', 'application/x-zip-compressed', 'application/vnd.rar', 'application/x-rar',
                   'application/x-7z-compressed', 'application/vnd.ms-cab-compressed']),
 }
+
+
+def squid_permissions():
+    """ Squid runs as an own user and has to read its configuration. configd creates directories with
+        umask 027 and files with the mode of their directory: whoever comes first, our templates or
+        the ones of os-squid, leaves something behind that only root can read. The group of the
+        directories passes on to new files (FreeBSD).
+        :return: number of corrected files and directories
+    """
+    try:
+        gid = grp.getgrnam(SQUID_GROUP).gr_gid
+    except KeyError:
+        return 0
+    if os.geteuid() != 0 or not os.path.isdir(SQUID_DIR):
+        return 0
+    changed = 0
+    for base, dirs, files in os.walk(SQUID_DIR):
+        for filename in [base] + [os.path.join(base, x) for x in files]:
+            try:
+                info = os.lstat(filename)
+                if stat.S_ISLNK(info.st_mode):
+                    continue
+                mode = stat.S_IMODE(info.st_mode)
+                wanted = mode | (0o050 if stat.S_ISDIR(info.st_mode) else 0o040)
+                if info.st_gid != gid:
+                    os.chown(filename, -1, gid)
+                if wanted != mode:
+                    os.chmod(filename, wanted)
+                changed += info.st_gid != gid or wanted != mode
+            except FileNotFoundError:
+                continue
+    return changed
 
 
 def _csv(value):
@@ -335,6 +370,7 @@ def apply(settings, resolver=None, providers=None, update=False):
         if _read(filename) != content:
             _write_atomic(filename, content)
             status['acl_changed'] = True
+    squid_permissions()
     scan_active, scan_notes = malware_scan(settings) if settings['enabled'] else (False, [])
     status['malware_scan'] = scan_active
     status['notes'].extend(scan_notes)
@@ -352,6 +388,9 @@ def main(argv):
             ', acl changed' if status['acl_changed'] else '', ', rules changed' if status['rules_changed'] else ''))
         for line in status['problems'] + status['notes']:
             print('NOTE %s' % line)
+        return 0
+    if command == 'permissions':
+        print('OK %d corrected' % squid_permissions())
         return 0
     if command == 'status':
         print(_read(os.path.join(STATE_DIR, 'tls_status.json')) or '{}')

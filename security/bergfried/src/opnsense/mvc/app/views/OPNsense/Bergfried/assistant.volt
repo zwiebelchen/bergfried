@@ -70,7 +70,8 @@
         let current = 0;
 
         const call = (url, data) => new Promise((resolve, reject) => $.ajax({
-            url: url, type: data === undefined ? 'GET' : 'POST', dataType: 'json', timeout: 900000,
+            /* not global: a missing plugin is no reason for the error dialog of OPNsense */
+            url: url, type: data === undefined ? 'GET' : 'POST', dataType: 'json', timeout: 900000, global: false,
             contentType: 'application/json', data: data === undefined ? undefined : JSON.stringify(data)
         }).done(resolve).fail(xhr => reject(new Error((xhr.responseJSON || {}).errorMessage || xhr.statusText || 'error'))));
         /* model APIs answer with "saved" or a list of messages */
@@ -477,7 +478,7 @@
                         (on('#as_malware') ? ", {{ lang._('malware scan') }}" : ''),
                     run: () => store('/api/bergfried/tls/set', {tls: {
                         enabled: '1', legal_ack: '1', interfaces: clients.join(','), sources: test ? list($("#as_test").val()) : ''
-                    }}).then(() => $.ajax({url: '/api/bergfried/tls/setup', type: 'POST', dataType: 'json', timeout: 900000,
+                    }}).then(() => $.ajax({url: '/api/bergfried/tls/setup', type: 'POST', dataType: 'json', timeout: 900000, global: false,
                         data: {legal: '1', proxy: '1', malware: on('#as_malware') && !have.tlsStatus.malware_scan ? '1' : '0'}})
                     ).then(function (answer) {
                         if (answer.status !== 'ok') {
