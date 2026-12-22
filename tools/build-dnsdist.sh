@@ -33,6 +33,8 @@ OPNsense: {
   enabled: yes
 }
 CONF
+# keep the pkg of the build machine (OPNsense ships an older one)
+pkg lock -y pkg
 pkg update -f
 
 # 2. ports tree at the pinned commit
@@ -57,7 +59,9 @@ ALLOW_UNSUPPORTED_SYSTEM=	yes
 CONF
 
 cd "${PORTSDIR}/dns/dnsdist"
-make install-missing-packages
+# binary packages where available; the rest (e.g. Python helpers in the
+# flavour of OPNsense) is built from the same ports tree by "make package"
+make install-missing-packages || echo ">>> some dependencies are built from source"
 make clean package
 cp "$(make -V WRKDIR)"/pkg/dnsdist-*.pkg "${OUT}/"
 
