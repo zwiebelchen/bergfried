@@ -22,17 +22,19 @@ from .selftest import SelfTest, run
 STRIKES = 2
 # after a start everything loads its rules and signatures first
 GRACE = 600
+WAF_STATE = '/var/db/bergfried-waf'
 REPAIR_EVERY = 10
 SCAN_EVERY = 300
 REPAIR = {
     'Deep packet inspection': ('bergfried_dpi', 'start'),
     'HTML filter': ('bergfried_htmlfilter', 'start'),
+    'Web application firewall': ('bergfried_waf', 'start'),
     'Intrusion prevention in decrypted traffic': ('bergfried_htmlfilter', 'repair'),
 }
 
 
 class Health:
-    def __init__(self, policy, state_dir, configctl, runner=run, now=None, selftest=SelfTest):
+    def __init__(self, policy, state_dir, configctl, runner=run, now=None, selftest=SelfTest, waf_state=WAF_STATE):
         self.policy = policy
         self.state_dir = state_dir
         self.configctl = configctl
@@ -41,6 +43,7 @@ class Health:
         self.selftest = selftest
         self.file = os.path.join(state_dir, 'health.json')
         self.marker = os.path.join(state_dir, 'tls_bypass')
+        self.waf_state = waf_state
         try:
             with open(self.file) as handle:
                 self.state = json.load(handle)
@@ -93,6 +96,7 @@ class Health:
             checks[name] = entry
         self.state.update(checks=checks, updated=self.now)
         self._proxy(checks.get('TLS inspection') or {})
+        self._waf(checks.get('Web application firewall') or {})
         self._save()
         return events
 
@@ -114,6 +118,23 @@ class Health:
             os.remove(self.marker)
             self.configctl('filter', 'reload')
         self.state['bypassed'] = os.path.exists(self.marker)
+
+    def _waf(self, entry):
+        """ the same for the web application firewall: the port forwards of the administrator apply again """
+        marker = os.path.join(self.waf_state, 'bypass')
+        try:
+            with open(os.path.join(self.waf_state, 'rules.json')) as handle:
+                rules = json.load(handle)
+        except (OSError, ValueError):
+            rules = {}
+        dead = bool(rules.get('active') and rules.get('fail_open')) and entry.get('count', 0) >= STRIKES
+        if dead != os.path.exists(marker) and os.path.isdir(self.waf_state):
+            if dead:
+                with open(marker, 'w'):
+                    pass
+            else:
+                os.remove(marker)
+            self.configctl('filter', 'reload')
 
     def _event(self, action, name, detail):
         return {'time': self.now, 'layer': 'health', 'action': action, 'detail': '%s: %s' % (name, detail),

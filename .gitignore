@@ -5,3 +5,4 @@ __pycache__/
 */*/work/
 security/bergfried-dpi/contrib/bergfried-dpid
 security/bergfried-htmlfilter/contrib/target/
+security/bergfried-waf/contrib/bergfried-wafd

@@ -12,7 +12,26 @@ permissions:
   contents: read
 
 jobs:
+  # the complete web application firewall with Coraza, prints go.mod and go.sum to pin
+  waf:
+    if: inputs.what == 'waf'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: |
+          cd security/bergfried-waf/contrib
+          go mod tidy
+          echo '=== go.mod'; cat go.mod; echo '=== go.sum'; cat go.sum; echo '=== end'
+          make && ls -l bergfried-wafd && ./bergfried-wafd -version
+      - run: |
+          pip install pytest jinja2 duckdb
+          BERGFRIED_WAFD=$PWD/security/bergfried-waf/contrib/bergfried-wafd python3 -m pytest -q -rP security/bergfried-waf/tests
   inline:
+    if: inputs.what != 'waf'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,7 +39,7 @@ jobs:
         with:
           release: '15.1'
           usesh: true
-          prepare: pkg install -y python3 suricata iperf3 git autoconf automake libtool pkgconf gmake go
+          prepare: pkg install -y python3 suricata iperf3 git autoconf automake libtool pkgconf gmake
           run: |
             uname -a
             if [ "${{ inputs.what }}" = divert ]; then
@@ -31,8 +50,6 @@ jobs:
               make -C security/bergfried-dpi/contrib NDPI_PREFIX="$NDPI_PREFIX" && mkdir -p /usr/local/sbin &&
                 cp security/bergfried-dpi/contrib/bergfried-dpid /usr/local/sbin/ &&
                 timeout 600 sh tools/test-inline-freebsd.sh
-            elif [ "${{ inputs.what }}" = waf ]; then
-              cd tools/prototype-waf && go version && go mod tidy && CGO_ENABLED=0 go build -buildvcs=false -o /tmp/waf . && ls -l /tmp/waf && /tmp/waf
             elif [ "${{ inputs.what }}" = rollback ]; then
               sh tools/test-rollback-freebsd.sh
             else

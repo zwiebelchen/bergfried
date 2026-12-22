@@ -1,0 +1,328 @@
+#!/usr/local/bin/python3
+"""
+    Copyright (c) 2026 The Bergfried Project, BSD-2-Clause (see LICENSE)
+
+    Web application firewall (os-bergfried-waf): settings, certificates and
+    state of bergfried-wafd.
+
+        waf.py apply    write the settings, restart the service when they changed
+        waf.py renew    the same, only when it runs already (cron, new certificates)
+        waf.py status   state, counters and hits for the settings page
+
+    The settings come straight from config.xml: the private keys must not pass
+    through a template that others can read. New settings are tried first, a
+    service that runs keeps its old ones when they do not load.
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import xml.etree.ElementTree as ET
+
+CONFIG = os.environ.get('BERGFRIED_WAF_CONFIG', '/conf/config.xml')
+STATE_DIR = os.environ.get('BERGFRIED_WAF_STATE', '/var/db/bergfried-waf')
+DAEMON = os.environ.get('BERGFRIED_WAFD', '/usr/local/sbin/bergfried-wafd')
+RC = os.environ.get('BERGFRIED_WAF_RC', '/usr/local/etc/rc.d/bergfried_wafd')
+PIDFILE = os.environ.get('BERGFRIED_WAF_PID', '/var/run/bergfried_wafd.pid')
+CONFIGCTL = os.environ.get('BERGFRIED_CONFIGCTL', '/usr/local/sbin/configctl')
+HTTPS_PORT, HTTP_PORT = 18443, 18080        # only on 127.0.0.1 and ::1, pf redirects to them
+WEEK = 7 * 86400
+
+
+def run(args, **kwargs):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=150, **kwargs)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return subprocess.CompletedProcess(args, 1, '', str(exc))
+
+
+def path(name):
+    return os.path.join(STATE_DIR, name)
+
+
+def load_json(name):
+    try:
+        with open(path(name)) as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write(name, text):
+    """ readable for root only, never half written """
+    os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
+    os.chmod(STATE_DIR, 0o700)
+    handle, tmp = tempfile.mkstemp(dir=STATE_DIR)
+    with os.fdopen(handle, 'w') as output:
+        output.write(text)
+    os.replace(tmp, path(name))
+
+
+def csv(text):
+    return [x.strip() for x in (text or '').split(',') if x.strip()]
+
+
+def pem(text):
+    try:
+        return base64.b64decode(text or '').decode().strip()
+    except ValueError:
+        return ''
+
+
+def names_of(certificate):
+    """ (host names, end of validity) """
+    out = run(['openssl', 'x509', '-noout', '-ext', 'subjectAltName', '-enddate'], input=certificate + '\n').stdout
+    end = re.search(r'notAfter=(.+)', out)
+    try:
+        expires = time.mktime(time.strptime(end.group(1).strip(), '%b %d %H:%M:%S %Y GMT')) - time.timezone
+    except (AttributeError, ValueError):
+        expires = None
+    return [x.lower() for x in re.findall(r'DNS:([^,\s]+)', out)], expires
+
+
+def covers(names, host):
+    if host in names or host == '*':
+        return True
+    return not host.startswith('*.') and '*.' + host.partition('.')[2] in names
+
+
+class Settings:
+    """ what config.xml says """
+
+    def __init__(self):
+        root = ET.parse(CONFIG).getroot()
+        node = root.find('./OPNsense/BergfriedWaf')
+        get = (lambda x: '') if node is None else (lambda x: node.findtext(x) or '')
+        self.enabled = get('enabled') == '1'
+        self.interfaces, self.internal = csv(get('interfaces')), csv(get('internal'))
+        self.fail_open = get('fail_open') == '1'
+        self.problems = []
+        self.certificates = {}
+        authorities = {x.findtext('refid'): x for x in root.findall('./ca')}
+        available = {x.findtext('refid'): x for x in root.findall('./cert')}
+        self.sites = []
+        for item in [] if node is None else node.findall('./sites/site'):
+            if item.findtext('enabled') != '1':
+                continue
+            name, hosts, names = item.findtext('name') or '', csv(item.findtext('hosts')), []
+            for refid in csv(item.findtext('certificates')):
+                found = available.get(refid)
+                if found is None or not pem(found.findtext('prv')):
+                    self.problems.append('%s: a certificate is missing or has no private key' % name)
+                    continue
+                if refid not in self.certificates:
+                    self.certificates[refid] = self.certificate(found, authorities)
+                entry = self.certificates[refid]
+                names += entry['names']
+                if entry['expires'] and entry['expires'] < time.time() + 14 * 86400:
+                    self.problems.append('the certificate %s %s' % (entry['name'], time.strftime(
+                        'expires on %Y-%m-%d', time.localtime(entry['expires'])) if entry['expires'] > time.time() else 'has expired'))
+            missing = [x for x in hosts if not covers(names, x)]
+            if missing:
+                self.problems.append('%s: no certificate for %s' % (name, ', '.join(missing)))
+            backend = (item.findtext('backend') or '').rstrip('/')
+            self.sites.append({
+                'id': item.get('uuid') or name, 'name': name, 'hosts': hosts, 'backend': backend,
+                # renewals of certificates over HTTP (ACME) go to the same machine
+                'http_backend': 'http://' + self.host_of(backend), 'verify': item.findtext('verify') == '1',
+                'block': item.findtext('mode') == 'block', 'paranoia': int(item.findtext('paranoia') or 1),
+                'inspect_bytes': int(item.findtext('inspect_kb') or 1024) * 1024,
+                # Coraza loads its rules once per site, the order must not matter for "changed"
+                'exceptions': sorted(set(csv(item.findtext('exceptions'))))})
+        self.active = self.enabled and bool(self.interfaces) and bool(self.sites) and bool(self.certificates)
+        if self.enabled and not self.active:
+            self.problems.append('no interface is chosen' if not self.interfaces else 'no site is switched on' if not self.sites
+                                 else 'no usable certificate')
+
+    @staticmethod
+    def host_of(backend):
+        host = urllib.parse.urlsplit(backend).hostname or ''
+        return '[%s]' % host if ':' in host else host
+
+    @staticmethod
+    def certificate(node, authorities):
+        chain, own = [], pem(node.findtext('crt'))
+        parent, seen = node.findtext('caref'), set()
+        while parent in authorities and parent not in seen:
+            seen.add(parent)
+            chain.append(authorities[parent])
+            parent = authorities[parent].findtext('caref')
+        # clients know the root themselves
+        chain = [pem(x.findtext('crt')) for x in chain if x.findtext('caref') or len(chain) == 1]
+        names, expires = names_of(own)
+        return {'name': node.findtext('descr') or node.findtext('refid'), 'cert': '\n'.join([own] + [x for x in chain if x and x not in own]) + '\n',
+                'key': pem(node.findtext('prv')) + '\n', 'names': names, 'expires': expires}
+
+    def daemon(self):
+        return {'https': ['127.0.0.1:%d' % HTTPS_PORT, '[::1]:%d' % HTTPS_PORT], 'http': ['127.0.0.1:%d' % HTTP_PORT, '[::1]:%d' % HTTP_PORT],
+                'user': 'nobody', 'events': path('events.jsonl'), 'stats': path('stats.json'),
+                'certificates': [{k: x[k] for k in ('name', 'cert', 'key')} for x in self.certificates.values()], 'sites': self.sites}
+
+    def rules(self):
+        return {'active': self.active, 'interfaces': self.interfaces, 'internal': self.internal, 'fail_open': self.fail_open,
+                'https_port': HTTPS_PORT, 'http_port': HTTP_PORT}
+
+
+def running():
+    return run(['/bin/pgrep', '-F', PIDFILE]).returncode == 0
+
+
+def answers(timeout=1.0):
+    try:
+        socket.create_connection(('127.0.0.1', HTTPS_PORT), timeout).close()
+        return True
+    except OSError:
+        return False
+
+
+def redirect(rules):
+    """ the redirection in pf, the filter is only loaded again when it changes """
+    text = json.dumps(rules, sort_keys=True)
+    try:
+        with open(path('rules.json')) as handle:
+            if handle.read() == text:
+                return
+    except OSError:
+        if not rules['active']:
+            return
+    write('rules.json', text)
+    run([CONFIGCTL, 'filter', 'reload'])
+
+
+def apply():
+    settings = Settings()
+    rules = settings.rules()
+    if not settings.active:
+        # first the redirection, so that nobody meets a closed door
+        redirect(dict(rules, active=False))
+        run([RC, 'onestop'])
+        # no keys are left behind
+        for name in ('wafd.json', 'bypass'):
+            if os.path.exists(path(name)):
+                os.remove(path(name))
+        return 'ERROR ' + '; '.join(settings.problems) if settings.enabled else 'OK switched off'
+    text = json.dumps(settings.daemon(), sort_keys=True)
+    try:
+        with open(path('wafd.json')) as handle:
+            changed = handle.read() != text
+    except OSError:
+        changed = True
+    # an updated service with the same settings has to start again, too
+    with open(DAEMON, 'rb') as handle:
+        version = hashlib.sha256(handle.read()).hexdigest()
+    changed = changed or load_json('applied.json').get('version') != version
+    if changed:
+        write('new.json', text)
+        result = run([DAEMON, '-c', path('new.json'), '-check'])
+        if result.returncode != 0:
+            os.remove(path('new.json'))
+            return 'ERROR not applied, the settings do not load: %s' % (result.stderr.strip().split('\n')[-1][:500] or 'no answer')
+        os.replace(path('new.json'), path('wafd.json'))
+        write('applied.json', json.dumps({'version': version}))
+        run([RC, 'onestop'])
+    if changed or not running():
+        run([RC, 'onestart'])
+        for _ in range(120):
+            if answers():
+                break
+            time.sleep(0.5)
+        else:
+            return 'ERROR bergfried-wafd does not answer, see the log'
+    redirect(rules)
+    return 'OK %d sites%s' % (len(settings.sites), ''.join(', ' + x for x in settings.problems))
+
+
+def common_path(paths):
+    """ where an exception has to apply, None: everywhere """
+    if len(paths) == 1:
+        found = next(iter(paths))
+        return found if found != '/' and re.fullmatch(r'/[A-Za-z0-9._~/%@:+-]*', found) else None
+    prefix = os.path.commonprefix(sorted(paths))
+    prefix = prefix[:prefix.rfind('/') + 1]
+    return prefix if len(prefix) > 1 and re.fullmatch(r'/[A-Za-z0-9._~/%@:+-]*', prefix) else None
+
+
+def hits(sites, now=None):
+    """ the events of the last seven days by site and rule """
+    now = now or time.time()
+    ids = {x['name']: x for x in sites}
+    result = {}
+    try:
+        with open(path('events.jsonl'), errors='replace') as handle:
+            lines = handle.readlines()
+    except OSError:
+        return []
+    for line in lines:
+        try:
+            item = json.loads(line)
+            if now - item['time'] > WEEK:
+                continue
+            for rule in item['rules'] or []:
+                key = (item['site'], rule['id'])
+                entry = result.setdefault(key, {'text': rule['text'], 'count': 0, 'paths': {}, 'sources': {}, 'last': 0})
+                entry['count'] += 1
+                entry['last'] = max(entry['last'], item['time'])
+                entry['paths'][item['path']] = entry['paths'].get(item['path'], 0) + 1
+                entry['sources'][item['src']] = entry['sources'].get(item['src'], 0) + 1
+        except (ValueError, KeyError, TypeError):
+            continue
+
+    def most(values):
+        return sorted(values, key=lambda x: -values[x])[:4]
+    rows = []
+    for (site, rule), x in result.items():
+        where = common_path(set(x['paths']))
+        entry = '%06d%s' % (rule, ' ' + where if where else '')
+        known = ids.get(site)
+        done = known and any(y == '%06d' % rule or (where and y.startswith('%06d ' % rule) and where.startswith(y[7:])) for y in known['exceptions'])
+        rows.append({'site': site, 'uuid': known['id'] if known and not done else None, 'rule': rule, 'entry': entry, 'text': x['text'],
+                     'count': x['count'], 'last': x['last'], 'paths': most(x['paths']), 'sources': most(x['sources'])})
+    return sorted(rows, key=lambda x: -x['count'])[:200]
+
+
+def status():
+    settings = Settings()
+    stats = load_json('stats.json')
+    active = bool(load_json('rules.json').get('active')) and answers()
+    problems = list(settings.problems)
+    if settings.active and not active:
+        problems.append('the service does not run, press Apply')
+    if active and os.path.exists(path('bypass')):
+        problems.append('requests pass unchecked at the moment')
+    sites = []
+    for site in settings.sites:
+        target = urllib.parse.urlsplit(site['backend'])
+        if active:
+            try:
+                socket.create_connection((target.hostname, target.port or (443 if target.scheme == 'https' else 80)), 2).close()
+            except (OSError, ValueError) as exc:
+                problems.append('%s: the web server %s does not answer (%s)' % (site['name'], site['backend'], exc))
+        counts = (stats.get('sites') or {}).get(site['id']) or {}
+        sites.append(dict({k: counts.get(k, 0) for k in ('requests', 'attacks', 'blocked')}, name=site['name'], block=site['block']))
+    return {'enabled': settings.enabled, 'active': active, 'problems': problems, 'sites': sites, 'hits': hits(settings.sites)}
+
+
+def main(argv):
+    command = argv[1] if len(argv) > 1 else ''
+    if command == 'apply':
+        print(apply())
+    elif command == 'renew':
+        print(apply() if load_json('rules.json').get('active') else 'OK switched off')
+    elif command == 'status':
+        print(json.dumps(status()))
+    else:
+        print('usage: waf.py apply|renew|status', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

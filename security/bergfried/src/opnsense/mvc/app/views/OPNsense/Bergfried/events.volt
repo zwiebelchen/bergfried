@@ -73,6 +73,7 @@
                 <option value="sni">{{ lang._('TLS/QUIC server name') }}</option>
                 <option value="url">{{ lang._('URL rules') }}</option>
                 <option value="ips">IPS (Suricata)</option>
+                <option value="waf">{{ lang._('Web application firewall') }}</option>
                 <option value="dpi">{{ lang._('Deep packet inspection') }}</option>
                 <option value="av">{{ lang._('Malware (ClamAV)') }}</option>
                 <option value="quarantine">{{ lang._('Quarantine') }}</option>

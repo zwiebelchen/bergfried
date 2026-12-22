@@ -1,0 +1,7 @@
+<menu>
+    <Firewall>
+        <Bergfried>
+            <Waf VisibleName="Web application firewall" order="47" url="/ui/bergfried/waf"/>
+        </Bergfried>
+    </Firewall>
+</menu>

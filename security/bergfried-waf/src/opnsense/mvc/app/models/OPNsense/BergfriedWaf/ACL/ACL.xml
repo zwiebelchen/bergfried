@@ -1,0 +1,9 @@
+<acl>
+    <page-firewall-bergfried-waf>
+        <name>Firewall: Bergfried: Web application firewall</name>
+        <patterns>
+            <pattern>ui/bergfried/waf</pattern>
+            <pattern>api/bergfried/waf/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-waf>
+</acl>

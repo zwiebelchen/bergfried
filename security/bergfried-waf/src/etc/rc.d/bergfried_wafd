@@ -1,0 +1,27 @@
+#!/bin/sh
+#
+# PROVIDE: bergfried_wafd
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+#
+# Bergfried web application firewall. Settings are written by
+# scripts/bergfried/waf.py. Starts as root to read the keys, then becomes nobody.
+
+. /etc/rc.subr
+
+name="bergfried_wafd"
+rcvar="bergfried_wafd_enable"
+
+load_rc_config ${name}
+
+: ${bergfried_wafd_enable:="NO"}
+: ${bergfried_wafd_config:="/var/db/bergfried-waf/wafd.json"}
+
+pidfile="/var/run/${name}.pid"
+procname="daemon"
+command="/usr/sbin/daemon"
+required_files="${bergfried_wafd_config}"
+# daemon(8) supervises and sends messages to syslog
+command_args="-f -S -T bergfried -P ${pidfile} -R 5 /usr/local/sbin/bergfried-wafd -c ${bergfried_wafd_config}"
+
+run_rc_command "$1"

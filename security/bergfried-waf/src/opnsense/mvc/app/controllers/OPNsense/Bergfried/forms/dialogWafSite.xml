@@ -1,0 +1,86 @@
+<form>
+    <field>
+        <id>site.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <grid_view>
+            <width>6em</width>
+            <type>boolean</type>
+            <formatter>rowtoggle</formatter>
+        </grid_view>
+        <help>Is this site protected?</help>
+    </field>
+    <field>
+        <id>site.name</id>
+        <label>Name</label>
+        <type>text</type>
+        <help>For the event log.</help>
+    </field>
+    <field>
+        <id>site.hosts</id>
+        <label>Host names</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Names of the web sites, also *.example.com, or only * for all names. A reverse proxy with several sites needs only one entry here.</help>
+    </field>
+    <field>
+        <id>site.backend</id>
+        <label>Web server</label>
+        <type>text</type>
+        <help>Web server or reverse proxy behind the firewall, for example https://192.168.1.10. It gets the original host name, the address of the client is in X-Real-IP and X-Forwarded-For.</help>
+    </field>
+    <field>
+        <id>site.certificates</id>
+        <label>Certificates</label>
+        <type>select_multiple</type>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>From System: Trust: Certificates, for all names above. The plugin os-acme-client gets free ones and renews them.</help>
+    </field>
+    <field>
+        <id>site.mode</id>
+        <label>Action</label>
+        <type>dropdown</type>
+        <help>Start with "Only report" and look at the hits for some days. Then switch off what is a false alarm and choose "Block".</help>
+    </field>
+    <field>
+        <id>site.paranoia</id>
+        <label>Strictness</label>
+        <type>dropdown</type>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>Paranoia level of the OWASP Core Rule Set.</help>
+    </field>
+    <field>
+        <id>site.exceptions</id>
+        <label>Exceptions</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>Rules that do not apply here: the number, or the number, a blank and the beginning of a path (942100 /api/). The table "Hits" adds them with one click.</help>
+    </field>
+    <field>
+        <id>site.inspect_kb</id>
+        <label>Inspect uploads up to (kB)</label>
+        <type>text</type>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>What is beyond this limit in a request passes without being looked at.</help>
+    </field>
+    <field>
+        <id>site.verify</id>
+        <label>Verify the certificate of the web server</label>
+        <type>checkbox</type>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>Only when the web server behind the firewall has a valid certificate for the host names.</help>
+    </field>
+</form>

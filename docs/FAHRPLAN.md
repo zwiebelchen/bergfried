@@ -56,7 +56,7 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
    dann sperren; Ausnahmen mit einem Klick aus dem Ereignis-Log. OPNsense hat bisher OPNWAF
    (nur Business Edition) und NAXSI im nginx-Plugin (ohne mitgelieferte Regeln). Keines der
    Reverse-Proxy-Plugins bringt Coraza mit, es braucht also einen eigenen kleinen Dienst.
-   Machbarkeit auf FreeBSD geprüft (`tools/prototype-waf`): 5 von 5 Testangriffen gesperrt, 2 von 2 harmlosen
+   Machbarkeit auf FreeBSD geprüft : 5 von 5 Testangriffen gesperrt, 2 von 2 harmlosen
    Anfragen durchgelassen, 25 MB Programm, 50 MB Speicher, etwa 17 ms pro Anfrage (ohne WAF 0,2 ms).
 5. **Geräteerkennung** – gebaut: Name, Hersteller, Meldung bei neuen Geräten. Offen: Geräte als Ziel von
    Policies und Quarantäne für unbekannte Geräte (Grundlage für NAC).

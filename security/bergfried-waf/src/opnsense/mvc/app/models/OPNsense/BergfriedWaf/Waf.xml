@@ -1,0 +1,81 @@
+<model>
+    <mount>//OPNsense/BergfriedWaf</mount>
+    <version>0.1.0</version>
+    <description>Bergfried web application firewall (Coraza, OWASP Core Rule Set)</description>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <interfaces type="InterfaceField">
+            <Multiple>Y</Multiple>
+        </interfaces>
+        <internal type="InterfaceField">
+            <Multiple>Y</Multiple>
+        </internal>
+        <fail_open type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </fail_open>
+        <sites>
+            <site type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <name type="DescriptionField">
+                    <Required>Y</Required>
+                </name>
+                <hosts type="HostnameField">
+                    <Required>Y</Required>
+                    <AsList>Y</AsList>
+                    <FieldSeparator>,</FieldSeparator>
+                    <IpAllowed>N</IpAllowed>
+                    <HostWildcardAllowed>Y</HostWildcardAllowed>
+                    <FqdnWildcardAllowed>Y</FqdnWildcardAllowed>
+                </hosts>
+                <backend type="TextField">
+                    <Required>Y</Required>
+                    <Mask>/^https?:\/\/([a-zA-Z0-9][a-zA-Z0-9.-]*|\[[0-9a-fA-F:]+\])(:\d{1,5})?$/</Mask>
+                    <ValidationMessage>Address of the web server or reverse proxy without a path, for example https://192.168.1.10.</ValidationMessage>
+                </backend>
+                <certificates type="CertificateField">
+                    <Required>Y</Required>
+                    <Multiple>Y</Multiple>
+                </certificates>
+                <mode type="OptionField">
+                    <Required>Y</Required>
+                    <Default>detect</Default>
+                    <OptionValues>
+                        <detect>Only report</detect>
+                        <block>Block</block>
+                    </OptionValues>
+                </mode>
+                <paranoia type="OptionField">
+                    <Required>Y</Required>
+                    <Default>1</Default>
+                    <OptionValues>
+                        <one value="1">1 - recommended, few false alarms</one>
+                        <two value="2">2 - stricter, exceptions will be needed</two>
+                        <three value="3">3 - strict</three>
+                        <four value="4">4 - very strict, only for special applications</four>
+                    </OptionValues>
+                </paranoia>
+                <inspect_kb type="IntegerField">
+                    <Required>Y</Required>
+                    <Default>1024</Default>
+                    <MinimumValue>64</MinimumValue>
+                    <MaximumValue>16384</MaximumValue>
+                </inspect_kb>
+                <verify type="BooleanField">
+                    <Default>0</Default>
+                    <Required>Y</Required>
+                </verify>
+                <exceptions type="CSVListField">
+                    <Mask>/^(\d{6}( \/[A-Za-z0-9._~\/%@:+-]*)?)(,\d{6}( \/[A-Za-z0-9._~\/%@:+-]*)?)*$/</Mask>
+                    <ValidationMessage>Number of a rule with six digits, optionally a blank and a path: 942100 /api/</ValidationMessage>
+                </exceptions>
+            </site>
+        </sites>
+    </items>
+</model>

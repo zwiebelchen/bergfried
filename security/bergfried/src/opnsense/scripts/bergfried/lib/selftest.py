@@ -30,9 +30,11 @@
     Each check: {"name", "status": ok|warn|fail|info, "detail"}.
 """
 import glob
+import http.client
 import json
 import os
 import re
+import ssl
 import subprocess
 import time
 
@@ -65,7 +67,7 @@ def _json(path, default=None):
 class SelfTest:
     def __init__(self, policy, state_dir, runner=run, now=None, unbound_dnsbl='/var/unbound/data/dnsbl.json',
                  suricata_rules='/usr/local/etc/suricata/rules/bergfried.rules', crontab='/var/cron/tabs/root',
-                 icapd='/usr/local/sbin/bergfried-icapd', html_state=HTML_STATE):
+                 icapd='/usr/local/sbin/bergfried-icapd', html_state=HTML_STATE, waf_state='/var/db/bergfried-waf'):
         self.policy = policy
         self.state_dir = state_dir
         self.run = runner
@@ -75,6 +77,7 @@ class SelfTest:
         self.crontab = crontab
         self.icapd = icapd
         self.html_state = html_state
+        self.waf_state = waf_state
         # (works, detail) of the malware scan, a caller may set a recent one
         self.scan_result = None
         self.results = []
@@ -260,6 +263,9 @@ class SelfTest:
                      'bergfried-icapd or the second Suricata is not running' if not ok else
                      'Suricata does not report the test request, it still loads its rules or hangs' if silent else
                      '%d rules, the test request was found' % rules)
+        waf = self.policy['extensions'].get('BergfriedWaf')
+        if waf is not None and str(waf.get('enabled')) == '1':
+            self.add('Web application firewall', *self.web_attack())
         encdns = self.policy['extensions'].get('BergfriedEncDns')
         if encdns is not None and str(encdns.get('enabled')) == '1':
             active = os.path.isfile('/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf')
@@ -287,6 +293,21 @@ class SelfTest:
 
     def listening(self, port):
         return not port or 'squid' in self.run(['/usr/bin/sockstat', '-l', '-p', str(port)])
+
+    def web_attack(self, address=('127.0.0.1', 18443)):
+        """ bergfried-wafd checks an attack made for this test in every site """
+        rules = _json(os.path.join(self.waf_state, 'rules.json'), {})
+        if not rules.get('active'):
+            return 'fail', 'switched on, but not active: see the page Web application firewall'
+        try:
+            connection = http.client.HTTPSConnection(*address, timeout=10, context=ssl._create_unverified_context())
+            connection.request('GET', '/', headers={'Host': 'bergfried-check.invalid'})
+            sites = json.loads(connection.getresponse().read())['sites']
+        except (OSError, ValueError, KeyError, http.client.HTTPException) as exc:
+            return 'fail', 'bergfried-wafd does not answer (%s)' % exc
+        if not sites or not all(sites.values()):
+            return 'fail', 'the test attack was not recognised for %d of %d sites' % (len([x for x in sites.values() if not x]), len(sites))
+        return 'ok', '%d sites, the test attack was recognised' % len(sites)
 
     def filter_stats(self):
         """ written by bergfried-icapd every 30 seconds """

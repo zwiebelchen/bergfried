@@ -1,0 +1,26 @@
+<form>
+    <field>
+        <id>waf.enabled</id>
+        <label>Enable</label>
+        <type>checkbox</type>
+        <help>HTTPS and HTTP to the public address go through the web application firewall. An existing port forward for these ports can stay: it applies again as soon as this is switched off.</help>
+    </field>
+    <field>
+        <id>waf.interfaces</id>
+        <label>Public interfaces</label>
+        <type>select_multiple</type>
+        <help>Interfaces whose addresses your web sites are reached at, usually WAN.</help>
+    </field>
+    <field>
+        <id>waf.internal</id>
+        <label>Also from these networks</label>
+        <type>select_multiple</type>
+        <help>Internal networks that reach the web sites with the public address. Devices whose DNS answers with the internal address of the server do not pass here.</help>
+    </field>
+    <field>
+        <id>waf.fail_open</id>
+        <label>Pass unchecked on failure</label>
+        <type>checkbox</type>
+        <help>Off: when the service fails, the web sites can not be reached until it runs again. On: the redirection is taken away after about two minutes and your own port forward applies, without protection.</help>
+    </field>
+</form>
