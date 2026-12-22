@@ -6,7 +6,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [divert, inline, dpi, waf, rollback]
+        options: [divert, inline, dpi, waf, waf-freebsd, rollback]
 
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
         with:
           release: '15.1'
           usesh: true
-          prepare: pkg install -y python3 suricata iperf3 git autoconf automake libtool pkgconf gmake
+          prepare: pkg install -y python3 suricata iperf3 git autoconf automake libtool pkgconf gmake go
           run: |
             uname -a
             if [ "${{ inputs.what }}" = divert ]; then
@@ -50,6 +50,9 @@ jobs:
               make -C security/bergfried-dpi/contrib NDPI_PREFIX="$NDPI_PREFIX" && mkdir -p /usr/local/sbin &&
                 cp security/bergfried-dpi/contrib/bergfried-dpid /usr/local/sbin/ &&
                 timeout 600 sh tools/test-inline-freebsd.sh
+            elif [ "${{ inputs.what }}" = waf-freebsd ]; then
+              go version && make -C security/bergfried-waf/contrib install && cp -R security/bergfried-waf/src/ /usr/local/ &&
+                timeout 300 sh tools/test-waf-freebsd.sh
             elif [ "${{ inputs.what }}" = rollback ]; then
               sh tools/test-rollback-freebsd.sh
             else

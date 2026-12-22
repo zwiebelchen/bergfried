@@ -33,7 +33,8 @@ func newEngine(s *Site) (Engine, error) {
 	}
 	fmt.Fprintf(&d, "SecRuleEngine %s\nSecRequestBodyAccess On\nSecResponseBodyAccess Off\nSecAuditEngine Off\n", mode)
 	// what is beyond the limit passes without being looked at, large uploads have to work
-	fmt.Fprintf(&d, "SecRequestBodyLimit %d\nSecRequestBodyInMemoryLimit 131072\nSecRequestBodyLimitAction ProcessPartial\n", s.InspectBytes)
+	fmt.Fprintf(&d, "SecRequestBodyLimit %d\nSecRequestBodyInMemoryLimit %d\nSecRequestBodyLimitAction ProcessPartial\n",
+		s.InspectBytes, min(s.InspectBytes, 128<<10))
 	fmt.Fprintf(&d, "SecAction \"id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level=%d\"\n", s.Paranoia)
 	// applications need more than GET and POST
 	d.WriteString("SecAction \"id:900200,phase:1,pass,t:none,nolog,setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE" +

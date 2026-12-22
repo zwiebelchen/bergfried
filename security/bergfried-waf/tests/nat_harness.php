@@ -42,13 +42,14 @@ namespace {
     class Collector
     {
         private $map = ['wan' => ['if' => 'vtnet0', 'descr' => 'WAN'], 'lan' => ['if' => 'vtnet1', 'descr' => 'LAN']];
+        private $gateways;
         public function registerDestinationNatRule($priority, $conf)
         {
             echo $priority . ' ' . trim(new \OPNsense\Firewall\ForwardRule($this->map, $conf)) . "\n";
         }
         public function registerFilterRule($priority, $conf)
         {
-            echo $priority . ' ' . trim(new \OPNsense\Firewall\FilterRule($this->map, $conf)) . "\n";
+            echo $priority . ' ' . trim(new \OPNsense\Firewall\FilterRule($this->map, $this->gateways, $conf)) . "\n";
         }
     }
     bergfried_waf_firewall(new Collector());

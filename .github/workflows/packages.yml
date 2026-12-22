@@ -46,6 +46,14 @@ jobs:
           cargo test --release --locked
           cargo build --release --locked
           echo "BERGFRIED_ICAPD=$PWD/target/release/bergfried-icapd" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Build bergfried-wafd
+        run: |
+          make -C security/bergfried-waf/contrib
+          echo "BERGFRIED_WAFD=$PWD/security/bergfried-waf/contrib/bergfried-wafd" >> "$GITHUB_ENV"
       - name: OPNsense core (original DNS blocklist code for the tests)
         run: |
           git clone -q --depth 1 --branch stable/26.7 https://github.com/opnsense/core work/core
@@ -54,7 +62,7 @@ jobs:
           echo "OPNSENSE_PLUGINS=$PWD/work/opnsense-plugins" >> "$GITHUB_ENV"
           sudo mkdir -p /usr/local/etc/ssl
           sudo cp work/core/src/etc/ssl/opnsense.cnf /usr/local/etc/ssl/
-          sudo install -d -o "$USER" /var/db/bergfried
+          sudo install -d -o "$USER" /var/db/bergfried /var/db/bergfried-waf
       - name: Rules of Emerging Threats Open (the complete set for the test of the IPS profiles)
         run: |
           mkdir -p work
@@ -128,7 +136,7 @@ jobs:
           release: '15.1'
           usesh: true
           prepare: |
-            pkg install -y git python3 autoconf automake libtool pkgconf gmake rust
+            pkg install -y git python3 autoconf automake libtool pkgconf gmake rust go
           run: |
             set -e
             git config --global --add safe.directory '*'
@@ -147,6 +155,8 @@ jobs:
             python3 tools/test-inspection-freebsd.py
             tar -xpf work/packages/os-bergfried-dpi-*.pkg -C / --exclude '+*'
             timeout 600 sh tools/test-inline-freebsd.sh
+            tar -xpf work/packages/os-bergfried-waf-*.pkg -C / --exclude '+*'
+            timeout 300 sh tools/test-waf-freebsd.sh
             sh tools/test-rollback-freebsd.sh
             mkdir -p site/repo/All
             cp work/packages/*.pkg site/repo/All/

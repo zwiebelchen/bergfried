@@ -64,6 +64,7 @@ def pki(tmp_path_factory):
 
 class Web(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
+    disable_nagle_algorithm = True
     seen = []
 
     def log_message(self, *args):
@@ -246,6 +247,42 @@ def test_uploads(start):
     # without a length
     assert waf_.ask('/upload', method='POST', body=iter([b'y' * 100_000] * 5), headers={'Content-Type': 'application/octet-stream'})[0] == 200
     assert requests()[-1][3] == 500_000
+
+
+def test_speed(start):
+    waf_ = start(SITE)
+    connection = http.client.HTTPConnection('127.0.0.1')
+    connection.sock = waf_.connect()
+    begin = time.time()
+    for _ in range(200):
+        connection.request('GET', '/index.html?q=hallo+welt', headers={'Host': 'www.example.com', 'User-Agent': 'Mozilla/5.0', 'Accept': '*/*', 'Cookie': 'session=0123456789abcdef'})
+        assert connection.getresponse().read()
+    took = (time.time() - begin) / 200 * 1000
+    print('%.1f ms per request, web server included' % took)
+    assert took < 100
+
+
+@pytest.mark.skipif(not shutil.which('php') or not os.environ.get('OPNSENSE_CORE'), reason='PHP or OPNSENSE_CORE missing')
+def test_model(tmp_path, pki):
+    """ the settings with the original classes of OPNsense """
+    tree = tmp_path / 'opnsense'
+    shutil.copytree(os.path.join(os.environ['OPNSENSE_CORE'], 'src', 'opnsense', 'mvc'), tree / 'mvc')
+    shutil.copytree(os.path.join(HERE, '..', 'src', 'opnsense', 'mvc'), tree / 'mvc', dirs_exist_ok=True)
+    (tmp_path / 'config.xml').write_text(config(pki).replace('<site uuid="u-2"><enabled>0</enabled><name>Off</name></site>', '').replace('<OPNsense>', '<interfaces><wan><if>vtnet0</if><enable>1</enable><descr>WAN</descr></wan><lan><if>vtnet1</if>'
+                                                                 '<enable>1</enable><descr>LAN</descr></lan></interfaces><OPNsense>'))
+    result = subprocess.run(['php', os.path.join(HERE, 'model_harness.php'), str(tree), str(tmp_path)], capture_output=True, text=True)
+    answer = json.loads(result.stdout or '{}')
+    assert answer.get('stored') == [], result.stdout + result.stderr
+    good = {'name': 'Intranet', 'hosts': '*', 'backend': 'http://web.example.com:8080', 'certificates': 'w', 'exceptions': '942100,942100 /a/b'}
+    cases = [(good, []), (dict(good, hosts='*.example.com,example.com'), []), (dict(good, backend='https://[fd00::1]:8443'), []),
+             (dict(good, hosts='a b'), ['hosts']), (dict(good, hosts='192.168.1.1'), ['hosts']), (dict(good, backend='192.168.1.1'), ['backend']),
+             (dict(good, backend='http://x/path'), ['backend']), (dict(good, certificates='zz'), ['certificates']), (dict(good, certificates=''), ['certificates']),
+             (dict(good, exceptions='12'), ['exceptions']), (dict(good, exceptions='942100 /a"b'), ['exceptions'])]
+    for site, wrong in cases:
+        result = subprocess.run(['php', os.path.join(HERE, 'model_harness.php'), str(tree), str(tmp_path), json.dumps(site)], capture_output=True, text=True)
+        answer = json.loads(result.stdout or '{}')
+        assert answer.get('new') == wrong, (site, result.stdout, result.stderr)
+        assert answer['defaults'] == ['1', 'detect', '1', '1024', '0']
 
 
 def test_websocket(start):

@@ -32,9 +32,19 @@ def crates():
                'purl': 'pkg:cargo/%(name)s@%(version)s' % item, 'hashes': [{'alg': 'SHA-256', 'content': item['checksum']}]}
 
 
+def modules():
+    """ compiled into bergfried-wafd, go.sum has the checksums of the sources """
+    sums = dict(((x.split()[0], x.split()[1]), x.split()[2]) for x in read('security/bergfried-waf/contrib/go.sum').splitlines() if x.strip())
+    for name, version in re.findall(r'^\s+(\S+) (v\S+)', read('security/bergfried-waf/contrib/go.mod'), re.M):
+        item = {'type': 'library', 'name': name, 'version': version, 'bom-ref': 'go:%s@%s' % (name, version), 'purl': 'pkg:golang/%s@%s' % (name, version)}
+        if (name, version) in sums:
+            item['properties'] = [{'name': 'go.sum', 'value': sums[name, version]}]
+        yield item
+
+
 def build(folder=None):
     components, dependencies = [], []
-    parts = {'os-bergfried-htmlfilter': [x for x in crates()], 'os-bergfried-dpi': [{
+    parts = {'os-bergfried-htmlfilter': list(crates()), 'os-bergfried-waf': list(modules()), 'os-bergfried-dpi': [{
         'type': 'library', 'name': 'nDPI', 'version': read('tools/ndpi.version').strip(), 'bom-ref': 'ndpi',
         'purl': 'pkg:github/ntop/nDPI@%s' % read('tools/ndpi.version').strip(), 'licenses': [{'license': {'id': 'LGPL-3.0-only'}}]}]}
     for name in sorted(glob.glob(os.path.join(ROOT, 'security', '*', 'Makefile'))):
