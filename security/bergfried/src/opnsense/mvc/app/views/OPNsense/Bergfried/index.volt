@@ -158,10 +158,15 @@
         loadApps();
 
         let adblockInstalled = false;
+        /* the tab only writes its policy when changed here, else Apply would undo a change in the policy list */
+        let adblockChanged = false;
+        let adblockLoading = false;
         function loadAdblock() {
+            adblockLoading = true;
             mapDataToFormUI({'frm_adblock': '/api/bergfried/adblock/get'}).done(function (data) {
                 formatTokenizersUI();
                 $('.selectpicker').selectpicker('refresh');
+                setTimeout(function () { adblockLoading = false; adblockChanged = false; }, 0);
                 const info = data.frm_adblock?.adblock ?? {};
                 adblockInstalled = info.installed === '1';
                 $("#adblock_missing").toggle(!adblockInstalled);
@@ -181,6 +186,12 @@
             });
         }
         loadAdblock();
+        $("#frm_adblock").on('change tokenize:tokens:change', 'input, select', function () {
+            if (!adblockLoading) {
+                adblockChanged = true;
+                $("#bergfriedChangeMessage").show();
+            }
+        });
 
         function updateStatus() {
             ajaxGet('/api/bergfried/service/status', {}, function (data) {
@@ -253,11 +264,14 @@
                             dfObj.resolve();
                         });
                     };
-                    if (!adblockInstalled) {
+                    if (!adblockInstalled || !adblockChanged) {
                         next();
                         return;
                     }
-                    saveFormToEndpoint('/api/bergfried/adblock/set', 'frm_adblock', next);
+                    saveFormToEndpoint('/api/bergfried/adblock/set', 'frm_adblock', function () {
+                        adblockChanged = false;
+                        next();
+                    });
                    });
                   });
                 });
@@ -277,6 +291,12 @@
         }
         $('.nav-tabs a').on('shown.bs.tab', function (e) {
             history.pushState(null, null, e.target.hash);
+            /* show what the policy list holds now (enabled or edited there), unless changed here */
+            if (e.target.hash === '#adblock' && !adblockChanged) {
+                loadAdblock();
+            } else if (e.target.hash === '#applications' && !appsChanged) {
+                loadApps();
+            }
         });
     });
 </script>
