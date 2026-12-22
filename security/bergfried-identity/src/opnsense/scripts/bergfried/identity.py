@@ -40,6 +40,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from lib import POLICY_FILE  # noqa: E402
 from lib.config import load_policy  # noqa: E402
+from lib import identity_local  # noqa: E402
 from lib.identity_store import IdentityStore  # noqa: E402
 
 SETTINGS = os.environ.get('BERGFRIED_IDENTITY_SETTINGS', '/usr/local/etc/bergfried/identity.json')
@@ -62,6 +63,8 @@ def load_settings(filename=SETTINGS):
         'enabled': raw.get('enabled') == '1',
         'timeout': timeout,
         'ignore': [x.strip() for x in (raw.get('ignore_users') or '').split(',') if x.strip()],
+        # users of OpenVPN, IPsec and the captive portal
+        'local': raw.get('local_users', '1') == '1',
     }
 
 
@@ -80,9 +83,16 @@ def apply_policies():
     return subprocess.run([CONFIGCTL, 'bergfried', 'identity'], capture_output=True, text=True).stdout.strip()
 
 
-def process(store, settings, entries, now=None, apply=apply_policies):
+def process(store, settings, entries, now=None, apply=apply_policies, local=identity_local):
     now = now or time.time()
     with store.lock():
+        if settings['enabled'] and settings.get('local'):
+            # before the agent events: a connected VPN user wins over an older agent logon
+            store.save_local_groups(local.groups())
+            store.sync_local(local.collect(), settings['ignore'], now=now)
+        else:
+            store.save_local_groups({})
+            store.sync_local([], now=now)
         used = store.process(settings['timeout'], settings['ignore'], now=now) if settings['enabled'] else 0
         if not settings['enabled']:
             # switched off: no user is known any more
@@ -104,6 +114,8 @@ def process(store, settings, entries, now=None, apply=apply_policies):
 def sessions_report(store, entries):
     sessions = store.sessions()
     groups = store.groups()
+    used = {name.lower() for entry in entries for prefix, _, name in (x.partition(':') for x in entry)
+            if prefix == 'group'}
     members = {}
     for key, group in groups.items():
         for user in group.get('members') or []:
@@ -115,8 +127,10 @@ def sessions_report(store, entries):
         'now': time.time(),
         'sessions': rows,
         'agents': store.agents(),
-        'groups': [{'name': g.get('name') or k, 'members': len(g.get('members') or []),
-                    'synced': g.get('synced'), 'error': g.get('error')} for k, g in sorted(groups.items())],
+        # local groups only when a policy names them (the directory groups are read for policies anyway)
+        'groups': [{'name': g.get('name') or k, 'members': len(g.get('members') or []), 'local': bool(g.get('local')),
+                    'synced': g.get('synced'), 'error': g.get('error')} for k, g in sorted(groups.items())
+                   if not g.get('local') or k in used],
         'state': store.state(),
         'policies': len(entries),
     }

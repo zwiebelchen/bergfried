@@ -243,9 +243,11 @@
                 </log>
                 <description type="DescriptionField"/>
                 <schedule type=".\ScheduleField"/>
-                <users type="TextField">
-                    <Mask>/^((user|group):[^,:]{1,128})?(,(user|group):[^,:]{1,128})*$/u</Mask>
-                    <ValidationMessage>Enter users as user:name and groups as group:name, separated by commas.</ValidationMessage>
+                <!-- a list field: the tokenizer of the dialog needs a list, a text field breaks the dialog -->
+                <users type="CSVListField">
+                    <Mask>/^(user|group):[^,:]{1,128}$/u</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter users as user:name and groups as group:name.</ValidationMessage>
                 </users>
                 <origin type="OptionField">
                     <OptionValues>

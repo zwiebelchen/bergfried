@@ -46,6 +46,8 @@ BASE = '/var/db/bergfried/identity'
 # never users: system accounts and the windows manager sessions
 BUILTIN_IGNORE = {'anonymous logon', 'system', 'local service', 'network service', 'krbtgt', '-', ''}
 BUILTIN_IGNORE_PREFIXES = ('dwm-', 'umfd-', 'font driver host', 'window manager')
+# sessions of local users: they last exactly as long as the connection
+LOCAL_SOURCES = ('openvpn', 'ipsec', 'captiveportal')
 
 
 def _read_json(filename, default):
@@ -106,7 +108,50 @@ class IdentityStore:
         return _read_json(self.path('sessions.json'), {})
 
     def groups(self):
-        return _read_json(self.path('groups.json'), {})
+        """ directory groups, merged with the local groups of OPNsense (local_groups.json) """
+        merged = _read_json(self.path('groups.json'), {})
+        for key, group in _read_json(self.path('local_groups.json'), {}).items():
+            if key in merged:
+                merged[key] = dict(merged[key], members=sorted(set(merged[key].get('members') or [])
+                                                             | set(group.get('members') or [])))
+            else:
+                merged[key] = group
+        return merged
+
+    def save_local_groups(self, groups):
+        if groups != _read_json(self.path('local_groups.json'), {}):
+            _write_json(self.path('local_groups.json'), groups)
+
+    def sync_local(self, logons, ignore=(), now=None):
+        """
+        local users (VPN, captive portal) are logged on exactly while connected:
+        replace all local sessions with the current connections; they win over
+        an agent logon at the same address
+        :param logons: [{user, address, source}]
+        :return: number of local sessions
+        """
+        now = now or time.time()
+        ignore = set(normalize_user(x) for x in ignore)
+        sessions = self.sessions()
+        old = {a: s for a, s in sessions.items() if s.get('source') in LOCAL_SOURCES}
+        for address in old:
+            del sessions[address]
+        count = 0
+        for logon in logons:
+            user = normalize_user(logon.get('user'))
+            address = normalize_address(logon.get('address'))
+            if address is None or self.ignored(user, ignore):
+                continue
+            before = old.get(address)
+            first = before['first'] if before and before['user'] == user else now
+            sessions[address] = {
+                'user': user, 'domain': '', 'workstation': '', 'event': 0,
+                'dc': logon['source'], 'source': logon['source'], 'first': first, 'last': now,
+            }
+            count += 1
+        if sessions != dict(self.sessions()):
+            _write_json(self.path('sessions.json'), sessions)
+        return count
 
     def agents(self):
         return _read_json(self.path('agents.json'), {})
@@ -149,6 +194,9 @@ class IdentityStore:
                 if when < now - timeout_minutes * 60:
                     continue
                 current = sessions.get(address)
+                if current and current.get('source') in LOCAL_SOURCES:
+                    # a VPN or portal user is connected at this address right now
+                    continue
                 if current and current['user'] == user:
                     current['last'] = max(current['last'], when)
                     current['dc'] = dc
@@ -166,7 +214,8 @@ class IdentityStore:
                 used += 1
                 agent['events'] = agent.get('events', 0) + 1
             os.unlink(filename)
-        for address in [x for x, s in sessions.items() if s['last'] + timeout_minutes * 60 < now]:
+        for address in [x for x, s in sessions.items()
+                        if s.get('source') not in LOCAL_SOURCES and s['last'] + timeout_minutes * 60 < now]:
             del sessions[address]
         _write_json(self.path('sessions.json'), sessions)
         _write_json(self.path('agents.json'), agents)
@@ -199,7 +248,7 @@ class IdentityStore:
             elif prefix == 'group':
                 group = groups.get(name.strip().lower())
                 if group is None:
-                    warnings.append('group "%s" not read from the directory yet' % name)
+                    warnings.append('group "%s" is neither a local group nor read from the directory yet' % name)
                     continue
                 if group.get('error'):
                     warnings.append('group "%s": %s' % (name, group['error']))

@@ -319,6 +319,15 @@ Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
 
 Log des Agenten: `C:\ProgramData\Bergfried\agent.log`.
 
+**Lokale Benutzer (VPN, Captive Portal):** `os-bergfried-identity`
+installieren, *Firewall ▸ Bergfried ▸ Users (Active Directory)*, Reiter
+*Settings*: **Enable** und **Local users (VPN, captive portal)** (LDAP-Server
+darf leer bleiben), **Apply**. Verbundene Benutzer erscheinen innerhalb einer
+Minute unter *Logged on users* (Spalte „Reported by“: OpenVPN, IPsec, Captive
+portal). In Policies `user:max` oder `group:VPN-Kinder` (Gruppe aus *System ▸
+Access ▸ Groups*) eintragen. Bei OpenVPN zählt der Benutzername der Anmeldung,
+ohne Passwortabfrage der Name im Zertifikat.
+
 ## Zeitpläne
 
 *Firewall ▸ Schedules*: Zeitplan anlegen (z. B. Mo–Fr 8–17 Uhr), dann in der

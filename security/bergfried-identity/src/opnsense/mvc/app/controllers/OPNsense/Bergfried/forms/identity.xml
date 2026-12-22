@@ -3,13 +3,19 @@
         <id>identity.enabled</id>
         <label>Enable user identification</label>
         <type>checkbox</type>
-        <help>Accept logon events from the agents on the domain controllers, so policies can name users and groups.</help>
+        <help>Know which user works at which address, so policies can name users and groups: from the agents on the domain controllers and/or from the local users of this firewall.</help>
     </field>
     <field>
         <id>identity.ldap_server</id>
         <label>Directory (LDAP server)</label>
         <type>dropdown</type>
-        <help>Active Directory as configured under System: Access: Servers (type LDAP), used to read group membership, nested groups included. A read-only account is enough.</help>
+        <help>Active Directory as configured under System: Access: Servers (type LDAP), used to read group membership, nested groups included. A read-only account is enough. Empty: local users only.</help>
+    </field>
+    <field>
+        <id>identity.local_users</id>
+        <label>Local users (VPN, captive portal)</label>
+        <type>checkbox</type>
+        <help>Users connected through OpenVPN, IPsec (mobile clients) or the captive portal count as logged on at their tunnel or portal address while they are connected, within a minute. Policies name them as user:name; groups are the groups under System: Access: Groups (group:name). No agent needed.</help>
     </field>
     <field>
         <id>identity.timeout</id>

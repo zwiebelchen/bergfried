@@ -1,7 +1,7 @@
 <model>
     <mount>//OPNsense/BergfriedIdentity</mount>
-    <version>0.1.0</version>
-    <description>Bergfried user identification (Active Directory)</description>
+    <version>0.2.0</version>
+    <description>Bergfried user identification (Active Directory, local VPN and portal users)</description>
     <items>
         <enabled type="BooleanField">
             <Default>0</Default>
@@ -11,15 +11,11 @@
             <filters>
                 <type>/^ldap/</type>
             </filters>
-            <Constraints>
-                <check001>
-                    <ValidationMessage>Select the LDAP server of your Active Directory.</ValidationMessage>
-                    <type>SetIfConstraint</type>
-                    <field>enabled</field>
-                    <check>1</check>
-                </check001>
-            </Constraints>
         </ldap_server>
+        <local_users type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </local_users>
         <timeout type="IntegerField">
             <Default>480</Default>
             <Required>Y</Required>

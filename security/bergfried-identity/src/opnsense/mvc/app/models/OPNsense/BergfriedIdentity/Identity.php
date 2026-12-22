@@ -29,6 +29,7 @@
 namespace OPNsense\BergfriedIdentity;
 
 use OPNsense\Base\BaseModel;
+use OPNsense\Base\Messages\Message;
 
 /**
  * Settings of the user identification
@@ -36,4 +37,15 @@ use OPNsense\Base\BaseModel;
  */
 class Identity extends BaseModel
 {
+    public function performValidation($validateFullModel = false)
+    {
+        $messages = parent::performValidation($validateFullModel);
+        if ((string)$this->enabled == '1' && empty((string)$this->ldap_server) && (string)$this->local_users != '1') {
+            $messages->appendMessage(new Message(
+                gettext('Select the LDAP server of your Active Directory or use local users.'),
+                $this->ldap_server->__reference
+            ));
+        }
+        return $messages;
+    }
 }

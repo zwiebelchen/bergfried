@@ -26,12 +26,12 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget | 0.15 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget | 0.16 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.3 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`) | 0.3 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.3 |
-| `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory nach dem Vorbild von FortiGate FSSO | 0.1 |
+| `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (nach dem Vorbild von FortiGate FSSO) und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.2 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.5 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ und DoH über HTTP/3 für Clients, ECH-Filter der DNS-Erzwingung; mit dnsdist, das die CI unverändert aus den OPNsense-Ports baut und im Bergfried-Repo mitliefert | 0.1 |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Widget „Access map“; liefert `country:` für Bergfried, läuft auch allein | 1.1 |
@@ -204,6 +204,13 @@ Nach dem Vorbild von FortiGate FSSO im „DC Agent Mode“:
 In einer Policy stehen Benutzer unter „Users and groups“ (`group:Marketing`,
 `user:jdoe`); die Policy gilt für die Adressen, an denen sie angemeldet sind.
 pf übernimmt An- und Abmeldungen ohne Filter-Reload.
+
+**Lokale Benutzer:** Wer sich mit einem lokalen OPNsense-Benutzer über
+OpenVPN, IPsec (mobile Clients) oder das Captive Portal anmeldet, gilt ohne
+Agent als angemeldet – an seiner Tunnel- bzw. Portal-Adresse, genau solange
+die Verbindung besteht (Abgleich jede Minute). Gruppen sind die Gruppen unter
+*System ▸ Access ▸ Groups*; gleichnamige AD-Gruppen werden zusammengeführt.
+Ein LDAP-Server ist dafür nicht nötig.
 
 ### Verschlüsseltes DNS (os-bergfried-encdns)
 

@@ -209,7 +209,7 @@ def test_sessions_report(store):
     report = cli.sessions_report(store, [('group:Marketing',)])
     assert report['sessions'][0]['address'] == '192.168.40.23'
     assert report['sessions'][0]['groups'] == ['Marketing']
-    assert report['groups'][0] == {'name': 'Marketing', 'members': 1, 'synced': NOW, 'error': None}
+    assert report['groups'][0] == {'name': 'Marketing', 'members': 1, 'synced': NOW, 'error': None, 'local': False}
     assert 'dc03' in report['agents']
 
 
@@ -219,3 +219,99 @@ def test_agent_script_shape():
     for needle in ('EventID=4768', 'EventID=4769', 'EventID=4624', '/api/bergfried/identity/ingest',
                    'DataProtectionScope]::LocalMachine', "EndsWith('$')", 'EventLogReader', 'Register-ScheduledTask'):
         assert needle in script, needle
+
+
+# ---------------------------------------------------------------- local users (VPN, captive portal)
+
+from lib import identity_local  # noqa: E402
+
+OPENVPN = {'server': {'1': {'status': 'ok', 'client_list': [
+    {'common_name': 'max', 'username': 'UNDEF', 'virtual_address': '10.8.0.6', 'virtual_ipv6_address': ''},
+    {'common_name': 'laptop-cert', 'username': 'Erika', 'virtual_address': '10.8.0.10',
+     'virtual_ipv6_address': 'fd00:8::1000'},
+]}}}
+IPSEC = {'pools': {}, 'leases': [{'pool': 'p', 'address': '10.9.0.1', 'online': True, 'user': 'jan'},
+                                  {'pool': 'p', 'address': '10.9.0.2', 'online': False, 'user': 'old'}]}
+PORTAL = [{'userName': 'gast1', 'ipAddress': '192.168.50.20', 'ipAddresses': ['192.168.50.20']}]
+CONFIG_XML = """<opnsense><system>
+<user><name>max</name><uid>2000</uid></user><user><name>Erika</name><uid>2001</uid></user>
+<user><name>jan</name><uid>2002</uid></user>
+<group><name>admins</name><member>0</member></group>
+<group><name>VPN-Kinder</name><member>2000</member><member>2002</member></group>
+<group><name>Buero</name><member>2001,2002</member></group>
+</system></opnsense>"""
+
+
+def fake_run(command):
+    return {'ovpn_status.py': OPENVPN, 'list_leases.py': IPSEC, 'listClients.py': PORTAL}[os.path.basename(command[0])]
+
+
+def test_local_collect():
+    logons = identity_local.collect(run=fake_run)
+    assert {(x['user'], x['address'], x['source']) for x in logons} == {
+        ('max', '10.8.0.6', 'openvpn'), ('Erika', '10.8.0.10', 'openvpn'), ('Erika', 'fd00:8::1000', 'openvpn'),
+        ('jan', '10.9.0.1', 'ipsec'), ('gast1', '192.168.50.20', 'captiveportal')}
+
+
+def test_local_groups(tmp_path):
+    path = tmp_path / 'config.xml'
+    path.write_text(CONFIG_XML)
+    groups = identity_local.groups(str(path))
+    assert groups['vpn-kinder']['members'] == ['jan', 'max'] and groups['vpn-kinder']['name'] == 'VPN-Kinder'
+    assert groups['buero']['members'] == ['erika', 'jan'] and groups['admins']['members'] == []
+    assert identity_local.groups(str(tmp_path / 'missing.xml')) == {}
+
+
+def test_local_sessions_follow_connection(store, tmp_path):
+    path = tmp_path / 'config.xml'
+    path.write_text(CONFIG_XML)
+    store.save_local_groups(identity_local.groups(str(path)))
+    store.sync_local(identity_local.collect(run=fake_run), now=NOW)
+    nets, warnings = store.resolve(['group:VPN-Kinder', 'user:gast1'])
+    assert nets == ['10.8.0.6/32', '10.9.0.1/32', '192.168.50.20/32'] and not warnings
+    # an agent logon at a VPN address does not take it over, and agent sessions do not expire it
+    spool(store, [event('someone', '10.8.0.6', NOW + 5)])
+    store.process(480, [], now=NOW + 5 + 480 * 60 + 1)
+    assert store.sessions()['10.8.0.6']['user'] == 'max'
+    # disconnected: gone at once
+    store.sync_local([x for x in identity_local.collect(run=fake_run) if x['user'] != 'max'], now=NOW + 60)
+    assert '10.8.0.6' not in store.sessions()
+    assert store.sessions()['10.9.0.1']['first'] == NOW
+
+
+def test_local_and_directory_groups_merge(store):
+    with open(store.path('groups.json'), 'w') as handle:
+        json.dump({'buero': {'name': 'Buero', 'members': ['ad-user']}}, handle)
+    store.save_local_groups({'buero': {'name': 'Buero', 'members': ['jan'], 'local': True}})
+    assert store.groups()['buero']['members'] == ['ad-user', 'jan']
+
+
+def test_process_with_local_users(store, tmp_path):
+    path = tmp_path / 'config.xml'
+    path.write_text(CONFIG_XML)
+
+    class Local:
+        @staticmethod
+        def collect():
+            return identity_local.collect(run=fake_run)
+
+        @staticmethod
+        def groups():
+            return identity_local.groups(str(path))
+
+    calls = []
+    settings = {'enabled': True, 'timeout': 480, 'ignore': [], 'local': True}
+    entries = [('group:VPN-Kinder',)]
+    result = cli.process(store, settings, entries, now=NOW, apply=lambda: calls.append(1) or 'OK', local=Local)
+    assert result['applied'] and store.resolve(['group:VPN-Kinder'])[0] == ['10.8.0.6/32', '10.9.0.1/32']
+    report = cli.sessions_report(store, entries)
+    assert [g['name'] for g in report['groups']] == ['VPN-Kinder'] and report['groups'][0]['local']
+    # local users switched off: their sessions end
+    cli.process(store, dict(settings, local=False), entries, now=NOW + 60, apply=lambda: 'OK', local=Local)
+    assert store.resolve(['group:VPN-Kinder'])[0] == []
+
+
+def test_policy_users_field_is_a_list():
+    """ the tokenizer of the policy dialog needs a list field (a text field broke the dialog) """
+    xml = open(os.path.join(BERGFRIED, 'mvc', 'app', 'models', 'OPNsense', 'Bergfried', 'Bergfried.xml')).read()
+    assert '<users type="CSVListField">' in xml and '<MaskPerItem>Y</MaskPerItem>' in xml

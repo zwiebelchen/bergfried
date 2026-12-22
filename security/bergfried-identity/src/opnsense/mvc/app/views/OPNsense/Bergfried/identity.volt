@@ -34,12 +34,16 @@
             return Math.round(s / 3600) + ' h';
         };
 
+        /* local users: logged on while connected */
+        const sources = {openvpn: 'OpenVPN', ipsec: 'IPsec', captiveportal: "{{ lang._('Captive portal') }}"};
+
         function load() {
             ajaxGet('/api/bergfried/identity/sessions', {}, function (data) {
                 const now = data.now || Date.now() / 1000;
                 const rows = (data.sessions || []).map(s => '<tr><td>' + esc(s.user) + '</td><td>' + esc(s.domain) +
                     '</td><td>' + esc(s.address) + '</td><td>' + esc(s.workstation) + '</td><td>' + esc((s.groups || []).join(', ')) +
-                    '</td><td>' + esc(s.dc) + ' (' + esc(String(s.event)) + ')</td><td>' + ago(now, s.first) + '</td><td>' + ago(now, s.last) +
+                    '</td><td>' + (s.source ? esc(sources[s.source] || s.source) : esc(s.dc) + ' (' + esc(String(s.event)) + ')') +
+                    '</td><td>' + ago(now, s.first) + '</td><td>' + ago(now, s.last) +
                     '</td><td><button class="btn btn-xs btn-default logoff" data-address="' + esc(s.address) +
                     '" title="{{ lang._('Log off') }}"><i class="fa fa-sign-out"></i></button></td></tr>');
                 $("#sessions tbody").html(rows.join('') || '<tr><td colspan="9"><i>{{ lang._('No user logged on.') }}</i></td></tr>');
@@ -53,7 +57,7 @@
                 $("#agents tbody").html(agents.join('') || '<tr><td colspan="5"><i>{{ lang._('No agent has reported yet.') }}</i></td></tr>');
 
                 const groups = (data.groups || []).map(g => '<tr><td>' + esc(g.name) + '</td><td>' + g.members + '</td><td>' +
-                    (g.synced ? ago(now, g.synced) : '-') + '</td><td class="text-danger">' + esc(g.error) + '</td></tr>');
+                    (g.local ? "{{ lang._('local group') }}" : (g.synced ? ago(now, g.synced) : '-')) + '</td><td class="text-danger">' + esc(g.error) + '</td></tr>');
                 $("#groups tbody").html(groups.join('') || '<tr><td colspan="4"><i>{{ lang._('No policy uses a group yet.') }}</i></td></tr>');
             });
         }

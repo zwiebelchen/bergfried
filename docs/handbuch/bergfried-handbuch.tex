@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.15 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.16 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -206,13 +206,13 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest & 0.15\\
+os-bergfried & Policy-Engine, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest & 0.16\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 67 Anwendungen als Kacheln (\texttt{app:}) & 0.3\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.3\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.3\\
-os-bergfried-identity & Benutzer und Gruppen aus dem Active Directory & 0.1\\
+os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.2\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.5\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.1\\
 \bottomrule
@@ -395,7 +395,7 @@ Traffic & \emph{Outbound}: vom lokalen Netz zur Auswahl (z.\,B. Webseiten);
 Interfaces & Schnittstellen, auf denen die Policy gilt; auch OpenVPN und WireGuard\\
 Local network & Netz, Alias oder \texttt{any}\\
 Selection & die Selektoren (Länder, Kategorien, Apps …)\\
-Users and groups & optional, z.\,B. \texttt{group:Marketing} (os-bergfried-identity)\\
+Users and groups & optional, z.\,B. \texttt{group:Marketing} oder \texttt{user:max} (AD oder lokale VPN-Benutzer, os-bergfried-identity)\\
 Schedule & optionaler Zeitplan aus \menu{Firewall\gt Schedules}\\
 Log & Treffer im Firewall-Log und im Ereignis-Log\\
 \bottomrule
@@ -647,11 +647,31 @@ Aussteller, eine Bankseite das Original-Zertifikat.
 \end{pruefen}
 
 % ---------------------------------------------------------------- Identity
-\section{Benutzer und Gruppen (Active Directory)}
+\section{Benutzer und Gruppen}
 
 \steckbrief{os-bergfried-identity}{\menu{Firewall\gt Bergfried\gt Users (Active Directory)}}
-{LDAP-Server unter \menu{System\gt Access\gt Servers}}
-{Regeln pro Benutzer oder AD-Gruppe statt pro IP-Adresse}
+{für das AD ein LDAP-Server, für lokale Benutzer nichts}
+{Regeln pro Benutzer oder Gruppe statt pro IP-Adresse – im Büro und per VPN}
+
+Bergfried kennt Benutzer aus zwei Quellen, die sich kombinieren lassen: aus dem
+Active Directory (über einen Agenten) und als lokale Benutzer der Firewall, die
+über VPN oder das Captive Portal verbunden sind.
+
+\subsection*{Lokale Benutzer (OpenVPN, IPsec, Captive Portal)}
+\begin{enumerate}
+\item Reiter \menu{Settings}: \feld{Enable user identification} und
+  \feld{Local users (VPN, captive portal)}; der LDAP-Server darf leer bleiben. \btn{Apply}.
+\item Gruppen unter \menu{System\gt Access\gt Groups} pflegen, zum Beispiel
+  \enquote{VPN-Kinder}.
+\item In einer Policy unter \feld{Users and groups} \texttt{user:max} oder
+  \texttt{group:VPN-Kinder} eintragen, Interfaces mit \enquote{OpenVPN}.
+\end{enumerate}
+Verbundene Benutzer gelten an ihrer Tunnel- bzw. Portal-Adresse als
+angemeldet, genau solange die Verbindung besteht; der Abgleich läuft jede
+Minute. Bei OpenVPN zählt der Benutzername der Anmeldung, ohne Passwortabfrage
+der Name im Zertifikat.
+
+\subsection*{Active Directory}
 
 Ein kleines PowerShell-Skript auf jedem Domänencontroller meldet Anmeldungen an
 die Firewall – nach dem Vorbild von FortiGate FSSO, ohne Fremdsoftware.
