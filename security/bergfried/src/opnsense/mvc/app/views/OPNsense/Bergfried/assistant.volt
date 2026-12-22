@@ -383,11 +383,27 @@
             home();
         }).catch(e => $("#as_loading").html('<span class="text-danger">' + esc(e.message) + '</span>'));
 
+        /* what the profiles are for */
+        const guards = {
+            clients: "{{ lang._('For devices that people use: finds malware, phishing and attacks on browsers and applications.') }}",
+            servers: "{{ lang._('For computers that offer services: finds attacks on web, mail, file and database servers.') }}",
+            dmz: "{{ lang._('Both sets of rules, blocks at medium severity too. More false alarms.') }}",
+            patch: "{{ lang._('Only rules for known security holes (CVE). Bridges the time until the update.') }}"
+        };
+        /* tunnels: only the second Suricata behind the web proxy sees their traffic */
+        const decrypts = () => !!have.html && have.html.ips !== undefined && !!have.tls && have.tls.enabled === '1';
+
         function refresh() {
             $("#as_level_box").toggle(on('#as_ads'));
             const actions = $(".as_action").map(function () { return $(this).val(); }).get();
             $("#as_limit_box").toggle(actions.includes('limit'));
-            $("#as_mode_box").toggle(!!$("#as_profile_ips").val());
+            const guard = $("#as_profile_ips").val();
+            $("#as_mode_box").toggle(!!guard);
+            $("#as_profile_help").text(guards[guard] || '');
+            const through = picked('#as_who_interfaces').filter(isTunnel);
+            $("#as_profile_tunnel").toggle(!!guard && through.length > 0).text(through.map(x => names[x]).join(', ') + ': ' + (decrypts()
+                ? "{{ lang._('checked in decrypted traffic. Needs 0.5 to 1 GB of memory.') }}"
+                : "{{ lang._('Suricata can not look into tunnels. Set up TLS inspection first (Basic protection, Encrypted traffic), then this works there too.') }}"));
             $("#as_enforce_more").toggle(on('#as_enforce'));
             const ips = $('input[name="as_ips"]:checked').val();
             $("#as_ips_more").toggle(ips === 'detect' || ips === 'protect');
@@ -495,6 +511,19 @@
             }];
         }
 
+        /* after the policies: the compiler takes the rules from their profiles */
+        function inspectDecrypted() {
+            return {
+                title: "{{ lang._('Intrusion prevention in decrypted traffic') }}",
+                run: () => store('/api/bergfried/htmlfilter/set', {htmlfilter: {ips: '1'}})
+                    .then(() => call('/api/bergfried/htmlfilter/reconfigure', {})).then(function (answer) {
+                        if (answer.status !== 'ok') {
+                            throw new Error(answer.message || answer.status);
+                        }
+                    })
+            };
+        }
+
         /* the work, step by step; every step is one the single pages do as well */
         const plan = () => plans[topic]();
         const plans = {};
@@ -528,13 +557,15 @@
                     }})
                 });
             }
-            if (inspect && wired.length) {
-                steps.push(...suricata(wired), {
+            /* tunnels: only what the web proxy decrypts can be inspected */
+            const guarded = on('#as_tls') && have.html && on('#as_decrypted') ? clients : wired;
+            if (inspect && guarded.length) {
+                steps.push(...(wired.length ? suricata(wired) : []), {
                     title: "{{ lang._('Security policy for the devices') }}: " + (ips === 'detect' ? "{{ lang._('report attacks') }}" : "{{ lang._('block attacks') }}"),
                     run: function () {
                         const old = have.policies.find(x => x.name === 'Devices');
                         return store('/api/bergfried/security/' + (old ? 'set_policy/' + old.uuid : 'add_policy'), {security: {
-                            enabled: '1', name: 'Devices', sequence: '900', interfaces: wired.join(','), network: 'any',
+                            enabled: '1', name: 'Devices', sequence: '900', interfaces: guarded.join(','), network: 'any',
                             log: '1', ips: 'clients', ips_mode: ips
                         }});
                     }
@@ -557,11 +588,11 @@
                     })
                 });
                 const hidden = have.html && on('#as_html'), decrypted = have.html && on('#as_decrypted');
-                if (hidden || decrypted) {
+                if (hidden || decrypted || (have.html && have.html.enabled === '1')) {
                     steps.push({
                         title: [hidden ? "{{ lang._('HTML filter: advertisements and cookie notices') }}" : '',
-                            decrypted ? "{{ lang._('Intrusion prevention in decrypted traffic') }}" : ''].filter(x => x).join(', '),
-                        run: () => store('/api/bergfried/htmlfilter/set', {htmlfilter: {enabled: '1', ads: hidden ? '1' : '0', cookies: hidden ? '1' : '0', ips: decrypted ? '1' : '0'}})
+                            decrypted ? "{{ lang._('Intrusion prevention in decrypted traffic') }}" : ''].filter(x => x).join(', ') || "{{ lang._('HTML filter off') }}",
+                        run: () => store('/api/bergfried/htmlfilter/set', {htmlfilter: Object.assign({ips: decrypted ? '1' : '0'}, hidden ? {enabled: '1', ads: '1', cookies: '1'} : {enabled: '0'})})
                             .then(() => call('/api/bergfried/htmlfilter/reconfigure', {})).then(function (answer) {
                                 if (answer.status !== 'ok') {
                                     throw new Error(answer.message || answer.status);
@@ -591,6 +622,8 @@
             const interfaces = picked('#as_who_interfaces');
             const ips = $("#as_profile_ips").val();
             const wired = interfaces.filter(x => !isTunnel(x));
+            const hidden = wired.length < interfaces.length && decrypts();
+            const guarded = wired.length > 0 || hidden;
             const rate = Math.max(1, Math.round(Number(String($("#as_rate").val()).replace(',', '.')) * 1000) || 5000);
             const lines = {allow: [], block: [], limit: [], inspect: []};
             $("#as_rules tbody tr").each(function () {
@@ -614,13 +647,20 @@
             steps.push({
                 title: (old ? "{{ lang._('Replace the security policy') }}" : "{{ lang._('New security policy') }}") + ' ' + name + ': ' +
                     ['allow', 'block', 'limit', 'inspect'].filter(x => lines[x].length).map(x => lines[x].length + ' ' +
-                        {allow: "{{ lang._('allowed') }}", block: "{{ lang._('blocked') }}", limit: "{{ lang._('limited') }}", inspect: "{{ lang._('logged') }}"}[x]).join(', '),
+                        {allow: "{{ lang._('allowed') }}", block: "{{ lang._('blocked') }}", limit: "{{ lang._('limited') }}", inspect: "{{ lang._('logged') }}"}[x])
+                        .concat(ips && guarded ? [$("#as_profile_ips option:selected").text() + ' (' + ($("#as_profile_mode").val() === 'protect' ?
+                            "{{ lang._('blocks attacks') }}" : "{{ lang._('reports attacks') }}") + ')'] : [],
+                            ips && !guarded ? ["{{ lang._('no protection from attacks, see the step before') }}"] : [],
+                            $("#as_safesearch").val() ? ['SafeSearch'] : []).join(', '),
                 run: () => store('/api/bergfried/security/' + (old ? 'set_policy/' + old.uuid : 'add_policy'), {security: {
                     enabled: '1', name: name, sequence: old ? old.sequence : '50', interfaces: interfaces.join(','),
                     network: $("#as_network").val().trim() || 'any', users: users($("#as_users").val()), entries: entries.join(','), log: '1',
-                    safesearch: $("#as_safesearch").val(), ips: wired.length ? ips : '', ips_mode: $("#as_profile_mode").val()
+                    safesearch: $("#as_safesearch").val(), ips: guarded ? ips : '', ips_mode: $("#as_profile_mode").val()
                 }}).then(() => have.settings.general.enabled === '1' ? null : store('/api/bergfried/settings/set', {bergfried: {general: {enabled: '1'}}}))
             }, applyAll());
+            if (ips && hidden) {
+                steps.push(inspectDecrypted());
+            }
             return steps;
         };
 
@@ -912,11 +952,13 @@
                 <label for="as_profile_ips">{{ lang._('Protection from attacks (Suricata)') }}</label>
                 <select id="as_profile_ips" class="selectpicker" data-width="100%">
                     <option value="">{{ lang._('none') }}</option>
-                    <option value="clients">{{ lang._('for clients') }}</option>
-                    <option value="servers">{{ lang._('for servers') }}</option>
-                    <option value="dmz">{{ lang._('DMZ (strict)') }}</option>
-                    <option value="patch">{{ lang._('only known vulnerabilities (virtual patching)') }}</option>
+                    <option value="clients" data-subtext="{{ lang._('PCs, phones, tablets') }}">{{ lang._('Clients') }}</option>
+                    <option value="servers" data-subtext="{{ lang._('web, mail, files, databases') }}">{{ lang._('Servers') }}</option>
+                    <option value="dmz" data-subtext="{{ lang._('servers reachable from the internet') }}">{{ lang._('DMZ (strict)') }}</option>
+                    <option value="patch" data-subtext="{{ lang._('devices without current updates') }}">{{ lang._('Virtual patching') }}</option>
                 </select>
+                <small class="text-muted" id="as_profile_help"></small>
+                <div class="text-warning" id="as_profile_tunnel" style="display: none;"></div>
             </div>
             <div class="as_field" id="as_mode_box">
                 <select id="as_profile_mode" class="selectpicker" data-width="100%">

@@ -106,6 +106,19 @@ fn accepts_gzip(request: &Head) -> bool {
     })
 }
 
+/// Suricata can not look into answers packed with br or zstd: ask the server for others
+fn only_gzip(request: &mut Head) -> bool {
+    let Some(value) = request.get("Accept-Encoding").map(str::to_string) else { return false };
+    let name = |x: &str| x.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let known: Vec<&str> = value.split(',').map(str::trim).filter(|x| matches!(name(x).as_str(), "gzip" | "identity")).collect();
+    if known.len() == value.split(',').count() {
+        return false;
+    }
+    request.set("Accept-Encoding", &if known.is_empty() { "identity".into() } else { known.join(", ") });
+    request.remove("Available-Dictionary");
+    true
+}
+
 /// request type names of the filter engine
 fn kind_of(destination: &str) -> Option<&'static str> {
     Some(match destination {
@@ -384,12 +397,17 @@ impl Service {
         if let Some(rule) = mirror.banned(client, &host) {
             return self.attack(rules, message, reader, writer, &request, &host, &rule);
         }
+        let mut request = request;
+        let changed = only_gzip(&mut request);
         let mut connection = mirror.connect(client, &host);
         let (head, chunked) = mirror::request_head(&request, message.body.present);
         connection.client(&head);
         if !message.body.present {
             // answered at once, so that rules for requests do not wait for the server
             connection.server(EMPTY_ANSWER);
+            if changed {
+                return icap::copy(message, reader, writer, &rules.version, "req", &request, Vec::new());
+            }
             return icap::unchanged(message, reader, writer, &rules.version);
         }
         if self.tee(message, reader, writer, &rules.version, "req", &request, &mut connection, chunked)? {
@@ -654,6 +672,15 @@ mod tests {
         assert_eq!(split_url("https://a\"><script>/"), None);
         assert_eq!(split_url("ftp://a.example/"), None);
         assert_eq!(plain_url("https://A.example:8443/x?Y"), "https://a.example/x?Y");
+    }
+
+    #[test]
+    fn encodings() {
+        for (before, after, changed) in [("gzip, deflate, br, zstd", "gzip", true), ("gzip", "gzip", false), ("br", "identity", true)] {
+            let mut head = Head { start: String::new(), fields: vec![("accept-encoding".into(), before.into())] };
+            assert_eq!(only_gzip(&mut head), changed);
+            assert_eq!(head.get("Accept-Encoding"), Some(after));
+        }
     }
 
     #[test]

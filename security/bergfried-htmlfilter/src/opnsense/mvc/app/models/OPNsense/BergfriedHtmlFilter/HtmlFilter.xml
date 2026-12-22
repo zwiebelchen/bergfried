@@ -18,12 +18,35 @@
                 <easylist>EasyList (international)</easylist>
                 <easylistgermany>EasyList Germany (German sites)</easylistgermany>
                 <ublock>uBlock filters (additions and corrections)</ublock>
+                <adguard>AdGuard Base (without EasyList)</adguard>
+                <adguard-mobile>AdGuard Mobile Ads (phones, tablets)</adguard-mobile>
+                <easyprivacy>EasyPrivacy (tracking)</easyprivacy>
+                <ublock-privacy>uBlock Privacy (tracking)</ublock-privacy>
+                <ublock-badware>uBlock Badware risks</ublock-badware>
             </OptionValues>
         </ads_lists>
         <cookies type="BooleanField">
             <Default>1</Default>
             <Required>Y</Required>
         </cookies>
+        <annoyances type="OptionField">
+            <Multiple>Y</Multiple>
+            <OptionValues>
+                <adguard-cookies>AdGuard Cookie Notices (addition)</adguard-cookies>
+                <adguard-popups>AdGuard Popup Overlays</adguard-popups>
+                <adguard-app-banners>AdGuard App Banners ("open in the app")</adguard-app-banners>
+                <easylist-newsletters>EasyList Newsletter Notices</easylist-newsletters>
+                <easylist-notifications>EasyList Notification Requests</easylist-notifications>
+                <easylist-chat>EasyList Chat Widgets</easylist-chat>
+                <easylist-social>EasyList Social Media Buttons</easylist-social>
+                <easylist-ai>EasyList AI Widgets</easylist-ai>
+                <ublock-annoyances>uBlock Annoyances (other)</ublock-annoyances>
+            </OptionValues>
+        </annoyances>
+        <own_lists type="TextField">
+            <Mask>/^\s*(https:\/\/[^\s"'&lt;&gt;]+\s*)*$/</Mask>
+            <ValidationMessage>Enter addresses starting with https://, one per line.</ValidationMessage>
+        </own_lists>
         <youtube type="BooleanField">
             <Default>0</Default>
             <Required>Y</Required>

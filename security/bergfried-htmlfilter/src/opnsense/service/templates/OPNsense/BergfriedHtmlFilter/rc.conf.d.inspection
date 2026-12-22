@@ -1,1 +1,1 @@
-bergfried_inspection_enable="{% if (OPNsense.BergfriedHtmlFilter|default({})).enabled|default('0') == '1' and OPNsense.BergfriedHtmlFilter.ips|default('0') == '1' and (OPNsense.BergfriedTls|default({})).enabled|default('0') == '1' %}YES{% else %}NO{% endif %}"
+bergfried_inspection_enable="{% if (OPNsense.BergfriedHtmlFilter|default({})).ips|default('0') == '1' and (OPNsense.BergfriedTls|default({})).enabled|default('0') == '1' %}YES{% else %}NO{% endif %}"

@@ -116,11 +116,17 @@ def load_settings(filename=None):
         'ads': raw.get('ads', '1') == '1',
         'ads_lists': _csv(raw.get('ads_lists')),
         'cookies': raw.get('cookies', '1') == '1',
+        'annoyances': _csv(raw.get('annoyances')),
+        'own_lists': [x for x in (raw.get('own_lists') or '').split() if re.match(r'^https://[^\s"\'<>]+$', x)],
         'youtube': raw.get('youtube') == '1',
         'ips': raw.get('ips') == '1',
         'exempt': [x.lower().lstrip('*.').rstrip('.') for x in _csv(raw.get('exempt'))],
         'rules': [x.strip() for x in (raw.get('rules') or '').splitlines() if x.strip()],
     }
+
+
+def own_key(url):
+    return 'own-%s' % hashlib.sha256(url.encode()).hexdigest()[:12]
 
 
 def used_lists(settings):
@@ -130,6 +136,8 @@ def used_lists(settings):
         result.update({x: True for x in settings['ads_lists']})
     if settings['cookies']:
         result.update({'cookies': True, 'ublock-cookies': True})
+    result.update({x: True for x in settings['annoyances']})
+    result.update({own_key(x): True for x in settings['own_lists']})
     if settings['youtube']:
         result.setdefault('ublock', False)
     return result
@@ -158,6 +166,12 @@ class Lists:
         self.meta_file = os.path.join(self.base, 'meta.json')
         self.catalog = _read_json(catalog or CATALOG)
         self.meta = _read_json(self.meta_file)
+
+    def add_own(self, settings):
+        """ lists the administrator entered himself """
+        for url in settings['own_lists']:
+            self.catalog[own_key(url)] = {'name': url.split('://', 1)[1][:80], 'urls': [url]}
+        return self
 
     def path(self, key):
         return os.path.join(self.base, '%s.txt' % key)
@@ -205,7 +219,7 @@ class Lists:
             files = set()
             text = '\n'.join(self._load(url, files) for url in self.catalog[key]['urls']) + '\n'
             count = sum(1 for x in text.splitlines() if x.strip() and x[0] not in '![')
-            if count < MIN_RULES or text.lstrip().lower().startswith(('<!doctype', '<html')):
+            if count < (1 if key.startswith('own-') else MIN_RULES) or text.lstrip().lower().startswith(('<!doctype', '<html')):
                 raise ValueError('not a filter list')
             changed = _write_changed(self.path(key), text)
             meta.update(last_success=time.time(), error=None, count=count)
@@ -239,7 +253,7 @@ def token():
 
 
 def apply(settings, lists=None):
-    lists = lists or Lists()
+    lists = (lists or Lists()).add_own(settings)
     _public_directory(STATE_DIR)
     stats = os.path.join(STATE_DIR, 'stats')
     _public_directory(stats)
@@ -250,12 +264,13 @@ def apply(settings, lists=None):
             os.chown(stats, pwd.getpwnam(USER).pw_uid, -1)
         except KeyError:
             pass
-    if settings['enabled'] and settings['ips'] and os.path.isfile(INSPECTION_RC):
+    if settings['ips'] and os.path.isfile(INSPECTION_RC):
         subprocess.run([INSPECTION_RC, 'oneinterface'], capture_output=True)
-    if settings['enabled']:
+    if settings['enabled'] or settings['ips']:
         # the Squid include refers to this list of os-bergfried-tls, Squid does not start without it
         if not os.path.exists(SOURCES_ACL) and os.path.isdir(os.path.dirname(SOURCES_ACL)):
             _write_changed(SOURCES_ACL, '0.0.0.0/32\n')
+    if settings['enabled']:
         for key in used_lists(settings):
             lists.refresh(key)
     config = {
@@ -273,7 +288,7 @@ def apply(settings, lists=None):
             'device': DEVICE,
             'socket': os.path.join(stats, 'alerts.sock'),
             'events': os.path.join(stats, 'ips_events.jsonl'),
-        } if settings['enabled'] and settings['ips'] else {},
+        } if settings['ips'] else {},
     }
     return _write_changed(os.path.join(STATE_DIR, 'icapd.json'), json.dumps(config, indent=2))
 
@@ -282,7 +297,7 @@ def inspect(settings, run=subprocess.run):
     """ the rules come from the compiler; without any there is nothing to do for Suricata """
     def service(command):
         return run([INSPECTION_RC, command], capture_output=True, text=True).returncode == 0
-    active = settings['enabled'] and settings['ips'] and _read_json(os.path.join(INSPECTION, 'state.json')).get('rules')
+    active = settings['ips'] and _read_json(os.path.join(INSPECTION, 'state.json')).get('rules')
     if not active:
         if running(INSPECTION_PIDFILE):
             service('onestop')
@@ -301,8 +316,26 @@ def running(pidfile=PIDFILE):
         return False
 
 
+def inspection_status(settings, is_running=None):
+    """ intrusion prevention in decrypted traffic, shown on the page TLS inspection """
+    if not settings['ips']:
+        return {'enabled': False}
+    state = _read_json(os.path.join(INSPECTION, 'state.json'))
+    rules = state.get('rules', 0)
+    seen = _read_json(os.path.join(STATE_DIR, 'stats', 'stats.json')).get('inspection') or {}
+    problem = ''
+    if not _read_json(TLS_STATUS).get('active'):
+        problem = 'tls'
+    elif not rules:
+        problem = 'rules'
+    elif not (running() and running(INSPECTION_PIDFILE) if is_running is None else is_running):
+        problem = 'service'
+    return {'enabled': True, 'active': not problem, 'problem': problem, 'rules': rules, 'blocking': state.get('blocking', 0),
+            'alerts': seen.get('alerts', 0), 'blocked': seen.get('blocked', 0)}
+
+
 def status(settings, lists=None, is_running=None):
-    lists = lists or Lists()
+    lists = (lists or Lists()).add_own(settings)
     problems = []
     notes = []
     if settings['enabled']:
@@ -315,15 +348,6 @@ def status(settings, lists=None, is_running=None):
             notes.append('%d URL rules of the security policies are active' % urls)
         elif not used_lists(settings) and not settings['rules']:
             notes.append('nothing selected, pages stay as they are')
-    inspection = {}
-    if settings['enabled'] and settings['ips']:
-        inspection = _read_json(os.path.join(INSPECTION, 'state.json'))
-        inspection = {'rules': inspection.get('rules', 0), 'blocking': inspection.get('blocking', 0),
-                      'running': running(INSPECTION_PIDFILE)}
-        if not inspection['rules']:
-            notes.append('intrusion prevention: no rules yet, choose a profile in a security policy')
-        elif not inspection['running']:
-            problems.append('the second Suricata for decrypted traffic does not run')
     items = []
     for key in used_lists(settings):
         meta = lists.meta.get(key, {})
@@ -347,7 +371,7 @@ def status(settings, lists=None, is_running=None):
         'problems': problems,
         'notes': notes,
         'lists': items,
-        'inspection': inspection,
+        'inspection': inspection_status(settings, is_running),
         'stats': stats,
     }
 

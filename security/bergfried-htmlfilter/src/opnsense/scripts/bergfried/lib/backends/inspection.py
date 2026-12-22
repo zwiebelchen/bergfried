@@ -233,8 +233,7 @@ class Backend:
     def compile(self, policy, resolutions, resolver, state_dir):
         plugins = policy.get('extensions', {})
         settings = plugins.get('BergfriedHtmlFilter') or {}
-        wanted = str(settings.get('enabled')) == '1' and str(settings.get('ips')) == '1' and \
-            str((plugins.get('BergfriedTls') or {}).get('enabled')) == '1'
+        wanted = str(settings.get('ips')) == '1' and str((plugins.get('BergfriedTls') or {}).get('enabled')) == '1'
         state_file = os.path.join(self.base, 'state.json')
         try:
             stat = os.stat(self.rules)

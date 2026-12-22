@@ -1,26 +1,21 @@
 {
-  "easylist": {
-    "name": "EasyList", "license": "GPL-3.0 / CC BY-SA 3.0",
-    "urls": ["https://easylist.to/easylist/easylist.txt"]
-  },
-  "easylistgermany": {
-    "name": "EasyList Germany", "license": "GPL-3.0 / CC BY-SA 3.0",
-    "urls": ["https://easylist.to/easylistgermany/easylistgermany.txt"]
-  },
-  "ublock": {
-    "name": "uBlock filters", "license": "GPL-3.0",
-    "urls": [
-      "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt",
-      "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt",
-      "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt"
-    ]
-  },
-  "cookies": {
-    "name": "EasyList Cookie List", "license": "GPL-3.0 / CC BY-SA 3.0",
-    "urls": ["https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"]
-  },
-  "ublock-cookies": {
-    "name": "uBlock filters, cookie notices", "license": "GPL-3.0",
-    "urls": ["https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-cookies.txt"]
-  }
+  "easylist": {"name": "EasyList", "license": "GPL-3.0 / CC BY-SA 3.0", "urls": ["https://easylist.to/easylist/easylist.txt"]},
+  "easylistgermany": {"name": "EasyList Germany", "license": "GPL-3.0 / CC BY-SA 3.0", "urls": ["https://easylist.to/easylistgermany/easylistgermany.txt"]},
+  "ublock": {"name": "uBlock filters", "license": "GPL-3.0", "urls": ["https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt"]},
+  "cookies": {"name": "EasyList Cookie List", "license": "GPL-3.0 / CC BY-SA 3.0", "urls": ["https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"]},
+  "ublock-cookies": {"name": "uBlock filters, cookie notices", "license": "GPL-3.0", "urls": ["https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-cookies.txt"]},
+  "adguard": {"name": "AdGuard Base (without EasyList)", "license": "GPL-3.0", "urls": ["https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt"]},
+  "adguard-mobile": {"name": "AdGuard Mobile Ads (phones, tablets)", "license": "GPL-3.0", "urls": ["https://filters.adtidy.org/extension/ublock/filters/11.txt"]},
+  "easyprivacy": {"name": "EasyPrivacy (tracking)", "license": "GPL-3.0 / CC BY-SA 3.0", "urls": ["https://ublockorigin.github.io/uAssets/thirdparties/easyprivacy.txt"]},
+  "ublock-privacy": {"name": "uBlock Privacy (tracking)", "license": "GPL-3.0", "urls": ["https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt"]},
+  "ublock-badware": {"name": "uBlock Badware risks", "license": "GPL-3.0", "urls": ["https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt"]},
+  "adguard-cookies": {"name": "AdGuard Cookie Notices (addition)", "license": "GPL-3.0", "urls": ["https://filters.adtidy.org/extension/ublock/filters/18.txt"]},
+  "adguard-popups": {"name": "AdGuard Popup Overlays", "license": "GPL-3.0", "urls": ["https://filters.adtidy.org/extension/ublock/filters/19.txt"]},
+  "adguard-app-banners": {"name": "AdGuard App Banners (\"open in the app\")", "license": "GPL-3.0", "urls": ["https://filters.adtidy.org/extension/ublock/filters/20.txt"]},
+  "easylist-newsletters": {"name": "EasyList Newsletter Notices", "license": "GPL-3.0 / CC BY-SA 3.0", "urls": ["https://ublockorigin.github.io/uAssets/thirdparties/easylist-newsletters.txt"]},
+  "easylist-notifications": {"name": "EasyList Notification Requests", "license": "GPL-3.0 / CC BY-SA 3.0", "urls": ["https://ublockorigin.github.io/uAssets/thirdparties/easylist-notifications.txt"]},
+  "easylist-chat": {"name": "EasyList Chat Widgets", "license": "GPL-3.0 / CC BY-SA 3.0", "urls": ["https://ublockorigin.github.io/uAssets/thirdparties/easylist-chat.txt"]},
+  "easylist-social": {"name": "EasyList Social Media Buttons", "license": "GPL-3.0 / CC BY-SA 3.0", "urls": ["https://ublockorigin.github.io/uAssets/thirdparties/easylist-social.txt"]},
+  "easylist-ai": {"name": "EasyList AI Widgets", "license": "GPL-3.0 / CC BY-SA 3.0", "urls": ["https://ublockorigin.github.io/uAssets/thirdparties/easylist-ai.txt"]},
+  "ublock-annoyances": {"name": "uBlock Annoyances (other)", "license": "GPL-3.0", "urls": ["https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-others.txt"]}
 }

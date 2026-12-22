@@ -26,14 +26,14 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Einrichtungsassistent | 0.29 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Einrichtungsassistent | 0.30 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.0 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.5 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`) | 0.5 |
-| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.8 |
+| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.9 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (nach dem Vorbild von FortiGate FSSO) und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.4 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; ICAP-Dienst mit adblock-rust | 0.5 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; ICAP-Dienst mit adblock-rust | 0.6 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.2 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.2 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.6 |
@@ -311,7 +311,8 @@ Arbeitet in den Seiten, die die TLS-Inspection entschlüsselt. Squid reicht
 Anfragen und HTML-Antworten per ICAP an `bergfried-icapd`:
 
 * Werbe-Anfragen werden nach voller Adresse gesperrt (EasyList, uBlock-Listen),
-  nicht nur nach Servername;
+  nicht nur nach Servername; weitere Listen (AdGuard, EasyPrivacy, Pop-ups, App-Banner …)
+  und eigene Listen-Adressen nach Wahl;
 * Seiten bekommen eine Zeile mit einem Stylesheet, das Werbeplätze und
   Cookie-Hinweise ausblendet. Skripte werden nie eingefügt, eine
   Zustimmung wird nie erteilt;
@@ -324,7 +325,8 @@ Seiten werden nicht protokolliert, nur die Zahl gesperrter Anfragen pro Server.
 Sperren durch URL-Regeln stehen mit Client, Servername und Regel im Ereignis-Log.
 
 **IPS im entschlüsselten Verkehr:** Das normale IPS sieht in TLS-Verbindungen nur
-Namen und Zertifikate. Mit *Intrusion prevention in decrypted traffic* zeigt der Dienst den
+Namen und Zertifikate, auf OpenVPN und WireGuard gar nichts. Eingeschaltet auf der Seite
+*TLS inspection* (auch ohne HTML-Filter), zeigt der Dienst den
 Klartext einer zweiten, unveränderten Suricata, mit denselben Profilen, Netzen und
 Benutzern wie in den Security policies. Schlägt eine sperrende Regel an, bricht er die
 Übertragung ab und sperrt den Server für diesen Client zehn Minuten. Der Verkehr wartet

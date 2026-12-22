@@ -48,13 +48,15 @@ class HtmlfilterController extends ApiMutableModelControllerBase
             return ['status' => 'failed'];
         }
         $backend = new Backend();
+        /* one service for the filter and the intrusion prevention */
+        $wanted = (string)$this->getModel()->enabled == '1' || (string)$this->getModel()->ips == '1';
         $before = @md5_file(self::SQUID_INCLUDE);
         $backend->configdRun('template reload OPNsense/BergfriedHtmlFilter');
         /* downloads missing lists, may take a while */
         $output = trim($backend->configdRun('bergfried_htmlfilter apply', false, 600));
         /* the compiler selects the rules for decrypted traffic */
         $backend->configdRun('bergfried compile', false, 300);
-        if ((string)$this->getModel()->enabled == '1') {
+        if ($wanted) {
             /* does nothing when it runs, settings are read again within seconds */
             $backend->configdRun('bergfried_htmlfilter start');
         }
@@ -62,7 +64,7 @@ class HtmlfilterController extends ApiMutableModelControllerBase
         if ($before !== @md5_file(self::SQUID_INCLUDE)) {
             $backend->configdRun('proxy reload');
         }
-        if ((string)$this->getModel()->enabled != '1') {
+        if (!$wanted) {
             $backend->configdRun('bergfried_htmlfilter stop');
         }
         return ['status' => strpos($output, 'OK') === 0 ? 'ok' : 'failed', 'message' => $output];

@@ -85,6 +85,52 @@
 
         let proxyReady = false;
 
+        /* intrusion prevention in decrypted traffic: runs in the service of os-bergfried-htmlfilter */
+        const quiet = (url, data) => $.ajax({
+            url: url, type: data === undefined ? 'GET' : 'POST', dataType: 'json', timeout: 600000, global: false,
+            contentType: 'application/json', data: data === undefined ? undefined : JSON.stringify(data)
+        });
+        let ipsOn = false;
+        function updateInspection() {
+            quiet('/api/bergfried/htmlfilter/status').done(function (data) {
+                const ips = data.inspection || {};
+                ipsOn = !!ips.enabled;
+                const label = ips.active ? ['label-success', "{{ lang._('active') }}"] : ipsOn ? ['label-warning', "{{ lang._('not active') }}"] :
+                    ['label-default', "{{ lang._('disabled') }}"];
+                $("#ips_status").attr('class', 'label ' + label[0]).text(label[1]);
+                $("#ips_text").text(ips.active ? Number(ips.rules) + " {{ lang._('rules') }}, " + Number(ips.blocking) + " {{ lang._('of them block') }}, " +
+                    Number(ips.alerts) + " {{ lang._('alerts') }}, " + Number(ips.blocked) + " {{ lang._('transfers cut') }}" : ({
+                    tls: "{{ lang._('TLS inspection is not active, nothing is decrypted.') }}",
+                    rules: "{{ lang._('No rules yet: choose a protection profile for these devices, in the assistant under Rules for a group or in a security policy.') }}",
+                    service: "{{ lang._('The service does not run (yet). After switching on it needs up to a minute, else see the log file.') }}"
+                })[ips.problem] || '');
+                $("#ips_policy").toggle(ips.problem === 'rules');
+                $("#ips_switch").text(ipsOn ? "{{ lang._('Switch off') }}" : "{{ lang._('Switch on') }}").attr('class', 'btn btn-sm ' + (ipsOn ? 'btn-default' : 'btn-success'));
+                $("#ips_box").show();
+            });
+        }
+        $("#ips_switch").click(function () {
+            const button = $(this).prop('disabled', true);
+            const spin = $('<i class="fa fa-spinner fa-pulse fa-fw"/>').insertAfter(button);
+            const failed = text => $("#ips_error").text(text);
+            failed('');
+            quiet('/api/bergfried/htmlfilter/set', {htmlfilter: {ips: ipsOn ? '0' : '1'}}).then(function (data) {
+                if (data.result !== 'saved') {
+                    return $.Deferred().reject({statusText: Object.values(data.validations || {}).join(' ') || 'not saved'});
+                }
+                return quiet('/api/bergfried/htmlfilter/reconfigure', {});
+            }).done(function (data) {
+                if (data.status !== 'ok') {
+                    failed(data.message || data.status);
+                }
+            }).fail(xhr => failed(xhr.statusText || 'error')).always(function () {
+                button.prop('disabled', false);
+                spin.remove();
+                updateInspection();
+                setTimeout(updateInspection, 20000);
+            });
+        });
+
         function showSetup() {
             const box = (id, checked, text) => '<div class="checkbox"><label><input type="checkbox" id="' + id + '"' +
                 (checked ? ' checked' : '') + '> ' + text + '</label></div>';
@@ -154,6 +200,7 @@
             $('.selectpicker').selectpicker('refresh');
         });
         loadForm().done(updateStatus);
+        updateInspection();
 
         $("#reconfigureAct").SimpleActionButton({
             onPreAction: function () {
@@ -212,6 +259,17 @@
         </div>
     </div>
 </section>
+
+<div class="content-box" id="ips_box" style="padding: 10px; display: none;">
+    <h3 style="font-size: 16px;">{{ lang._('Look for attacks in decrypted traffic') }}</h3>
+    <p>
+        <span id="ips_status" class="label label-default"></span> <span id="ips_text"></span>
+        <a id="ips_policy" href="/ui/bergfried/assistant" style="display: none;">{{ lang._('Open the assistant') }}</a>
+    </p>
+    <p><button type="button" class="btn btn-sm btn-default" id="ips_switch"></button></p>
+    <div id="ips_error" class="text-danger"></div>
+    <p class="text-muted">{{ lang._('A second Suricata looks into the decrypted requests and answers, with the profiles of the security policies. Works on OpenVPN and WireGuard too. An attack is cut off about half a second after it was seen, its first request can pass. Needs 0.5 to 1 GB of memory.') }}</p>
+</div>
 
 <div class="content-box" style="padding: 10px;">
     <h3 style="font-size: 16px;">{{ lang._('CA certificate for the clients') }}</h3>

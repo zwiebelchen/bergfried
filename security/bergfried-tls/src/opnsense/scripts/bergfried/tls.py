@@ -203,6 +203,10 @@ def malware_scan(settings):
     notes = []
     cicap = settings['cicap']
     clamav = settings['clamav']
+    if cicap.get('installed') and clamav.get('installed') and cicap.get('enabled') != '1' and clamav.get('enabled') != '1' and \
+            not settings['proxy']['icap']:
+        # nobody asked for it, one line is enough
+        return False, ['downloads are not scanned for malware (page TLS inspection: Set up the malware scan now)']
     if not cicap.get('installed'):
         notes.append('malware scanning: install os-c-icap and os-clamav')
     elif cicap.get('enabled') != '1' or cicap.get('clamav') != '1':

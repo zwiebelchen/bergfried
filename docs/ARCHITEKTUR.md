@@ -446,6 +446,9 @@ Client -> Squid (SSL-Bump) -ICAP-> bergfried-icapd ---------------> weiter zum S
                                      tap3301 -> zweite Suricata -> alerts.sock
 ```
 
+* Schalter: Feld `ips` im Modell des HTML-Filters, bedient auf der Seite *TLS inspection*. Der
+  Dienst läuft, wenn der HTML-Filter oder `ips` eingeschaltet ist.
+* `Accept-Encoding` wird auf gzip beschränkt, damit Suricata die Antworten auspacken kann.
 * Die zweite Suricata ist dieselbe Software mit eigener Konfiguration, nur lauschend
   (`--pcap=tap3301`). `inspection.py` übernimmt aus `bergfried-ips.rules` die Regeln, die
   HTTP betreffen. Netze, Benutzer-Datasets und ausgeschaltete Regeln gelten damit genauso.

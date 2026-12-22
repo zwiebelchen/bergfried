@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.29 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.30 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,14 +208,14 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Einrichtungsassistent & 0.29\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Einrichtungsassistent & 0.30\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.0\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.5\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.8\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.5\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.9\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.6\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.2\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
 os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.4\\
@@ -554,15 +554,19 @@ Regeln \emph{Emerging Threats Open}, täglich aktualisiert.
 \begin{center}\small
 \begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{stein}}l L@{}}
 \toprule
-\textsf{Profil} & \textbf{Schützt vor}\\
+\textsf{Profil} & \textbf{Für wen, und was es findet}\\
 \midrule
-Clients & Malware, Phishing, Angriffe auf Browser und Anwendungen\\
-Servers & Angriffe auf Web-, Mail-, Datei- und Datenbankserver\\
-DMZ (strict) & beidem, sperrt schon bei mittlerer Schwere\\
-Virtual patching & nur bekannte Schwachstellen (CVE) – überbrückt die Zeit bis zum Update\\
+Clients & PCs, Handys, Tablets: Malware, Phishing, Angriffe auf Browser und Anwendungen\\
+Servers & Geräte, die Dienste anbieten: Angriffe auf Web-, Mail-, Datei- und Datenbankserver\\
+DMZ (strict) & aus dem Internet erreichbare Server: beides, sperrt schon bei mittlerer Schwere, mehr Fehlalarme\\
+Virtual patching & Geräte ohne aktuelle Updates: nur bekannte Schwachstellen (CVE), überbrückt die Zeit bis zum Update\\
 \bottomrule
 \end{tabularx}
 \end{center}
+
+Entscheidend ist, \emph{wen} die Policy schützt, nicht, mit wem er spricht: Ein Handy, das
+im Web surft, ist ein Client. Im Assistenten steht dieselbe Auswahl unter \feld{Rules for
+a group}, Schritt \feld{Web and attacks}.
 
 \begin{enumerate}
 \item \menu{Services\gt Intrusion Detection\gt Administration}: \feld{Enabled},
@@ -605,12 +609,13 @@ Suricata auch den Inhalt, mit denselben Profilen:
 
 \begin{enumerate}
 \item TLS-Inspection einrichten und in einer Security policy ein Profil wählen.
-\item \menu{Firewall\gt Bergfried\gt HTML filter}: \feld{Enable HTML filter} und
-  \feld{Intrusion prevention in decrypted traffic} einschalten, \btn{Apply}. Werbung und
-  Cookie-Hinweise können dabei ausgeschaltet bleiben.
+\item \menu{Firewall\gt Bergfried\gt TLS inspection}, Abschnitt \feld{Look for attacks in
+  decrypted traffic}: \btn{Switch on}. Braucht das Paket \pkg{os-bergfried-htmlfilter}, der
+  HTML-Filter selbst kann ausgeschaltet bleiben.
 \end{enumerate}
 
-Schlägt eine sperrende Regel an, bricht Bergfried die Übertragung ab. Dieses Gerät
+Das ist der einzige Weg, den Inhalt auf OpenVPN und WireGuard zu prüfen: Die normale
+Suricata sieht dort nichts. Schlägt eine sperrende Regel an, bricht Bergfried die Übertragung ab. Dieses Gerät
 erreicht den Server dann zehn Minuten lang nicht. Im Ereignis-Log steht der Treffer unter
 \texttt{ips} mit dem Zusatz \enquote{decrypted}.
 
@@ -1018,13 +1023,34 @@ uBlock-Listen) und blendet leere Werbeplätze und Cookie-Hinweise aus.
 \item \feld{Enable HTML filter}, \feld{Advertisements}, \feld{Cookie notices}, \btn{Apply}.
   Beim ersten Mal werden die Listen geladen.
 \item Funktioniert eine Seite nicht, sie unter \feld{Never filter these sites} eintragen.
-\item Eigene Regeln stehen unter \feld{Own rules}, in der Schreibweise von Adblock Plus, etwa
+\item Weitere Listen auswählen, siehe unten.
+\item Eigene Regeln stehen (im \feld{advanced mode}) unter \feld{Own rules}, in der Schreibweise von Adblock Plus, etwa
   \texttt{example.com\#\#.banner}.
 \item \feld{YouTube advertisements} ist experimentell und wirkt nur im Browser.
 \end{enumerate}
 
+\subsection*{Welche Listen?}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash\sffamily\bfseries\color{stein}}p{4.6cm} L@{}}
+\toprule
+\textsf{Feld} & \textbf{Auswahl}\\
+\midrule
+Lists: advertisements and tracking & \emph{EasyList}, \emph{EasyList Germany}, \emph{uBlock filters}: guter Anfang, voreingestellt.
+\emph{AdGuard Mobile Ads} für Handys, \emph{EasyPrivacy} und \emph{uBlock Privacy} gegen Tracking, \emph{AdGuard Base} als Ergänzung, \emph{uBlock Badware}\\
+Lists: other annoyances & Fenster über der Seite, \enquote{In der App öffnen}, Newsletter, Benachrichtigungen, Chat-Fenster, Social-Media-Knöpfe, KI-Fenster\\
+Lists: own addresses & eigene Listen in der Schreibweise von Adblock Plus oder uBlock Origin, eine \texttt{https}-Adresse pro Zeile. Eine große Sammlung steht auf \texttt{filterlists.com}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Mehr Listen finden mehr, machen aber auch öfter eine Seite kaputt. Fügen Sie eine nach der
+anderen hinzu. Regeln, die ein Skript in der Seite bräuchten, lässt der Filter weg.
+
 Cookie-Hinweise werden nur \emph{ausgeblendet}. Der Filter erteilt nie eine
-Zustimmung und lehnt auch nichts ab. Fällt der Dienst aus, laden Seiten
+Zustimmung und lehnt auch nichts ab. Manche Seiten, etwa web.de, leiten beim ersten Besuch auf
+eine eigene Zustimmungsseite um. Dort gibt es nichts auszublenden; die Frage kommt einmal
+pro Browser und in jedem neuen Inkognito-Fenster. Fällt der Dienst aus, laden Seiten
 ungefiltert. Besuchte Adressen protokolliert er nicht (nur gesperrte Seiten der
 URL-Regeln stehen mit Servername im Ereignis-Log).
 

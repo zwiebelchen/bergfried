@@ -50,12 +50,6 @@
                         Number(stats.blocked) + " {{ lang._('requests blocked since') }} " +
                         esc(new Date(stats.started * 1000).toLocaleString()) + '</div>';
                 }
-                const ips = data.inspection || {}, seen = stats.inspection || {};
-                if (ips.running) {
-                    html += '<div class="text-muted">' + "{{ lang._('Intrusion prevention') }}: " + Number(ips.rules) + " {{ lang._('rules') }}, " +
-                        Number(ips.blocking) + " {{ lang._('of them block') }}, " + Number(seen.alerts || 0) + " {{ lang._('alerts') }}, " +
-                        Number(seen.blocked || 0) + " {{ lang._('transfers cut') }}</div>";
-                }
                 $("#html_messages").html(html);
                 $("#html_lists").html((data.lists || []).map(x => '<tr><td>' + esc(x.name) + '</td><td>' + Number(x.rules) + '</td><td>' +
                     esc(x.updated) + '</td><td class="text-danger">' + esc(x.error) + '</td></tr>').join(''));

@@ -144,6 +144,27 @@ def test_refresh(env):
     assert os.stat(lists.path('easylist')).st_mtime_ns == before
 
 
+def test_more_lists(env):
+    settings, fetched, tmp_path = env
+    xml = CONFIG.replace('<cookies>1</cookies>', '<cookies>1</cookies><annoyances>adguard-popups</annoyances>'
+                         '<own_lists>https://lists.example/a.txt\nhttp://plain.example/b.txt\n"bad"</own_lists>') \
+        .replace('easylist,ublock<', 'easylist,adguard-mobile<')
+    htmlfilter.apply(settings(xml))
+    names = [os.path.basename(x['path']) for x in json.loads((tmp_path / 'state' / 'icapd.json').read_text())['lists']]
+    own = htmlfilter.own_key('https://lists.example/a.txt') + '.txt'
+    assert set(names) == {'easylist.txt', 'adguard-mobile.txt', 'cookies.txt', 'ublock-cookies.txt', 'adguard-popups.txt', own, 'ublock.txt'}
+    assert not any('plain' in x[0] or 'bad' in x[0] for x in fetched)
+    assert 'lists.example/a.txt' in [x['name'] for x in htmlfilter.status(settings(xml), is_running=True)['lists']]
+
+
+def test_model_and_catalog_agree():
+    model = ET.parse(os.path.join(SRC, 'mvc', 'app', 'models', 'OPNsense', 'BergfriedHtmlFilter', 'HtmlFilter.xml')).getroot()
+    options = [x.tag for name in ('ads_lists', 'annoyances') for x in model.find('items/%s/OptionValues' % name)]
+    catalog = json.load(open(os.path.join(SRC, 'data', 'bergfried', 'htmlfilter', 'lists.json')))
+    assert set(options) == set(catalog) - {'cookies', 'ublock-cookies'} and len(options) == len(set(options))
+    assert all(x['license'].startswith('GPL-3.0') and all(u.startswith('https://') for u in x['urls']) for x in catalog.values())
+
+
 def test_failed_download_keeps_list(env, monkeypatch):
     settings, fetched, tmp_path = env
     htmlfilter.apply(settings())
@@ -491,7 +512,7 @@ def test_pages(proxy):
     assert link, page[:300] + headers
     assert page.replace(link.group(0), '<title>News</title><script>') == PAGE
     # the origin was only asked for encodings the filter knows
-    assert [x[2] for x in Origin.seen if x[1] == '/'] == ['gzip, br']
+    assert [x[2] for x in Origin.seen if x[1] == '/'] == ['gzip' if proxy.mode == 'inspected' else 'gzip, br']
     headers, css = proxy.get('news.example', link.group(2), 'style')
     assert ' 200' in headers.split('\r\n')[0] and 'text/css' in headers
     assert b'.cookie-banner{display: none !important}' in css
@@ -683,7 +704,8 @@ def test_inspection_backend(tmp_path):
     policy = {'extensions': {'BergfriedHtmlFilter': {'enabled': '1'}, 'BergfriedTls': {'enabled': '1'}}}
     backend.compile(policy, {}, None, '')
     assert not (tmp_path / 'inspection').exists()
-    policy['extensions']['BergfriedHtmlFilter']['ips'] = '1'
+    # does not need the filter for pages
+    policy['extensions']['BergfriedHtmlFilter'] = {'enabled': '0', 'ips': '1'}
     backend.compile(policy, {}, None, '')
     state = json.loads((tmp_path / 'inspection' / 'state.json').read_text())
     assert (state['rules'], state['blocking']) == (4, 3)
@@ -724,6 +746,29 @@ def test_real_rules_for_decrypted_traffic(tmp_path):
     assert int(loaded.group(2)) <= len(used) * 0.01, [x for x in output.splitlines() if x.startswith('E:')][:10]
 
 
+def test_inspection_without_the_filter(env):
+    settings, fetched, tmp_path = env
+    xml = CONFIG.replace('<BergfriedHtmlFilter>\n    <enabled>1</enabled>', '<BergfriedHtmlFilter><ips>1</ips><enabled>0</enabled>')
+    assert xml != CONFIG
+    for name in ('rc.conf.d', 'rc.conf.d.inspection'):
+        assert '="YES"' in render(xml, name) and ('="NO"' in render(CONFIG, name)) == (name == 'rc.conf.d.inspection')
+    for text in (xml, xml.replace('<enable>0</enable>', '<enable>1</enable>')):
+        include = render(text, 'squid.conf')
+        assert 'bergfried_html_req' not in include and 'bergfried_html_res' not in include and 'store_miss' not in include
+        assert re.search(r'^adaptation_access bergfried_ips_req allow bergfried_html_src !CONNECT$', include, re.M)
+        chained = text != xml
+        assert ('adaptation_service_chain bergfried_ips_res_chain response_mod bergfried_ips_res' in include) == chained
+        assert 'adaptation_access bergfried_ips_res%s allow bergfried_html_src !bergfried_ips_media' % ('_chain' if chained else '') in include
+    htmlfilter.apply(settings(xml))
+    assert not fetched
+    config = json.loads((tmp_path / 'state' / 'icapd.json').read_text())
+    assert config['mirror']['device'] == '/dev/tap3301'
+    (tmp_path / 'tls_status.json').write_text('{"active": true}')
+    status = htmlfilter.status(settings(xml))
+    assert not status['enabled'] and not status['notes'] and status['inspection']['problem'] == 'rules'
+    assert htmlfilter.status(settings())['inspection'] == {'enabled': False}
+
+
 def test_events_of_decrypted_traffic(tmp_path):
     from lib import ips
     (tmp_path / 'ips.json').write_text(json.dumps({'groups': [{'policies': ['p1']}]}))
@@ -746,3 +791,18 @@ def test_events_of_decrypted_traffic(tmp_path):
     assert (event['layer'], event['action'], event['policy'], event['dst'], event['severity']) == \
         ('ips', 'block', 'Office', 'evil.example', 1)
     assert event['detail'] == 'ET MALWARE x (2000002), decrypted'
+
+
+@pytest.mark.skipif(not os.environ.get('BERGFRIED_REAL_LISTS') or not ICAPD, reason='BERGFRIED_REAL_LISTS or BERGFRIED_ICAPD missing')
+def test_every_list_can_be_downloaded(tmp_path, monkeypatch):
+    """ asks the real servers, so only a warning in the CI """
+    monkeypatch.setattr(htmlfilter, 'STATE_DIR', str(tmp_path))
+    lists = htmlfilter.Lists(catalog=os.path.join(SRC, 'data', 'bergfried', 'htmlfilter', 'lists.json'))
+    for key in lists.catalog:
+        lists.refresh(key)
+        print('%-24s %6s %s' % (key, lists.meta[key].get('count', '-'), lists.meta[key].get('error') or ''))
+    config = {'token': 'test', 'lists': [{'path': lists.path(x), 'hide': True, 'block': True} for x in lists.catalog if lists.available(x)]}
+    (tmp_path / 'icapd.json').write_text(json.dumps(config))
+    result = subprocess.run([ICAPD, '-t', '-c', str(tmp_path / 'icapd.json')], capture_output=True, text=True)
+    print(result.stdout, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024, 'MB with all lists')
+    assert result.returncode == 0 and not [x for x in lists.meta if lists.meta[x].get('error')]

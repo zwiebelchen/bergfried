@@ -79,6 +79,10 @@ jobs:
       - run: python -m pytest -q -rP -k 'real_collection' security/bergfried-yara/tests
       - run: python -m pytest -q -rP -k 'real_rules' security/bergfried-htmlfilter/tests
       - run: python -m pytest -q security/*/tests
+      - name: Filter lists (asks the real servers)
+        run: |
+          BERGFRIED_REAL_LISTS=1 python -m pytest -q -rP -k every_list security/bergfried-htmlfilter/tests || \
+            echo '::warning::a filter list is not available, see the output of this step'
       - name: Tests that need root (tap interface, permissions), with a real Suricata and Squid
         run: sudo env "PATH=$PATH" "BERGFRIED_ICAPD=$BERGFRIED_ICAPD" "$(command -v python)" -m pytest -q -rs -k 'intrusion or configd' security/bergfried-htmlfilter/tests security/bergfried-tls/tests
 

@@ -40,7 +40,8 @@ function bergfried_htmlfilter_services()
 {
     $services = [];
     $cnf = \OPNsense\Core\Config::getInstance()->object();
-    if (isset($cnf->OPNsense->BergfriedHtmlFilter) && (string)$cnf->OPNsense->BergfriedHtmlFilter->enabled == '1') {
+    $html = $cnf->OPNsense->BergfriedHtmlFilter ?? null;
+    if ($html !== null && ((string)$html->enabled == '1' || (string)$html->ips == '1')) {
         $services[] = [
             'description' => gettext('Bergfried HTML filter'),
             'configd' => [
