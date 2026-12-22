@@ -424,8 +424,9 @@ statt gepflegter Herstellerdaten) und Leistung ohne Spezial-Hardware.
 ## Installieren und bedienen
 
 **Handbuch** (PDF, Installation und Bedienung aller Plugins):
-[docs/handbuch/bergfried-handbuch.pdf](docs/handbuch/bergfried-handbuch.pdf),
-Quelltext daneben (`xelatex bergfried-handbuch.tex`).
+[Deutsch](docs/handbuch/bergfried-handbuch.pdf) ·
+[English](docs/handbuch/bergfried-manual.pdf).
+Quelltext daneben (`xelatex`), Änderungen immer in beiden Sprachen.
 
 Schritt für Schritt – über GitHub als Paketquelle oder direkt aus dem Repo:
 [docs/INSTALLATION.md](docs/INSTALLATION.md). Wie alles zusammenspielt:

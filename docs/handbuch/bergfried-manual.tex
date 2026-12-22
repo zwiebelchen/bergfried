@@ -1,0 +1,1347 @@
+% Bergfried – Manual, translation of bergfried-handbuch.tex
+% Build: xelatex bergfried-manual.tex (three times, for contents and references)
+% Fonts: Fira Sans and DejaVu Sans Mono (free, e.g. from Google Fonts and fonts-dejavu)
+\documentclass[a4paper,11pt,parskip=half,toc=listof,headings=normal]{scrreprt}
+
+\usepackage{amssymb}
+\usepackage{fontspec}
+\setmainfont{Fira Sans Light}[BoldFont={Fira Sans SemiBold},
+  ItalicFont={Fira Sans Light Italic}, BoldItalicFont={Fira Sans SemiBold Italic}]
+\setsansfont{Fira Sans Light}[BoldFont={Fira Sans SemiBold},
+  ItalicFont={Fira Sans Light Italic}, BoldItalicFont={Fira Sans SemiBold Italic}]
+\setmonofont{DejaVu Sans Mono}[Scale=0.84]
+\usepackage[british]{babel}
+\usepackage[autostyle]{csquotes}
+\usepackage{microtype}
+\usepackage[margin=2.4cm,top=2.6cm,bottom=2.8cm]{geometry}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds}
+\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+\usepackage{scrlayer-scrpage}
+
+% ---------------------------------------------------------------- Colours
+\definecolor{burg}{HTML}{C2410C}      % accent
+\definecolor{burgdark}{HTML}{7C2D12}
+\definecolor{stein}{HTML}{334155}     % headings
+\definecolor{steinhell}{HTML}{F1F5F9}
+\definecolor{rand}{HTML}{CBD5E1}
+\definecolor{gruen}{HTML}{15803D}
+\definecolor{gelb}{HTML}{B45309}
+\definecolor{rot}{HTML}{B91C1C}
+
+% ---------------------------------------------------------------- Headings
+\setkomafont{disposition}{\sffamily\bfseries\color{stein}}
+\setkomafont{chapter}{\Huge\sffamily\bfseries\color{stein}}
+\setkomafont{section}{\Large\sffamily\bfseries\color{stein}}
+\setkomafont{subsection}{\large\sffamily\bfseries\color{burgdark}}
+\setkomafont{chapterentry}{\sffamily\bfseries\color{stein}}
+\renewcommand*{\chapterformat}{%
+  \textcolor{burg}{\fontsize{44}{44}\selectfont\thechapter}\enskip}
+\RedeclareSectionCommand[beforeskip=-1sp,afterskip=1.6\baselineskip]{chapter}
+\RedeclareSectionCommand[beforeskip=1.4\baselineskip,afterskip=.5\baselineskip]{section}
+\RedeclareSectionCommand[beforeskip=1\baselineskip,afterskip=.3\baselineskip]{subsection}
+
+% ---------------------------------------------------------------- Header, footer
+\pagestyle{scrheadings}
+\clearpairofpagestyles
+\ihead{\small\color{stein}Bergfried – Manual}
+\ohead{\small\color{stein}\leftmark}
+\cfoot{\small\color{stein}\pagemark}
+\automark{chapter}
+\setkomafont{pageheadfoot}{\normalfont\sffamily}
+\KOMAoptions{headsepline=0.4pt}
+\addtokomafont{headsepline}{\color{rand}}
+
+% ---------------------------------------------------------------- Lists
+\setlist{itemsep=2pt,topsep=4pt}
+\setlist[itemize]{label=\textcolor{burg}{\small$\blacktriangleright$}}
+\setlist[enumerate]{label=\textcolor{burg}{\bfseries\arabic*.}}
+
+% ---------------------------------------------------------------- Commands
+\newcommand{\menu}[1]{\textsf{\textbf{\color{stein}#1}}}
+\newcommand{\gt}{\,\textcolor{burg}{\small$\blacktriangleright$}\,\allowbreak}
+\newcommand{\pkg}[1]{\texttt{\color{burgdark}#1}}
+\newcommand{\btn}[1]{\tikz[baseline=(b.base)]\node[draw=burg,fill=burg!8,rounded corners=2pt,
+  inner xsep=4pt,inner ysep=1.5pt,font=\sffamily\small\bfseries\color{burgdark}](b){#1};}
+\newcommand{\feld}[1]{\enquote{\textsf{#1}}}
+
+% ---------------------------------------------------------------- Boxes
+\newtcolorbox{hinweis}[1][Note]{enhanced,breakable,colback=steinhell,colframe=stein,
+  boxrule=0pt,leftrule=3pt,arc=0pt,outer arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
+  fonttitle=\sffamily\bfseries\color{stein},coltitle=stein,colbacktitle=steinhell,
+  title={#1},attach title to upper={\ \ }}
+\newtcolorbox{achtung}[1][Caution]{enhanced,breakable,colback=burg!6,colframe=burg,
+  boxrule=0pt,leftrule=3pt,arc=0pt,outer arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
+  fonttitle=\sffamily\bfseries,coltitle=burgdark,colbacktitle=burg!6,
+  title={#1},attach title to upper={\ \ }}
+\newtcolorbox{pruefen}{enhanced,colback=gruen!5,colframe=gruen,
+  boxrule=0pt,leftrule=3pt,arc=0pt,outer arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
+  before upper={\raggedright{\sffamily\bfseries\color{gruen!70!black}How to check it}\par\smallskip}}
+
+% Profile of a plugin
+\newcommand{\sblabel}[1]{\textsf{\textbf{\textcolor{stein}{#1}}}}
+\newcommand{\steckbrief}[4]{%
+  \begin{tcolorbox}[enhanced,colback=white,colframe=rand,boxrule=.6pt,arc=2pt,
+    left=8pt,right=8pt,top=4pt,bottom=4pt]
+  \small\renewcommand{\arraystretch}{1.15}%
+  \begin{tabularx}{\linewidth}{@{}p{2.9cm}L@{}}
+  \sblabel{Package} & \pkg{#1}\\
+  \sblabel{Menu} & #2\\
+  \sblabel{Requirement} & #3\\
+  \sblabel{Good for} & #4
+  \end{tabularx}
+  \end{tcolorbox}}
+
+% ---------------------------------------------------------------- Code
+\lstdefinestyle{shell}{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,
+  backgroundcolor=\color{steinhell},frame=leftline,framerule=2.5pt,rulecolor=\color{stein},
+  xleftmargin=10pt,framexleftmargin=6pt,aboveskip=6pt,belowskip=6pt,
+  breaklines=true,postbreak=\mbox{\textcolor{burg}{$\hookrightarrow$}\space},
+  literate={ä}{{\"a}}1 {ö}{{\"o}}1 {ü}{{\"u}}1 {Ä}{{\"A}}1 {Ö}{{\"O}}1 {Ü}{{\"U}}1 {ß}{{\ss}}1
+           {–}{{--}}1 {▸}{{$\blacktriangleright$}}1 {→}{{$\rightarrow$}}1}
+\lstset{style=shell}
+
+% ---------------------------------------------------------------- Tables
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\setlength{\emergencystretch}{2.5em}
+\hypersetup{pdftitle={Bergfried – Manual},pdfauthor={The Bergfried Project},
+  pdfsubject={Open source NGFW plugins for OPNsense}}
+
+\begin{document}
+
+% ================================================================ Title page
+\begin{titlepage}
+\newgeometry{margin=0cm}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[stein] (current page.north west) rectangle ([yshift=-13.5cm]current page.north east);
+  \fill[burg] ([yshift=-13.5cm]current page.north west) rectangle ([yshift=-14.0cm]current page.north east);
+  % a stylised keep
+  \begin{scope}[shift={([xshift=-5.2cm,yshift=-11.6cm]current page.north east)},scale=1.05]
+    \fill[white,opacity=.10] (-.4,0) rectangle (3.4,.25);
+    \fill[white,opacity=.92] (0,.25) rectangle (3,7);
+    \foreach \x in {0,.9,1.8,2.6} \fill[white,opacity=.92] (\x,7) rectangle (\x+.4,7.6);
+    \fill[stein] (1.15,.25) rectangle (1.85,1.6);
+    \fill[stein] (1.15,1.6) arc (180:0:.35);
+    \foreach \y in {3.2,5.1} \fill[stein] (1.3,\y) rectangle (1.7,\y+.8);
+    \fill[burg] (2.95,7.6) rectangle (3.0,9.0);
+    \fill[burg] (3.0,9.0) -- (3.9,8.7) -- (3.0,8.4) -- cycle;
+  \end{scope}
+  \node[anchor=north west,text=white,font=\sffamily\bfseries\fontsize{54}{54}\selectfont]
+    at ([xshift=2.3cm,yshift=-4.2cm]current page.north west) {Bergfried};
+  \node[anchor=north west,text=white!85!stein,font=\sffamily\Large,text width=12.5cm,align=left]
+    at ([xshift=2.35cm,yshift=-6.4cm]current page.north west)
+    {Next-generation firewall functions\\ for OPNsense – open source only};
+  \node[anchor=north west,text=burg!40!white,font=\sffamily\bfseries\Large]
+    at ([xshift=2.35cm,yshift=-8.9cm]current page.north west) {Manual};
+  \node[anchor=north west,text=white!70!stein,font=\sffamily\normalsize]
+    at ([xshift=2.35cm,yshift=-9.8cm]current page.north west)
+    {Installation and use of all plugins};
+  \node[anchor=north west,text=stein,font=\sffamily\normalsize,text width=16cm,align=left]
+    at ([xshift=2.35cm,yshift=-16.0cm]current page.north west)
+    {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
+      Date & December 2026\\
+      For & OPNsense 26.7\\
+      Packages & \texttt{os-bergfried} 0.32 and extensions\\
+      Project & \texttt{github.com/zwiebelchen/bergfried}
+     \end{tabular}};
+  \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
+    at ([xshift=2.35cm,yshift=-19.4cm]current page.north west)
+    {\begin{tcolorbox}[enhanced,colback=steinhell,colframe=steinhell,arc=2pt,left=10pt,right=10pt,top=8pt,bottom=8pt]
+     \textsf{\textbf{\textcolor{stein}{What is inside}}}\\[4pt]
+     \begin{tabularx}{\linewidth}{@{}XX@{}}
+     \textcolor{burg}{$\blacktriangleright$} Policies with countries, apps, categories & \textcolor{burg}{$\blacktriangleright$} Threat protection and quarantine\\
+     \textcolor{burg}{$\blacktriangleright$} Ad blocking and DNS enforcement & \textcolor{burg}{$\blacktriangleright$} Deep packet inspection (nDPI)\\
+     \textcolor{burg}{$\blacktriangleright$} TLS inspection with malware scan & \textcolor{burg}{$\blacktriangleright$} Users and groups from AD\\
+     \textcolor{burg}{$\blacktriangleright$} Action, bandwidth, gateway per app & \textcolor{burg}{$\blacktriangleright$} Intrusion prevention per policy\\
+     \textcolor{burg}{$\blacktriangleright$} HTML filter, YARA and MISP & \textcolor{burg}{$\blacktriangleright$} Event log, dashboard, self test\\
+     \textcolor{burg}{$\blacktriangleright$} DoT, DoH, DoQ and DoH3 for clients &
+     \end{tabularx}
+     \end{tcolorbox}};
+  \node[anchor=south west,text=stein!70,font=\sffamily\footnotesize,text width=16.5cm,align=left]
+    at ([xshift=2.35cm,yshift=2.0cm]current page.south west)
+    {OPNsense\textsuperscript{®} is a trademark of Deciso B.V. Bergfried is an independent open source
+     project and not affiliated with Deciso. Bergfried is under development: please try every
+     function on a test firewall first.\\[4pt]
+     Licence of the software: BSD-2-Clause.};
+\end{tikzpicture}
+\restoregeometry
+\end{titlepage}
+
+\tableofcontents
+
+% ================================================================ 1 Overview
+\chapter{Overview}
+
+Bergfried adds functions to OPNsense that are known from commercial
+next-generation firewalls: blocking by application, web category and country,
+ad blocking, bandwidth and gateway per application, protection against known
+attackers and attacks, deep packet inspection, TLS inspection, rules per user
+and group from Active Directory, and encrypted DNS for your own clients.
+
+\section{Principles}
+
+\begin{description}[font=\sffamily\bfseries\color{stein},leftmargin=0pt]
+  \item[Open source only.] No cloud services, no accounts, no API keys. Every
+    firewall downloads its lists itself from free sources.
+  \item[All of a piece.] Every page uses the building blocks of OPNsense: grids,
+    dialogs, Apply button, widgets, services, high availability.
+  \item[Original software unchanged.] pf, Unbound, Suricata, Squid, nDPI and
+    dnsdist are only configured, never modified.
+\end{description}
+
+\section{The packages}
+
+Only \pkg{os-bergfried} is required. All other packages are extensions and can be
+installed one by one.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily\color{burgdark}}l L r@{}}
+\toprule
+\textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
+\midrule
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.32\\
+os-bergfried-suite & Complete package: installs all of the following & 1.0\\
+os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.1\\
+os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.3\\
+os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
+os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.5\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.10\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.8\\
+os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.2\\
+os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.2\\
+os-bergfried-identity & Users and groups from AD and local VPN users & 0.4\\
+os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.6\\
+os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.2\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{How Bergfried works}
+
+Everything starts with a \textbf{policy}. A policy describes \emph{where} (interfaces), \emph{who}
+(network, users, groups), \emph{what} (selectors), \emph{when} (schedule) and \emph{what happens} (block,
+reject, allow, limit, redirect). Bergfried distributes every policy to the layers that can enforce it:
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw=stein,fill=steinhell,rounded corners=3pt,font=\sffamily\small,
+    minimum height=1.05cm,align=center},
+  layer/.style={draw=burg,fill=burg!7,rounded corners=3pt,font=\sffamily\small,
+    minimum height=1.05cm,text width=2.9cm,align=center},
+  arr/.style={-{Latex[length=2.4mm]},thick,color=stein}]
+  \node[box,text width=3.2cm] (pol) {\textbf{Policy}\\ \footnotesize selectors, network, time};
+  \node[box,right=1.1cm of pol] (comp) {\textbf{Compiler}\\ \footnotesize checks, distributes};
+  \node[layer,right=1.3cm of comp,yshift=1.95cm] (pf) {\textbf{pf}\\ \footnotesize addresses, countries};
+  \node[layer,below=.22cm of pf] (dns) {\textbf{DNS (Unbound)}\\ \footnotesize domains, ads};
+  \node[layer,below=.22cm of dns] (sni) {\textbf{TLS/QUIC (Suricata)}\\ \footnotesize server names};
+  \node[layer,below=.22cm of sni] (dpi) {\textbf{DPI (nDPI)}\\ \footnotesize protocols};
+  \draw[arr] (pol) -- (comp);
+  \foreach \n in {pf,dns,sni,dpi} \draw[arr] (comp.east) -- (\n.west);
+\end{tikzpicture}
+\end{center}
+
+Selectors have the form \texttt{prefix:key} and can be mixed freely in one policy:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l l L@{}}
+\toprule
+\textsf{\textbf{Selector}} & \textbf{Package} & \textbf{Example}\\
+\midrule
+custom: & os-bergfried & your own objects of networks and domains\\
+country: & os-geoblock & \texttt{country:CN}\\
+category: & os-bergfried-webfilter & \texttt{category:gambling}\\
+ads: & os-bergfried-webfilter & \texttt{ads:multi} (advertisements, level \enquote{Normal})\\
+bypass: & os-bergfried-webfilter & \texttt{bypass:doh} (DNS over HTTPS servers)\\
+threat: & os-bergfried-webfilter & \texttt{threat:c2} (botnet control servers)\\
+app: & os-bergfried-appcontrol & \texttt{app:tiktok}\\
+misp: & os-bergfried-misp & \texttt{misp:all}\\
+dpi:, dpicat: & os-bergfried-dpi & \texttt{dpi:bittorrent}, \texttt{dpicat:vpn}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ================================================================ 2 Installation
+\chapter{Installation}
+
+\section{Requirements}
+
+\begin{itemize}
+  \item OPNsense 26.7 (FreeBSD 15.1).
+  \item Shell access as \texttt{root}: switch on \menu{System\gt Settings\gt Administration\gt Secure Shell},
+    log in with SSH and choose \textbf{8) Shell} in the menu.
+  \item Internet access of the firewall (for packages and lists).
+\end{itemize}
+
+\begin{achtung}[Test firewall first]
+Bergfried is under development. Try every function on a test firewall first, for
+example an OPNsense VM in Proxmox.
+\end{achtung}
+
+\section{Setting up the Bergfried repository}
+
+Bergfried is installed from a package repository like any OPNsense plugin.
+GitHub builds the packages after every change, signs them and publishes them at
+\url{https://zwiebelchen.github.io/bergfried/repo}.
+
+\begin{enumerate}
+\item \textbf{Fetch the public key} (it verifies the signature of the packages):
+\begin{lstlisting}
+fetch -o /usr/local/etc/ssl/bergfried.pub \
+    https://raw.githubusercontent.com/zwiebelchen/bergfried/main/keys/bergfried.pub
+\end{lstlisting}
+\item \textbf{Add the repository:}
+\begin{lstlisting}
+cat > /usr/local/etc/pkg/repos/bergfried.conf <<'EOF'
+bergfried: {
+  url: "https://zwiebelchen.github.io/bergfried/repo",
+  signature_type: "pubkey",
+  pubkey: "/usr/local/etc/ssl/bergfried.pub",
+  enabled: yes
+}
+EOF
+\end{lstlisting}
+\item \textbf{Check} that the repository works. All Bergfried packages and
+  \pkg{os-geoblock} are listed:
+\begin{lstlisting}
+pkg update -f
+pkg search -r bergfried os-
+\end{lstlisting}
+\end{enumerate}
+
+\section{Installing the plugins}
+
+The easiest way is the complete package \pkg{os-bergfried-suite}. It installs all
+Bergfried plugins and the plugins of OPNsense they need, either at
+\menu{System\gt Firmware\gt Plugins} (if necessary after \btn{Check for updates})
+or in the shell:
+
+\begin{lstlisting}
+pkg install -y os-bergfried-suite
+\end{lstlisting}
+
+Nothing is active yet. OPNsense shows a notice at the top right that leads to the
+setup assistant (next section).
+
+If you want less, choose single packages:
+
+\begin{lstlisting}
+pkg install -y os-bergfried os-geoblock os-bergfried-webfilter \
+    os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist \
+    os-bergfried-dpi os-bergfried-tls os-bergfried-identity \
+    os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara
+\end{lstlisting}
+
+Dependencies are installed automatically: \pkg{os-bergfried-tls} comes with \pkg{os-squid},
+\pkg{os-c-icap} and \pkg{os-clamav}. \pkg{os-bergfried-dnsdist} brings dnsdist and the
+library \pkg{quiche} from the Bergfried repository, all other libraries come from
+OPNsense. Reload the page in the browser after the installation. The menu entries
+appear at \menu{Firewall\gt Bergfried}, \menu{Firewall\gt GeoBlock},
+\menu{Reporting\gt Bergfried} and \menu{Services\gt Unbound DNS\gt Encrypted DNS}.
+
+\section{The setup assistant}\label{sec:assistent}
+
+\menu{Firewall\gt Bergfried\gt Setup assistant} asks a few questions and sets up the
+rest, also in the plugins of OPNsense (web proxy with its CA, c-icap, ClamAV,
+Suricata). You can open it again at any time. The first page shows the topics and
+what is already active. If plugins are missing, a notice names them and
+\btn{Install now} installs them:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{stein}}l L@{}}
+\toprule
+\textsf{Topic} & \textbf{Asks for}\\
+\midrule
+Basic protection & Networks, known attackers, advertisements, DNS, intrusion prevention, decryption\\
+Rules for a group & Employees, children, guests or servers: permitted applications, bandwidth, SafeSearch, IPS profile\\
+Recognise users & Users from VPN, captive portal and Active Directory\\
+Block countries & Countries that must not reach your services on the internet\\
+Encrypted DNS & Certificate and networks for DoT and DoH\\
+Threat data from MISP & Address, key, reporting of hits\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Start with \emph{Basic protection}. The first step fills the others with recommended
+settings, each of which you can change:
+
+\begin{description}[font=\sffamily\bfseries\color{stein},leftmargin=0pt]
+  \item[Home.] Blocks known attackers, advertisements and foreign DNS servers. Hardly
+    noticeable and suitable for small hardware.
+  \item[Company.] Light ad blocking that does not disturb web applications. Attacks are only
+    reported at first. Decryption stays off until the legal side is settled.
+  \item[Strict.] Blocks attacks, isolates infected devices, decrypts one test device.
+    Needs about 8\,GB of memory and some attention during the first days.
+  \item[Keep my settings.] From the second time on: starts with what applies now.
+\end{description}
+
+Nothing changes until you press \btn{Start}. Before that you see a list of everything
+that will happen. The assistant then works through it and runs the self test. If a step
+fails, the reason is shown next to it and the other steps continue.
+
+\begin{achtung}[Zenarmor]
+Intrusion prevention needs netmap. If Zenarmor already runs on the same interface, use
+only one of the two there.
+\end{achtung}
+
+\section{Updating and removing}
+
+New versions appear at \menu{System\gt Firmware\gt Updates} as for all plugins. To remove
+everything:
+
+\begin{lstlisting}
+pkg delete os-bergfried-suite os-bergfried-yara os-bergfried-misp \
+    os-bergfried-htmlfilter \
+    os-bergfried-dnsdist os-bergfried-encdns os-bergfried-identity \
+    os-bergfried-tls os-bergfried-dpi os-bergfried-appcontrol \
+    os-bergfried-webfilter os-geoblock os-bergfried
+rm /usr/local/etc/pkg/repos/bergfried.conf      # remove the repository
+\end{lstlisting}
+
+\section{For developers: your own repository}
+
+If you fork the project on GitHub, you need your own signing key:
+
+\begin{enumerate}
+\item Create a key (\texttt{openssl genrsa -out bergfried.key 4096}, the public part with
+  \texttt{openssl rsa -in bergfried.key -pubout}).
+\item Store the private key as the secret \texttt{PKG\_SIGNING\_KEY} at
+  \menu{Settings\gt Secrets and variables\gt Actions} and put the public one into the
+  repository as \texttt{keys/bergfried.pub}.
+\item \menu{Settings\gt Pages}: source \enquote{GitHub Actions}. From then on every push
+  builds all packages. A separate workflow builds dnsdist, only when
+  \texttt{tools/dnsdist.conf} changes (about 25 minutes).
+\end{enumerate}
+
+You can also build each plugin from the Git repository directly on a test firewall:
+\texttt{sh tools/build.sh --install security/bergfried}.
+
+% ================================================================ 3 Policies
+\chapter{Policies – the core}
+
+The assistant takes care of the basic setup (section \ref{sec:assistent}). This chapter
+shows how to create your own rules.
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}}{–}
+{everything that should be blocked or allowed}
+
+\section{Switching Bergfried on}
+
+\begin{enumerate}
+\item Tab \menu{Settings}: tick \feld{Enable Bergfried}.
+\item Leave \feld{Protect own networks} on: your own networks and gateways are then never
+  blocked, even if they appear in a list.
+\item If another DNS server (AdGuard Home, Windows DNS) sits in front of Unbound, enter its
+  address at \feld{DNS forwarders}. Otherwise Bergfried only sees this one client.
+\item \btn{Apply}.
+\end{enumerate}
+
+\section{Creating a policy}
+
+Create a new policy with \btn{+} in the tab \menu{Policies}:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{stein}}l L@{}}
+\toprule
+\textsf{Field} & \textbf{Meaning}\\
+\midrule
+Sequence & Order; smaller numbers are evaluated first\\
+Action & \emph{Block} (drop silently), \emph{Reject} (refuse, in DNS: \enquote{does not exist}), \emph{Pass}\\
+Traffic & \emph{Outbound}: from the local network to the selection (e.g. websites);
+          \emph{Inbound}: from the selection to the local network (e.g. countries on WAN)\\
+Interfaces & Interfaces the policy applies to, OpenVPN and WireGuard included\\
+Local network & Network, alias or \texttt{any}\\
+Selection & the selectors (countries, categories, apps …)\\
+Users and groups & optional, e.g. \texttt{group:Marketing} or \texttt{user:max} (AD or local VPN users, os-bergfried-identity)\\
+Schedule & optional schedule from \menu{Firewall\gt Schedules}\\
+Log & Hits in the firewall log and in the event log\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+After every \btn{Apply} a line like \enquote{Last applied: … — 2 active policies + DNS
+enforcement, 96066 table entries} appears below the list. Only your own policies that are
+switched on are counted. DNS enforcement and threat protection use invisible policies of
+their own and therefore follow after the plus sign.
+
+After \btn{Apply} the column \feld{Entries} shows how many entries a policy covers and
+which layers enforce it (\texttt{pf}, \texttt{dns}, \texttt{sni}, \texttt{dpi}). A yellow
+triangle explains in its tooltip what can not be enforced.
+
+\begin{hinweis}[A common warning]
+\enquote{Suricata does not inspect interface(s) …}: the TLS/QUIC layer is switched on, but
+Suricata does not run on this interface. Either add the interface at
+\menu{Services\gt Intrusion Detection} or accept the warning – DNS and pf still block.
+Suricata can never inspect OpenVPN interfaces in IPS mode.
+\end{hinweis}
+
+\section{Security policies – one policy per group of users}
+
+\steckbrief{os-bergfried, os-bergfried-appcontrol}{\menu{Firewall\gt Bergfried\gt Policies}, tab \menu{Security policies}}
+{clients use Unbound as DNS; os-bergfried-dpi for unknown applications, os-bergfried-identity for users}
+{\enquote{Employees may use Teams, but not Dropbox, and YouTube only with 5\,Mbit/s}}
+
+A single policy has exactly one action. A \emph{security policy} combines everything that
+applies to a group of clients: one action per application, SafeSearch, URL rules and a
+profile for intrusion prevention (next sections). An example:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+\textbf{Employees} & \textbf{Action} & \textbf{Effect}\\
+\midrule
+Microsoft Teams, SharePoint & \textcolor{gruen}{\textbf{Allow}} & exception from blocks that follow further down – only for these clients\\
+Dropbox, AnyDesk & \textcolor{rot}{\textbf{Block}} & blocked in DNS, by server name and, with DPI, by protocol\\
+YouTube & \textcolor{gelb}{\textbf{Limit}} 5\,Mbit/s & bandwidth per direction, shared or per client\\
+BitTorrent & \textcolor{rot}{\textbf{Block}} & recognised by its protocol (DPI)\\
+Unknown & \textbf{Inspect} & continues, every connection is in the event log\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{enumerate}
+\item \btn{+}, enter a \feld{Name}, choose \feld{Interfaces} and \feld{Network} and, if
+  needed, \feld{Users and groups}, for example \texttt{group:Employees}.
+\item Add applications at \feld{Applications} and choose an action for each line. The first
+  matching line applies; change the order with the arrows. Unknown applications are at
+  \emph{Protocol (DPI)} as \enquote{Unknown (not recognised)}.
+\item Leave \feld{Log} on, save, \btn{Apply}.
+\end{enumerate}
+
+There are also \emph{Reject} (refuse instead of drop) and \emph{Route} (through a certain
+gateway, see \ref{sec:routing}). Bergfried creates the pipes for \emph{Limit} itself at
+\menu{Firewall\gt Shaper}; their description starts with \enquote{Bergfried:}. Please do not
+rename them there.
+
+\begin{hinweis}[Limits]
+\emph{Limit} and \emph{Route} need the addresses of an application. Bergfried learns them
+from the DNS of the firewall. The very first connection to a new address is therefore not
+limited yet. Clients with a foreign DNS server are not recognised; \menu{DNS enforcement}
+helps against that.
+\end{hinweis}
+
+\begin{pruefen}
+On the client: \texttt{nslookup www.dropbox.com} returns \texttt{0.0.0.0}, a client outside the
+policy gets the real address. The event log names the policy \enquote{Employees: Dropbox}.
+\end{pruefen}
+
+\section{Intrusion prevention (IPS) per policy}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}, tab \menu{Security policies}, section \feld{Intrusion prevention}}
+{Suricata in IPS mode on the interfaces of the policy}
+{protecting clients differently from servers}
+
+Suricata only knows one set of rules for everything. Bergfried builds a profile per policy
+from it and restricts it to the network of the policy. The basis are the free
+\emph{Emerging Threats Open} rules, updated daily.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{stein}}l L@{}}
+\toprule
+\textsf{Profile} & \textbf{For whom, and what it finds}\\
+\midrule
+Clients & PCs, phones, tablets: malware, phishing, attacks on browsers and applications\\
+Servers & Devices that offer services: attacks on web, mail, file and database servers\\
+DMZ (strict) & Servers reachable from the internet: both, blocks from medium severity on, more false alarms\\
+Virtual patching & Devices without current updates: only known vulnerabilities (CVE), bridges the time until the update\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+What matters is \emph{whom} the policy protects, not whom it talks to: a phone that surfs the
+web is a client. The assistant offers the same choice at \feld{Rules for a group}, step
+\feld{Web and attacks}.
+
+\begin{enumerate}
+\item \menu{Services\gt Intrusion Detection\gt Administration}: \feld{Enabled}, IPS mode,
+  interfaces, \btn{Apply}.
+\item Choose a \feld{Profile} in the security policy and set \feld{Action} to \emph{Only
+  report} at first. \btn{Apply}.
+\item Watch the events (layer IPS) for a few days. Enter the numbers of rules that report
+  harmless things at \feld{Rules switched off}, and devices such as vulnerability scanners at
+  \feld{Do not inspect}.
+\item Then change to \emph{Block attacks}.
+\end{enumerate}
+
+The column \feld{Protection} shows how many rules apply and how many of them block. The others
+only report.
+
+\subsection*{Users and groups}
+If the policy has \feld{Users and groups}, the profile follows the user to the address where he
+is logged on. All other clients in the same network get the profile of the next matching
+policy. The policy for users therefore needs the smaller \feld{Sequence}.
+
+Bergfried hands logons and logoffs directly to the running Suricata, without reloading the
+rules. For this Suricata has to be \textbf{restarted once after the first setup}
+(\menu{Services\gt Intrusion Detection}). Until then every logon reloads all rules. The list of
+policies and the self test point this out.
+
+\begin{hinweis}[Good to know]
+The profile applies regardless of the schedule of the policy. With users in a policy OPNsense
+shows the notice \enquote{IDS config override} on the pages of the intrusion detection. It refers
+to the file \texttt{conf.d/bergfried.yaml}, which only opens the access for logons and logoffs;
+please do not delete it. Do not activate the same ET rule sets at \menu{Intrusion Detection} as
+well, or every alarm appears twice. In encrypted connections Suricata only sees names,
+certificate and addresses, not the content.
+\end{hinweis}
+
+\subsection*{In decrypted traffic}
+For devices whose connections are decrypted by TLS inspection, a second Suricata also inspects
+the content, with the same profiles:
+
+\begin{enumerate}
+\item Set up TLS inspection and choose a profile in a security policy.
+\item \menu{Firewall\gt Bergfried\gt TLS inspection}, section \feld{Look for attacks in
+  decrypted traffic}: \btn{Switch on}. Needs the package \pkg{os-bergfried-htmlfilter}; the HTML
+  filter itself can stay off.
+\end{enumerate}
+
+This is the only way to inspect content on OpenVPN and WireGuard: the normal Suricata sees nothing
+there. When a blocking rule matches, Bergfried cuts the transfer off. This device can then not
+reach the server for ten minutes. The event log shows the hit at \texttt{ips} with the addition
+\enquote{decrypted}.
+
+\begin{achtung}[Limits]
+The traffic does not wait for the verdict, which takes about half a second: a single short request
+can get through. The first megabyte of every file is inspected, without pictures, sound and video.
+The second Suricata needs 0.5 to 1\,GB of memory.
+\end{achtung}
+
+\section{SafeSearch per policy}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}, tab \menu{Security policies}, field \feld{SafeSearch}}
+{clients use Unbound on the firewall as DNS}
+{schools, training rooms, Wi-Fi for children}
+
+Google, Bing, DuckDuckGo, Ecosia and Pixabay then only return filtered results. YouTube runs in
+restricted mode, \emph{moderate} or \emph{strict}. No decryption is needed: Bergfried points the
+names in DNS to the servers the providers run for this purpose.
+
+\begin{enumerate}
+\item Choose a level at \feld{SafeSearch} in the security policy, \btn{Apply}. Unbound restarts
+  briefly.
+\item Exceptions, for teachers for example: a policy with a smaller \feld{Sequence}, their
+  network and \feld{Off (exception from later policies)}.
+\end{enumerate}
+
+SafeSearch applies to networks, not to users, and regardless of the schedule. Other search engines
+stay open; block them with an object of your own if needed. If Unbound does not start with the
+change, Bergfried takes it back at once.
+
+\begin{pruefen}
+On the client: \texttt{nslookup www.google.com} names \texttt{forcesafesearch.google.com}. Empty the
+DNS cache first (\texttt{ipconfig /flushdns}).
+\end{pruefen}
+
+\section{URL rules per policy}
+
+\steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt Policies}, tab \menu{Security policies}, field \feld{URL rules}}
+{running TLS inspection and the HTML filter switched on}
+{blocking parts of a website instead of all of it}
+
+One rule per line, the first matching one applies:
+
+\begin{lstlisting}
+allow example.com/games/chess
+block example.com/games
+block *.example.net/*.exe
+block shop.example.org
+\end{lstlisting}
+
+A name includes its subdomains, an address everything below it (\texttt{/games} matches
+\texttt{/games/x}, but not \texttt{/gamestop}). The asterisk stands for any text, upper and lower case
+do not matter. Lines with \texttt{\#} are comments. With \feld{Users and groups} the rules apply to
+the users logged on.
+
+The browser shows a page that the site is blocked, with the name of the policy. The event log has
+the block as layer \emph{URL} with client, server name and rule, never with the full address.
+
+\begin{hinweis}[Limits]
+The rules only work in connections that are decrypted, so not for banks and other exceptions of the
+TLS inspection. If the filter service fails, the pages can be reached unless you choose otherwise
+(section \ref{sec:ausfall}). To block a whole website, better use an object of your own at
+\feld{Applications}; that works without decryption.
+\end{hinweis}
+
+\section{Routing and bandwidth}\label{sec:routing}
+
+A normal policy with the action \emph{Pass} and traffic \emph{Outbound} can send an application
+through a certain gateway or limit its bandwidth, for example \enquote{Teams through WAN1, WAN2 if it
+fails}:
+
+\begin{enumerate}
+\item \menu{System\gt Gateways\gt Group}: create a group, WAN1 as tier 1, WAN2 as tier 2,
+  \feld{Trigger Level} \emph{Packet Loss or High Latency}. OPNsense takes care of measuring,
+  failover and load balancing.
+\item Create a policy with \emph{Pass}, \emph{Outbound}, LAN and the application; choose the group
+  as \feld{Gateway} at \feld{Routing and bandwidth}.
+\item For your own pipes or queues from \menu{Firewall\gt Shaper} choose \feld{Upload limit} and
+  \feld{Download limit}. \btn{Apply}.
+\end{enumerate}
+
+A gateway only carries its own IP version: create two policies for IPv4 and IPv6. \emph{Pass} allows
+the traffic and skips the normal rules. Existing connections do not move.
+
+\begin{pruefen}
+\menu{Firewall\gt Diagnostics\gt Aliases} shows the learned addresses in the table
+\texttt{bergfried\_…}, \menu{Firewall\gt Diagnostics\gt States} the gateway of every connection.
+\end{pruefen}
+
+\section{Objects and schedules}
+
+In the tab \menu{Objects} you combine your own networks and domains into objects; every policy then
+offers them as \texttt{custom:} selectors. Create schedules at \menu{Firewall\gt Schedules} (for
+example Mon–Fri 8 am to 5 pm) and choose them in the policy. Outside these times the list shows a
+clock; the change happens within 15 minutes.
+
+\section{The TLS/QUIC layer}
+
+Blocks in DNS only work if the devices use the DNS server of the firewall. The TLS/QUIC layer
+additionally checks the server name of every encrypted connection:
+
+\begin{enumerate}
+\item \menu{Services\gt Intrusion Detection\gt Administration}: \feld{Enabled}, mode
+  \textbf{IPS (netmap)}, internal interfaces, \btn{Apply}.
+\item In Bergfried, tab \menu{Settings}: \feld{TLS/QUIC layer (Suricata)}, \btn{Apply}.
+\end{enumerate}
+
+Small selections (apps, your own objects) become one rule per domain. Suricata loads large lists –
+advertisements, threats, DoH servers, categories – as \emph{datasets}: a fixed handful of rules per
+policy looks up the server name and all its parent domains in the list. Only memory limits this,
+about 150 bytes per name. \feld{TLS/QUIC layer: names at most} at \menu{Settings} sets the upper limit
+(1.5 million by default, about 220\,MB). Policies beyond it are only blocked by DNS; the list of
+policies says which.
+
+% ================================================================ 4 Plugins
+\chapter{The plugins in detail}
+
+% ---------------------------------------------------------------- GeoBlock
+\section{GeoBlock – blocking countries}
+
+\steckbrief{os-geoblock}{\menu{Firewall\gt GeoBlock}}{–}
+{fending off attacks from certain countries, analysing access by country}
+
+\begin{enumerate}
+\item Tab \menu{Settings}: \feld{Enabled}, choose the data source –
+  \emph{ipdeny.com} (no account) or the GeoIP database of OPNsense. \btn{Apply}. The country data
+  are downloaded once, then at most every 24 hours.
+\item Tab \menu{Country lists}: create your own lists (name, countries, IPv4/IPv6). You can also
+  click the countries on the map in the tab \menu{Map}. Every list becomes an alias
+  \texttt{\_\_geoblock\_name} for normal firewall rules.
+\item With Bergfried: simply choose the countries as the selection of a policy (\emph{Inbound}, WAN).
+\end{enumerate}
+
+With \feld{Access statistics} GeoBlock counts incoming connections per country for the widget
+\enquote{Access map} (only rules with logging switched on).
+
+% ---------------------------------------------------------------- Ad blocking
+\section{Ad blocking and web categories}
+
+\steckbrief{os-bergfried-webfilter}{\menu{Firewall\gt Bergfried\gt Policies}, tab \menu{Ad blocking}}
+{clients use Unbound on the firewall as DNS}
+{advertisements and tracking in the whole network, protection of minors, blocking gambling}
+
+\subsection*{Blocking advertisements}
+\begin{enumerate}
+\item Tick \feld{Block ads and trackers}.
+\item Choose the \feld{Protection level}: from \emph{Light} (hardly ever a problem) through
+  \emph{Normal} (recommended) to \emph{Ultimate} (very strict).
+\item Optionally add pop-ups, fake shops or threats at \feld{Additionally block}; \feld{Apply to}
+  restricts it to one network.
+\item \btn{Apply}.
+\end{enumerate}
+
+The top of the tab always shows whether the ad blocker is working:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.3cm} L@{}}
+\toprule
+\textbf{Display} & \textbf{Meaning}\\
+\midrule
+\textcolor{stein}{\textbf{Off}} & off – tick the box and \btn{Apply}\\
+\textcolor{gelb}{\textbf{Switched on, but not applied}} & saved, but not applied yet – \btn{Apply}\\
+\textcolor{gruen}{\textbf{Active: … domains blocked}} & works, with the number of blocked domains\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The tab maintains a normal policy \enquote{Ad blocking} (sequence 1000) in the list of policies. Its
+box \feld{Enabled} there is the same switch as \feld{Block ads and trackers}.
+
+If a site stops working, enter its domain at \feld{Allowed domains} or click \btn{Allow} next to the
+domain in the dashboard.
+
+\subsection*{Web categories}
+New policy: action \emph{Block}, traffic \emph{Outbound}, interfaces \emph{LAN}, selection for
+example \emph{Category: Gambling}. The categories come from the UT1 list of the University of
+Toulouse and can be combined with advertisement lists in one policy.
+
+\begin{pruefen}
+On the client: \texttt{nslookup doubleclick.net} returns \texttt{0.0.0.0}.
+\end{pruefen}
+
+% ---------------------------------------------------------------- Apps
+\section{Blocking applications}
+
+\steckbrief{os-bergfried-appcontrol}{\menu{Firewall\gt Bergfried\gt Policies}, tab \menu{Applications}}
+{clients use Unbound as DNS; the TLS/QUIC layer for a stronger effect}
+{TikTok, YouTube, messengers, games, AI services, remote control, VPN apps}
+
+\begin{enumerate}
+\item Click the tiles – red means blocked.
+\item Optionally choose a single network at \feld{Apply to}, such as the Wi-Fi of the children.
+\item \btn{Apply}.
+\end{enumerate}
+
+For different groups, exceptions or limited bandwidth use a \emph{security policy} instead of the
+tiles (chapter 3).
+
+The tiles maintain a policy \enquote{Blocked applications}. It applies to all internal interfaces,
+OpenVPN and WireGuard included. Applications are blocked by DNS and, with the TLS/QUIC layer, also by
+server name.
+
+\begin{hinweis}[Telegram]
+Telegram connects directly to built-in addresses, without any DNS. Bergfried therefore also blocks the
+official networks of Telegram with pf. After blocking, close the app completely once so that existing
+connections end.
+\end{hinweis}
+
+\begin{pruefen}
+On the client: \texttt{nslookup www.tiktok.com} returns \texttt{0.0.0.0} if TikTok is blocked.
+\end{pruefen}
+
+% ---------------------------------------------------------------- DNS enforcement
+\section{DNS enforcement}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}, tab \menu{DNS enforcement}}
+{Unbound as DNS; os-bergfried-webfilter for DoH lists; os-bergfried-dnsdist for ECH}
+{devices that try to get around DNS blocks}
+
+Many devices and apps use DNS servers of their own. DNS enforcement only permits the DNS of the
+firewall on the chosen interfaces:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.6cm} L@{}}
+\toprule
+\textbf{Way around} & \textbf{Countermeasure (switch)}\\
+\midrule
+fixed DNS server (8.8.8.8) & redirected to Unbound (\feld{Redirect DNS})\\
+DNS over TLS/QUIC (Android) & port 853 to the outside blocked\\
+DNS over HTTPS & known DoH servers blocked (\feld{Block DNS over HTTPS})\\
+Firefox DoH, iCloud Private Relay & canary domains (\feld{Switch off DoH in browsers})\\
+QUIC/HTTP3 & UDP 443 blocked, optional (\feld{Block QUIC})\\
+Encrypted Client Hello (ECH) & HTTPS records answered empty (\feld{Drop HTTPS records}, needs os-bergfried-dnsdist)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{enumerate}
+\item \feld{Enforce the own DNS}, choose the interfaces of the clients (e.g. LAN, guests, OpenVPN,
+  WireGuard) – not WAN.
+\item Enter devices that may resolve names on the internet themselves at \feld{Exceptions} (domain
+  controllers, internal DNS server).
+\item Choose the switches, \btn{Apply}.
+\end{enumerate}
+
+\begin{pruefen}
+\texttt{nslookup example.com 8.8.8.8} is still answered by the firewall;
+\texttt{nslookup use-application-dns.net} reports \enquote{Non-existent domain}; with the ECH filter
+\texttt{dig HTTPS cloudflare.com} returns no records.
+\end{pruefen}
+
+% ---------------------------------------------------------------- Threat
+\section{Threat protection and quarantine}
+
+\steckbrief{os-bergfried, os-bergfried-webfilter}{\menu{Firewall\gt Bergfried\gt Policies}, tab \menu{Threat protection}}
+{os-bergfried-webfilter for the lists}
+{fending off known attackers, isolating infected devices automatically}
+
+Bergfried uses free lists, updated daily:
+\begin{itemize}
+\item \textbf{abuse.ch Feodo Tracker} – control servers of botnets (inbound and outbound),
+\item \textbf{Spamhaus DROP} – hijacked and criminal networks (inbound and outbound),
+\item \textbf{Emerging Threats} – attacking hosts (inbound),
+\item \textbf{HaGeZi Threat Intelligence} – malware, phishing and scam domains (outbound).
+\end{itemize}
+
+\begin{enumerate}
+\item \feld{Block known threats}; \feld{From the internet on} = WAN, \feld{Protect clients on} =
+  internal networks; choose the lists.
+\item Optionally \feld{Quarantine infected clients}: interfaces, \feld{Triggers} (contact with a
+  botnet, IPS alarm, malware in a download, DPI), \feld{Duration}, and servers and domain controllers
+  at \feld{Never quarantine}. \btn{Apply}.
+\end{enumerate}
+
+An isolated client only reaches the DNS of the firewall. It is listed at the bottom of the tab and is
+released when the time is over or with \btn{Release}.
+
+% ---------------------------------------------------------------- MISP
+\section{MISP – threat data from your own server}
+
+\steckbrief{os-bergfried-misp}{\menu{Firewall\gt Bergfried\gt MISP}}
+{your own MISP server; os-clamav for file hashes}
+{enforcing findings from MISP on the firewall at once}
+
+\begin{enumerate}
+\item Create a user with the role \emph{Read Only} and an auth key in MISP.
+\item \feld{Use MISP}, \feld{Server}, \feld{API key}, \btn{Apply}. The page shows the number of entries
+  or the error. A CA of your own belongs to \menu{System\gt Trust\gt Authorities}.
+\item Threat protection does the rest as soon as it is switched on. Your own policies can choose
+  \texttt{misp:} selectors.
+\end{enumerate}
+
+Only attributes with \texttt{to\_ids} from published events are used: addresses, domains and file
+hashes. \feld{Not older than} and \feld{Tags} narrow them down. If MISP can not be reached, the last
+answer remains valid.
+
+\textbf{Sightings:} with \feld{Report sightings} Bergfried tells MISP every five minutes which of its
+indicators appeared in the event log. It sends the indicator, the time and the name of the firewall,
+never the client or the user. The same indicator is reported at most once an hour. The role of the MISP
+user needs the permission to add sightings, which \emph{Read Only} does not have. The switch is off at
+first.
+
+% ---------------------------------------------------------------- DPI
+\section{Deep packet inspection}
+
+\steckbrief{os-bergfried-dpi}{\menu{Firewall\gt Bergfried\gt Deep packet inspection}}{–}
+{recognising BitTorrent, VPN protocols, remote control – even without DNS}
+
+The DPI daemon reads a copy of the first packets of every connection, recognises the protocol with nDPI
+and blocks the remote address for an adjustable time. It never works inline: if it fails, the traffic
+continues.
+
+\begin{enumerate}
+\item \feld{Enable deep packet inspection}.
+\item \feld{nDPI mode}: \emph{LGPL only} in companies, \emph{Full} only in private use (nDPI permits the
+  recognition of TLS, QUIC, DNS and DHCP for non-commercial use only).
+\item \feld{Block remote address for (minutes)}, \btn{Apply}.
+\item Create a policy with a selection such as \emph{Protocol (DPI): BitTorrent} or \emph{Protocol
+  category (DPI): VPN}.
+\end{enumerate}
+
+The page shows the recognised protocols per client; \btn{Unblock all addresses} removes all blocks. The
+daemon only runs while a policy uses DPI selectors.
+
+% ---------------------------------------------------------------- TLS
+\section{TLS inspection}
+
+\steckbrief{os-bergfried-tls}{\menu{Firewall\gt Bergfried\gt TLS inspection}}
+{none; os-squid, os-c-icap and os-clamav are installed with it}
+{inspecting the content of encrypted connections, filtering downloads}
+
+\begin{achtung}[Legally sensitive]
+Decryption can touch the secrecy of telecommunications (if private use is permitted), the rights of a
+works council and data protection law such as the GDPR. Settle this first for your country; the page
+asks you to confirm the notes.
+\end{achtung}
+
+\begin{enumerate}
+\item Choose the interfaces (OpenVPN and WireGuard too) and, for testing, enter a single device at
+  \feld{Inspected networks}.
+\item Green button \btn{Set up TLS inspection now}: confirm the legal notes, \btn{Set up}. Bergfried
+  switches on transparent mode and SSL inspection in the web proxy, creates a CA and starts Squid. If
+  Squid does not start, the redirection is taken back at once.
+\item Download the CA certificate and install it as trusted on the clients (the page has instructions
+  for each operating system).
+\item Check the exceptions: banks, finance, software updates and apps with certificate pinning are never
+  decrypted; your own domains go to \feld{Never decrypt domains}.
+\item Optionally \feld{Block downloads}: programs, scripts, Office macros, disk images, archives.
+\end{enumerate}
+
+\textbf{Malware scan:} tick it in the same dialog or set it up later with \btn{Set up the malware scan
+now}. ClamAV downloads its signatures in the background, the page shows the progress. It is only connected
+to the web proxy once it answers. At the end the page says in green \enquote{Downloads are scanned for
+malware}. ClamAV needs about 2\,GB of memory. Test it with the EICAR test file.
+
+\begin{pruefen}
+In the browser the certificate of a normal site names your own CA as the issuer, a bank shows its original
+certificate. The self test gives the number of redirected packets.
+\end{pruefen}
+
+\begin{hinweis}[Original certificates everywhere?]
+Then the traffic does not reach the web proxy. With VPN clients \emph{all} traffic has to go through the
+tunnel (\menu{VPN\gt OpenVPN\gt Instances}, \feld{Redirect gateway}), IPv6 included: if the phone has IPv6
+in the mobile network and the tunnel does not, it goes past it. On Android most apps do not trust a CA you
+installed yourself; Chrome does.
+\end{hinweis}
+
+% ---------------------------------------------------------------- Overview page
+\section{Overview – which protection applies to which device?}
+\label{sec:uebersicht}
+
+\menu{Firewall\gt Bergfried\gt Overview} shows on one page what works where. Every internal network is at
+the top, below it every device whose traffic is decrypted, with its user and the number of filtered pages.
+The columns are the protections:
+
+\begin{itemize}
+\item \textbf{green tick}: active.
+\item \textbf{yellow triangle}: switched on, but does not work. The reason is given.
+\item \textbf{grey dash}: off, or not for this network.
+\end{itemize}
+
+A click on a heading opens the page where you change it.
+
+% ---------------------------------------------------------------- HTML filter
+\section{HTML filter – advertisements and cookie notices}
+
+\steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt HTML filter}}
+{running TLS inspection}
+{removing advertisements that come from the same server as the page; hiding cookie notices}
+
+Ad blocking in DNS only knows server names. The HTML filter works in the decrypted pages: it blocks
+advertisements by their full address (EasyList, uBlock lists) and hides empty spaces and cookie notices.
+
+\begin{enumerate}
+\item \feld{Enable HTML filter}, \feld{Advertisements}, \feld{Cookie notices}, \btn{Apply}. The lists are
+  downloaded the first time.
+\item Only for certain networks or devices: enter them at \feld{Filter only these networks and devices}.
+  Exempt single ones at \feld{Never filter these networks and devices}.
+\item \feld{Where it applies} at the bottom of the page shows which network and which device is filtered, and
+  otherwise the reason why not.
+\item If a site does not work, enter it at \feld{Never filter these sites}.
+\item Choose more lists, see below.
+\item Your own rules go to \feld{Own rules} (in \feld{advanced mode}), in the syntax of Adblock Plus, such
+  as \texttt{example.com\#\#.banner}.
+\item \feld{YouTube advertisements} is experimental and only works in browsers.
+\end{enumerate}
+
+\subsection*{Which lists?}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash\sffamily\bfseries\color{stein}}p{4.6cm} L@{}}
+\toprule
+\textsf{Field} & \textbf{Choice}\\
+\midrule
+Lists: advertisements and tracking & \emph{EasyList}, \emph{EasyList Germany}, \emph{uBlock filters}: a good
+start, chosen by default. \emph{AdGuard Mobile Ads} for phones, \emph{EasyPrivacy} and \emph{uBlock Privacy}
+against tracking, \emph{AdGuard Base} as an addition, \emph{uBlock Badware}\\
+Lists: other annoyances & windows over the page, \enquote{open in the app}, newsletters, notifications, chat
+windows, social media buttons, AI windows\\
+Lists: own addresses & your own lists in the syntax of Adblock Plus or uBlock Origin, one \texttt{https}
+address per line. \texttt{filterlists.com} has a large collection\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+More lists find more, but also break a page more often. Add them one at a time. Rules that would need a
+script in the page are left out (exception: cookie questions, see below).
+
+\subsection*{Cookie questions: hide or answer?}
+
+\feld{Cookie notices} only \emph{hides} notices. The filter neither agrees nor refuses. Some sites, such as
+web.de, redirect to a consent page of their own, though. There is nothing to hide there. This is what
+\feld{Answer cookie questions automatically} is for (off by default). To set it up for a phone in OpenVPN:
+
+\begin{enumerate}
+\item The address of the phone in the tunnel is in the table \feld{Where it applies}, e.g.
+  \texttt{10.10.12.2}.
+\item Switch on \feld{Answer cookie questions automatically}.
+\item Enter this address at \feld{Answer only for these devices}, \btn{Apply}.
+\item Reload the page on the phone. The click happens after about a second, then the browser remembers the
+  answer.
+\end{enumerate}
+
+\begin{achtung}[The answer can mean \enquote{accept all}]
+Where the site offers it, the list often refuses. On web.de and similar sites it accepts everything and
+thereby allows tracking. Switch it on for your own devices only: a firewall can not give consent for other
+people.
+\end{achtung}
+
+If the service fails, pages load unfiltered unless you choose otherwise (section \ref{sec:ausfall}). It does
+not log the addresses visited (only sites blocked by URL rules are in the event log, with their server name).
+
+\begin{achtung}[YouTube app]
+The YouTube app on phones and televisions does not accept your own CA. Enter
+\texttt{youtubei.googleapis.com} and \texttt{googlevideo.com} at \menu{TLS inspection}, \feld{Never decrypt
+domains}. Blocking advertisements violates the terms of service of YouTube.
+\end{achtung}
+
+% ---------------------------------------------------------------- YARA
+\section{YARA – your own patterns against malware}
+
+\steckbrief{os-bergfried-yara}{\menu{Firewall\gt Bergfried\gt YARA}}
+{malware scan and TLS inspection}
+{recognising malware families for which ClamAV has no signature}
+
+ClamAV can read YARA rules itself, but only understands a part of the language. The plugin only gives it
+rules that it loads without errors:
+
+\begin{itemize}
+\item \textbf{Public collection} \emph{YARA Forge (core)}, checked daily. Only sources with an open licence
+  remain (ESET, Volexity, CAPE and Signature Base among them). Of about 5,000 rules that leaves about 1,900.
+\item \textbf{Your own rules} in the field \feld{Own rules}. If ClamAV can not use one, the reason is on the
+  page after \btn{Apply}.
+\end{itemize}
+
+\begin{enumerate}
+\item Set up the malware scan: button \btn{Set up the malware scan now} on the page.
+\item \feld{Use YARA rules}, \feld{Public collection}, \btn{Apply}. Every rule is tried on its own, also
+  against the programs of this firewall. This takes a few minutes the first time.
+\item If a rule reports something harmless, enter its name from the event log at \feld{Rules switched off}:
+  the part between \texttt{YARA.} and \texttt{.UNOFFICIAL}.
+\end{enumerate}
+
+A rule of your own looks like this:
+\begin{lstlisting}
+rule Test_Bergfried
+{
+    strings:
+        $a = "bergfried-yara-test"
+    condition:
+        $a
+}
+\end{lstlisting}
+
+Modules (\texttt{pe}, \texttt{hash}), references to other rules, \texttt{private} and \texttt{global}, and
+rules without patterns are not possible.
+
+\begin{achtung}[Quarantine]
+A YARA hit counts as malware in a download. If this trigger is chosen for the quarantine, a false alarm
+isolates the client too. Watch the hits for a few days first.
+\end{achtung}
+
+\begin{pruefen}
+Enter the test rule above, \btn{Apply}, then in the shell:\\
+\texttt{echo bergfried-yara-test > /tmp/t}\\
+\texttt{clamdscan -{}-fdpass /tmp/t}\\
+reports \texttt{YARA.Test\_Bergfried.UNOFFICIAL FOUND}.
+\end{pruefen}
+
+% ---------------------------------------------------------------- Identity
+\section{Users and groups}
+
+\steckbrief{os-bergfried-identity}{\menu{Firewall\gt Bergfried\gt Users}}
+{an LDAP server for AD, nothing for local users}
+{rules per user or group instead of per IP address – in the office and through VPN}
+
+Bergfried knows users from two sources, which can be combined: from Active Directory (through an agent) and
+as local users of the firewall who are connected through VPN or the captive portal.
+
+\subsection*{Local users (OpenVPN, IPsec, captive portal)}
+\begin{enumerate}
+\item Tab \menu{Settings}: \feld{Enable user identification} and \feld{Local users (VPN, captive portal)};
+  the LDAP server may stay empty. \btn{Apply}.
+\item Maintain groups at \menu{System\gt Access\gt Groups}, for example \enquote{VPN-Children}.
+\item Enter \texttt{user:max} or \texttt{group:VPN-Children} at \feld{Users and groups} of a policy, with
+  \enquote{OpenVPN} among its interfaces.
+\end{enumerate}
+Connected users count as logged on at their address in the tunnel or portal, exactly as long as the
+connection exists; this is checked every minute. With OpenVPN the user name of the login counts, without a
+password prompt the name in the certificate.
+
+\subsection*{Active Directory}
+
+A small PowerShell script on every domain controller reports logons to the firewall – modelled on FortiGate
+FSSO, without third-party software.
+
+\begin{enumerate}
+\item Create an LDAP server for the AD (an account with read access is enough) and check it with
+  \menu{System\gt Access\gt Tester}.
+\item Tab \menu{Settings}: \feld{Enable user identification}, choose the LDAP server, service accounts at
+  \feld{Ignore users}. \btn{Apply}.
+\item Create an API user (\menu{System\gt Access\gt Users}) with the single privilege \emph{Firewall:
+  Bergfried: Users: domain controller agent} and generate an API key.
+\item Tab \menu{Active Directory agent}: download the script and run it as administrator on every domain
+  controller – test first, then install:
+\begin{lstlisting}
+powershell -ExecutionPolicy Bypass -File bergfried-agent.ps1 -Test
+powershell -ExecutionPolicy Bypass -File bergfried-agent.ps1 -Install `
+  -Firewall https://firewall.example.com -ApiKey KEY -ApiSecret SECRET
+\end{lstlisting}
+\item After the next logon the user appears at \menu{Logged on users}. Enter for example
+  \texttt{group:Marketing} or \texttt{user:jdoe} at \feld{Users and groups} of a policy.
+\end{enumerate}
+
+With high availability give the agent both firewalls. The log of the agent is at\\
+\texttt{C:\textbackslash ProgramData\textbackslash Bergfried\textbackslash agent.log}.
+
+% ---------------------------------------------------------------- encdns
+\section{Encrypted DNS for clients}
+
+\steckbrief{os-bergfried-encdns, os-bergfried-dnsdist}{\menu{Services\gt Unbound DNS\gt Encrypted DNS}}
+{server certificate for the host name of the firewall, e.g. from the ACME plugin}
+{Android \enquote{Private DNS}, browsers, Windows 11 with your own, filtered DNS}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l l l L@{}}
+\toprule
+\textbf{Protocol} & \textbf{Port} & \textbf{Who answers} & \textbf{Package}\\
+\midrule
+DNS over TLS (DoT) & 853/TCP & Unbound & os-bergfried-encdns\\
+DNS over HTTPS (DoH) & 4443/TCP & Unbound & os-bergfried-encdns\\
+DNS over QUIC (DoQ) & 853/UDP & dnsdist → Unbound & + os-bergfried-dnsdist\\
+DoH over HTTP/3 & 4443/UDP & dnsdist → Unbound & + os-bergfried-dnsdist\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{enumerate}
+\item \feld{Enable encrypted DNS}, check interfaces, certificate, protocols and ports.
+\item \btn{Apply}. Unbound restarts. If it does not start with the new settings, Bergfried takes them back at
+  once and reports the error, so DNS keeps working.
+\item The bottom of the page shows the addresses for the clients, such as
+  \url{https://firewall.example.com:4443/dns-query} for browsers or only the host name for Android.
+\end{enumerate}
+
+With \pkg{os-bergfried-dnsdist} the switches for DoQ and DoH over HTTP/3 appear on the same page, the state is
+next to \enquote{QUIC (dnsdist)}. dnsdist passes every query to Unbound with the real address of the client; ad
+blocking, blocked apps and statistics work as with normal DNS.
+
+\begin{pruefen}
+\texttt{kdig +tls @firewall.example.com example.com},
+\texttt{dig +https=/dns-query -p 4443 @firewall.example.com example.com},
+with dnsdist also \texttt{kdig +quic @firewall.example.com example.com}.
+\end{pruefen}
+
+% ================================================================ 5 Operation
+\chapter{Operation}
+
+\section{Dashboard}
+
+\menu{Reporting\gt Bergfried} shows permitted and blocked DNS queries (1 hour, 24 hours, 7 days), top domains
+and top clients, hits per policy, recognised protocols, events and a country map. The widget
+\enquote{Bergfried} brings it to the start page.
+
+\subsection*{Applications}
+The section \menu{Applications} shows which applications make how many DNS queries and how many of them were
+blocked. A click on a line shows the clients and, with \pkg{os-bergfried-identity}, the user. Queries are
+counted, not the amount of data.
+
+Below, \menu{Not assigned to an application} lists frequent domains that belong to no application. This is how
+you find services no rule covers yet; block them with an object of your own. Domains marked \enquote{shared} are
+used by many sites together – please do not block them.
+
+\section{Event log and SIEM}
+
+\menu{Firewall\gt Bergfried\gt Events} collects every minute what Bergfried blocks or reports – pf, DNS,
+TLS/QUIC, URL rules, IPS, DPI, malware, quarantine, failures – with user and policy. Search, filters and CSV
+export included. Set retention and syslog in the tab \menu{Settings}, section \feld{Event log} (30 days by
+default). To forward it to a SIEM: \menu{System\gt Settings\gt Logging\gt Remote}, application
+\enquote{bergfried}.
+
+\section{Self test}
+
+Tab \menu{Settings}\gt\btn{Run self test} checks on the real firewall whether everything generated is active:
+rules and tables, DNS redirection, blocklists in Unbound, Suricata, DPI daemon, Squid, encrypted DNS, dnsdist,
+list downloads, event log, cron, quarantine and the agents. \textcolor{rot}{Red} means missing;
+\textcolor{gelb}{yellow} is a hint.
+
+\section{When a protection fails}\label{sec:ausfall}
+
+Every minute Bergfried checks whether each protection that is switched on really \emph{works}, not only whether
+its service runs:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash\sffamily\bfseries\color{stein}}p{4.6cm} L@{}}
+\toprule
+\textsf{Protection} & \textbf{What is checked}\\
+\midrule
+TLS inspection & Squid accepts connections, the redirection is loaded\\
+Malware scan & every five minutes the harmless EICAR test file: is it found?\\
+Attacks in decrypted traffic & every few seconds a test request of our own that Suricata has to report\\
+HTML filter & the service answers and has loaded rules\\
+IPS, DPI, DNS, dnsdist & the service runs; for DPI also whether it evaluates connections\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+If a check fails twice in a row, OPNsense shows a message at the top right and the event log gets an entry of the
+layer \emph{health}, which can also go to your SIEM. Bergfried starts its own services again. The state of all
+checks is at \menu{Firewall\gt Bergfried\gt Overview}, section \feld{Does it really work?}. During the first ten
+minutes after a restart of the firewall there are no messages, because all services are still loading.
+
+\subsection*{Block or let pass?}
+You choose this on the page \menu{TLS inspection} at \feld{Block traffic when these fail}. What is selected blocks
+the connections of the decrypted devices until the protection works again. Everything else continues without this
+protection.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.9cm} l L@{}}
+\toprule
+\textbf{Choice} & \textbf{Default} & \textbf{Not selected}\\
+\midrule
+Decryption (web proxy) & blocked & after about two minutes the connections go directly to the internet, uninspected\\
+Malware scan & blocked & downloads arrive unscanned\\
+Attack detection in decrypted traffic & continues & content arrives uninspected\\
+HTML filter and URL rules & continues & advertisements appear, URL rules have no effect\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The behaviour of the other parts is fixed: firewall rules and country lists stay active in pf. DPI only reads along,
+the traffic continues. Without Unbound there is no name resolution. Lists and MISP data remain valid in their last
+version.
+
+\begin{achtung}[Attack detection set to \enquote{blocked}]
+Suricata loads its rules after every start, which takes up to a minute. During this time the users see the page
+\enquote{Protection not available}.
+\end{achtung}
+
+\section{High availability}
+
+All plugins register for synchronisation at \menu{System\gt High Availability}. After the synchronisation the services
+apply the complete settings on the backup node.
+
+\begin{achtung}[Include the shaper]
+If a policy uses \emph{Limit} or pipes of your own, the \emph{Traffic Shaper} has to be selected for the synchronisation
+too. Otherwise the pipes are missing on the backup node.
+\end{achtung}
+
+\section{Troubleshooting}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}p{6.6cm} L@{}}
+\toprule
+\textsf{\textbf{Command}} & \textbf{Shows}\\
+\midrule
+configctl bergfried status & state of all policies and lists\\
+configctl bergfried selftest & self test in the shell\\
+configctl bergfried health & last check of all protections\\
+cat /var/db/bergfried/status.json & result of the last Apply\\
+pfctl -sr | grep -i bergfried & generated filter rules\\
+pfctl -sn | grep -i bergfried & redirections (DNS enforcement, DoQ/DoH3)\\
+pfctl -sT | grep bergfried & tables of the policies\\
+configctl bergfried\_yara status & state of the YARA rules\\
+ls /usr/local/etc/suricata/rules/ & \textsf{contains} bergfried-ips.rules\textsf{: rules of the IPS profiles}\\
+configctl bergfried\_encdns apply & apply encrypted DNS again\\
+tls.py permissions & \textsf{(in} /usr/local/opnsense/scripts/bergfried\textsf{) helps when Squid reports \enquote{Permission denied}}\\
+configctl bergfried\_dnsdist apply & apply dnsdist again\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Messages are at \menu{Firewall\gt Bergfried\gt Log file} and \menu{System\gt Log Files\gt General}.
+
+\section{Ports in use}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+\textbf{Port} & \textbf{Where} & \textbf{What for}\\
+\midrule
+853/TCP, 4443/TCP & firewall & DoT, DoH (Unbound)\\
+853/UDP, 4443/UDP & firewall & DoQ, DoH3 (redirected to dnsdist)\\
+127.0.0.1:5354 & local & Unbound for dnsdist (PROXY protocol)\\
+127.0.0.1:5357 & local & ECH filter (dnsdist)\\
+127.0.0.1:5358, :5359 & local & DoQ, DoH3 (dnsdist)\\
+\verb|[::1]:1344| & local & ICAP to c-icap (malware scan)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Licences of the data}
+
+Bergfried itself is licensed under BSD-2-Clause. Data that are included or downloaded keep their licence: UT1
+(CC BY-SA 4.0), HaGeZi and DoH-IP-blocklists (GPL-3.0), v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats
+(ET Open), Spamhaus DROP (free to use), EasyList and uBlock lists (GPL-3.0), YARA Forge (per source, the page names
+it; sources without an open licence are left out), adblock-rust (MPL-2.0), nDPI (LGPL-3.0), dnsdist (GPL-2.0), quiche
+(BSD-2-Clause), LLVM (Apache-2.0 with LLVM exception).
+
+\end{document}
