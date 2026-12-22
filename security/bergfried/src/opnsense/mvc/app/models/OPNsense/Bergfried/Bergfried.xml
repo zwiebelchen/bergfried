@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.10.0</version>
+    <version>0.11.0</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -170,6 +170,49 @@
                 <Required>Y</Required>
             </pass>
         </logging>
+        <behavior>
+            <enabled type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </enabled>
+            <ignore type="HostnameField">
+                <AsList>Y</AsList>
+                <FieldSeparator>,</FieldSeparator>
+                <IpAllowed>N</IpAllowed>
+                <FqdnWildcardAllowed>Y</FqdnWildcardAllowed>
+            </ignore>
+        </behavior>
+        <mail>
+            <enabled type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </enabled>
+            <failures type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </failures>
+            <interval type="OptionField">
+                <Default>daily</Default>
+                <Required>Y</Required>
+                <OptionValues>
+                    <daily>every morning</daily>
+                    <weekly>every Monday</weekly>
+                </OptionValues>
+            </interval>
+            <recipients type="CSVListField">
+                <Mask>/^([^\s,@]+@[^\s,@]+,)*([^\s,@]+@[^\s,@]+)?$/</Mask>
+                <ValidationMessage>Enter mail addresses separated by commas.</ValidationMessage>
+            </recipients>
+            <sender type="EmailField"/>
+            <language type="OptionField">
+                <Default>en</Default>
+                <Required>Y</Required>
+                <OptionValues>
+                    <en>English</en>
+                    <de>Deutsch</de>
+                </OptionValues>
+            </language>
+        </mail>
         <objects>
             <object type="ArrayField">
                 <enabled type="BooleanField">

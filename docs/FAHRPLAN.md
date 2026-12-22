@@ -51,10 +51,9 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
    `bergfried-dpid` bekommt die ersten Pakete über `divert-to` von pf und hält sie bis zur
    Entscheidung. pf verwirft umgeleitete Pakete, wenn niemand zuhört: Ein Wächter muss die
    Umleitung dann sofort entfernen.
-3. **Berichte per Mail** aus dem Ereignis-Log, täglich oder wöchentlich.
-4. **Verhaltensanalyse**: regelmäßige Verbindungen (Beaconing) und DNS-Tunnel aus den
-   vorhandenen Logs erkennen.
-5. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse, danach `device:` als
+3. **Berichte per Mail** und **Verhaltensanalyse** (Beaconing, DNS-Tunnel, DGA) – gebaut. Offen: Praxistest,
+   vor allem die Zahl der Fehlalarme.
+4. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse, danach `device:` als
    Selektor in Policies (Grundlage für NAC).
 
 Die frühere Betriebsart des IPS im entschlüsselten Verkehr (nur lauschen) steckt noch in

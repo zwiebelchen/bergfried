@@ -38,7 +38,7 @@ use OPNsense\Core\Backend;
 class EventsController extends ApiControllerBase
 {
     const DB = '/var/db/bergfried/events.db';
-    const LAYERS = ['pf', 'dns', 'sni', 'url', 'ips', 'dpi', 'av', 'quarantine', 'health'];
+    const LAYERS = ['pf', 'dns', 'sni', 'url', 'ips', 'dpi', 'av', 'quarantine', 'health', 'behavior'];
     const ACTIONS = ['block', 'pass', 'alert', 'quarantine', 'release'];
 
     private function open()

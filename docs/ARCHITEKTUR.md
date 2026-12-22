@@ -472,6 +472,23 @@ Was dann mit dem Verkehr geschieht, steht im Feld `fail_closed` der TLS-Inspecti
 OPNsense lässt leere Felder in der Konfiguration weg. Deshalb heißt das Feld „sperren“: fehlt es,
 wurde nichts gewählt. Bestehende Installationen bekommen die Vorgabe durch `M0_2_1.php`.
 
+## Verhalten und Mailberichte (lib/behavior.py, lib/mail.py)
+
+`bergfried.py behavior` (cron, Minute 41) liest das Abfrage-Log von Unbound:
+
+| Muster | Grenze |
+|---|---|
+| Regelmäßiger Kontakt | mindestens 12 Kontakte über 4 Stunden, 80 % der Abstände höchstens 10 % neben dem Median, Name höchstens 3 Clients bekannt |
+| DNS-Tunnel | mindestens 100 verschiedene Namen pro Stunde unter einer Domain, im Mittel mindestens 25 Zeichen lang |
+| DGA | mindestens 40 nicht existierende Domains pro Stunde |
+
+Betriebssysteme, Zeitserver und Reputationsdienste sind ausgenommen, ebenso DNS-Forwarder. Jeder Fund
+kommt einmal (`behavior.json`: 7 Tage bzw. 24 Stunden). Ereignisse der Schicht `behavior`.
+
+`bergfried.py mail` (cron, 6:07) baut den Bericht aus `events.db`, `health.json` und der DNS-Statistik, Text und
+HTML in einer Mail. Mailserver und Anmeldung stammen aus `OPNsense.monit.general`; das Kennwort steht nur in
+`policy.json` (nur für root lesbar). Ausfälle verschickt `collect` sofort.
+
 ## Übersicht (lib/overview.py)
 
 `bergfried.py overview` rechnet je Netz (Stichprobe: erste Adresse) und je Gerät aus der Statistik

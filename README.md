@@ -232,6 +232,18 @@ erreicht dann nur noch das DNS der Firewall, offene Verbindungen werden
 getrennt; nach der eingestellten Zeit oder per Klick ist er wieder frei.
 Die Firewall selbst und Ausnahmen werden nie isoliert.
 
+### Auffälliges Verhalten
+
+Einmal pro Stunde sucht Bergfried im DNS-Log von Unbound nach Mustern, die keine Liste kennt: regelmäßige
+Kontakte zu einem seltenen Server (Beaconing), DNS-Tunnel und viele nicht existierende Domains (DGA). Es sind
+Hinweise im Ereignis-Log, gesperrt wird nichts.
+
+### Berichte per Mail
+
+Täglich oder wöchentlich, auf Deutsch oder Englisch: Zustand der Schutzarten, Gesperrtes, Angriffe, Verhalten,
+Quarantäne. Auf Wunsch sofort eine Mail, wenn ein Schutz ausfällt. Der Mailserver kommt aus den Einstellungen von
+Monit.
+
 ### Ereignis-Log und Berichte
 
 *Firewall ▸ Bergfried ▸ Events* sammelt jede Minute alles, was Bergfried
@@ -425,7 +437,7 @@ Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
 2. **Application Control im Datenpfad**: Protokolle (nDPI) werden an einer Kopie
    erkannt, die ersten Pakete gehen durch. Namen sperren DNS und Suricata sofort.
 3. **Sandbox** (z. B. CAPEv2) für unbekannte Dateien.
-4. **Berichte per Mail**, DLP, ZTNA, zentrale Verwaltung mehrerer Firewalls.
+4. DLP, ZTNA, zentrale Verwaltung mehrerer Firewalls.
 5. Identity: Terminalserver, mehrere Domänen, RADIUS/802.1X, Geräteerkennung.
 
 Reihenfolge und Lösungsweg: [docs/FAHRPLAN.md](docs/FAHRPLAN.md).

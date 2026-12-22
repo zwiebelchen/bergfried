@@ -102,6 +102,33 @@ def _logging(raw):
     }
 
 
+def _behavior(raw):
+    return {
+        'enabled': _bool(raw.get('enabled'), True),
+        'ignore': [x.lower().lstrip('*.').rstrip('.') for x in _csv(raw.get('ignore'))],
+    }
+
+
+def _mail(raw, server):
+    """ reports by mail, the server is the one of Monit """
+    return {
+        'enabled': _bool(raw.get('enabled')),
+        'failures': _bool(raw.get('failures')),
+        'recipients': _csv(raw.get('recipients')),
+        'sender': raw.get('sender') or '',
+        'interval': 'weekly' if raw.get('interval') == 'weekly' else 'daily',
+        'language': 'de' if raw.get('language') == 'de' else 'en',
+        'server': {
+            'hosts': _csv(server.get('mailserver')),
+            'port': _int(server.get('port'), 25, 1, 65535),
+            'username': server.get('username') or '',
+            'password': server.get('password') or '',
+            'ssl': _bool(server.get('ssl')),
+            'verify': _bool(server.get('sslverify'), True),
+        },
+    }
+
+
 def steering(item):
     """ pf options of a pass policy that chooses the gateway or limits the bandwidth, {} for others """
     if item['action'] != 'pass' or item['traffic'] != 'outbound':
@@ -131,11 +158,15 @@ def load_policy(filename):
     extensions = {}
     schedules = []
     pipes = {}
+    mailserver = {}
+    hostname = ''
     if 'bergfried' in raw or 'interfaces' in raw:
         schedules = raw.get('schedules') or []
         interfaces = raw.get('interfaces') or {}
         ids = raw.get('ids') or {}
         extensions = raw.get('extensions') or {}
+        mailserver = raw.get('mailserver') or {}
+        hostname = raw.get('hostname') or ''
         pipes = {x.get('description'): x['@uuid'] for x in _as_list(raw.get('pipes'))
                  if isinstance(x, dict) and x.get('@uuid') and _bool(x.get('enabled'), True)}
         raw = raw.get('bergfried') or {}
@@ -160,6 +191,9 @@ def load_policy(filename):
         'threat': _threat(raw.get('threat') or {}),
         'quarantine': _quarantine(raw.get('quarantine') or {}),
         'logging': _logging(raw.get('logging') or {}),
+        'behavior': _behavior(raw.get('behavior') or {}),
+        'mail': _mail(raw.get('mail') or {}, mailserver),
+        'hostname': hostname,
         'schedules': parse_schedules(schedules),
         'objects': {},
         'policies': []

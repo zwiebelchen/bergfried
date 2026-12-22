@@ -29,6 +29,24 @@
     </field>
     <field>
         <type>header</type>
+        <label>Suspicious behaviour</label>
+    </field>
+    <field>
+        <id>bergfried.behavior.enabled</id>
+        <label>Watch for suspicious behaviour</label>
+        <type>checkbox</type>
+        <help>Looks every hour for signs of malware that no list knows yet: contact to a rare server at even intervals, data hidden in DNS names, many domains that do not exist. Only reported (Events, layer Behaviour), nothing is blocked. Needs the DNS log of Unbound (Reporting: Settings).</help>
+    </field>
+    <field>
+        <id>bergfried.behavior.ignore</id>
+        <label>Harmless domains</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Domains of devices that report at even intervals by design, e.g. of the heating or an alarm system. Subdomains are included.</help>
+    </field>
+    <field>
+        <type>header</type>
         <label>Quarantine</label>
     </field>
     <field>

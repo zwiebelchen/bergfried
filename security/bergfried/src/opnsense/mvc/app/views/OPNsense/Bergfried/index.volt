@@ -393,6 +393,18 @@
         updateStatus();
 
         /* self test */
+        /* the settings on the page are saved first, the report uses them */
+        $("#mailtestAct").click(function () {
+            const icon = $("#mailtestAct i").attr('class', 'fa fa-spinner fa-pulse fa-fw');
+            $("#mailtest").attr('class', 'text-muted').text('');
+            saveFormToEndpoint('/api/bergfried/settings/set', 'frm_settings', function () {
+                ajaxCall('/api/bergfried/service/mailtest', {}, function (data) {
+                    icon.attr('class', 'fa fa-envelope-o fa-fw');
+                    $("#mailtest").attr('class', (data || {}).status === 'ok' ? 'text-success' : 'text-danger').text((data || {}).message || "{{ lang._('no answer') }}");
+                });
+            }, true, function () { icon.attr('class', 'fa fa-envelope-o fa-fw'); });
+        });
+
         $("#selftestAct").click(function () {
             const esc = s => $('<div/>').text(s ?? '').html();
             const icons = {ok: 'fa-check text-success', warn: 'fa-exclamation-triangle text-warning',
@@ -628,6 +640,8 @@
             <h3 style="font-size: 16px;">{{ lang._('Self test') }}</h3>
             <p class="text-muted">{{ lang._('Checks that everything Bergfried generated is active: pf rules and tables, the Unbound blocklist, Suricata, the plugin services, list downloads, the event log and the domain controller agents.') }}</p>
             <button class="btn btn-default" id="selftestAct" type="button"><i class="fa fa-stethoscope fa-fw"></i> {{ lang._('Run self test') }}</button>
+            <button class="btn btn-default" id="mailtestAct" type="button"><i class="fa fa-envelope-o fa-fw"></i> {{ lang._('Save and send a report now') }}</button>
+            <span id="mailtest"></span>
             <table id="selftest" class="table table-condensed" style="margin-top: 10px; display: none;">
                 <thead><tr><th style="width: 2em;"></th><th>{{ lang._('Check') }}</th><th>{{ lang._('Result') }}</th></tr></thead>
                 <tbody></tbody>

@@ -968,6 +968,27 @@ Bergfried nutzt freie Listen, täglich aktualisiert:
 Ein isolierter Client erreicht nur noch das DNS der Firewall. Er steht unten im
 Reiter und wird nach Ablauf der Zeit oder mit \btn{Release} wieder frei.
 
+% ---------------------------------------------------------------- Verhalten
+\section{Auffälliges Verhalten}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}, Reiter \menu{Threat protection}, Abschnitt \feld{Suspicious behaviour}}
+{Clients nutzen Unbound als DNS; DNS-Statistik unter \menu{Reporting\gt Settings} eingeschaltet}
+{Schadsoftware bemerken, die noch auf keiner Liste steht}
+
+Einmal pro Stunde sucht Bergfried im DNS-Log nach drei Mustern:
+
+\begin{itemize}
+\item \textbf{Regelmäßiger Kontakt}: Ein Gerät fragt über Stunden in gleichen Abständen nach demselben
+  Namen, den im Netz kaum jemand kennt. So melden sich viele Schädlinge bei ihrem Steuerserver.
+\item \textbf{DNS-Tunnel}: sehr viele lange, immer andere Namen unter einer Domain. Darin lassen sich Daten verstecken.
+\item \textbf{Viele Domains, die es nicht gibt}: Schadsoftware berechnet Namen und probiert, wo ihr Server steht.
+\end{itemize}
+
+Die Suche ist eingeschaltet und meldet nur, sie sperrt nichts. Treffer stehen unter \menu{Events}, Schicht
+\emph{Suspicious behaviour}. Auch harmlose Geräte melden sich regelmäßig, etwa eine Heizung oder Alarmanlage;
+deren Domains tragen Sie unter \feld{Harmless domains} ein. Große Dienste wie Microsoft oder Apple sind schon
+ausgenommen.
+
 % ---------------------------------------------------------------- MISP
 \section{MISP – Bedrohungsdaten vom eigenen Server}
 
@@ -1331,11 +1352,25 @@ markierte Domains nutzen viele Seiten gemeinsam – bitte nicht sperren.
 \section{Ereignis-Log und SIEM}
 
 \menu{Firewall\gt Bergfried\gt Events} sammelt jede Minute alles, was Bergfried
-blockiert oder meldet – pf, DNS, TLS/QUIC, URL-Regeln, IPS, DPI, Malware, Quarantäne, Ausfälle – mit
+blockiert oder meldet – pf, DNS, TLS/QUIC, URL-Regeln, IPS, DPI, Malware, Quarantäne, Verhalten, Ausfälle – mit
 Benutzer und Policy. Suche, Filter und CSV-Export inklusive. Aufbewahrung und
 Syslog stellen Sie im Reiter \menu{Settings}, Abschnitt \feld{Event log}, ein
 (Standard: 30 Tage). An ein SIEM weiterleiten: \menu{System\gt Settings\gt
 Logging\gt Remote}, Anwendung \enquote{bergfried}.
+
+\section{Berichte per Mail}
+
+\begin{enumerate}
+\item \menu{Services\gt Monit\gt Settings}: Mailserver, Port und Anmeldung eintragen und speichern. Monit
+  selbst muss nicht eingeschaltet sein.
+\item Reiter \menu{Settings} von Bergfried, Abschnitt \feld{Reports by mail}: \feld{Send a report}, Empfänger und
+  Absender eintragen, unter \feld{Language of the mails} Deutsch wählen.
+\item \btn{Save and send a report now} schickt sofort einen Probebericht und zeigt einen Fehler gleich an. \btn{Apply}.
+\end{enumerate}
+
+Der Bericht kommt täglich oder montags kurz nach sechs Uhr. Er enthält den Zustand aller Schutzarten,
+Gesperrtes und Gemeldetes, Angriffe, auffälliges Verhalten, Quarantäne und die auffälligsten Geräte. Mit
+\feld{Mail at once when a protection fails} erfahren Sie sofort, wenn ein Schutz ausfällt und wenn er wieder arbeitet.
 
 \section{Selbsttest}
 

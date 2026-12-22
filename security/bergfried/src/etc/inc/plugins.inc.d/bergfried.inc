@@ -264,6 +264,9 @@ function bergfried_cron()
 {
     $jobs = [];
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried update', '17'];
+    /* suspicious behaviour in the DNS log, reports by mail */
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried behavior', '41'];
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried mail scheduled', '7', '6'];
     /* event log and quarantine */
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried collect', '*'];
     /* addresses of applications (gateway and bandwidth per application) */

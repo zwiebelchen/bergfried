@@ -162,6 +162,51 @@ def make_quarantine(policy, pfctl='/sbin/pfctl'):
     return Quarantine(STATE_DIR, dict(settings, exclude=[]), local_networks=local, exclude=exclude, pfctl=pfctl)
 
 
+def store_events(policy, events):
+    if events:
+        store = EventStore(EVENTS_DB)
+        store.add(events)
+        store.close()
+        if policy['logging']['syslog']:
+            syslog.openlog('bergfried', syslog.LOG_PID, syslog.LOG_LOCAL4)
+            for event in events:
+                syslog.syslog(syslog.LOG_WARNING, to_syslog(event))
+
+
+def mail_failures(policy, events):
+    from lib import mail
+    letter = mail.failures(policy['mail'], events, policy['hostname'])
+    if letter is not None:
+        try:
+            mail.send(policy['mail'], letter)
+        except Exception as exc:
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: mail not sent (%s)' % exc)
+
+
+def mail_report(policy, test=False):
+    """ :return: what happened, for the button on the page """
+    from lib import mail
+    from lib.health import load
+    settings = policy['mail']
+    if not test and not mail.due(settings, time.time()):
+        return 'OK nothing to send'
+    problem = mail.problem(settings)
+    if problem:
+        return 'ERROR ' + problem
+    store = EventStore(EVENTS_DB)
+    try:
+        hours = 24 if settings['interval'] == 'daily' else 168
+        letter = mail.report(settings, store, load(STATE_DIR), sorted(make_quarantine(policy, pfctl=None).hosts), dns_report(hours),
+                             policy['hostname'], test=test)
+        mail.send(settings, letter)
+    except Exception as exc:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: mail not sent (%s)' % exc)
+        return 'ERROR %s' % exc
+    finally:
+        store.close()
+    return 'OK sent to %s' % ', '.join(settings['recipients'])
+
+
 def check_health(policy):
     from lib.health import Health
     try:
@@ -175,7 +220,8 @@ def collect(policy, write_syslog=True):
     collector = Collector(STATE_DIR, policy, label_map(STATE_DIR), load_users())
     events = collector.collect(include_pass=policy['logging']['pass'])
     events.extend(make_quarantine(policy).process(events))
-    events.extend(check_health(policy))
+    failed = check_health(policy)
+    events.extend(failed)
     store = EventStore(EVENTS_DB)
     try:
         store.add(events)
@@ -183,6 +229,7 @@ def collect(policy, write_syslog=True):
     finally:
         store.close()
     collector.save()
+    mail_failures(policy, failed)
     if write_syslog and policy['logging']['syslog'] and events:
         syslog.openlog('bergfried', syslog.LOG_PID, syslog.LOG_LOCAL4)
         for event in events:
@@ -329,6 +376,17 @@ def main(argv):
                                                 'severity')}, **event)])
             store.close()
         print(json.dumps({'released': event is not None}))
+        return 0
+    if command == 'behavior':
+        from lib.behavior import check
+        policy = load_policy(POLICY_FILE)
+        events = check(policy, STATE_DIR, load_users())
+        store_events(policy, events)
+        print('OK %d new' % len(events))
+        return 0
+    if command == 'mail':
+        result = mail_report(load_policy(POLICY_FILE), test=len(argv) > 2 and argv[2] == 'test')
+        print(result)
         return 0
     if command == 'health':
         from lib.health import load

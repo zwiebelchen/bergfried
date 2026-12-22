@@ -110,6 +110,19 @@ class ServiceController extends ApiControllerBase
         return is_array($data) ? $data : [];
     }
 
+    /**
+     * send a report now, with the settings saved last
+     */
+    public function mailtestAction()
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'failed'];
+        }
+        (new Backend())->configdRun('template reload OPNsense/Bergfried');
+        $output = trim((new Backend())->configdpRun('bergfried mail', ['test'], false, 120));
+        return ['status' => strpos($output, 'OK') === 0 ? 'ok' : 'failed', 'message' => preg_replace('/^(OK|ERROR) /', '', $output)];
+    }
+
     public function selftestAction()
     {
         $data = json_decode((new Backend())->configdRun('bergfried selftest'), true);

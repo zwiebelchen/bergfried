@@ -60,4 +60,45 @@
         <type>checkbox</type>
         <help>Also log hits of pass policies with logging enabled. Can be a lot.</help>
     </field>
+    <field>
+        <type>header</type>
+        <label>Reports by mail</label>
+    </field>
+    <field>
+        <id>bergfried.mail.enabled</id>
+        <label>Send a report</label>
+        <type>checkbox</type>
+        <help>What was blocked, attacks, suspicious behaviour, quarantine and the state of all protections. The mail server is the one of Services: Monit: Settings; Monit itself does not have to be switched on.</help>
+    </field>
+    <field>
+        <id>bergfried.mail.interval</id>
+        <label>How often</label>
+        <type>dropdown</type>
+        <help>Sent shortly after six in the morning.</help>
+    </field>
+    <field>
+        <id>bergfried.mail.failures</id>
+        <label>Mail at once when a protection fails</label>
+        <type>checkbox</type>
+        <help>Also when it works again.</help>
+    </field>
+    <field>
+        <id>bergfried.mail.recipients</id>
+        <label>To</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>One or several mail addresses.</help>
+    </field>
+    <field>
+        <id>bergfried.mail.sender</id>
+        <label>From</label>
+        <type>text</type>
+        <help>An address your mail server accepts as the sender.</help>
+    </field>
+    <field>
+        <id>bergfried.mail.language</id>
+        <label>Language of the mails</label>
+        <type>dropdown</type>
+    </field>
 </form>

@@ -934,6 +934,26 @@ Bergfried uses free lists, updated daily:
 An isolated client only reaches the DNS of the firewall. It is listed at the bottom of the tab and is
 released when the time is over or with \btn{Release}.
 
+% ---------------------------------------------------------------- Behaviour
+\section{Suspicious behaviour}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}, tab \menu{Threat protection}, section \feld{Suspicious behaviour}}
+{clients use Unbound as DNS; DNS statistics switched on at \menu{Reporting\gt Settings}}
+{noticing malware that is not on any list yet}
+
+Once an hour Bergfried looks for three patterns in the DNS log:
+
+\begin{itemize}
+\item \textbf{Regular contact}: for hours a device asks at even intervals for the same name, which hardly anybody else in
+  the network knows. This is how much malware reports to its control server.
+\item \textbf{DNS tunnel}: very many long, always different names below one domain. Data can be hidden in them.
+\item \textbf{Many domains that do not exist}: malware computes names and tries where its server is.
+\end{itemize}
+
+The search is switched on and only reports, it blocks nothing. Hits are at \menu{Events}, layer \emph{Suspicious
+behaviour}. Harmless devices report regularly too, a heating or an alarm system for example; enter their domains at
+\feld{Harmless domains}. Large services such as Microsoft or Apple are already exempt.
+
 % ---------------------------------------------------------------- MISP
 \section{MISP – threat data from your own server}
 
@@ -1273,10 +1293,24 @@ used by many sites together – please do not block them.
 \section{Event log and SIEM}
 
 \menu{Firewall\gt Bergfried\gt Events} collects every minute what Bergfried blocks or reports – pf, DNS,
-TLS/QUIC, URL rules, IPS, DPI, malware, quarantine, failures – with user and policy. Search, filters and CSV
+TLS/QUIC, URL rules, IPS, DPI, malware, quarantine, behaviour, failures – with user and policy. Search, filters and CSV
 export included. Set retention and syslog in the tab \menu{Settings}, section \feld{Event log} (30 days by
 default). To forward it to a SIEM: \menu{System\gt Settings\gt Logging\gt Remote}, application
 \enquote{bergfried}.
+
+\section{Reports by mail}
+
+\begin{enumerate}
+\item \menu{Services\gt Monit\gt Settings}: enter mail server, port and login and save. Monit itself does not have to be
+  switched on.
+\item Tab \menu{Settings} of Bergfried, section \feld{Reports by mail}: \feld{Send a report}, enter recipients and
+  sender, choose the \feld{Language of the mails}.
+\item \btn{Save and send a report now} sends a trial report at once and shows an error immediately. \btn{Apply}.
+\end{enumerate}
+
+The report arrives daily or on Mondays shortly after six in the morning. It contains the state of all protections, what was
+blocked and reported, attacks, suspicious behaviour, quarantine and the most conspicuous devices. With \feld{Mail at once
+when a protection fails} you learn immediately when a protection fails and when it works again.
 
 \section{Self test}
 

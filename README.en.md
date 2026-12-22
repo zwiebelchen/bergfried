@@ -218,6 +218,16 @@ like an "automation stitch" of FortiGate. The client then only reaches the DNS o
 connections are cut; after the chosen time or with a click it is free again. The firewall itself and
 exceptions are never isolated.
 
+### Suspicious behaviour
+
+Once an hour Bergfried looks for patterns no list knows in the DNS log of Unbound: regular contact to a rare server
+(beaconing), DNS tunnels and many domains that do not exist (DGA). These are hints in the event log, nothing is blocked.
+
+### Reports by mail
+
+Daily or weekly, in German or English: state of the protections, what was blocked, attacks, behaviour, quarantine. On request
+a mail at once when a protection fails. The mail server comes from the settings of Monit.
+
 ### Event log and reports
 
 *Firewall ▸ Bergfried ▸ Events* collects every minute what Bergfried blocks or reports in one place: pf
@@ -382,7 +392,7 @@ Compared with a commercial NGFW (e.g. FortiGate):
 2. **Application control in the data path**: protocols (nDPI) are recognised in a copy, the first packets pass. DNS and
    Suricata block names at once.
 3. **Sandbox** (e.g. CAPEv2) for unknown files.
-4. **Reports by mail**, DLP, ZTNA, central management of several firewalls.
+4. DLP, ZTNA, central management of several firewalls.
 5. Identity: terminal servers, several domains, RADIUS/802.1X, device recognition.
 
 Order and approach: [docs/FAHRPLAN.md](docs/FAHRPLAN.md) (German).

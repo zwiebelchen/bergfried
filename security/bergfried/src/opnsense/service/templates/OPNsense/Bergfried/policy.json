@@ -37,6 +37,8 @@
 {% endfor %}
 {{ {'bergfried': OPNsense.Bergfried|default({}), 'interfaces': ifaces,
     'extensions': extensions,
+    'mailserver': (OPNsense.monit|default({})).general|default({}),
+    'hostname': ((system|default({})).hostname|default('')) ~ '.' ~ ((system|default({})).domain|default('')),
     'pipes': ((OPNsense.TrafficShaper|default({})).pipes|default({})).pipe|default([]),
     'schedules': (schedules|default({})).schedule|default([]),
     'ids': {'enabled': ids.enabled|default('0'), 'mode': ids.mode|default('pcap'), 'interfaces': ids.interfaces|default('')}}|tojson }}
