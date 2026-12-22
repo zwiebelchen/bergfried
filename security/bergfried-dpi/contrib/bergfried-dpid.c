@@ -1102,7 +1102,46 @@ rules_leave(void)
 	}
 }
 
-static void
+/*
+ * Outgoing packets have to pass ipfw before pf, incoming ones pf before
+ * ipfw. Otherwise pf removes the mark of a packet that comes back from the
+ * divert socket and ipfw diverts it again, for ever.
+ */
+static int
+hooks_in_order(void)
+{
+	FILE *fp = popen("/sbin/pfilctl heads 2>/dev/null", "r");
+	char line[256], dir[16], hook[64];
+	int family = 0, seen[3][4] = {{0}}, n[3][2] = {{0}}, f;
+
+	if (fp == NULL)
+		return 0;
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		if (sscanf(line, " %15s %63s", dir, hook) == 2 && (strcmp(dir, "In") == 0 || strcmp(dir, "Out") == 0)) {
+			int out = dir[0] == 'O';
+
+			n[family][out]++;
+			if (strncmp(hook, "ipfw:", 5) == 0)
+				seen[family][out] = n[family][out];
+			else if (strncmp(hook, "pf:", 3) == 0)
+				seen[family][out + 2] = n[family][out];
+		} else {
+			family = sscanf(line, " %15s", dir) != 1 ? 0 : strcmp(dir, "inet") == 0 ? 1 :
+			    strcmp(dir, "inet6") == 0 ? 2 : 0;
+		}
+	}
+	pclose(fp);
+	for (f = 1; f <= 2; f++) {
+		if (seen[f][0] == 0 || seen[f][1] == 0)
+			return 0;
+		if ((seen[f][2] != 0 && seen[f][2] > seen[f][0]) || (seen[f][3] != 0 && seen[f][3] < seen[f][1]))
+			return 0;
+	}
+	return 1;
+}
+
+/* :return 0 when connections are diverted */
+static int
 rules_install(void)
 {
 	char number[16], port[16], net[80], addr[INET6_ADDRSTRLEN];
@@ -1140,7 +1179,17 @@ rules_install(void)
 	/* pf before ipfw for incoming packets, the other way round for outgoing ones */
 	if (access(HOOKS, X_OK) == 0)
 		CALL(HOOKS);
+	if (!hooks_in_order()) {
+		static int told;
+
+		rules_remove();
+		if (!told++)
+			logmsg(LOG_ERR, "inline: ipfw and pf are in the wrong order, connections are decided on the copy");
+		return -1;
+	}
 	CALL(IPFW, "-q", "set", "enable", IPFW_SET);
+	logmsg(LOG_NOTICE, "inline: connections are decided in the data path");
+	return 0;
 }
 
 static int
@@ -1172,7 +1221,7 @@ guard(const char *config)
 	rules_remove();
 	while (running) {
 		int fd[2], sig = SIGTERM, active = 0;
-		time_t alive = time(NULL), since = alive;
+		time_t alive = time(NULL), since = alive, again = 0;
 		struct pollfd pfd;
 		pid_t worker;
 
@@ -1199,7 +1248,7 @@ guard(const char *config)
 			if (reload) {
 				reload = 0;
 				if (load_config(config) == 0 && inline_port && active)
-					rules_install();
+					again = rules_install() == 0 ? 0 : time(NULL) + 60;
 				kill(worker, SIGHUP);
 			}
 			if (n > 0) {
@@ -1207,17 +1256,15 @@ guard(const char *config)
 					break;
 				alive = time(NULL);
 				if (!active) {
-					rules_install();
+					again = rules_install() == 0 ? 0 : alive + 60;
 					active = 1;
-					logmsg(LOG_NOTICE, "inline: connections are decided in the data path");
 				}
 			}
 			if (time(NULL) - alive > HANG_SECS + (active ? 0 : 60))
 				break;
-			if (active && !rules_present()) {
-				logmsg(LOG_NOTICE, "inline: ipfw was reloaded, putting the rules back");
-				rules_install();
-			}
+			/* OPNsense has loaded its own rules or moved the hooks */
+			if (active && time(NULL) >= again && (!rules_present() || !hooks_in_order()))
+				again = rules_install() == 0 ? 0 : time(NULL) + 60;
 		}
 		/* first let the traffic pass again, then clean up */
 		rules_remove();

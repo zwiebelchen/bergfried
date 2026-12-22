@@ -58,6 +58,12 @@ check() { # what, expected (pattern), result
 # wait until a command says what is expected, prints the seconds
 until_is() { S=$(date +%s); while :; do R=$("$1"); T=$(($(date +%s) - S)); case "$R" in $2) echo "$T s"; return;; esac; [ $T -gt "$3" ] && { echo "never ($R)"; return; }; sleep 0.3; done; }
 
+# the script with which OPNsense puts pf and ipfw in order
+HOOKS=/usr/local/opnsense/scripts/shaper/sync_fw_hooks.py
+mkdir -p "$(dirname $HOOKS)"
+fetch -q -o $HOOKS https://raw.githubusercontent.com/opnsense/core/stable/26.7/src/opnsense/scripts/shaper/sync_fw_hooks.py || exit 1
+sed -i '' "1s|.*|#!$(which python3)|" $HOOKS; chmod +x $HOOKS
+
 cat > "$W/dpid.conf" <<C
 license lgpl
 inline 8021
@@ -87,6 +93,8 @@ pf "block quick on ${E1}a proto tcp to port 9000" "pass all"
 check "a rule of the administrator stays in force" "*timed out*" "$(ask 1)"
 pf "pass all"; check "without it again" ok "$(ask 1)"
 
+pfilctl unlink -o ipfw:default inet; pfilctl link -o ipfw:default inet; pfilctl heads | sed -n '/ inet /,/Out.*Out/p' | head -6
+check "wrong order of pf and ipfw is put right" "[0-9] s" "$(until_is ask ok 9)"
 ipfw -q -f flush
 check "the rules are back after a reload of ipfw" "[0-9] s" "$(until_is get '*reset*' 9)"
 # what OPNsense loads for its shaper ends with deny
@@ -104,6 +112,14 @@ check "blocks again after a hang" "[0-9] s" "$(until_is get '*reset*' 15)"
 kill -9 $GUARD; sleep 2
 check "guard killed, the worker cleans up" hello "$(get)"
 check "no process left" "" "$(pgrep bergfried-dpid)"
+
+# without the script of OPNsense the order stays wrong: do not divert at all
+mv $HOOKS $HOOKS.off; pfilctl unlink -o ipfw:default inet; pfilctl link -o ipfw:default inet
+/usr/local/sbin/bergfried-dpid -d -c "$W/dpid.conf" > "$W/log" 2>&1 &
+GUARD=$!; sleep 6
+check "wrong order: nothing is diverted" 0 "$(ipfw show | grep -c divert)"
+check "wrong order: traffic passes" ok "$(ask)"
+kill $GUARD; wait $GUARD; mv $HOOKS.off $HOOKS; chmod +x $HOOKS
 
 /usr/local/sbin/bergfried-dpid -d -c "$W/dpid.conf" > "$W/log" 2>&1 &
 GUARD=$!

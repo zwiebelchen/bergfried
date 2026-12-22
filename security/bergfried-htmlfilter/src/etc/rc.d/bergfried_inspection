@@ -46,7 +46,8 @@ bergfried_inspection_interface()
 
 bergfried_inspection_prestart()
 {
-	rm -f /var/run/bergfried-inspection.socket
+	# left behind by a crash, Suricata would refuse to start
+	rm -f ${pidfile} /var/run/bergfried-inspection.socket
 	bergfried_inspection_interface
 }
 
