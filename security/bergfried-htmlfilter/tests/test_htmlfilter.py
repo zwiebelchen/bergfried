@@ -398,6 +398,9 @@ drop tls [127.0.0.0/8] any -> any any (msg:"Not HTTP"; tls.sni; content:"x"; sid
 def proxy(request):
     # strict: nothing passes without the filter and the intrusion prevention
     strict = request.param == 'strict'
+    # waiting: the content goes through Suricata, both together
+    waiting = request.param == 'waiting'
+    strict = strict or waiting
     inspected = request.param == 'inspected' or strict
     if inspected and (os.geteuid() != 0 or not shutil.which('suricata') or not os.path.exists('/dev/net/tun')):
         pytest.skip('needs root, Suricata and tap interfaces')
@@ -423,7 +426,8 @@ def proxy(request):
         'answer_clients': ['127.0.0.0/8'] if request.param == 'chained' else ['192.0.2.1'],
         'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True, 'answer': True}], 'stats': str(d / 'stats.json'),
         'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
-        'mirror': {'device': 'tap:bftest0', 'socket': str(d / 'alerts.sock'), 'events': str(d / 'ips_events.jsonl')}
+        'mirror': {'device': 'tap:bftest0', 'socket': str(d / 'alerts.sock'), 'events': str(d / 'ips_events.jsonl'),
+                   'output': 'tap:bftest1' if waiting else ''}
         if inspected else {}, 'ips_required': strict}))
     other = OtherService()
     other.start()
@@ -476,16 +480,19 @@ coredump_dir {d}
     suricata = None
     if inspected:
         _network('bftest0')
+        if waiting:
+            _network('bftest1')
         base = d / 'inspection'
         base.mkdir()
-        rules, blocking = inspection.convert(IPS_RULES.strip().split('\n'))
+        rules, blocking = inspection.convert(IPS_RULES.strip().split('\n'), waiting)
         assert len(rules) == 4 and blocking == 3
         (base / 'inspection.rules').write_text('\n'.join([inspection.TEST_RULE] + rules) + '\n')
         (base / 'suricata.yaml').write_text(inspection.Backend(str(base)).config(
-            'bftest0', str(d / 'alerts.sock'), str(d / 'command.sock'), '/etc/suricata'))
+            'bftest0', str(d / 'alerts.sock'), str(d / 'command.sock'), '/etc/suricata',
+            'bftest1' if waiting else '', 'af-packet'))
         check = subprocess.run(['suricata', '-T', '-c', str(base / 'suricata.yaml'), '-l', str(base)], capture_output=True, text=True)
         assert check.returncode == 0, check.stdout + check.stderr
-        suricata = subprocess.Popen(['suricata', '-c', str(base / 'suricata.yaml'), '--pcap=bftest0', '-l', str(base)],
+        suricata = subprocess.Popen(['suricata', '-c', str(base / 'suricata.yaml'), '--af-packet' if waiting else '--pcap=bftest0', '-l', str(base)],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(100):
             if (d / 'command.sock').exists():
@@ -617,7 +624,7 @@ def test_cookie_answers(proxy):
     assert b'.js"></script>' not in proxy.get('ads.example', '/')[1]
 
 
-@pytest.mark.parametrize('proxy', ['chained', 'strict'], indirect=True)
+@pytest.mark.parametrize('proxy', ['chained', 'strict', 'waiting'], indirect=True)
 def test_failures(proxy):
     """ page TLS inspection, "Block traffic when these fail" """
     def load():
@@ -782,6 +789,31 @@ def test_intrusion_prevention(proxy):
     assert [x['signature'] for x in _ips_events(proxy.folder)] == ['Test post', 'Test beacon', 'Test download']
 
 
+@pytest.mark.parametrize('proxy', ['waiting'], indirect=True)
+def test_waits_for_the_verdict(proxy):
+    """ the content goes through Suricata: nothing of an attack arrives, not even the first time """
+    headers, body = proxy.get('ads.example', '/gate.php?id=1', 'document')
+    assert '403' in headers.split('\r\n')[0] and b'Test beacon' in body
+    assert not [x for x in Origin.seen if 'gate.php' in str(x)]
+    # one request, not the whole server
+    assert proxy.get('ads.example', '/')[0].startswith('HTTP/1.1 200')
+    headers, body = proxy.get('www.shop.example', '/malware', 'empty', timeout='20')
+    assert b'EVIL-PAYLOAD' not in body and not body.endswith(b'END')
+    # reported only: arrives, both directions unchanged
+    data = 'secret=1&x=' + 'y' * 100000
+    assert proxy.get('news.example', '/echo', 'empty', '--data', data)[1] == data.encode()
+    assert _wait(lambda: len(_ips_events(proxy.folder)) == 3)
+    assert [(x['signature'], x['blocked']) for x in _ips_events(proxy.folder)] == [
+        ('Test beacon', True), ('Test download', True), ('Test post', False)]
+    times = []
+    for _ in range(20):
+        start = time.time()
+        assert proxy.get('news.example', '/fragment')[1]
+        times.append(time.time() - start)
+    print('with curl and Squid: %.0f ms' % (sorted(times)[10] * 1000))
+    assert sorted(times)[10] < 0.2
+
+
 def test_rules_for_decrypted_traffic():
     def one(header, options='msg:"x"; sid:1;'):
         return inspection.convert(['%s (%s)' % (header, options)])
@@ -895,7 +927,7 @@ def test_inspection_without_the_filter(env):
     htmlfilter.apply(settings(xml))
     assert not fetched
     config = json.loads((tmp_path / 'state' / 'icapd.json').read_text())
-    assert config['mirror']['device'] == '/dev/tap3301'
+    assert (config['mirror']['device'], config['mirror']['output']) == ('/dev/tap3301', '/dev/tap3302')
     (tmp_path / 'tls_status.json').write_text('{"active": true}')
     status = htmlfilter.status(settings(xml))
     assert not status['enabled'] and not status['notes'] and status['inspection']['problem'] == 'rules'

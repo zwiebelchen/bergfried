@@ -4,8 +4,8 @@
 # REQUIRE: NETWORKING bergfried_icapd
 # KEYWORD: shutdown
 #
-# Intrusion prevention for decrypted traffic: a second Suricata that listens
-# on a tap interface, see scripts/bergfried/lib/backends/inspection.py
+# Intrusion prevention for decrypted traffic: a second Suricata between two
+# tap interfaces, see scripts/bergfried/lib/backends/inspection.py
 
 . /etc/rc.subr
 
@@ -16,29 +16,32 @@ load_rc_config ${name}
 
 : ${bergfried_inspection_enable:="NO"}
 : ${bergfried_inspection_dir:="/var/db/bergfried/inspection"}
-: ${bergfried_inspection_unit:="3301"}
+: ${bergfried_inspection_units:="3301 3302"}
 
 pidfile="/var/run/${name}.pid"
 procname="/usr/local/bin/suricata"
 command="/usr/local/bin/suricata"
-command_args="-D -c ${bergfried_inspection_dir}/suricata.yaml --pcap=tap${bergfried_inspection_unit} --pidfile ${pidfile}"
+command_args="-D -c ${bergfried_inspection_dir}/suricata.yaml --netmap --pidfile ${pidfile}"
 required_files="${bergfried_inspection_dir}/suricata.yaml ${bergfried_inspection_dir}/inspection.rules"
 sig_reload="USR2"
 start_precmd="${name}_prestart"
 extra_commands="reload interface"
 interface_cmd="${name}_interface"
 
-# bergfried-icapd runs as nobody and writes to the interface
+# bergfried-icapd runs as nobody, writes to the first interface and reads from the second
 bergfried_inspection_interface()
 {
 	kldstat -qm if_tuntap || kldload -n if_tuntap
-	if ! ifconfig tap${bergfried_inspection_unit} > /dev/null 2>&1; then
-		ifconfig tap${bergfried_inspection_unit} create descr "Bergfried inspection" || return 1
-	fi
 	sysctl net.link.tap.user_open=1 net.link.tap.up_on_open=1 > /dev/null
-	chown nobody /dev/tap${bergfried_inspection_unit}
-	chmod 600 /dev/tap${bergfried_inspection_unit}
-	ifconfig tap${bergfried_inspection_unit} up
+	for unit in ${bergfried_inspection_units}; do
+		if ! ifconfig tap${unit} > /dev/null 2>&1; then
+			ifconfig tap${unit} create descr "Bergfried inspection" || return 1
+		fi
+		chown nobody /dev/tap${unit}
+		chmod 600 /dev/tap${unit}
+		ifconfig tap${unit} inet6 ifdisabled
+		ifconfig tap${unit} up
+	done
 }
 
 bergfried_inspection_prestart()

@@ -25,7 +25,7 @@ mod rules;
 mod urls;
 
 use icap::{Head, Message};
-use mirror::Mirror;
+use mirror::{Mirror, Verdict};
 use rules::{is_youtube, Config, Rules};
 use urls::{Journal, UrlRules};
 use std::collections::HashMap;
@@ -33,12 +33,15 @@ use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::net::{IpAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 const MAX_CONNECTIONS: usize = 1000;
 /// answers changed as a whole (YouTube) are held in memory up to this size
 const MAX_WHOLE: usize = 16 * 1024 * 1024;
 const MAX_NAMES: usize = 5000;
+/// content collected before it goes on together, when it waits for the intrusion prevention
+const HOLD: usize = 256 * 1024;
+const HOLD_TIME: Duration = Duration::from_millis(200);
 const EMPTY_ANSWER: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
 
 /// what the filter did for one device
@@ -148,6 +151,23 @@ fn kind_of(destination: &str) -> Option<&'static str> {
         "empty" => "xmlhttprequest",
         _ => "other",
     })
+}
+
+/// a connection of Squid that can tell whether more is about to come
+trait Source: BufRead {
+    fn soon(&mut self, wait: Duration) -> bool;
+}
+
+impl Source for BufReader<TcpStream> {
+    fn soon(&mut self, wait: Duration) -> bool {
+        if !self.buffer().is_empty() {
+            return true;
+        }
+        let _ = self.get_ref().set_read_timeout(Some(wait));
+        let found = self.fill_buf().is_ok();
+        let _ = self.get_ref().set_read_timeout(None);
+        found
+    }
 }
 
 impl Service {
@@ -427,7 +447,7 @@ impl Service {
         icap::write_end(writer)
     }
 
-    fn inspect_request(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write) -> io::Result<()> {
+    fn inspect_request(&self, rules: &Rules, message: &mut Message, reader: &mut impl Source, writer: &mut impl Write) -> io::Result<()> {
         let mirror = self.mirror.read().unwrap().clone();
         let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
         let request = message.request.clone();
@@ -438,15 +458,14 @@ impl Service {
         if let Some(rule) = mirror.banned(client, &host) {
             return self.attack(rules, message, reader, writer, &request, &host, &rule);
         }
-        if rules.config.ips_required && !mirror.watching() {
-            let page = if is_navigation(&request) {
-                urls::failed_page(&host, request.get("Accept-Language").unwrap_or(""))
+        let required = rules.config.ips_required;
+        if !mirror.watching() && (required || mirror.inline()) {
+            // waiting for a Suricata that is not there would only cost time
+            return if required {
+                self.failed(rules, message, reader, writer, &request, &host)
             } else {
-                String::new()
+                icap::unchanged(message, reader, writer, &rules.version)
             };
-            let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("Retry-After", "30"),
-                          ("X-Bergfried", "not inspected")];
-            return self.answer(rules, message, reader, writer, "503 Service Unavailable", &fields, page.as_bytes());
         }
         let mut request = request;
         let changed = only_gzip(&mut request);
@@ -456,18 +475,26 @@ impl Service {
         if !message.body.present {
             // answered at once, so that rules for requests do not wait for the server
             connection.server(EMPTY_ANSWER);
+            if mirror.inline() {
+                connection.close();
+                match connection.verdict() {
+                    Verdict::Pass => {}
+                    Verdict::Silent if !required => {}
+                    x => return self.stopped(rules, message, reader, writer, &request, &host, x, &connection.rule()),
+                }
+            }
             if changed {
                 return icap::copy(message, reader, writer, &rules.version, "req", &request, Vec::new());
             }
             return icap::unchanged(message, reader, writer, &rules.version);
         }
-        if self.tee(message, reader, writer, &rules.version, "req", &request, &mut connection, chunked)? {
-            return Ok(());
+        match self.tee(message, reader, writer, &rules.version, "req", &request, &mut connection, chunked, required)? {
+            Verdict::Pass => Ok(()),
+            x => self.stopped(rules, message, reader, writer, &request, &host, x, &connection.rule()),
         }
-        self.attack(rules, message, reader, writer, &request, &host, &mirror.banned(client, &host).unwrap_or_default())
     }
 
-    fn inspect_response(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write) -> io::Result<()> {
+    fn inspect_response(&self, rules: &Rules, message: &mut Message, reader: &mut impl Source, writer: &mut impl Write) -> io::Result<()> {
         let mirror = self.mirror.read().unwrap().clone();
         let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
         let request = message.request.clone();
@@ -476,6 +503,14 @@ impl Service {
             (client, request, message.response.clone(), host, mirror.active()) else {
             return icap::unchanged(message, reader, writer, &rules.version);
         };
+        let required = rules.config.ips_required;
+        if mirror.inline() && !mirror.watching() {
+            return if required {
+                self.failed(rules, message, reader, writer, &request, &host)
+            } else {
+                icap::unchanged(message, reader, writer, &rules.version)
+            };
+        }
         // found out while the server was working on its answer
         if let Some(rule) = mirror.banned(client, &host) {
             return self.attack(rules, message, reader, writer, &request, &host, &rule);
@@ -484,21 +519,40 @@ impl Service {
         connection.client(&mirror::request_head(&request, false).0);
         connection.server(&mirror::response_head(&response));
         if !message.body.present {
+            if mirror.inline() {
+                connection.close();
+                match connection.verdict() {
+                    Verdict::Pass => {}
+                    Verdict::Silent if !required => {}
+                    x => return self.stopped(rules, message, reader, writer, &request, &host, x, &connection.rule()),
+                }
+            }
             return icap::unchanged(message, reader, writer, &rules.version);
         }
-        if self.tee(message, reader, writer, &rules.version, "res", &response, &mut connection, false)? {
-            return Ok(());
+        match self.tee(message, reader, writer, &rules.version, "res", &response, &mut connection, false, required)? {
+            Verdict::Pass => Ok(()),
+            x => self.stopped(rules, message, reader, writer, &request, &host, x, &connection.rule()),
         }
-        self.attack(rules, message, reader, writer, &request, &host, &mirror.banned(client, &host).unwrap_or_default())
     }
 
-    /// Pass the message on and show it to Suricata; an alert of a blocking rule cuts it off.
-    /// false: stopped before anything was sent, the caller has to answer.
+    /// Pass the message on and show it to Suricata; a blocking rule cuts it off.
+    /// When the traffic waits for the verdict (mirror.rs), content is collected for a moment and
+    /// goes on once it is permitted, so a normal page is stopped before anything of it arrives.
+    /// Not Pass: stopped before anything was sent, the caller has to answer.
     #[allow(clippy::too_many_arguments)]
-    fn tee(&self, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write, istag: &str, kind: &str, head: &Head,
-           connection: &mut mirror::Connection, chunked: bool) -> io::Result<bool> {
+    fn tee(&self, message: &mut Message, reader: &mut impl Source, writer: &mut impl Write, istag: &str, kind: &str, head: &Head,
+           connection: &mut mirror::Connection, chunked: bool, required: bool) -> io::Result<Verdict> {
+        let judge = |connection: &mirror::Connection| match connection.verdict() {
+            Verdict::Silent if !required => Verdict::Pass,
+            x => x,
+        };
+        // the transfer stays incomplete, Squid closes the connection of the client
+        let cut = || io::Error::other("stopped by a rule");
+        let inline = connection.inline();
         let mut seen = 0;
         let mut started = false;
+        let mut held: Vec<u8> = Vec::new();
+        let mut since = Instant::now();
         while let Some(data) = message.body.read(reader, writer)? {
             let part = &data[..data.len().min(mirror::MAX_BODY - seen)];
             seen += part.len();
@@ -511,17 +565,26 @@ impl Service {
                     connection.client(part);
                 }
             }
-            if connection.stopped() {
-                if !started {
-                    return Ok(false);
+            if inline {
+                if held.is_empty() {
+                    since = Instant::now();
                 }
-                // the transfer stays incomplete, Squid closes the connection of the client
-                return Err(io::Error::other("stopped by a rule"));
+                held.extend_from_slice(&data);
+                // something slow or endless must not hang
+                if held.len() < HOLD && since.elapsed() < HOLD_TIME && reader.soon(HOLD_TIME - since.elapsed().min(HOLD_TIME)) {
+                    continue;
+                }
+            }
+            match judge(connection) {
+                Verdict::Pass => {}
+                _ if started => return Err(cut()),
+                x => return Ok(x),
             }
             if !std::mem::replace(&mut started, true) {
                 icap::write_head(writer, istag, kind, head, true)?;
             }
-            icap::write_chunk(writer, &data)?;
+            icap::write_chunk(writer, if inline { &held } else { &data })?;
+            held.clear();
             writer.flush()?;
         }
         if kind == "req" {
@@ -531,11 +594,44 @@ impl Service {
             connection.server(EMPTY_ANSWER);
         }
         connection.close();
+        if inline {
+            match judge(connection) {
+                Verdict::Pass => {}
+                _ if started => return Err(cut()),
+                x => return Ok(x),
+            }
+        }
         if !started {
             icap::write_head(writer, istag, kind, head, true)?;
         }
+        if !held.is_empty() {
+            icap::write_chunk(writer, &held)?;
+        }
         icap::write_end(writer)?;
-        Ok(true)
+        Ok(Verdict::Pass)
+    }
+
+    /// the page of a transfer that was stopped
+    #[allow(clippy::too_many_arguments)]
+    fn stopped(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write,
+               request: &Head, host: &str, verdict: Verdict, rule: &str) -> io::Result<()> {
+        if verdict == Verdict::Silent {
+            return self.failed(rules, message, reader, writer, request, host);
+        }
+        self.attack(rules, message, reader, writer, request, host, rule)
+    }
+
+    /// nothing passes without the intrusion prevention, and it does not work
+    fn failed(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write,
+              request: &Head, host: &str) -> io::Result<()> {
+        let page = if is_navigation(request) {
+            urls::failed_page(host, request.get("Accept-Language").unwrap_or(""))
+        } else {
+            String::new()
+        };
+        let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("Retry-After", "30"),
+                      ("X-Bergfried", "not inspected")];
+        self.answer(rules, message, reader, writer, "503 Service Unavailable", &fields, page.as_bytes())
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -31,9 +31,10 @@
     for the security policies, as far as they concern HTTP, so the profiles,
     networks, users and switched off rules are the same as for other traffic.
 
-    Suricata only listens here and can not drop anything. Rules that would
-    block get the generator number BLOCK_GID, bergfried-icapd then cuts the
-    transfer.
+    The text goes through this Suricata, from the interface DEVICE to OUTPUT
+    (netmap, IPS mode). bergfried-icapd waits until it comes out again. Rules
+    that block get the generator number BLOCK_GID, so their alert ends the
+    waiting at once.
 """
 import hashlib
 import json
@@ -47,6 +48,7 @@ BASE = '/var/db/bergfried/inspection'
 SOCKET = '/var/run/bergfried-inspection.socket'
 ALERTS = '/var/db/bergfried-htmlfilter/stats/alerts.sock'
 DEVICE = 'tap3301'
+OUTPUT = 'tap3302'
 SURICATA_DIR = '/usr/local/etc/suricata'
 CONFIGCTL = '/usr/local/sbin/configctl'
 BLOCK_GID = 3301
@@ -110,12 +112,7 @@ outputs:
             packet: no
             http: no
             metadata: no
-pcap:
-  - interface: %(device)s
-    checksum-checks: no
-    promisc: yes
-    buffer-size: 8mb
-unix-command:
+%(capture)sunix-command:
   enabled: yes
   filename: %(socket)s
 app-layer:
@@ -127,7 +124,7 @@ app-layer:
           personality: IDS
           request-body-limit: 1mb
           response-body-limit: 1mb
-flow:
+%(bodies)sflow:
   memcap: 64mb
   hash-size: 16384
   prealloc: 1000
@@ -143,7 +140,7 @@ flow-timeouts:
 stream:
   memcap: 64mb
   checksum-validation: no
-  inline: no
+  inline: %(inline)s
   reassembly:
     memcap: 256mb
     depth: 2mb
@@ -162,6 +159,35 @@ rule-files:
 classification-file: %(suricata)s/classification.config
 reference-config-file: %(suricata)s/reference.config
 """
+
+
+# Suricata passes on what it permits, bergfried-icapd waits for it (mirror.rs)
+INLINE = {
+    'netmap': "    threads: 1\n    disable-promisc: no\n    checksum-checks: no\n",
+    # for tests on Linux
+    'af-packet': "    threads: 1\n    cluster-type: cluster_flow\n    defrag: no\n    use-mmap: yes\n    tpacket-v3: no\n    ring-size: 4096\n",
+}
+# Judge every packet, not only what was collected: it is on its way as soon as it came out. Measured with
+# tools/prototype-inline.py; a "minimal-inspect-size" of 0 looks right, but misses what comes later in a file.
+BODIES = '''          http-body-inline: yes
+'''
+PCAP = '''pcap:
+  - interface: %s
+    checksum-checks: no
+    promisc: yes
+    buffer-size: 8mb
+'''
+
+
+def capture(kind, device, output):
+    if not output:
+        return PCAP % device
+    result = '%s:\n' % kind
+    for number, (source, target) in enumerate(((device, output), (output, device)), 90):
+        result += '  - interface: %s\n    copy-mode: ips\n    copy-iface: %s\n%s' % (source, target, INLINE[kind])
+        if kind == 'af-packet':
+            result += '    cluster-id: %d\n' % number
+    return result
 
 
 def _reaches_http(ports):
@@ -184,8 +210,8 @@ def _split(text):
     return address, ports
 
 
-def convert(lines):
-    """ :return: (rules for HTTP, number of rules that block) """
+def convert(lines, inline=False):
+    """ inline: Suricata may drop. :return: (rules for HTTP, number of rules that block) """
     result, blocking = [], 0
     for line in lines:
         match = HEAD.match(line)
@@ -206,7 +232,7 @@ def convert(lines):
             blocking += 1
             # first, some keywords do not accept others behind them
             options = 'gid:%d; %s' % (BLOCK_GID, options)
-        result.append('alert %s %s %s %s (%s)' % (protocol, source, arrow, destination, options))
+        result.append('%s %s %s %s %s (%s)' % ('alert' if action == 'alert' or not inline else 'drop', protocol, source, arrow, destination, options))
     return result, blocking
 
 
@@ -230,8 +256,8 @@ class Backend:
         self.base = base or os.environ.get('BERGFRIED_INSPECTION') or BASE
         self.rules = rules or os.environ.get('BERGFRIED_IPS_RULES') or IPS_RULES
 
-    def config(self, device=DEVICE, alerts=ALERTS, socket=SOCKET, suricata=SURICATA_DIR):
-        return CONFIG % {'base': self.base, 'device': device, 'alerts': alerts, 'socket': socket, 'suricata': suricata}
+    def config(self, device=DEVICE, alerts=ALERTS, socket=SOCKET, suricata=SURICATA_DIR, output='', kind='netmap'):
+        return CONFIG % {'base': self.base, 'capture': capture(kind, device, output), 'inline': 'yes' if output else 'no', 'bodies': BODIES if output else '', 'alerts': alerts, 'socket': socket, 'suricata': suricata}
 
     def compile(self, policy, resolutions, resolver, state_dir):
         plugins = policy.get('extensions', {})
@@ -243,7 +269,7 @@ class Backend:
             key = '%d-%d' % (stat.st_mtime_ns, stat.st_size)
         except OSError:
             key = ''
-        key = hashlib.sha256(json.dumps([wanted, key, self.config(), TEST_RULE]).encode()).hexdigest()
+        key = hashlib.sha256(json.dumps([wanted, key, self.config(output=OUTPUT), TEST_RULE]).encode()).hexdigest()
         try:
             with open(state_file) as handle:
                 if json.load(handle).get('key') == key:
@@ -254,11 +280,11 @@ class Backend:
         lines, blocking = [], 0
         if wanted and os.path.isfile(self.rules):
             with open(self.rules) as handle:
-                lines, blocking = convert(handle)
+                lines, blocking = convert(handle, True)
         os.makedirs(self.base, exist_ok=True)
-        _write(os.path.join(self.base, 'suricata.yaml'), self.config())
+        renewed = _write(os.path.join(self.base, 'suricata.yaml'), self.config(output=OUTPUT))
         changed = _write(os.path.join(self.base, 'inspection.rules'), ''.join('%s\n' % x for x in (lines and [TEST_RULE]) + lines))
         _write(state_file, json.dumps({'key': key, 'rules': len(lines), 'blocking': blocking}))
-        if changed and os.path.exists(CONFIGCTL):
+        if (changed or renewed) and os.path.exists(CONFIGCTL):
             subprocess.run([CONFIGCTL, '-d', 'bergfried_htmlfilter', 'inspect'], capture_output=True)
         return {}, False

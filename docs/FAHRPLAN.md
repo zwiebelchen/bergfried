@@ -16,7 +16,8 @@ erprobt ist davon nur, was die README nennt.
 | IPS pro Policy | Profile Clients, Servers, DMZ, Virtual patching |
 | IPS für Benutzer und Gruppen | Anmeldungen ohne Neuladen der Regeln |
 | SafeSearch, URL-Regeln | pro Security policy |
-| IPS im entschlüsselten Verkehr | zweite Suricata sieht den Klartext von Squid, bricht Übertragungen ab |
+| IPS im entschlüsselten Verkehr | Klartext läuft durch eine zweite Suricata; weiter geht nur, was sie freigibt |
+| Ausfallverhalten | jede Minute geprüft, ob jeder Schutz wirkt; Meldung; Wahl „sperren oder durchlassen“ |
 | YARA | YARA Forge und eigene Regeln über ClamAV |
 | MISP | Adressen, Domains, Datei-Hashes; Sightings |
 | HTML-Filter | Werbung, Cookie-Hinweise, YouTube (experimentell) |
@@ -25,28 +26,22 @@ erprobt ist davon nur, was die README nennt.
 
 Erst zuverlässig, dann mehr Funktionen.
 
-1. **Ausfallverhalten und echter Funktionsstatus** – gebaut: Prüfung jede Minute, Meldung bei
-   Ausfall, Wahl „sperren oder durchlassen“ pro Schutz. Offen: Praxistest.
-2. **IPS im entschlüsselten Verkehr, das wartet.** Heute kann eine einzelne Anfrage durchgehen, bevor das
-   Urteil da ist. Suricata meldet nur Treffer, nie „sauber“; auf eine Antwort zu warten geht
-   also nicht. Weg: Der Klartext läuft *durch* Suricata im IPS-Modus (divert); was hinten
-   herauskommt, ist freigegeben. Anfragen und normale Seiten ganz, bei großen Dateien wird das
-   letzte Stück zurückgehalten, Streams laufend. Zuerst ein Prototyp in der FreeBSD-VM mit Messung
-   der Verzögerung.
-3. **Application Control im Datenpfad.** Namen sperren DNS und Suricata (IPS-Modus) schon
+1. **Application Control im Datenpfad.** Namen sperren DNS und Suricata (IPS-Modus) schon
    heute vor der Verbindung; Protokolle erkennt nDPI nur an einer Kopie. Weg:
    `bergfried-dpid` bekommt die ersten Pakete über `divert-to` von pf und hält sie bis zur
    Entscheidung. pf verwirft umgeleitete Pakete, wenn niemand zuhört: Ein Wächter muss die
    Umleitung dann sofort entfernen.
-4. **Betrieb**: Verhalten bei Hochverfügbarkeit, Lasttests, Rückkehr zur vorigen Version,
+2. **Betrieb**: Verhalten bei Hochverfügbarkeit, Lasttests, Rückkehr zur vorigen Version,
    Stückliste der Software (SBOM).
-5. **Berichte per Mail** aus dem Ereignis-Log, täglich oder wöchentlich.
-6. **Verhaltensanalyse**: regelmäßige Verbindungen (Beaconing) und DNS-Tunnel aus den
+3. **Berichte per Mail** aus dem Ereignis-Log, täglich oder wöchentlich.
+4. **Verhaltensanalyse**: regelmäßige Verbindungen (Beaconing) und DNS-Tunnel aus den
    vorhandenen Logs erkennen.
-7. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse, danach `device:` als
+5. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse, danach `device:` als
    Selektor in Policies (Grundlage für NAC).
 
-Parallel zu allem: Praxistest auf echten Firewalls.
+Parallel zu allem: Praxistest auf echten Firewalls, zuerst Ausfallverhalten und das IPS im
+entschlüsselten Verkehr. Dessen frühere Betriebsart (nur lauschen) steckt noch in `mirror.rs`
+und entfällt nach dem Praxistest.
 
 ## Danach
 

@@ -117,15 +117,9 @@ class Inline:
 
 
 def config(base):
-    text = inspection.CONFIG % {'base': base, 'device': TAPS[0], 'alerts': base + '/alerts.sock', 'socket': base + '/command.sock',
-                                'suricata': '/etc/suricata' if LINUX else '/usr/local/etc/suricata'}
-    text = re.sub(r'filetype: unix_dgram\n(\s+)filename: \S+', r'filetype: regular\n\1filename: eve.json', text)
-    text = text.replace('  inline: no\n', '  inline: yes\n').replace('checksum-validation: no', 'checksum-validation: no\n  midstream: no')
-    key = 'af-packet' if LINUX else 'netmap'
-    items = ''.join('  - interface: %s\n    threads: 1\n    copy-mode: ips\n    copy-iface: %s\n%s' % (
-        a, b, '    cluster-id: %d\n    cluster-type: cluster_flow\n    defrag: no\n    use-mmap: yes\n    tpacket-v3: no\n    ring-size: 4096\n' % n if LINUX else
-        '    disable-promisc: no\n    checksum-checks: no\n') for n, (a, b) in enumerate((TAPS, TAPS[::-1]), 90))
-    return re.sub(r'pcap:\n(  .*\n)+', '%s:\n%s' % (key, items), text)
+    text = inspection.Backend(base).config(TAPS[0], base + '/alerts.sock', base + '/command.sock',
+                                           '/etc/suricata' if LINUX else '/usr/local/etc/suricata', TAPS[1], 'af-packet' if LINUX else 'netmap')
+    return re.sub(r'filetype: unix_dgram\n(\s+)filename: \S+', r'filetype: regular\n\1filename: eve.json', text)
 
 
 def main():
@@ -155,6 +149,8 @@ def main():
         cases = [('request', get % b'/page', b'', True), ('page 50 kB', get % b'/page', ok % 50000 + b'x' * 50000, True),
                  ('file 1 MB', get % b'/file', ok % 1000000 + b'x' * 1000000, True), ('only reported', get % b'/watch', b'', True),
                  ('attack in the request', get % b'/gate.php', b'', False),
+                 ('end of the connection only', get % b'/page', b'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nEVIL' + b'.' * 3000, False),
+                 ('attack at 200 kB of 300', get % b'/page', ok % 300000 + b'x' * 200000 + b'EVIL' + b'x' * 99996, False),
                  ('attack at the end of a page', get % b'/page', ok % 50000 + b'x' * 49996 + b'EVIL', False)]
         for name, request, answer, passes in cases:
             times, wrong, counts = [], 0, []
@@ -171,13 +167,14 @@ def main():
                 failed.append(name)
         with open(base + '/eve.json') as handle:
             alerts = [json.loads(x)['alert'] for x in handle if '"alert"' in x]
-        print('alerts:', {x['signature']: x['action'] for x in alerts})
+        print('alerts:', {x['signature']: x['action'] for x in alerts}, flush=True)
     finally:
         suricata.terminate()
         try:
             suricata.wait(20)
         except subprocess.TimeoutExpired:
             suricata.kill()
+        os.close(line.write), os.close(line.read)
         if not LINUX:
             for name in TAPS:
                 run('ifconfig', name, 'destroy')

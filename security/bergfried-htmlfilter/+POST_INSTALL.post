@@ -1,0 +1,5 @@
+
+# the running services still use the previous version
+if [ -x /usr/local/opnsense/scripts/bergfried/htmlfilter.py ]; then
+    /usr/local/opnsense/scripts/bergfried/htmlfilter.py upgrade > /dev/null 2>&1 || true
+fi

@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.32 and extensions\\
+      Packages & \texttt{os-bergfried} 0.33 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -207,14 +207,14 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.32\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.33\\
 os-bergfried-suite & Complete package: installs all of the following & 1.0\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.1\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.3\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.5\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.10\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.8\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.11\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.9\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.2\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.2\\
 os-bergfried-identity & Users and groups from AD and local VPN users & 0.4\\
@@ -604,14 +604,16 @@ the content, with the same profiles:
 \end{enumerate}
 
 This is the only way to inspect content on OpenVPN and WireGuard: the normal Suricata sees nothing
-there. When a blocking rule matches, Bergfried cuts the transfer off. This device can then not
-reach the server for ten minutes. The event log shows the hit at \texttt{ips} with the addition
-\enquote{decrypted}.
+there. The content goes through this second Suricata and only reaches the server or the device once it is
+permitted. When a blocking rule matches, nothing of it arrives and the browser shows a page that says so.
+The event log shows the hit at \texttt{ips} with the addition \enquote{decrypted}. On a small virtual
+firewall the inspection costs less than a millisecond per page.
 
 \begin{achtung}[Limits]
-The traffic does not wait for the verdict, which takes about half a second: a single short request
-can get through. The first megabyte of every file is inspected, without pictures, sound and video.
-The second Suricata needs 0.5 to 1\,GB of memory.
+The first megabyte of every file is inspected, without pictures, sound and video. With files above 256\,kB and
+with live data the inspected beginning is already on its way when something is found further back; the transfer is
+then cut off and the file stays incomplete. The second Suricata needs 0.5 to 1\,GB of memory. You choose what
+happens when it fails (section \ref{sec:ausfall}).
 \end{achtung}
 
 \section{SafeSearch per policy}

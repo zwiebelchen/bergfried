@@ -76,17 +76,18 @@ def main():
     script = '/usr/local/etc/rc.d/bergfried_inspection'
     os.makedirs(inspection.BASE, exist_ok=True)
     backend = inspection.Backend()
-    rules, _ = inspection.convert(RULES.splitlines())
+    rules, _ = inspection.convert(RULES.splitlines(), True)
     with open(inspection.BASE + '/inspection.rules', 'w') as handle:
         handle.write('\n'.join([inspection.TEST_RULE] + rules) + '\n')
     with open(inspection.BASE + '/suricata.yaml', 'w') as handle:
-        handle.write(backend.config())
+        handle.write(backend.config(output=inspection.OUTPUT))
     os.makedirs(STATE + '/stats', exist_ok=True)
     os.chmod(STATE, 0o755)
     subprocess.run(['chown', 'nobody', STATE + '/stats'], check=True)
     with open(STATE + '/icapd.json', 'w') as handle:
         json.dump({'listen': '127.0.0.1:1345', 'token': 'test', 'lists': [], 'stats': STATE + '/stats/stats.json',
-                   'mirror': {'device': '/dev/' + inspection.DEVICE, 'socket': inspection.ALERTS, 'events': EVENTS}}, handle)
+                   'ips_required': True,
+                   'mirror': {'device': '/dev/' + inspection.DEVICE, 'output': '/dev/' + inspection.OUTPUT, 'socket': inspection.ALERTS, 'events': EVENTS}}, handle)
     os.chmod(STATE + '/icapd.json', 0o644)
     assert run('suricata', '-T', '-c', inspection.BASE + '/suricata.yaml', '-l', '/tmp')
     assert run(script, 'oneinterface')
@@ -97,22 +98,26 @@ def main():
     assert wait(lambda: os.path.exists(inspection.SOCKET), 60) is not None, 'Suricata did not start'
     time.sleep(3)
     try:
-        assert b' 204 ' in icap('ips-request', '192.168.1.7', 'https://good.example/')
+        # nothing passes before Suricata answers
+        assert wait(lambda: b' 204 ' in icap('ips-request', '192.168.1.7', 'https://good.example/'), 90) is not None, 'nothing passes'
+        start = time.time()
+        for number in range(200):
+            assert b' 204 ' in icap('ips-request', '192.168.1.7', 'https://good.example/%d' % number)
+        print('%.2f ms per request, connection included' % ((time.time() - start) * 5), flush=True)
         for number in range(5):
-            host = 'evil%d.example' % number
-            icap('ips-request', '192.168.1.7', 'https://%s/gate.php' % host)
-            delay = wait(lambda: any(x['host'] == host for x in events()), 15)
-            assert delay is not None, 'no alert came back'
-            print('verdict after %.0f ms' % (delay * 1000), flush=True)
-        assert b'403 Forbidden' in icap('ips-request', '192.168.1.7', 'https://evil0.example/')
-        assert b' 204 ' in icap('ips-request', '192.168.1.8', 'https://evil0.example/')
+            # the very first request is stopped, not only the server from then on
+            answer = icap('ips-request', '192.168.1.7', 'https://evil%d.example/gate.php' % number)
+            assert b'403 Forbidden' in answer, answer
+        assert b' 204 ' in icap('ips-request', '192.168.1.7', 'https://evil0.example/')
+        assert b' 204 ' in icap('ips-request', '192.168.1.8', 'https://evil0.example/gate.php')
         # Suricata reports the test requests, and its death is noticed
         def watching():
             with open(STATE + '/stats/stats.json') as handle:
                 return json.load(handle)['inspection']['watching']
         assert wait(watching, 60) is not None, 'the test request is not reported'
         # the other direction, IPv6
-        icap('ips-response', '2001:db8::7', 'https://files.example/x', b'EVIL' + b'.' * 5000)
+        assert b'403 Forbidden' in icap('ips-response', '2001:db8::7', 'https://files.example/x', b'.' * 50000 + b'EVIL' + b'.' * 5000)
+        assert b'403 Forbidden' not in icap('ips-response', '2001:db8::7', 'https://files.example/y', b'.' * 200000)
         assert wait(lambda: any(x['host'] == 'files.example' for x in events()), 15) is not None, 'nothing for IPv6'
         # new rules without a restart
         with open(inspection.BASE + '/inspection.rules', 'a') as handle:
@@ -125,7 +130,7 @@ def main():
         assert run('/usr/local/etc/rc.d/bergfried_icapd', 'onerestart')
         time.sleep(8)
         delay = None
-        for number in range(6):
+        for number in range(12):
             icap('ips-request', '192.168.1.9', 'https://again%d.example/new' % number)
             delay = wait(lambda: any(x['host'].startswith('again') for x in events()), 3)
             if delay is not None:

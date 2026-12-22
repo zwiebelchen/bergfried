@@ -227,10 +227,9 @@ pub fn failed_page(host: &str, language: &str) -> String {
 pub fn attack_page(host: &str, rule: &str, language: &str) -> String {
     let german = language.trim_start().to_ascii_lowercase().starts_with("de");
     render(host, rule, if german {
-        ("de", "Verbindung gesperrt", "Die Firewall hat in dieser Verbindung einen Angriff oder Schadsoftware erkannt. \
-          Die Sperre endet nach zehn Minuten.", "Regel")
+        ("de", "Verbindung gesperrt", "Die Firewall hat in dieser Verbindung einen Angriff oder Schadsoftware erkannt.", "Regel")
     } else {
-        ("en", "Connection blocked", "The firewall found an attack or malware in this connection. The block ends after ten minutes.", "Rule")
+        ("en", "Connection blocked", "The firewall found an attack or malware in this connection.", "Rule")
     })
 }
 

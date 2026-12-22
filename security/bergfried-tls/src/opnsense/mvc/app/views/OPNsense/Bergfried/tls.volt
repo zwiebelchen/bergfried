@@ -268,7 +268,7 @@
     </p>
     <p><button type="button" class="btn btn-sm btn-default" id="ips_switch"></button></p>
     <div id="ips_error" class="text-danger"></div>
-    <p class="text-muted">{{ lang._('A second Suricata looks into the decrypted requests and answers, with the profiles of the security policies. Works on OpenVPN and WireGuard too. An attack is cut off about half a second after it was seen, its first request can pass. Needs 0.5 to 1 GB of memory.') }}</p>
+    <p class="text-muted">{{ lang._('The decrypted requests and answers go through a second Suricata, with the profiles of the security policies. Works on OpenVPN and WireGuard too. Content only arrives after it was permitted. Needs 0.5 to 1 GB of memory.') }}</p>
 </div>
 
 <div class="content-box" style="padding: 10px;">

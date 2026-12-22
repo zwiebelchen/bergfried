@@ -9,17 +9,21 @@
 //!   server address   made up (198.18.0.0/15 or 2001:2::/48, reserved for
 //!                    tests), it is the number of the connection
 //!
-//! The traffic does not wait for Suricata. An alert of a blocking rule ends
-//! the transfer and keeps the client away from this server for a while.
+//! With one interface Suricata only listens: the traffic does not wait, an alert of a
+//! blocking rule ends the transfer and keeps the client away from this server for a while.
+//!
+//! With a second one ("output") Suricata works in IPS mode and passes the packets on from
+//! the first to the second. What comes out is permitted, that is its verdict: Suricata never
+//! says "clean" otherwise. Content goes on to the client only after its packets came out.
 
 use crate::icap::Head;
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::os::unix::net::UnixDatagram;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 /// alerts with this generator number come from rules that block (lib/inspection.py)
@@ -29,6 +33,10 @@ pub const TEST_GID: u64 = 3302;
 const TEST_HOST: &str = "bergfried-check.invalid";
 /// so long an answer of Suricata counts
 const WATCHING: Duration = Duration::from_secs(20);
+/// packets on their way through Suricata, more would overflow the queues of the interfaces
+const WINDOW: usize = 32;
+/// so long content waits for the verdict
+const PATIENCE: Duration = Duration::from_secs(2);
 /// how much of a body Suricata gets to see
 pub const MAX_BODY: usize = 1024 * 1024;
 const SEGMENT: usize = 1400;
@@ -43,6 +51,8 @@ const MAX_JOURNAL: u64 = 5 * 1024 * 1024;
 pub struct Settings {
     /// "/dev/tap3301" on FreeBSD, "tap:name" on Linux (tests), empty: off
     pub device: String,
+    /// where Suricata puts what it permits, empty: it only listens
+    pub output: String,
     pub socket: String,
     pub events: String,
 }
@@ -52,6 +62,18 @@ struct Transfer {
     host: String,
     stopped: AtomicBool,
     since: Instant,
+    /// packets sent and those that came out again
+    way: Mutex<(usize, usize)>,
+    news: Condvar,
+    rule: Mutex<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Verdict {
+    Pass,
+    Blocked,
+    /// Suricata does not answer
+    Silent,
 }
 
 pub struct Mirror {
@@ -63,6 +85,8 @@ pub struct Mirror {
     bans: Mutex<HashMap<(IpAddr, String), (Instant, String)>>,
     recent: Mutex<HashMap<(IpAddr, String, u64), Instant>>,
     answered: Mutex<Option<Instant>>,
+    travelling: Mutex<usize>,
+    room: Condvar,
     pub sent: AtomicU64,
     pub lost: AtomicU64,
     pub alerts: AtomicU64,
@@ -95,7 +119,8 @@ impl Mirror {
     pub fn new(settings: Settings) -> Arc<Mirror> {
         let mirror = Arc::new(Mirror {
             settings, device: Mutex::default(), retry: Mutex::default(), next: AtomicU32::new(1), transfers: Mutex::default(),
-            bans: Mutex::default(), recent: Mutex::default(), answered: Mutex::default(), sent: AtomicU64::new(0), lost: AtomicU64::new(0),
+            bans: Mutex::default(), recent: Mutex::default(), answered: Mutex::default(), travelling: Mutex::default(),
+            room: Condvar::new(), sent: AtomicU64::new(0), lost: AtomicU64::new(0),
             alerts: AtomicU64::new(0), blocked: AtomicU64::new(0),
         });
         if mirror.active() {
@@ -123,7 +148,58 @@ impl Mirror {
                 }
             });
         }
+        if mirror.inline() {
+            let weak = Arc::downgrade(&mirror);
+            let path = mirror.settings.output.clone();
+            std::thread::spawn(move || {
+                let mut device: Option<File> = None;
+                let mut buffer = vec![0; 65536];
+                while let Some(mirror) = weak.upgrade() {
+                    let Some(file) = device.as_mut() else {
+                        match open_device(&path) {
+                            Ok(x) => device = Some(x),
+                            Err(e) => {
+                                eprintln!("{path}: {e}");
+                                drop(mirror);
+                                std::thread::sleep(Duration::from_secs(5));
+                            }
+                        }
+                        continue;
+                    };
+                    if !readable(file) {
+                        continue;
+                    }
+                    match file.read(&mut buffer) {
+                        Ok(size) => mirror.came_out(&buffer[..size]),
+                        Err(_) => device = None,
+                    }
+                }
+            });
+        }
         mirror
+    }
+
+    /// does the traffic wait for the verdict?
+    pub fn inline(&self) -> bool {
+        self.active() && !self.settings.output.is_empty()
+    }
+
+    fn came_out(&self, frame: &[u8]) {
+        let Some(id) = number_in(frame) else { return };
+        let Some(transfer) = self.transfers.lock().unwrap().get(&id).cloned() else { return };
+        let mut way = transfer.way.lock().unwrap();
+        if way.1 < way.0 {
+            way.1 += 1;
+            transfer.news.notify_all();
+            drop(way);
+            self.arrived(1);
+        }
+    }
+
+    fn arrived(&self, count: usize) {
+        let mut travelling = self.travelling.lock().unwrap();
+        *travelling = travelling.saturating_sub(count);
+        self.room.notify_all();
     }
 
     pub fn settings(&self) -> &Settings {
@@ -145,6 +221,11 @@ impl Mirror {
             let mut connection = self.connect(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)), TEST_HOST);
             connection.client(format!("GET /check HTTP/1.1\r\nHost: {TEST_HOST}\r\n\r\n").as_bytes());
             connection.server(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+            connection.close();
+            // blocked by some rule is an answer too
+            if self.inline() && connection.verdict() == Verdict::Silent {
+                *self.answered.lock().unwrap() = None;
+            }
         }
     }
 
@@ -193,7 +274,8 @@ impl Mirror {
 
     /// the rule that made this client lose this server
     pub fn banned(&self, client: IpAddr, host: &str) -> Option<String> {
-        if !self.active() {
+        // waiting makes bans superfluous, the content never arrives
+        if !self.active() || self.inline() {
             return None;
         }
         self.bans.lock().unwrap().get(&(client.to_canonical(), host.to_string()))
@@ -223,9 +305,12 @@ impl Mirror {
         let block = alert["gid"].as_u64() == Some(BLOCK_GID);
         self.alerts.fetch_add(1, Relaxed);
         if block {
+            *transfer.rule.lock().unwrap() = signature.to_string();
             if !transfer.stopped.swap(true, Relaxed) {
                 self.blocked.fetch_add(1, Relaxed);
             }
+            drop(transfer.way.lock().unwrap());
+            transfer.news.notify_all();
             let mut bans = self.bans.lock().unwrap();
             if bans.len() < MAX_ENTRIES {
                 bans.insert((transfer.client, transfer.host.clone()), (Instant::now(), signature.to_string()));
@@ -260,7 +345,8 @@ impl Mirror {
     pub fn connect(self: &Arc<Self>, client: IpAddr, host: &str) -> Connection {
         let client = client.to_canonical();
         let id = self.next.fetch_add(1, Relaxed);
-        let transfer = Arc::new(Transfer { client, host: host.into(), stopped: AtomicBool::new(false), since: Instant::now() });
+        let transfer = Arc::new(Transfer { client, host: host.into(), stopped: AtomicBool::new(false), since: Instant::now(),
+            way: Mutex::default(), news: Condvar::new(), rule: Mutex::default() });
         let mut transfers = self.transfers.lock().unwrap();
         if transfers.len() < MAX_ENTRIES {
             transfers.insert(id, transfer.clone());
@@ -303,6 +389,47 @@ fn number_of(server: IpAddr, port: u16) -> Option<u32> {
         _ => return None,
     };
     Some(u32::from(port.checked_sub(20_000)?) << 17 | low)
+}
+
+/// the connection a frame belongs to
+fn number_in(frame: &[u8]) -> Option<u32> {
+    let port = |x: usize| Some(u16::from_be_bytes(frame.get(x..x + 2)?.try_into().ok()?));
+    let (ends, tcp): ([IpAddr; 2], usize) = match port(12)? {
+        0x800 => {
+            let at = |x: usize| Some(IpAddr::from(<[u8; 4]>::try_from(frame.get(x..x + 4)?).ok()?));
+            ([at(26)?, at(30)?], 14 + usize::from(frame[14] & 15) * 4)
+        }
+        0x86dd => {
+            let at = |x: usize| Some(IpAddr::from(<[u8; 16]>::try_from(frame.get(x..x + 16)?).ok()?));
+            ([at(22)?, at(38)?], 54)
+        }
+        _ => return None,
+    };
+    if port(tcp + 2)? == 80 {
+        number_of(ends[1], port(tcp)?)
+    } else {
+        number_of(ends[0], port(tcp + 2)?)
+    }
+}
+
+#[repr(C)]
+struct PollFd {
+    fd: i32,
+    events: i16,
+    revents: i16,
+}
+
+/// wait up to a second for a packet
+fn readable(file: &File) -> bool {
+    use std::os::fd::AsRawFd;
+    extern "C" {
+        #[cfg(target_os = "linux")]
+        fn poll(fds: *mut PollFd, count: std::ffi::c_ulong, timeout: i32) -> i32;
+        #[cfg(not(target_os = "linux"))]
+        fn poll(fds: *mut PollFd, count: std::ffi::c_uint, timeout: i32) -> i32;
+    }
+    let mut entry = PollFd { fd: file.as_raw_fd(), events: 1, revents: 0 };
+    unsafe { poll(&mut entry, 1, 1000) > 0 }
 }
 
 fn sum(data: &[u8]) -> u32 {
@@ -367,6 +494,17 @@ impl Connection {
         let check = checksum(pseudo + 6 + tcp.len() as u32 + sum(&tcp));
         tcp[16..18].copy_from_slice(&check);
         frame.extend(&tcp);
+        if self.mirror.inline() {
+            let mut travelling = self.mirror.travelling.lock().unwrap();
+            let start = Instant::now();
+            // after a stop the rest never comes out
+            while *travelling >= WINDOW && start.elapsed() < PATIENCE && !self.stopped() {
+                travelling = self.mirror.room.wait_timeout(travelling, Duration::from_millis(20)).unwrap().0;
+            }
+            *travelling += 1;
+            drop(travelling);
+            self.transfer.way.lock().unwrap().0 += 1;
+        }
         self.mirror.send(&frame);
     }
 
@@ -389,9 +527,39 @@ impl Connection {
         self.write(1, data);
     }
 
+    pub fn inline(&self) -> bool {
+        self.mirror.inline()
+    }
+
     /// did a blocking rule match?
     pub fn stopped(&self) -> bool {
         self.transfer.stopped.load(Relaxed)
+    }
+
+    /// Is everything shown so far permitted? Waits for it, unless Suricata only listens.
+    pub fn verdict(&self) -> Verdict {
+        if !self.mirror.inline() {
+            return if self.stopped() { Verdict::Blocked } else { Verdict::Pass };
+        }
+        let start = Instant::now();
+        let mut way = self.transfer.way.lock().unwrap();
+        while !self.stopped() {
+            if way.1 >= way.0 {
+                return Verdict::Pass;
+            }
+            let Some(left) = PATIENCE.checked_sub(start.elapsed()) else {
+                // dropped without a word, or is nobody there?
+                let answered = self.mirror.answered.lock().unwrap().is_some_and(|x| x > start);
+                return if answered { Verdict::Blocked } else { Verdict::Silent };
+            };
+            way = self.transfer.news.wait_timeout(way, left).unwrap().0;
+        }
+        Verdict::Blocked
+    }
+
+    /// the rule that stopped it
+    pub fn rule(&self) -> String {
+        self.transfer.rule.lock().unwrap().clone()
     }
 
     pub fn close(&mut self) {
@@ -408,6 +576,14 @@ impl Connection {
 impl Drop for Connection {
     fn drop(&mut self) {
         self.close();
+        if self.mirror.inline() {
+            // what is still on its way does not count any more
+            let mut way = self.transfer.way.lock().unwrap();
+            let left = way.0 - way.1;
+            way.1 = way.0;
+            drop(way);
+            self.mirror.arrived(left);
+        }
     }
 }
 
@@ -452,6 +628,29 @@ mod tests {
             for v6 in [false, true] {
                 let (server, port) = address_of(id, v6);
                 assert_eq!(number_of(server, port), Some(id % (40_000 << 17)), "{server} {port}");
+            }
+        }
+        for client in ["192.0.2.7", "2001:db8::7"] {
+            let client: IpAddr = client.parse().unwrap();
+            let (server, port) = address_of(77, client.is_ipv6());
+            for (from, to, ports) in [(client, server, [port, 80]), (server, client, [80, port])] {
+                let mut frame = vec![0; 12];
+                match (from, to) {
+                    (IpAddr::V4(a), IpAddr::V4(b)) => {
+                        frame.extend([8, 0, 0x45]);
+                        frame.extend([0; 11]);
+                        frame.extend(a.octets().iter().chain(&b.octets()));
+                    }
+                    (IpAddr::V6(a), IpAddr::V6(b)) => {
+                        frame.extend([0x86, 0xdd]);
+                        frame.extend([0; 8]);
+                        frame.extend(a.octets().iter().chain(&b.octets()));
+                    }
+                    _ => unreachable!(),
+                }
+                assert_eq!(number_in(&frame), None);
+                frame.extend(ports.iter().flat_map(|x| x.to_be_bytes()));
+                assert_eq!(number_in(&frame), Some(77));
             }
         }
         assert_eq!(number_of("192.0.2.1".parse().unwrap(), 20_001), None);

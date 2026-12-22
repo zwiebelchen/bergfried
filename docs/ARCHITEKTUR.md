@@ -63,7 +63,7 @@ Dabei gelten drei Regeln:
 | TLS/QUIC, IPS (Suricata, netmap) | im Datenpfad (nur IPS-Modus) | Verbindungsaufbau; der Servername steht in den ersten Paketen des Clients | siehe OPNsense, *Intrusion Detection* |
 | DPI (`bergfried-dpid`) | Kopie der Pakete, sperrt über pf-Tabelle | die ersten Pakete (bis zu 32) gehen durch | Verkehr läuft weiter |
 | TLS-Inspection (Squid), Malware, URL-Regeln | Proxy | nichts, Dateien werden erst nach der Prüfung ausgeliefert | Malware: je nach Squid-Plugin; URL-Regeln: offen |
-| IPS im entschlüsselten Verkehr | Kopie des Klartexts, bricht die Übertragung ab | die erste Anfrage kann durchgehen | Verkehr läuft weiter |
+| IPS im entschlüsselten Verkehr | Klartext läuft durch Suricata, weiter geht nur Freigegebenes | ab dem ersten Paket | wählbar: sperren oder durchlassen |
 
 ## Das Policy-Modell
 
@@ -482,25 +482,36 @@ und `off`, jeweils mit Grund. Ob entschlüsselt wird, entscheiden `tls_src.txt` 
 ## IPS im entschlüsselten Verkehr (lib/backends/inspection.py, contrib/src/mirror.rs)
 
 ```
-Client -> Squid (SSL-Bump) -ICAP-> bergfried-icapd ---------------> weiter zum Server/Client
-                                        |  Kopie als HTTP-Verbindung      ^ Alarm einer sperrenden
-                                        v  (echte Client-Adresse)         | Regel: abbrechen
-                                     tap3301 -> zweite Suricata -> alerts.sock
+Client -> Squid (SSL-Bump) -ICAP-> bergfried-icapd ---- wartet ----> weiter zum Server/Client
+                                        |                   ^    ^
+                       als HTTP-Verbindung (echte Client-IP) |    | Alarm einer sperrenden Regel
+                                        v                   |    | (alerts.sock): sofort abbrechen
+                                     tap3301 -> Suricata -> tap3302
+                                             (netmap, IPS)
 ```
 
+* **Urteil**: Suricata meldet nur Treffer, nie „sauber“. Freigegeben ist, was am zweiten
+  Interface wieder herauskommt; `bergfried-icapd` zählt die Pakete jeder Verbindung (`Connection::verdict`).
+  Kommt 2 s nichts und auch die Testanfrage bleibt aus, gilt Suricata als ausgefallen, dann
+  entscheidet `ips_required` (siehe Überwachung).
+* **Zurückhalten** (`tee` in `main.rs`): Inhalte werden bis 256 kB oder 200 ms gesammelt und nach der
+  Freigabe weitergegeben. Normale Seiten werden also ganz gestoppt, große Dateien mitten in der
+  Übertragung abgebrochen, Live-Daten nicht aufgehalten.
+* Höchstens 32 Pakete sind gleichzeitig unterwegs, sonst laufen die Warteschlangen der tap-Interfaces über.
+* `http-body-inline: yes`: Suricata prüft jedes Paket sofort. Die naheliegende Einstellung
+  `response-body-minimal-inspect-size: 0` übersah alles hinter den ersten Kilobytes.
+* Gemessen mit `tools/prototype-inline.py` (Workflow `prototype`, FreeBSD 15.1): Anfrage 0,05 ms,
+  Seite mit 50 kB 0,5 ms, Datei mit 1 MB 11 ms.
 * Schalter: Feld `ips` im Modell des HTML-Filters, bedient auf der Seite *TLS inspection*. Der
   Dienst läuft, wenn der HTML-Filter oder `ips` eingeschaltet ist.
 * `Accept-Encoding` wird auf gzip beschränkt, damit Suricata die Antworten auspacken kann.
-* Die zweite Suricata ist dieselbe Software mit eigener Konfiguration, nur lauschend
-  (`--pcap=tap3301`). `inspection.py` übernimmt aus `bergfried-ips.rules` die Regeln, die
+* Die zweite Suricata ist dieselbe Software mit eigener Konfiguration. `inspection.py` übernimmt aus `bergfried-ips.rules` die Regeln, die
   HTTP betreffen. Netze, Benutzer-Datasets und ausgeschaltete Regeln gelten damit genauso.
 * Anfrage und Antwort werden als zwei Verbindungen geschrieben. Die Client-Adresse ist die
   echte, die Server-Adresse eine Nummer aus 198.18.0.0/15 bzw. 2001:2::/48 (für Tests
   reservierte Netze). Regeln, die eine bestimmte Server-Adresse nennen, greifen nicht.
-* Sperrende Regeln bekommen `gid:3301`. Ihr Alarm bricht die Übertragung ab und sperrt
-  diesen Server für diesen Client zehn Minuten lang. Der Verkehr wartet nicht auf
-  Suricata: Eine einzelne kurze Anfrage kann durchgehen, bevor der Alarm da ist (gemessen
-  in der FreeBSD-VM: rund 0,5 Sekunden, vermutlich die Wartezeit von libpcap/BPF).
+* Sperrende Regeln behalten `drop` und bekommen `gid:3301`, damit ihr Alarm das Warten sofort beendet.
+  Gesperrt wird die eine Verbindung, nicht der Server.
 * Profil *Clients* mit allen Regeln von ET Open (Dezember 2026): 12.576 von 29.571 Regeln
   betreffen HTTP, das Laden braucht rund 330 MB; im Betrieb kommen Puffer dazu.
 * Geprüft wird das erste MB jeder Datei, ohne Bilder, Ton und Video. Die Rahmen tragen eine
@@ -782,5 +793,5 @@ Installation), `htmlfilter.py` öffnet sein Verzeichnis für `nobody`.
 - Jede Funktion ist über die API erreichbar.
 - Engines im Paketpfad: höchstens **eine** (Suricata mit netmap). Der
   nDPI-Daemon schaut passiv mit und setzt über pf-Tabellen durch, die zweite
-  Suricata sieht nur den Klartext von Squid.
+  Suricata sieht nur den Klartext von Squid, zwischen zwei eigenen tap-Interfaces.
 - Lizenz BSD-2-Clause, wie OPNsense.

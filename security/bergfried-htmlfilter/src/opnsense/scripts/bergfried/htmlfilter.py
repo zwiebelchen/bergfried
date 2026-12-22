@@ -61,7 +61,7 @@ PIDFILE = '/var/run/bergfried_icapd.pid'
 INSPECTION = os.environ.get('BERGFRIED_INSPECTION', '/var/db/bergfried/inspection')
 INSPECTION_PIDFILE = '/var/run/bergfried_inspection.pid'
 INSPECTION_RC = '/usr/local/etc/rc.d/bergfried_inspection'
-DEVICE = '/dev/tap3301'
+DEVICE, OUTPUT = '/dev/tap3301', '/dev/tap3302'
 # the only list whose rules may answer questions about cookies
 ANSWERS = 'ublock-cookies'
 LISTEN = '127.0.0.1:1345'
@@ -306,11 +306,31 @@ def apply(settings, lists=None):
         'url_events': os.path.join(stats, 'url_events.jsonl'),
         'mirror': {
             'device': DEVICE,
+            'output': OUTPUT,
             'socket': os.path.join(stats, 'alerts.sock'),
             'events': os.path.join(stats, 'ips_events.jsonl'),
         } if settings['ips'] else {},
     }
     return _write_changed(os.path.join(STATE_DIR, 'icapd.json'), json.dumps(config, indent=2))
+
+
+def _changed_since(filename, other):
+    try:
+        return os.stat(filename).st_mtime > os.stat(other).st_mtime
+    except OSError:
+        return False
+
+
+def upgrade(settings, run=subprocess.run):
+    """ after the installation of a new version: the running services still use the old one """
+    if not (settings['enabled'] or settings['ips']) or not os.path.exists(os.path.join(STATE_DIR, 'icapd.json')):
+        return 'nothing to do'
+    apply(settings)
+    if settings['ips']:
+        run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bergfried.py'), 'compile'], capture_output=True)
+    if running():
+        run(['/usr/local/etc/rc.d/bergfried_icapd', 'onerestart'], capture_output=True)
+    return inspect(settings)
 
 
 def inspect(settings, run=subprocess.run):
@@ -327,6 +347,9 @@ def inspect(settings, run=subprocess.run):
         if running(INSPECTION_PIDFILE):
             service('onestop')
         return 'stopped'
+    if running(INSPECTION_PIDFILE) and _changed_since(os.path.join(INSPECTION, 'suricata.yaml'), INSPECTION_PIDFILE):
+        # only rules can be reloaded
+        return 'restarted' if service('onerestart') else 'restart failed'
     if running(INSPECTION_PIDFILE):
         return 'reloaded' if service('onereload') else 'reload failed'
     return 'started' if service('start') else 'start failed'
@@ -411,6 +434,9 @@ def main(argv):
     if command == 'inspect':
         result = inspect(settings)
         print('%s %s' % ('ERROR' if 'failed' in result else 'OK', result))
+        return 0
+    if command == 'upgrade':
+        print('OK %s' % upgrade(settings))
         return 0
     if command == 'status':
         print(json.dumps(status(settings)))

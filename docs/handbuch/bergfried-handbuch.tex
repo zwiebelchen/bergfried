@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.32 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.33 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,14 +208,14 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Einrichtungsassistent & 0.32\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Einrichtungsassistent & 0.33\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.0\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.5\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.10\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.8\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.11\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.9\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.2\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
 os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.4\\
@@ -615,14 +615,18 @@ Suricata auch den Inhalt, mit denselben Profilen:
 \end{enumerate}
 
 Das ist der einzige Weg, den Inhalt auf OpenVPN und WireGuard zu prüfen: Die normale
-Suricata sieht dort nichts. Schlägt eine sperrende Regel an, bricht Bergfried die Übertragung ab. Dieses Gerät
-erreicht den Server dann zehn Minuten lang nicht. Im Ereignis-Log steht der Treffer unter
-\texttt{ips} mit dem Zusatz \enquote{decrypted}.
+Suricata sieht dort nichts. Der Inhalt läuft durch diese zweite Suricata und erreicht Server oder Gerät
+erst, wenn sie ihn freigegeben hat. Schlägt eine sperrende Regel an, kommt nichts davon an, der Browser
+zeigt eine Hinweisseite. Im Ereignis-Log steht der Treffer unter
+\texttt{ips} mit dem Zusatz \enquote{decrypted}. Die Prüfung kostet auf einer kleinen virtuellen Firewall unter
+einer Millisekunde pro Seite.
 
 \begin{achtung}[Grenzen]
-Der Verkehr wartet nicht auf das Urteil, es kommt nach etwa einer halben Sekunde: Eine einzelne kurze Anfrage kann durchgehen.
-Geprüft wird das erste Megabyte jeder Datei, ohne Bilder, Ton und Video. Die zweite
-Suricata braucht 0,5 bis 1\,GB Arbeitsspeicher.
+Geprüft wird das erste Megabyte jeder Datei, ohne Bilder, Ton und Video. Bei Dateien über 256\,kB und bei
+Live-Daten ist der geprüfte Anfang schon unterwegs, wenn weiter hinten etwas gefunden wird; die Übertragung
+bricht dann ab, die Datei bleibt unvollständig. Die zweite
+Suricata braucht 0,5 bis 1\,GB Arbeitsspeicher. Was passiert, wenn sie ausfällt, wählen Sie selbst
+(Abschnitt \ref{sec:ausfall}).
 \end{achtung}
 
 \section{SafeSearch pro Policy}
