@@ -1,0 +1,24 @@
+# Measurements on a real FreeBSD, started by hand only. Publishes nothing.
+name: prototype
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          release: '15.1'
+          usesh: true
+          prepare: pkg install -y python3 suricata
+          run: |
+            uname -a
+            suricata --build-info | grep -i -E "version|netmap|ipfw"
+            ls -l /dev/netmap
+            timeout 600 python3 tools/prototype-inline.py
