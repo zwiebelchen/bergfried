@@ -85,7 +85,7 @@ S=$(date +%s); check "HTTP is cut" "*reset*" "$(get)"; check "at once, seconds" 
 check "HTTP over IPv6 is cut" "*reset*" "$(get6)"
 check "other traffic passes, every byte" ok "$(ask 2000)"
 check "the address of the server stays free (pf tables)" 0 "$(pfctl -s Tables 2>/dev/null | grep -c bergfried)"
-check "in the event log" "*HTTP*" "$(tail -1 "$W/events.jsonl")"
+check "in the event log" "*\"http\"*" "$(tail -1 "$W/events.jsonl")"
 check "ping (not diverted)" "*0.0% packet loss*" "$(jexec client ping -c 2 -t 4 10.2.0.2 | grep loss)"
 check "traceroute sees the firewall" "*10.1.0.1*" "$(jexec client traceroute -n -m 2 -w 2 10.2.0.2 2>&1 | grep '^ 1')"
 
