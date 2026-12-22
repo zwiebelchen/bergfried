@@ -19,20 +19,20 @@ using unmodified upstream software only.*
 1. **Nur Open Source.** Keine Cloud-Dienste, keine Accounts, keine API-Keys.
 2. **Aus einem Guss.** Nur die Bausteine von OPNsense (MVC, Grids, Dialoge,
    configd, Templates, Widgets), kein eigenes Framework.
-3. **Originalsoftware unverändert.** pf, Unbound, Suricata, Squid, dnsdist und
+3. **Originalsoftware unverändert.** pf, Unbound, Suricata, Squid und
    nDPI werden nur konfiguriert, nie gepatcht.
 
 ## Pakete
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget | 0.12 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget | 0.13 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI | 0.2 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`) | 0.3 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.3 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory nach dem Vorbild von FortiGate FSSO | 0.1 |
-| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT, DoH (auch HTTP/3) und DoQ für Clients über dnsdist vor Unbound; Filter für HTTPS-Records (ECH) | 0.3 |
+| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.4 |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Widget „Access map“; liefert `country:` für Bergfried, läuft auch allein | 1.1 |
 
 Nur `os-bergfried` ist Pflicht, alle anderen Pakete sind Erweiterungen.
@@ -123,7 +123,7 @@ Settings ▸ Logging ▸ Remote* an ein SIEM weiterleiten.
 *Settings ▸ Run self test* (oder `configctl bergfried selftest`) prüft auf
 der echten Firewall, ob alles Erzeugte aktiv ist: pf-Regeln und Tabellen,
 NAT der DNS-Erzwingung, Bergfried-Policies in der Unbound-Blockliste,
-Suricata, DPI-Daemon, Squid, dnsdist, Listen-Downloads, Ereignis-Log, Cron,
+Suricata, DPI-Daemon, Squid, verschlüsseltes DNS, Listen-Downloads, Ereignis-Log, Cron,
 Quarantäne und die Agenten auf den Domänencontrollern.
 
 ### DNS erzwingen (Reiter „DNS enforcement“)
@@ -139,7 +139,7 @@ eigene DNS zu (Ausnahmen pro Host möglich):
 | DNS over HTTPS | bekannte Server gesperrt: per Name (DNS, TLS/QUIC-Schicht) und per Adresse; braucht os-bergfried-webfilter |
 | Firefox-DoH, iCloud Private Relay | Canary-Domains antworten NXDOMAIN |
 | QUIC / HTTP/3 | optional UDP 443 gesperrt |
-| Encrypted Client Hello (ECH) | optional: HTTPS-Records werden leer beantwortet (dnsdist aus os-bergfried-encdns), Browser verbinden ohne ECH |
+| Encrypted Client Hello (ECH) | noch offen: dafür müsste DNS die HTTPS-Records herausfiltern, das kann Unbound nicht; bis dahin Browser-Richtlinien (z. B. Chrome `EncryptedClientHelloEnabled`) |
 
 ### Deep Packet Inspection (os-bergfried-dpi)
 
@@ -201,9 +201,12 @@ pf übernimmt An- und Abmeldungen ohne Filter-Reload.
 
 ### Verschlüsseltes DNS (os-bergfried-encdns)
 
-DoT, DoH (HTTP/2 und HTTP/3) und DoQ für die eigenen Clients, mit dnsdist vor
-Unbound. Unbound sieht über das PROXY-Protokoll die echte Client-Adresse, so
-gelten Werbefilter, App-Sperren und Statistik auch für verschlüsseltes DNS.
+DoT und DoH für die eigenen Clients, beantwortet vom Unbound der Firewall
+selbst – OPNsense baut Unbound mit HTTP/2-Unterstützung, es braucht also keine
+Zusatzsoftware. Unbound sieht die echte Client-Adresse, so gelten Werbefilter,
+App-Sperren und Statistik auch für verschlüsseltes DNS. Startet Unbound mit den
+neuen Optionen nicht, nimmt das Plugin sie sofort zurück. DoQ und DoH über
+HTTP/3 fehlen: dafür hat OPNsense keinen Server im Paketangebot.
 
 ### Zeitpläne
 
@@ -230,6 +233,8 @@ Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
 3. **Berichte per Mail** (täglich, wöchentlich) und gespeicherte Suchen.
 4. Identity: Terminalserver, Prüfung der Arbeitsstation, Agentless-Modus.
 5. Sandbox für unbekannte Dateien (z. B. CAPEv2), Geräteerkennung.
+6. ECH abschalten per DNS und DoQ/DoH3 für Clients: fehlen, weil OPNsense
+   keinen passenden DNS-Server (z. B. dnsdist) im Paketangebot hat.
 
 Grenzen, die bleiben: Qualität und Aktualität der Signaturen (Community-Listen
 statt gepflegter Herstellerdaten) und Leistung ohne Spezial-Hardware.
@@ -271,8 +276,8 @@ python3 -m pytest security/*/tests
 ```
 
 Sind die Programme installiert, prüfen die Tests mit den echten Programmen:
-Suricata-Regeln (`suricata -T`), dnsdist-Konfiguration
-(`dnsdist --check-config`), das No-Bump-Verhalten von Squid (echter Squid
+Suricata-Regeln (`suricata -T`), DoT und DoH mit einem echten Unbound und
+der gerenderten Konfiguration, das No-Bump-Verhalten von Squid (echter Squid
 mit SSL-Bump) und den DPI-Daemon gegen die Mitschnitte des nDPI-Projekts
 (`BERGFRIED_DPID=…/bergfried-dpid NDPI_TESTS=<nDPI>/tests/cfgs/default/pcap`).
 Die CI tut all das bei jedem Push.

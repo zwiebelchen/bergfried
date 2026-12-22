@@ -1,7 +1,7 @@
 <model>
     <mount>//OPNsense/BergfriedEncDns</mount>
-    <version>0.1.0</version>
-    <description>Bergfried encrypted DNS (DoT, DoH, DoQ) in front of Unbound</description>
+    <version>0.2.0</version>
+    <description>Bergfried encrypted DNS (DoT, DoH) served by Unbound</description>
     <items>
         <enabled type="BooleanField">
             <Default>0</Default>
@@ -51,25 +51,9 @@
             <Mask>/^\/[a-zA-Z0-9_\-\/]{0,63}$/</Mask>
             <ValidationMessage>The path starts with / and may contain letters, digits, - and _.</ValidationMessage>
         </doh_path>
-        <doh3 type="BooleanField">
-            <Default>1</Default>
-            <Required>Y</Required>
-        </doh3>
-        <doq type="BooleanField">
-            <Default>1</Default>
-            <Required>Y</Required>
-        </doq>
-        <doq_port type="PortField">
-            <Default>853</Default>
-            <Required>Y</Required>
-        </doq_port>
         <acl type="NetworkField">
             <AsList>Y</AsList>
             <FieldSeparator>,</FieldSeparator>
         </acl>
-        <backend_port type="PortField">
-            <Default>5354</Default>
-            <Required>Y</Required>
-        </backend_port>
     </items>
 </model>

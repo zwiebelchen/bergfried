@@ -28,9 +28,12 @@
  */
 
 /*
- * Apply the encrypted DNS settings (also on a HA backup after sync):
- * export the certificate for dnsdist, render the templates, check the
- * configuration and (re)start dnsdist. Prints OK or ERROR <reason>.
+ * Apply the encrypted DNS settings (also on a HA backup after sync). Unbound
+ * itself answers DoT and DoH: export the certificate into its chroot, put the
+ * rendered server options into /usr/local/etc/unbound.opnsense.d while
+ * enabled, restart Unbound when something changed. If Unbound does not come
+ * up with the new options, they are taken back at once: DNS must not fail.
+ * Prints OK or ERROR <reason>.
  */
 
 require_once('script/load_phalcon.php');
@@ -38,14 +41,41 @@ require_once('script/load_phalcon.php');
 use OPNsense\Core\Backend;
 use OPNsense\Trust\Store;
 
-const CERT_FILE = '/usr/local/etc/dnsdist/bergfried.crt';
-const KEY_FILE = '/usr/local/etc/dnsdist/bergfried.key';
-const UNBOUND_INCLUDE = '/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf';
+const STAGED = '/usr/local/etc/bergfried/encdns_unbound.conf';
+const INCLUDE_FILE = '/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf';
+const CERT_FILE = '/var/unbound/bergfried_encdns.crt';
+const KEY_FILE = '/var/unbound/bergfried_encdns.key';
+
+function unbound_running($wait = 10)
+{
+    for ($i = 0; $i < $wait; $i++) {
+        exec('/bin/pgrep -x unbound', $out, $rc);
+        if ($rc == 0) {
+            return true;
+        }
+        sleep(1);
+    }
+    return false;
+}
+
+function write_if_changed($filename, $content, $mode)
+{
+    if (@file_get_contents($filename) === $content) {
+        return false;
+    }
+    @mkdir(dirname($filename), 0755, true);
+    file_put_contents($filename . '.tmp', $content);
+    chmod($filename . '.tmp', $mode);
+    rename($filename . '.tmp', $filename);
+    return true;
+}
 
 $mdl = new \OPNsense\BergfriedEncDns\EncDns();
 $backend = new Backend();
-$enabled = (string)$mdl->enabled == '1';
-$before = @md5_file(UNBOUND_INCLUDE);
+$enabled = (string)$mdl->enabled == '1' && ((string)$mdl->dot == '1' || (string)$mdl->doh == '1');
+$changed = false;
+
+$backend->configdRun('template reload OPNsense/BergfriedEncDns');
 
 if ($enabled) {
     $cert = Store::getCertificate((string)$mdl->certificate);
@@ -53,29 +83,31 @@ if ($enabled) {
         echo "ERROR The selected certificate or its private key is missing.\n";
         exit(1);
     }
-    @mkdir(dirname(CERT_FILE), 0755, true);
-    $chain = $cert['crt'] . (!empty($cert['ca']['crt']) ? "\n" . $cert['ca']['crt'] : '');
-    file_put_contents(CERT_FILE, $chain . "\n");
-    file_put_contents(KEY_FILE, $cert['prv'] . "\n");
-    foreach ([CERT_FILE, KEY_FILE] as $filename) {
-        chmod($filename, 0640);
-        if (function_exists('posix_getgrnam') && posix_getgrnam('_dnsdist') !== false) {
-            chgrp($filename, '_dnsdist');
+    $chain = trim($cert['crt']) . "\n" . (!empty($cert['ca']['crt']) ? trim($cert['ca']['crt']) . "\n" : '');
+    /* the Unbound start script hands /var/unbound to the unbound user */
+    $changed = write_if_changed(CERT_FILE, $chain, 0640) || $changed;
+    $changed = write_if_changed(KEY_FILE, trim($cert['prv']) . "\n", 0600) || $changed;
+    $changed = write_if_changed(INCLUDE_FILE, (string)@file_get_contents(STAGED), 0644) || $changed;
+    if ($changed) {
+        $backend->configdRun('unbound restart');
+        if (!unbound_running()) {
+            /* take it back, then report */
+            write_if_changed(INCLUDE_FILE, "# disabled by Bergfried: Unbound did not start with it\n", 0644);
+            $backend->configdRun('unbound restart');
+            @unlink(INCLUDE_FILE);
+            $backend->configdRun('filter reload');
+            echo "ERROR Unbound did not start with encrypted DNS, the change was taken back. " .
+                "Check the certificate and that the ports are free (Services: Unbound DNS: Log File).\n";
+            exit(1);
         }
     }
-}
-$backend->configdRun('template reload OPNsense/BergfriedEncDns');
-if ($enabled) {
-    $check = trim($backend->configdRun('bergfried_encdns check'));
-    if (stripos($check, 'Configuration') === false || stripos($check, 'OK') === false) {
-        echo "ERROR {$check}\n";
-        exit(1);
-    }
-}
-/* the PROXY protocol port of Unbound is part of its configuration, restart only when it changed */
-if ($before !== @md5_file(UNBOUND_INCLUDE)) {
+} elseif (is_file(INCLUDE_FILE)) {
+    /* the start script copies, but never removes: replace the copy with an empty one, then remove ours */
+    write_if_changed(INCLUDE_FILE, "# encrypted DNS disabled\n", 0644);
     $backend->configdRun('unbound restart');
+    @unlink(INCLUDE_FILE);
+    @unlink(CERT_FILE);
+    @unlink(KEY_FILE);
 }
-$backend->configdRun($enabled ? 'bergfried_encdns restart' : 'bergfried_encdns stop');
 $backend->configdRun('filter reload');
 echo "OK\n";

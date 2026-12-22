@@ -45,7 +45,7 @@ Dabei gelten drei Regeln:
 
   daneben, eigene Seiten unter Firewall ▸ Bergfried:
    Users (identity), Deep packet inspection, TLS inspection
-   (steuert os-squid), Services ▸ Unbound ▸ Encrypted DNS (dnsdist)
+   (steuert os-squid), Services ▸ Unbound ▸ Encrypted DNS
 ```
 
 ## Das Policy-Modell
@@ -222,8 +222,9 @@ dort und können wie andere Regeln angesehen werden.
   fehlende Interfaces, Divert-Modus).
 - Die CI lädt die erzeugten Regeln in ein echtes Suricata (`suricata -T`).
 
-Grenze: Mit ECH ist der echte Servername verschlüsselt; dagegen hilft die
-geplante QUIC/ECH/DoH-Kontrolle.
+Grenze: Mit ECH ist der echte Servername verschlüsselt. Die DNS-Erzwingung
+nimmt Browsern DoH und damit Firefox das ECH; ECH in Chrome lässt sich derzeit
+nur per Browser-Richtlinie abschalten.
 
 ## Bedrohungsschutz (lib/threat.py)
 
@@ -265,7 +266,7 @@ oder Ausnahmen.
 Vergleicht Erzeugtes mit dem Laufenden: `pf_rules.json` gegen `pfctl -sT/-sr`,
 `enforce.json` gegen `pfctl -sn`, `dns_policies.json` gegen die
 Unbound-Blockliste, Prozesse (unbound, suricata, bergfried-dpid, squid,
-dnsdist), Listen-Metadaten, Alter des Collectors, Cron, Agenten.
+verschlüsseltes DNS), Listen-Metadaten, Alter des Collectors, Cron, Agenten.
 
 ## Benutzer und Gruppen (lib/sources, os-bergfried-identity)
 
@@ -310,7 +311,7 @@ als „immer“ (mit Warnung).
 Cron (nur wenn eine aktive Policy einen Zeitplan hat): Minute 1, 16, 31, 46
 `configctl bergfried schedule`. Das vergleicht den aktuellen Zustand mit
 `schedule_state` aus `status.json` und ruft nur bei einer Änderung
-`apply` auf (kompilieren, Filter-Reload, ggf. DNSBL, Suricata, dnsdist).
+`apply` auf (kompilieren, Filter-Reload, ggf. DNSBL, Suricata).
 
 ## Hochverfügbarkeit
 
@@ -319,7 +320,7 @@ Cron (nur wenn eine aktive Policy einen Zeitplan hat): Minute 1, 16, 31, 46
 | os-bergfried | `OPNsense.Bergfried` | `bergfried` → `configctl bergfried apply` |
 | os-bergfried-dpi | `OPNsense.BergfriedDpi` | `bergfried` (der Compiler startet `bergfried-dpid`) |
 | os-bergfried-tls | `OPNsense.BergfriedTls` | `bergfried_tls` → Template, `tls.py apply`, Proxy- und Filter-Reload |
-| os-bergfried-encdns | `OPNsense.BergfriedEncDns` | `dnsdist` → `encdns_apply.php` (Zertifikat exportieren, Template, Prüfung, Neustart) |
+| os-bergfried-encdns | `OPNsense.BergfriedEncDns` | `bergfried_encdns` → `encdns_apply.php` (Zertifikat exportieren, Optionen, Unbound-Neustart mit Rücknahme) |
 | os-geoblock | `OPNsense.GeoBlock` | eigener Dienst |
 
 Zertifikate, Zeitpläne und Aliase synchronisiert OPNsense selbst
@@ -338,17 +339,14 @@ Einstellungen unter `//OPNsense/Bergfried/enforce`, Reiter *DNS enforcement*.
   `enforce:canary` (Core, intern).
 * **Ports** schreibt `compile_enforce()` nach `enforce.json`;
   `bergfried_enforce_firewall()` registriert daraus pro Schnittstelle:
-  `rdr pass` TCP/UDP 53 → `127.0.0.1`/`::1` (Port 53, oder 5357 =
-  dnsdist-Listener ohne HTTPS-Records), `reject` für 853, für die Tabelle
+  `rdr pass` TCP/UDP 53 → `127.0.0.1`/`::1`, `reject` für 853, für die Tabelle
   `bergfried_enf_doh` (Port 443) und optional UDP 443. Quelle ist jeweils
   `! <bergfried_enf_excl>` (Ausnahmen).
 * Die DoH-Adressen (dibdot/DoH-IP-blocklists, GPL-3.0) liefert
   `Provider.networks('doh')` des Providers `bypass`; sie gehen bewusst nicht
   über den pf-Layer der Policy, damit die Ausnahmen gelten.
-* ECH: os-bergfried-encdns ergänzt dnsdist bei aktivem `strip_https` um
-  `addLocal 127.0.0.1:5357`/`[::1]:5357` und `QTypeRule(65) → NOERROR`
-  (leere Antwort). Ändert sich `enforce.json`, startet der Core dnsdist vor
-  dem Filter-Reload neu.
+* ECH: HTTPS-Records herauszufiltern kann Unbound nicht; das Feld
+  `strip_https` bleibt im Modell, erzeugt aber nur einen Hinweis.
 
 ## Deep Packet Inspection (os-bergfried-dpi)
 
@@ -410,31 +408,32 @@ wenn sich die Liste ändert.
 
 ## Verschlüsseltes DNS (os-bergfried-encdns)
 
-*Services ▸ Unbound DNS ▸ Encrypted DNS (DoT/DoH/DoQ)*. Unbound in OPNsense
-(1.26, mit nghttp2) könnte DoT und DoH selbst, aber kein DoQ. dnsdist aus den
-OPNsense-Ports (2.1, mit DoQ, DoH3, DoH, DoT) nimmt deshalb alle drei
-Protokolle an und reicht jede Anfrage an Unbound weiter:
+*Services ▸ Unbound DNS ▸ Encrypted DNS (DoT/DoH)*. Unbound in OPNsense (1.26,
+im Port fest mit `--with-libnghttp2` gebaut) beantwortet DoT und DoH selbst:
 
 ```
 Client ──DoT 853/tcp──┐
-Client ──DoH 4443/tcp─┤                      PROXY v2 (Client-IP)
-Client ──DoH3 4443/udp┼──▶ dnsdist ───────────────────────────▶ Unbound 127.0.0.1:5354
-Client ──DoQ 853/udp──┘
+                      ├──▶ Unbound (sieht die Client-IP direkt)
+Client ──DoH 4443/tcp─┘
 ```
 
-- Unbound lauscht zusätzlich auf `127.0.0.1@5354` mit `proxy-protocol-port`
-  (Datei in `/usr/local/etc/unbound.opnsense.d/`, offizieller Weg für
-  Zusatzoptionen). So sieht Unbound die **echte Client-IP**: Zugriffslisten,
-  DNSBL, Bergfried-Policies und Statistik gelten wie bei normalem DNS.
-  Ohne PROXY-Header beantwortet dieser Port nichts.
-- Zertifikat aus *System ▸ Trust*; nach einer Erneuerung (ACME) erneut
-  *Apply*.
+- Template → `/usr/local/etc/bergfried/encdns_unbound.conf` (`interface:
+  …@853/@4443`, `tls-port`, `https-port`, `http-endpoint`,
+  `tls-service-key/pem` im Chroot `/var/unbound/`, `access-control`).
+- `encdns_apply.php` exportiert das Zertifikat aus *System ▸ Trust* nach
+  `/var/unbound/bergfried_encdns.{crt,key}` und kopiert die Optionen nur bei
+  aktivem Plugin nach `/usr/local/etc/unbound.opnsense.d/` (sonst zeigt
+  OPNsense dauerhaft den Hinweis „Configuration override“). Beim Abschalten:
+  leere Datei, Unbound-Neustart (das Startskript kopiert nur, löscht nie),
+  dann entfernen.
+- Startet Unbound nach der Änderung nicht innerhalb von 10 Sekunden, wird die
+  Datei zurückgenommen und Unbound erneut gestartet – DNS fällt nie aus.
 - Freigaberegeln für die aktiven Ports auf den gewählten Interfaces legt das
   Plugin selbst an (Priorität 140000).
-- Vor dem Start prüft *Apply* die Konfiguration mit `dnsdist --check-config`.
-- Getestet: Konfiguration mit dnsdist 1.8 (`--check-config`, ohne DoQ/DoH3),
-  Ende-zu-Ende DoT und DoH über dnsdist zu Unbound mit PROXY-Protokoll – Unbound
-  protokolliert die Absenderadresse des Clients.
+- DoQ und DoH über HTTP/3: Unbound ist ohne QUIC (ngtcp2) gebaut, dnsdist ist
+  nicht im OPNsense-Paketangebot – deshalb nicht enthalten.
+- Getestet (CI): `unbound-checkconf` und ein echter Unbound mit der
+  gerenderten Konfiguration beantwortet normales DNS, DoT und DoH.
 
 ## Dashboard
 

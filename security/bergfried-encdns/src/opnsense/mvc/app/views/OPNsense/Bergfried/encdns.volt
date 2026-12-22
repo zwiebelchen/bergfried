@@ -32,7 +32,8 @@
             ajaxGet('/api/bergfried/encdns/status', {}, function (data) {
                 const labels = {
                     running: ['label-success', "{{ lang._('running') }}"],
-                    stopped: ['label-danger', "{{ lang._('stopped') }}"],
+                    stopped: ['label-danger', "{{ lang._('Unbound is not running') }}"],
+                    pending: ['label-warning', "{{ lang._('press Apply') }}"],
                     disabled: ['label-default', "{{ lang._('disabled') }}"]
                 };
                 const l = labels[data.status] || labels.disabled;
@@ -52,10 +53,6 @@
             if (on('doh')) {
                 rows += '<tr><td>DoH</td><td><code>https://' + host + ':' + esc(v('doh_port')) + esc(v('doh_path')) +
                     '</code></td><td>{{ lang._('Browsers (secure DNS, custom provider), Windows 11 (DNS over HTTPS template)') }}</td></tr>';
-            }
-            if (on('doq')) {
-                rows += '<tr><td>DoQ</td><td><code>quic://' + host + (v('doq_port') !== '853' ? ':' + esc(v('doq_port')) : '') +
-                    '</code></td><td>{{ lang._('AdGuard apps and other DoQ clients') }}</td></tr>';
             }
             $("#encdns_clients tbody").html(rows || '<tr><td colspan="3"><i>{{ lang._('No protocol enabled.') }}</i></td></tr>');
         }
@@ -105,7 +102,7 @@
                     data-error-title="{{ lang._('Error applying encrypted DNS') }}"
                     type="button"
             ></button>
-            &nbsp; {{ lang._('Service') }}: <span id="encdns_status" class="label label-default"></span>
+            &nbsp; {{ lang._('Status') }}: <span id="encdns_status" class="label label-default"></span>
             <br/><br/>
         </div>
     </div>

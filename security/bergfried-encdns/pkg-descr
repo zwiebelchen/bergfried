@@ -1,19 +1,13 @@
-Encrypted DNS for clients: DNS over TLS (DoT), DNS over HTTPS (DoH, also
-over HTTP/3) and DNS over QUIC (DoQ), answered by Unbound on OPNsense.
+Encrypted DNS for the clients of OPNsense: DNS over TLS (DoT) and DNS over
+HTTPS (DoH), answered by Unbound on the firewall itself. Unbound in OPNsense
+is built with HTTP/2 support, so no additional software is needed, and it
+sees the real client address: blocklists, Bergfried policies, access lists
+and statistics apply as for plain DNS.
 
-dnsdist (PowerDNS, GPL-2.0) terminates the encrypted protocols and hands
-every query to Unbound with a PROXY protocol header, so Unbound sees the
-real client address: access lists, blocklists, Bergfried policies and the
-DNS statistics apply to encrypted queries exactly like to plain ones.
-Unbound and dnsdist are used unmodified.
+Settings under Services: Unbound DNS: Encrypted DNS (DoT/DoH). If Unbound
+does not start with the new options, they are taken back at once.
 
-Settings under Services: Unbound DNS: Encrypted DNS (DoT/DoH/DoQ).
-Works on its own; with os-bergfried the ad blocking, application and
-category policies cover encrypted DNS as well.
+DNS over QUIC and DNS over HTTP/3 are not offered: Unbound in OPNsense is
+built without QUIC support and OPNsense ships no other server for them.
 
-Plugin Changelog
-================
-
-0.1
-
-* Initial release
+WWW: https://github.com/zwiebelchen/bergfried

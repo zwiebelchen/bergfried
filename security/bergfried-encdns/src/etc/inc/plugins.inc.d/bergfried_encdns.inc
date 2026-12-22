@@ -38,6 +38,10 @@ function bergfried_encdns_model()
     return (string)$mdl->enabled == '1' ? $mdl : null;
 }
 
+/**
+ * "Encrypted DNS" as a service without a process of its own (Unbound answers):
+ * the HA sync restarts it on the backup node, which applies the settings
+ */
 function bergfried_encdns_services()
 {
     $services = [];
@@ -45,14 +49,13 @@ function bergfried_encdns_services()
         return $services;
     }
     $services[] = [
-        'description' => gettext('Encrypted DNS (DoT/DoH/DoQ)'),
+        'description' => gettext('Encrypted DNS (DoT/DoH)'),
         'configd' => [
             'restart' => ['bergfried_encdns apply'],
-            'start' => ['bergfried_encdns start'],
-            'stop' => ['bergfried_encdns stop'],
+            'start' => ['bergfried_encdns apply'],
         ],
-        'name' => 'dnsdist',
-        'pidfile' => '/var/run/dnsdist.pid',
+        'nocheck' => true,
+        'name' => 'bergfried_encdns',
     ];
     return $services;
 }
@@ -73,12 +76,6 @@ function bergfried_encdns_firewall($fw)
     }
     if ((string)$mdl->doh == '1') {
         $ports[] = ['tcp', (string)$mdl->doh_port, 'DoH'];
-        if ((string)$mdl->doh3 == '1') {
-            $ports[] = ['udp', (string)$mdl->doh_port, 'DoH3'];
-        }
-    }
-    if ((string)$mdl->doq == '1') {
-        $ports[] = ['udp', (string)$mdl->doq_port, 'DoQ'];
     }
     foreach (array_filter(explode(',', (string)$mdl->interfaces)) as $interface) {
         foreach ($ports as list($protocol, $port, $name)) {
@@ -104,16 +101,17 @@ function bergfried_encdns_firewall($fw)
 }
 
 /**
- * HA: synchronise the encrypted DNS settings, the certificate comes with the core "certs" section
+ * HA: synchronise the encrypted DNS settings, the certificate comes with the core "certs" section;
+ * the service "bergfried_encdns" applies them on the backup node
  */
 function bergfried_encdns_xmlrpc_sync()
 {
     $result = [];
     $result[] = [
-        'description' => gettext('Bergfried encrypted DNS (DoT/DoH/DoQ)'),
+        'description' => gettext('Bergfried encrypted DNS (DoT/DoH)'),
         'section' => 'OPNsense.BergfriedEncDns',
         'id' => 'bergfried_encdns',
-        'services' => ['dnsdist'],
+        'services' => ['bergfried_encdns'],
     ];
     return $result;
 }

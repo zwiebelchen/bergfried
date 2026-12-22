@@ -37,18 +37,17 @@ class EncDns extends BaseModel
     {
         $messages = parent::performValidation($validateFullModel);
         if ((string)$this->enabled == '1') {
-            if ((string)$this->dot == '0' && (string)$this->doh == '0' && (string)$this->doq == '0') {
+            if ((string)$this->dot == '0' && (string)$this->doh == '0') {
                 $messages->appendMessage(new Message(gettext('Enable at least one protocol.'), $this->dot->__reference));
-            }
-            if ((string)$this->doh == '1' && (string)$this->doh3 == '1' && (string)$this->doq == '1'
-                && (string)$this->doh_port == (string)$this->doq_port) {
-                $messages->appendMessage(new Message(
-                    gettext('DoH over HTTP/3 and DoQ both use UDP, choose different ports.'),
-                    $this->doq_port->__reference
-                ));
             }
             if ((string)$this->dot == '1' && (string)$this->doh == '1' && (string)$this->dot_port == (string)$this->doh_port) {
                 $messages->appendMessage(new Message(gettext('DoT and DoH both use TCP, choose different ports.'), $this->doh_port->__reference));
+            }
+            if ((string)$this->doh == '1' && in_array((string)$this->doh_port, ['53', '80', '443'])) {
+                $messages->appendMessage(new Message(
+                    gettext('This port is used by DNS or the web interface, choose another one, e.g. 4443.'),
+                    $this->doh_port->__reference
+                ));
             }
         }
         return $messages;

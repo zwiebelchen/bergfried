@@ -3,7 +3,7 @@
         <id>encdns.enabled</id>
         <label>Enable encrypted DNS</label>
         <type>checkbox</type>
-        <help>Offer DNS over TLS, HTTPS and QUIC to clients. Queries are answered by Unbound on this firewall, so blocklists, Bergfried policies and statistics apply per client as usual.</help>
+        <help>Offer DNS over TLS and DNS over HTTPS to clients, answered by Unbound on this firewall itself. Unbound sees every client address, so blocklists, Bergfried policies and statistics apply as for plain DNS.</help>
     </field>
     <field>
         <id>encdns.interfaces</id>
@@ -46,36 +46,12 @@
         <type>text</type>
     </field>
     <field>
-        <id>encdns.doh3</id>
-        <label>DoH over HTTP/3</label>
-        <type>checkbox</type>
-        <help>Additionally answer DoH over QUIC (UDP) on the same port.</help>
-    </field>
-    <field>
-        <id>encdns.doq</id>
-        <label>DNS over QUIC (DoQ)</label>
-        <type>checkbox</type>
-        <help>Used by AdGuard apps and some Android apps.</help>
-    </field>
-    <field>
-        <id>encdns.doq_port</id>
-        <label>DoQ port (UDP)</label>
-        <type>text</type>
-    </field>
-    <field>
         <id>encdns.acl</id>
         <label>Allowed networks</label>
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
         <advanced>true</advanced>
-        <help>Networks allowed to use encrypted DNS. Empty: private address ranges (RFC 1918, ULA, link-local). Unbound access lists apply in addition.</help>
-    </field>
-    <field>
-        <id>encdns.backend_port</id>
-        <label>Internal Unbound port</label>
-        <type>text</type>
-        <advanced>true</advanced>
-        <help>Local port on 127.0.0.1 where Unbound accepts queries with PROXY protocol header from dnsdist.</help>
+        <help>Additional networks allowed to query Unbound. Empty: the access lists of Unbound decide (by default the networks of its interfaces).</help>
     </field>
 </form>

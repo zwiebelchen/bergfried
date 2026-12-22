@@ -32,7 +32,7 @@ use OPNsense\Base\ApiMutableModelControllerBase;
 use OPNsense\Core\Backend;
 
 /**
- * Encrypted DNS (DoT, DoH, DoQ) with dnsdist in front of Unbound
+ * Encrypted DNS (DoT, DoH) answered by Unbound
  * @package OPNsense\Bergfried\Api
  */
 class EncdnsController extends ApiMutableModelControllerBase
@@ -56,11 +56,15 @@ class EncdnsController extends ApiMutableModelControllerBase
     public function statusAction()
     {
         $mdl = $this->getModel();
-        $output = trim((new Backend())->configdRun('bergfried_encdns status'));
-        $running = strpos($output, 'is running') !== false;
-        return [
-            'status' => (string)$mdl->enabled != '1' ? 'disabled' : ($running ? 'running' : 'stopped'),
-            'output' => $output,
-        ];
+        exec('/bin/pgrep -x unbound', $out, $rc);
+        $active = is_file('/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf');
+        if ((string)$mdl->enabled != '1') {
+            $status = 'disabled';
+        } elseif ($rc != 0) {
+            $status = 'stopped';
+        } else {
+            $status = $active ? 'running' : 'pending';
+        }
+        return ['status' => $status];
     }
 }

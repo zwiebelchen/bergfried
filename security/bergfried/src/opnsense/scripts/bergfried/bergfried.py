@@ -147,11 +147,6 @@ def apply(render=True):
     if render:
         configctl('template', 'reload', 'OPNsense/Bergfried')
     status, backend = compile_policy(POLICY_FILE, STATE_DIR)
-    if 'enforce' in status.get('changed', []):
-        encdns = load_policy(POLICY_FILE)['extensions'].get('BergfriedEncDns') or {}
-        if str(encdns.get('enabled', '0')) == '1':
-            configctl('template', 'reload', 'OPNsense/BergfriedEncDns')
-            configctl('bergfried_encdns', 'restart')
     configctl('filter', 'reload')
     if status['dns_changed']:
         configctl('unbound', 'dnsbl')

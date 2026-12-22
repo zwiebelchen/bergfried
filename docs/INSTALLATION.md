@@ -199,21 +199,23 @@ DNS-Server nutzt):
    Die Regeln stehen unter *Services ▸ Intrusion Detection ▸ Rules*
    (Regelsatz `bergfried.rules`), Treffer unter *Alerts*.
 
-Apps, die einen eigenen DNS-Server oder ECH nutzen, fängt die
+Apps, die einen eigenen DNS-Server nutzen, fängt die
 [DNS-Erzwingung](#dns-erzwingen) ab.
 
-## Verschlüsseltes DNS (DoT, DoH, DoQ)
+## Verschlüsseltes DNS (DoT, DoH)
 
-Voraussetzung: `os-bergfried-encdns` (installiert dnsdist mit), ein
-Server-Zertifikat für den Hostnamen der Firewall, z. B. über das ACME-Plugin.
+Voraussetzung: `os-bergfried-encdns` (keine weiteren Pakete, Unbound
+antwortet selbst), ein Server-Zertifikat für den Hostnamen der Firewall,
+z. B. über das ACME-Plugin.
 
-1. *Services ▸ Unbound DNS ▸ Encrypted DNS (DoT/DoH/DoQ)*: **Enable**,
+1. *Services ▸ Unbound DNS ▸ Encrypted DNS (DoT/DoH)*: **Enable**,
    Interfaces (z. B. LAN), Zertifikat wählen, Protokolle und Ports prüfen
-   (DoT 853/tcp, DoH 4443/tcp und /udp, DoQ 853/udp). **Apply**.
+   (DoT 853/tcp, DoH 4443/tcp). **Apply** – Unbound startet dabei neu. Startet
+   er mit den neuen Optionen nicht, werden sie zurückgenommen und die Seite
+   meldet den Fehler.
 2. Unten zeigt die Seite die Adressen für die Clients, z. B.
    - Android: *Einstellungen ▸ Netzwerk ▸ Privates DNS*: nur den Hostnamen
    - Browser/Windows 11: `https://<hostname>:4443/dns-query`
-   - DoQ-Clients: `quic://<hostname>`
 3. Test: `kdig +tls @<hostname> example.com` bzw.
    `dig +https=/dns-query -p 4443 @<hostname> example.com`.
 4. Im Dashboard erscheinen die Clients mit ihrer eigenen IP; Werbefilter und
@@ -222,13 +224,13 @@ Server-Zertifikat für den Hostnamen der Firewall, z. B. über das ACME-Plugin.
 ## DNS erzwingen
 
 Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
-`os-bergfried-webfilter`, für ECH `os-bergfried-encdns` (aktiviert).
+`os-bergfried-webfilter`.
 
 1. *Firewall ▸ Bergfried ▸ Policies*, Reiter *DNS enforcement*: **Enforce
    the own DNS**, Interfaces (z. B. LAN, Gäste), Ausnahmen (z. B. ein interner
    DNS-Server oder Domänencontroller, der selbst nach außen auflöst).
 2. Optionen prüfen (DNS umleiten, DoT sperren, DoH-Server sperren,
-   Canary-Domains; QUIC und ECH nur bei Bedarf), **Apply**.
+   Canary-Domains; QUIC nur bei Bedarf), **Apply**.
 3. Test vom Client: `nslookup example.com 8.8.8.8` antwortet trotzdem die
    Firewall (Werbe-Domains liefern `0.0.0.0`);
    `nslookup use-application-dns.net` → *Non-existent domain*.

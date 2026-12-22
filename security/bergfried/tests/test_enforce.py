@@ -53,11 +53,11 @@ def test_enforce(tmp_path):
     state = tmp_path / 'state'
     status = compile_policy(render(tmp_path, CONFIG), str(state))[0]
     assert status['enforce']['active']
-    assert status['enforce']['redirect_port'] == 5357
+    assert status['enforce']['redirect_port'] == 53
     assert 'enforce' in status['changed']
     rules = json.loads((state / 'enforce.json').read_text())
     assert rules['interfaces'] == ['lan', 'opt1'] and rules['redirect_dns'] and rules['block_dot']
-    assert rules['block_quic'] and rules['redirect_self'] and rules['redirect_port'] == 5357
+    assert rules['block_quic'] and not rules['redirect_self'] and rules['redirect_port'] == 53
     assert (state / 'enforce_exclude.txt').read_text().split() == ['10.10.0.1/32', '192.168.40.2/32']
     # canary domains answer NXDOMAIN (reject) for every client
     dns = json.loads((state / 'dns_policies.json').read_text())
@@ -68,11 +68,11 @@ def test_enforce(tmp_path):
     assert 'enforce' not in compile_policy(render(tmp_path, CONFIG), str(state))[0]['changed']
 
 
-def test_strip_needs_encdns(tmp_path):
+def test_strip_https_not_available(tmp_path):
     xml = CONFIG.replace('<BergfriedEncDns><enabled>1</enabled></BergfriedEncDns>', '')
     status = compile_policy(render(tmp_path, xml), str(tmp_path / 'state'))[0]
     assert status['enforce']['redirect_port'] == 53
-    assert any('os-bergfried-encdns' in x for x in status['enforce']['warnings'])
+    assert any('not available' in x for x in status['enforce']['warnings'])
 
 
 def test_bergfried_disabled(tmp_path):
@@ -115,7 +115,8 @@ echo json_encode(['tables' => $fw->tables, 'nat' => $fw->nat, 'filter' => $fw->f
     assert len(out['nat']) == 4
     nat = out['nat'][0]
     assert nat['from'] == '<bergfried_enf_excl>' and nat['from_not'] is True
-    assert nat['localport'] == '5357' and nat['to'] == 'any' and nat['to_port'] == '53' and nat['pass'] is True
+    assert nat['localport'] == '53' and nat['to'] == '(self)' and nat['to_not'] is True
+    assert nat['to_port'] == '53' and nat['pass'] is True
     assert {x['target'] for x in out['nat']} == {'127.0.0.1', '::1'}
     # DoT, DoH addresses, QUIC per interface
     assert len(out['filter']) == 6

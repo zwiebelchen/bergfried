@@ -1,7 +1,7 @@
 <menu>
     <Services>
         <Unbound VisibleName="Unbound DNS" cssClass="fa fa-tags fa-fw">
-            <EncryptedDns VisibleName="Encrypted DNS (DoT/DoH/DoQ)" order="75" url="/ui/bergfried/encdns"/>
+            <EncryptedDns VisibleName="Encrypted DNS (DoT/DoH)" order="75" url="/ui/bergfried/encdns"/>
         </Unbound>
     </Services>
 </menu>
