@@ -14,29 +14,38 @@ Dabei gelten drei Regeln:
 
 ```
                  GUI: Firewall ▸ Bergfried
-        ┌──────────────────────────────────────────┐
-        │ Policies   Objects   Settings     [Apply]│
-        └───────────────┬──────────────────────────┘
-                        │ config.xml  (//OPNsense/Bergfried)
+        ┌─────────────────────────────────────────────────────┐
+        │ Policies  Applications  Ad blocking  DNS enforcement │
+        │ Objects  Settings                          [Apply]  │
+        └───────────────┬─────────────────────────────────────┘
+                        │ config.xml  (//OPNsense/Bergfried, //OPNsense/Bergfried*)
                         ▼
             Template OPNsense/Bergfried/policy.json
                         │
                         ▼
-        ┌──────────── Compiler (bergfried.py) ────────────┐
-        │  Providers lösen Selektoren auf:                 │
-        │   custom:<uuid>   country:DE   service:m365 …    │
-        │  ⇒ Resolution = Netze + Domains                  │
-        │                                                  │
-        │  Backends übersetzen in die Engines:             │
-        │   pf       Tabellen + Filterregeln   (v0.1)      │
-        │   dns      Domains über DNSBL/Unbound (v0.4)     │
-        │   sni      TLS/QUIC-SNI über Suricata (v0.7)     │
-        └──────────────────────────────────────────────────┘
+        ┌──────────── Compiler (bergfried.py) ────────────────┐
+        │  Quellen: wer ist wo angemeldet?                     │
+        │   user:/group:  (os-bergfried-identity)              │
+        │  Providers lösen Selektoren auf:                     │
+        │   custom: country: category: ads: bypass: app: dpi:  │
+        │  ⇒ Resolution = Netze + Domains + Protokolle         │
+        │                                                      │
+        │  Backends übersetzen in die Engines:                 │
+        │   pf       Tabellen + Filterregeln                   │
+        │   dns      Domains über DNSBL/Unbound                │
+        │   sni      TLS/QUIC-Servernamen über Suricata        │
+        │   dpi      Protokolle über bergfried-dpid (Plugin)   │
+        │  dazu: DNS-Erzwingung (NAT/Sperren), Zeitpläne       │
+        └──────────────────────────────────────────────────────┘
                         │
                         ▼
       bergfried_firewall() registriert Regeln + Tabellen
       bei jedem Filter-Reload (pf bleibt die einzige
       Stelle, die durchsetzt)
+
+  daneben, eigene Seiten unter Firewall ▸ Bergfried:
+   Users (identity), Deep packet inspection, TLS inspection
+   (steuert os-squid), Services ▸ Unbound ▸ Encrypted DNS (dnsdist)
 ```
 
 ## Das Policy-Modell

@@ -20,15 +20,15 @@ Voraussetzung für beide Wege: OPNsense 26.7 und SSH-Zugang als root
 ## A – Direkt aus dem Git-Repo bauen
 
 ```sh
-# 1. git installieren (einmalig)
-pkg install -y git
+# 1. Werkzeuge installieren (einmalig; autoconf … gmake nur für os-bergfried-dpi)
+pkg install -y git autoconf automake libtool pkgconf gmake
 
 # 2. Repo holen
 git clone https://github.com/zwiebelchen/bergfried /root/bergfried
 cd /root/bergfried
 
 # 3. Bauen und installieren (holt einmalig opnsense/plugins + core nach work/)
-sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns
+sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns security/bergfried-dpi security/bergfried-tls security/bergfried-identity
 ```
 
 Danach die Seite im Browser neu laden; die Menüpunkte erscheinen unter
@@ -38,10 +38,10 @@ Danach die Seite im Browser neu laden; die Menüpunkte erscheinen unter
 
 ```sh
 cd /root/bergfried && git pull
-sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns
+sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns security/bergfried-dpi security/bergfried-tls security/bergfried-identity
 ```
 
-**Entfernen:** `pkg delete os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns`
+**Entfernen:** `pkg delete os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dpi os-bergfried-tls os-bergfried-identity`
 
 ---
 
@@ -122,14 +122,16 @@ pkg update -f
 pkg search -r bergfried os-
 ```
 
-Es sollten `os-bergfried` und `os-geoblock` erscheinen.
+Es sollten alle Bergfried-Pakete und `os-geoblock` erscheinen.
 
 **8. Installieren:** in der GUI *System ▸ Firmware ▸ Plugins* (eventuell
 einmal *Check for updates* klicken) – oder in der Shell:
 
 ```sh
-pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns
+pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dpi os-bergfried-tls os-bergfried-identity
 ```
+
+Nur `os-bergfried` ist Pflicht; die anderen Pakete nach Bedarf.
 
 **Aktualisieren:** Neue Versionen kommen über *System ▸ Firmware ▸ Updates*
 bzw. `pkg upgrade`.
@@ -142,8 +144,8 @@ bzw. `pkg upgrade`.
 
 1. *Firewall ▸ GeoBlock*: einschalten, **Apply**. Beim ersten Apply werden
    die Länderdaten geladen (einmalig, danach höchstens alle 24 Stunden).
-2. *Firewall ▸ Bergfried ▸ Settings*: **Enable Bergfried**.
-3. *Firewall ▸ Bergfried ▸ Policies* ▸ **+**:
+2. *Firewall ▸ Bergfried ▸ Policies*, Reiter *Settings*: **Enable Bergfried**.
+3. *Firewall ▸ Bergfried ▸ Policies*, Reiter *Policies* ▸ **+**:
    - Action: *Block*
    - Traffic: *Inbound (selection to local network)*
    - Interfaces: *WAN*
@@ -167,9 +169,9 @@ bzw. `pkg upgrade`.
 Voraussetzung: `os-bergfried-webfilter` ist installiert, und die Clients
 nutzen Unbound auf der OPNsense als DNS (direkt oder über einen Forwarder).
 
-1. *Firewall ▸ Bergfried ▸ Settings*: **Enable Bergfried**; falls ein
+1. *Firewall ▸ Bergfried ▸ Policies*, Reiter *Settings*: **Enable Bergfried**; falls ein
    AdGuard Home/Windows-DNS vor Unbound hängt, dessen IP bei *DNS forwarders*.
-2. *Firewall ▸ Bergfried ▸ Ad blocking*: **Block ads and trackers**, Stufe
+2. *Firewall ▸ Bergfried ▸ Policies*, Reiter *Ad blocking*: **Block ads and trackers**, Stufe
    *Normal*, bei Bedarf Extras (Pop-ups, Fake-Shops, Bedrohungen).
 3. **Apply**. Die Listen werden beim ersten Mal geladen (einige Sekunden),
    danach zeigt der Reiter die Zahl der blockierten Domains.
@@ -181,7 +183,7 @@ nutzen Unbound auf der OPNsense als DNS (direkt oder über einen Forwarder).
 
 Voraussetzung: `os-bergfried-appcontrol`, Clients nutzen Unbound als DNS.
 
-1. *Firewall ▸ Bergfried ▸ Applications*: Kacheln anklicken (rot = gesperrt),
+1. *Firewall ▸ Bergfried ▸ Policies*, Reiter *Applications*: Kacheln anklicken (rot = gesperrt),
    bei *Apply to* optional ein Netz oder Alias, z. B. nur das Kinder-WLAN.
 2. **Apply**.
 3. Test vom Client: `nslookup www.tiktok.com` → `0.0.0.0`, wenn TikTok
@@ -192,13 +194,13 @@ DNS-Server nutzt):
 
 1. *Services ▸ Intrusion Detection ▸ Administration*: **Enabled**, Modus
    **IPS (netmap)**, Interfaces: die internen (z. B. LAN). Apply.
-2. *Firewall ▸ Bergfried ▸ Settings*: **TLS/QUIC layer (Suricata)**. Apply.
+2. *Firewall ▸ Bergfried ▸ Policies*, Reiter *Settings*: **TLS/QUIC layer (Suricata)**. Apply.
 3. In der Policy-Liste zeigt die Spalte *Entries* jetzt `dns` und `sni`.
    Die Regeln stehen unter *Services ▸ Intrusion Detection ▸ Rules*
    (Regelsatz `bergfried.rules`), Treffer unter *Alerts*.
 
-Noch offen: Apps mit verschlüsseltem Client-Hello (ECH) – dafür kommt die
-QUIC/ECH/DoH-Kontrolle.
+Apps, die einen eigenen DNS-Server oder ECH nutzen, fängt die
+[DNS-Erzwingung](#dns-erzwingen) ab.
 
 ## Verschlüsseltes DNS (DoT, DoH, DoQ)
 
@@ -217,9 +219,86 @@ Server-Zertifikat für den Hostnamen der Firewall, z. B. über das ACME-Plugin.
 4. Im Dashboard erscheinen die Clients mit ihrer eigenen IP; Werbefilter und
    App-Sperren gelten auch für verschlüsseltes DNS.
 
+## DNS erzwingen
+
+Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
+`os-bergfried-webfilter`, für ECH `os-bergfried-encdns` (aktiviert).
+
+1. *Firewall ▸ Bergfried ▸ Policies*, Reiter *DNS enforcement*: **Enforce
+   the own DNS**, Interfaces (z. B. LAN, Gäste), Ausnahmen (z. B. ein interner
+   DNS-Server oder Domänencontroller, der selbst nach außen auflöst).
+2. Optionen prüfen (DNS umleiten, DoT sperren, DoH-Server sperren,
+   Canary-Domains; QUIC und ECH nur bei Bedarf), **Apply**.
+3. Test vom Client: `nslookup example.com 8.8.8.8` antwortet trotzdem die
+   Firewall (Werbe-Domains liefern `0.0.0.0`);
+   `nslookup use-application-dns.net` → *Non-existent domain*.
+4. Die erzeugten Regeln zeigen `pfctl -sn | grep -i bergfried` (Umleitung) und
+   `pfctl -sr | grep -i bergfried` (Sperren).
+
+## Deep Packet Inspection (nDPI)
+
+1. `os-bergfried-dpi` installieren.
+2. *Firewall ▸ Bergfried ▸ Deep packet inspection*: **Enable**, Modus
+   *LGPL only* (in Firmen) oder *Full* (privat), Sperrdauer. **Apply**.
+3. Policy anlegen, z. B. Block, Outbound, LAN, Selection
+   *Protocol (DPI): BitTorrent* oder *Protocol category (DPI): VPN*.
+   **Apply** – der Daemon startet nur, solange eine Policy DPI-Selektoren nutzt.
+4. Die Seite zeigt erkannte Protokolle pro Client und gesperrte Verbindungen;
+   „Unblock all addresses“ hebt alle Sperren auf.
+
+## TLS-Inspection
+
+1. `os-squid` und `os-bergfried-tls` installieren.
+2. *Services ▸ Squid Web Proxy*: Proxy aktivieren, LAN als Schnittstelle,
+   *Transparent HTTP proxy* und *SSL inspection* an, eine CA wählen bzw.
+   unter *System ▸ Trust ▸ Authorities* anlegen.
+3. *Firewall ▸ Bergfried ▸ TLS inspection*: Rechtshinweise lesen und
+   bestätigen, **Enable**, Interfaces, zum Testen unter *Inspected networks*
+   nur einen Test-Client eintragen. **Apply**. Die Seite meldet, was in Squid
+   noch fehlt.
+4. CA-Zertifikat herunterladen und auf dem Test-Client als vertrauenswürdige
+   Stammzertifizierungsstelle installieren (Anleitung auf der Seite).
+5. Test: Im Browser zeigt das Zertifikat einer normalen Seite die eigene CA
+   als Aussteller, eine Bank-Seite das Original-Zertifikat.
+
+## Benutzer und Gruppen (Active Directory)
+
+1. *System ▸ Access ▸ Servers*: einen LDAP-Server für das AD anlegen
+   (Lese-Konto genügt), mit *System ▸ Access ▸ Tester* prüfen.
+2. `os-bergfried-identity` installieren; *Firewall ▸ Bergfried ▸ Users*,
+   Reiter *Settings*: **Enable**, LDAP-Server wählen, Dienstkonten unter
+   *Ignore users* eintragen. **Apply**.
+3. API-Benutzer für den Agenten: *System ▸ Access ▸ Users* ▸ neuer Benutzer
+   (z. B. `bergfried-agent`), einziges Recht *Firewall: Bergfried: Users:
+   domain controller agent*, API-Key erzeugen.
+4. Reiter *Domain controller agent*: `bergfried-agent.ps1` herunterladen und
+   auf jedem Domänencontroller als Administrator ausführen, erst zum Testen:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File bergfried-agent.ps1 -Test
+   ```
+
+   dann installieren (HA: beide Knoten angeben):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File bergfried-agent.ps1 -Install -Firewall https://firewall.example.com -ApiKey KEY -ApiSecret SECRET
+   ```
+
+5. Nach der nächsten Anmeldung eines Benutzers erscheint er unter *Logged on
+   users*. In einer Policy unter *Users and groups* z. B. `group:Marketing`
+   eintragen, **Apply**.
+
+Log des Agenten: `C:\ProgramData\Bergfried\agent.log`.
+
+## Zeitpläne
+
+*Firewall ▸ Schedules*: Zeitplan anlegen (z. B. Mo–Fr 8–17 Uhr), dann in der
+Policy unter *Schedule* auswählen. Außerhalb der Zeiten zeigt die Policy-Liste
+ein Uhr-Symbol; umgeschaltet wird spätestens nach 15 Minuten.
+
 ## Webfilter-Kategorien
 
-*Policies* ▸ **+**: Action *Block*, Traffic *Outbound*, Interfaces *LAN*,
+Reiter *Policies* ▸ **+**: Action *Block*, Traffic *Outbound*, Interfaces *LAN*,
 Local network z. B. `lan` oder ein Alias, Selection z. B.
 *Category: Gambling/Casino games*. Kategorien und Werbelisten lassen sich in
 einer Policy kombinieren.
