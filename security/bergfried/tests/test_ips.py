@@ -4,6 +4,7 @@ real archive of Emerging Threats Open) and Suricata the complete result is
 loaded, else a small archive in the same format.
 """
 import io
+import ipaddress
 import json
 import os
 import re
@@ -215,8 +216,13 @@ def logons(env, monkeypatch):
     return go, tmp_path, pushed
 
 
+def plain(address):
+    """ the IPv4 address in the first four bytes, see ips.stored() """
+    return str(ipaddress.IPv4Address(ipaddress.IPv6Address(address).packed[:4]))
+
+
 def members(tmp_path):
-    return {x.name: x.read_text().split() for x in tmp_path.glob('ips-*.lst')}
+    return {x.name: [plain(y) for y in x.read_text().split()] for x in tmp_path.glob('ips-*.lst')}
 
 
 def test_users(logons, monkeypatch):
@@ -244,7 +250,7 @@ def test_users(logons, monkeypatch):
     _, status, after = go(['192.168.40.8'])
     assert not status['sni_changed'] and after == rules
     name = [k for k in sets if k != 'ips-taken.lst'][0][4:-4]
-    assert set(pushed[0]) == {('dataset-add', 'taken', '192.168.40.8'), ('dataset-add', name, '192.168.40.8'),
+    assert {(x, y, plain(z)) for x, y, z in pushed[0]} == {('dataset-add', 'taken', '192.168.40.8'), ('dataset-add', name, '192.168.40.8'),
                               ('dataset-remove', 'taken', '192.168.40.7'), ('dataset-remove', 'taken', '192.168.40.99'),
                               ('dataset-remove', name, '192.168.40.7')}
     # Suricata does not answer: reload
@@ -405,9 +411,9 @@ def test_logons_reach_the_running_suricata(tmp_path):
         changes = ips.write_sets({'x': ['192.168.40.8', '2001:db8::1']}, str(tmp_path))
         assert ips.push(changes, path)
         assert ips.push(changes, path)          # twice does no harm
-        assert ips.push([('dataset-lookup', 'x', '192.168.40.8')], path)
-        assert not ips.push([('dataset-add', 'unknown', '192.168.40.8')], path)
+        assert ips.push([('dataset-lookup', 'x', ips.stored('192.168.40.8'))], path)
+        assert not ips.push([('dataset-add', 'unknown', ips.stored('192.168.40.8'))], path)
     finally:
         process.kill()
         process.wait()
-    assert not ips.push([('dataset-add', 'x', '192.168.40.8')], path)
+    assert not ips.push([('dataset-add', 'x', ips.stored('192.168.40.8'))], path)

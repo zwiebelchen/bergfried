@@ -426,8 +426,9 @@ def plan(policies, resolver, members_of=None):
 
 def stored(address):
     """
-    The command socket only takes IPv6 notation for sets with both versions.
-    Suricata keeps an IPv4 address in the first four bytes, so that is sent.
+    A set with both versions holds an IPv4 address in the first four bytes.
+    Written like that in IPv6 notation, every version of Suricata takes it, in
+    files (8.0 refuses plain IPv4 and does not start) and at the socket (7.0).
     """
     address = ipaddress.ip_address(address)
     if address.version == 6:
@@ -437,7 +438,7 @@ def stored(address):
 
 def push(changes, path=None):
     """
-    :param changes: [('dataset-add' or 'dataset-remove', dataset, address)]
+    :param changes: [('dataset-add' or 'dataset-remove', dataset, address as from stored())]
     :return: True when Suricata took all of them
     """
     def answer(sock):
@@ -461,7 +462,7 @@ def push(changes, path=None):
                 return False
             for command, name, address in changes:
                 sock.sendall(json.dumps({'command': command, 'arguments': {
-                    'setname': set_name(name), 'settype': 'ip', 'datavalue': stored(address)}}).encode() + b'\n')
+                    'setname': set_name(name), 'settype': 'ip', 'datavalue': address}}).encode() + b'\n')
                 reply = answer(sock)
                 # gone already is as good as removed, an unknown set is not
                 if reply.get('return') != 'OK' and (command == 'dataset-add' or 'not found' in str(reply.get('message'))):
@@ -476,6 +477,7 @@ def write_sets(sets, sets_dir):
     changes = []
     for name, addresses in sorted(sets.items()):
         filename = os.path.join(sets_dir, 'ips-%s.lst' % name)
+        addresses = [stored(x) for x in addresses]
         content = ''.join('%s\n' % x for x in addresses)
         before = None
         try:

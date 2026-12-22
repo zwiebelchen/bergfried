@@ -347,8 +347,9 @@ Benutzer: Die Regeln einer Policy mit Benutzern enden mit `ip.src` bzw. `ip.dst`
 `/usr/local/etc/suricata/bergfried/ips-*.lst`. Eine Anmeldung ändert Datei und
 laufendes Suricata (`dataset-add`/`dataset-remove` über
 `/var/run/bergfried-suricata.socket`, eingeschaltet in `conf.d/bergfried.yaml`);
-antwortet der Socket nicht, folgt `ids reload`. IPv4-Adressen nimmt der Socket nur in
-der internen Schreibweise (vier Byte am Anfang einer IPv6-Adresse).
+antwortet der Socket nicht, folgt `ids reload`. IPv4-Adressen stehen dort in der
+internen Schreibweise von Suricata (vier Byte am Anfang einer IPv6-Adresse,
+`192.168.1.7` → `c0a8:107::`); nur die nehmen Suricata 7 und 8 überall an.
 `conf.d/bergfried.yaml` wird nie gelöscht, weil `suricata.yaml` sie einbindet.
 
 ## SafeSearch (lib/safesearch.py)
