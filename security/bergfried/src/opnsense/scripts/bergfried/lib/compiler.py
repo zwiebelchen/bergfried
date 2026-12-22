@@ -44,6 +44,7 @@ from .providers import Resolution, load_providers
 from .backends.pf import PfBackend
 from .backends.dns import DnsBackend, NetworkResolver
 from .backends.sni import SniBackend
+from .learn import prepare as prepare_learning
 from .enforce import compile_enforce
 from .schedule import is_active
 from .sources import load_sources
@@ -188,7 +189,10 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
     resolver = dns_resolver or NetworkResolver(policy.get('interfaces'))
     user_status = apply_sources(policy, resolutions, warnings, resolver, state_dir)
     backend = PfBackend(state_dir)
-    pf_status = backend.compile(policy, resolutions)
+    learned, learn_notes = prepare_learning(policy, resolutions, state_dir)
+    for uuid, notes in learn_notes.items():
+        warnings[uuid].extend(notes)
+    pf_status = backend.compile(policy, resolutions, learned)
     dns_status, dns_changed = DnsBackend(state_dir, resolver).compile(policy, resolutions)
     sni_status, sni_changed = SniBackend().compile(policy, resolutions, resolver)
     extra_status = {}
@@ -214,7 +218,7 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
         dns_item = dns_status.get(uuid, {'entries': 0, 'warnings': []})
         sni_item = sni_status.get(uuid, {'entries': 0, 'warnings': []})
         layers = []
-        if pf_item['entries']:
+        if pf_item['entries'] or uuid in learned:
             layers.append('pf')
         if dns_item['entries']:
             layers.append('dns')

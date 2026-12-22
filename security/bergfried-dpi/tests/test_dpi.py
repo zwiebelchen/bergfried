@@ -107,8 +107,7 @@ def test_dpi_policy(dpi):
     assert block['layers'] == ['dpi']
     assert any('dpi:doesnotexist: unknown selector' in w for w in block['warnings'])
     passing = status['policies']['eeeeeeee-0000-0000-0000-000000000002']
-    assert passing['layers'] == []
-    assert any('only blocks' in w for w in passing['warnings'])
+    assert passing['layers'] == ['dpi']     # observed, not blocked
     tls = status['policies']['eeeeeeee-0000-0000-0000-000000000003']
     assert any('full nDPI mode' in w for w in tls['warnings'])
     assert status['changed'] == ['dpi']
@@ -119,6 +118,7 @@ def test_dpi_policy(dpi):
     assert 'exclude 192.168.40.0/24' in conf
     rules = [x.split() for x in conf if x.startswith('rule ')]
     assert len(rules) == 2
+    assert [x.split()[3] for x in conf if x.startswith('watch ')] == ['ssh']
     assert rules[0][2] == '192.168.40.0/24' and rules[0][3] == 'bittorrent,cat:vpn'
     assert rules[1][2] == 'any' and rules[1][3] == 'tls'
     assert (dpi / 'rc.conf.d').read_text() == 'bergfried_dpid_enable="YES"\n'
@@ -129,12 +129,24 @@ def test_dpi_policy(dpi):
     assert len(first['table']) <= 31
     assert first['rule']['from'] == 'lan' and first['rule']['to'] == '<%s>' % first['table']
     assert first['rule']['type'] == 'block' and first['rule']['interface'] == 'lan'
-    assert compiled['rules'][1]['rule']['type'] == 'reject'
-    assert compiled['rules'][1]['rule']['from'] == ''
+    assert compiled['rules'][1]['rule'] is None
+    assert compiled['rules'][2]['rule']['type'] == 'reject'
+    assert compiled['rules'][2]['rule']['from'] == ''
 
     # unchanged configuration: nothing to restart
     status = compile_xml(dpi, POLICY)
     assert status['changed'] == []
+
+
+def test_steering(dpi):
+    xml = POLICY.replace('<selectors>dpi:ssh</selectors>',
+                         '<selectors>dpi:ssh</selectors><gateway>WAN2</gateway><shaper_down>pipe-1</shaper_down>')
+    compile_xml(dpi, xml)
+    kinds = [x.split()[0] for x in (dpi / 'dpid.conf').read_text().splitlines() if 'ssh' in x]
+    assert kinds == ['steer-log']
+    rule = json.loads((dpi / 'state' / 'dpi_rules.json').read_text())['rules'][1]['rule']
+    assert rule['type'] == 'pass' and rule['gateway'] == 'WAN2' and rule['statetype'] == 'keep'
+    assert rule['shaper1'] == rule['shaper2'] == 'pipe-1'
 
 
 def test_dpi_disabled(dpi):
@@ -172,7 +184,7 @@ def test_daemon_protocol_list_matches_catalog():
         assert data['license'] == mode
         names = set(x['name'].lower() for x in data['protocols'])
         catalog = json.load(open(os.path.join(DATA, 'catalog', 'dpi.json')))['items']
-        missing = set(catalog) - names
+        missing = set(catalog) - names - {'unknown'}
         assert not missing, 'catalog out of date, run tools/gen_dpi_catalog.py: %s' % sorted(missing)[:10]
 
 
@@ -215,3 +227,39 @@ def test_daemon_license_modes(tmp_path):
     assert not [x for x in lgpl if ' -T add ' in x]
     assert any('guessed' in x for x in lgpl if x.startswith('FLOW'))
     assert [x for x in full if ' -T add ' in x]
+
+
+@pytest.mark.skipif(not HAVE_DAEMON or not os.path.isdir(PCAPS), reason='bergfried-dpid or nDPI test captures missing')
+def test_daemon_watch_and_steer(tmp_path):
+    base = ['license lgpl', 'exclude 192.168.0.0/16', 'exclude 10.0.0.0/8']
+    out = run_pcap(tmp_path, 'wireguard.pcap', base + ['watch bergfried_dpi_0123456789abcdef any wireguard'])
+    assert any('wireguard' in x for x in out) and not any('pfctl' in x for x in out)
+    out = run_pcap(tmp_path, 'wireguard.pcap', base + ['steer bergfried_dpi_0123456789abcdef any wireguard'])
+    assert any(' -T add 139.162.192.157' in x for x in out) and not any(' -k ' in x for x in out)
+    # first match wins: observed traffic is not blocked by a later policy
+    out = run_pcap(tmp_path, 'wireguard.pcap', base + ['watch bergfried_dpi_0123456789abcdef any wireguard',
+                                                       'rule bergfried_dpi_fedcba9876543210 any wireguard'])
+    assert not any('pfctl' in x for x in out)
+
+
+@pytest.mark.skipif(not HAVE_DAEMON or not os.path.isdir(PCAPS), reason='bergfried-dpid or nDPI test captures missing')
+def test_daemon_unknown(tmp_path):
+    rule = 'rule bergfried_dpi_0123456789abcdef any unknown'
+    # recognised traffic is never "unknown"
+    assert not [x for x in run_pcap(tmp_path, 'wireguard.pcap', ['license lgpl', rule]) if 'pfctl' in x]
+    # TCP packets with random content on an unusual port
+    import random
+    import struct
+    rnd = random.Random(1)
+    data = struct.pack('<IHHiIII', 0xa1b2c3d4, 2, 4, 0, 0, 65535, 101)
+    for i in range(40):
+        out = i % 2 == 0
+        src, dst = (bytes([192, 168, 1, 5]), bytes([203, 0, 113, 9]))[::1 if out else -1]
+        ports = (40000, 47811) if out else (47811, 40000)
+        payload = bytes(rnd.randrange(1, 255) for _ in range(300))
+        tcp = struct.pack('>HHIIBBHHH', *ports, 1000 + 300 * (i // 2), 5000, 0x50, 0x18, 1000, 0, 0) + payload
+        ip = struct.pack('>BBHHHBBH4s4s', 0x45, 0, 20 + len(tcp), i, 0, 64, 6, 0, src, dst) + tcp
+        data += struct.pack('<IIII', 1700000000 + i, 0, len(ip), len(ip)) + ip
+    (tmp_path / 'random.pcap').write_bytes(data)
+    lines = run_pcap(tmp_path, str(tmp_path / 'random.pcap'), ['license lgpl', rule, 'exclude 192.168.0.0/16'])
+    assert [x for x in lines if ' -T add 203.0.113.9' in x], lines

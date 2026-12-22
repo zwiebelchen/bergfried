@@ -38,6 +38,8 @@ import json
 import os
 import subprocess
 
+from ..config import steering
+
 RULE_PRIORITY = 150000   # after system rules, before floating (200000) and interface (400000) rules
 PFCTL = '/sbin/pfctl'
 
@@ -73,10 +75,12 @@ class PfBackend:
         self.rules_file = os.path.join(state_dir, 'pf_rules.json')
         self.exclude_file = os.path.join(state_dir, 'exclude.txt')
 
-    def compile(self, policy, resolutions):
+    def compile(self, policy, resolutions, learned=None):
         """
         :param policy: normalised policy (lib.config)
         :param resolutions: {policy uuid: Resolution}
+        :param learned: {policy uuid: addresses learned from DNS} (lib.learn), these policies
+                        get a rule even without addresses, the table fills later
         :return: {policy uuid: {'entries': int, 'warnings': []}}
         """
         os.makedirs(self.table_dir, exist_ok=True)
@@ -84,22 +88,27 @@ class PfBackend:
         rules = []
         tables = {}
         source_tables = {}
+        statics = {}        # what the policy itself holds, without learned addresses
         for item in policy['policies']:
             if not item['enabled'] or item['uuid'] not in resolutions:
                 continue
             resolution = resolutions[item['uuid']]
             table = table_name(item)
-            networks = sorted(resolution.networks)
+            learning = item['uuid'] in (learned or {})
+            static = resolution.networks | (resolution.steer if learning else set())
+            networks = sorted(static | (learned[item['uuid']] if learning else set()))
             if item['ipprotocol'] == 'inet':
                 networks = [x for x in networks if ':' not in x]
             elif item['ipprotocol'] == 'inet6':
                 networks = [x for x in networks if ':' in x]
             status[item['uuid']] = {'entries': len(networks), 'warnings': []}
-            if not networks:
+            if not networks and not learning:
                 # nothing for pf (e.g. domain only policies), no empty table and rule
                 status[item['uuid']]['warnings'].append('no addresses to enforce with pf')
                 continue
             tables[table] = networks
+            if learning:
+                statics[table] = sorted(static)
             local = item['network'] if item['network'] != 'any' else ''
             if item.get('source_table'):
                 # users and groups: the addresses of their logon sessions
@@ -112,7 +121,9 @@ class PfBackend:
                 'table': table,
                 'file': os.path.join(self.table_dir, '%s.txt' % table),
                 'pf_file': os.path.join(self.table_dir, '%s.pf' % table),
-                'rule': {
+                'learning': learning,
+                'static_file': os.path.join(self.table_dir, '%s.static' % table) if learning else None,
+                'rule': dict({
                     'type': item['action'],
                     'interface': ','.join(item['interfaces']),
                     'ipprotocol': item['ipprotocol'],
@@ -124,14 +135,16 @@ class PfBackend:
                     'statetype': 'keep' if item['action'] == 'pass' else None,
                     'descr': descr[:250],
                     '#ref': 'ui/bergfried/#policies'
-                }
+                }, **steering(item))
             })
         for table, networks in list(tables.items()) + list(source_tables.items()):
             _write_atomic(os.path.join(self.table_dir, '%s.txt' % table), ''.join('%s\n' % x for x in networks))
+        for table, networks in statics.items():
+            _write_atomic(os.path.join(self.table_dir, '%s.static' % table), ''.join('%s\n' % x for x in networks))
         # remove tables of deleted policies
         for filename in os.listdir(self.table_dir):
             name, ext = os.path.splitext(filename)
-            if ext in ('.txt', '.pf') and name not in tables and name not in source_tables:
+            if ext == '.static' and name not in statics or ext in ('.txt', '.pf') and name not in tables and name not in source_tables:
                 os.unlink(os.path.join(self.table_dir, filename))
         for rule in rules:
             rule['rule'] = {k: v for k, v in rule['rule'].items() if v is not None}
@@ -145,19 +158,38 @@ class PfBackend:
         }, indent=2))
         return status
 
-    def apply_tables(self):
+    def update_learned(self, uuids, learned):
+        """ addresses learned since the last compilation: extend the tables of these policies, live """
+        try:
+            with open(self.rules_file) as handle:
+                compiled = json.load(handle)
+        except (FileNotFoundError, ValueError):
+            return
+        for rule in compiled.get('rules', []):
+            if rule['uuid'] not in uuids or not rule.get('learning'):
+                continue
+            version = {'inet': 4, 'inet6': 6}.get(rule['rule'].get('ipprotocol'))
+            addresses = [x for x in learned.get(rule['uuid'], {}) if version is None or (6 if ':' in x else 4) == version]
+            with open(rule['static_file']) as handle:
+                static = [x.strip() for x in handle if x.strip()]
+            _write_atomic(rule['file'], ''.join('%s\n' % x for x in sorted(set(static) | set(addresses))))
+        self.apply_tables(uuids)
+
+    def apply_tables(self, uuids=None):
         """ replace live table contents without a full filter reload (data refresh) """
         try:
             with open(self.rules_file) as handle:
                 compiled = json.load(handle)
         except (FileNotFoundError, ValueError):
             return
-        for item in compiled.get('source_tables', []):
+        for item in compiled.get('source_tables', []) if uuids is None else []:
             subprocess.run(
                 [PFCTL, '-t', item['table'], '-T', 'replace', '-f', item['file']],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
             )
         for rule in compiled.get('rules', []):
+            if uuids is not None and rule['uuid'] not in uuids:
+                continue
             merge_table(rule['file'], self.exclude_file, rule['pf_file'], compiled.get('protect_local', True))
             subprocess.run(
                 [PFCTL, '-t', rule['table'], '-T', 'replace', '-f', rule['pf_file']],

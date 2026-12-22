@@ -1,0 +1,3 @@
+*.sharepoint.com
+*.sharepointonline.com
+*.svc.ms

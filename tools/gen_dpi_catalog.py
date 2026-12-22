@@ -56,6 +56,8 @@ def main(daemon):
         cat = item['category'].lower()
         if KEY.match(cat) and cat not in SKIP:
             categories[cat] = item['category'].replace('_', ' ')
+    # traffic that nDPI can not name, see classified() in bergfried-dpid.c
+    protocols['unknown'] = 'Unknown (not recognised)'
     os.makedirs(OUT, exist_ok=True)
     for name, label, items in (('dpi', 'Protocol (DPI)', protocols), ('dpicat', 'Protocol category (DPI)', categories)):
         with open(os.path.join(OUT, '%s.json' % name), 'w') as handle:

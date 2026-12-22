@@ -38,6 +38,8 @@ import json
 import os
 import subprocess
 
+from ..config import steering
+
 EXTRA = True
 CONF_FILE = '/usr/local/etc/bergfried/dpid.conf'
 RC_CONF = '/etc/rc.conf.d/bergfried_dpid'
@@ -114,11 +116,10 @@ class Backend:
                 status[item['uuid']] = {'entries': 0, 'warnings': [
                     'deep packet inspection is disabled (Firewall: Bergfried: Deep packet inspection)']}
                 continue
-            if item['action'] == 'pass':
-                status[item['uuid']] = {'entries': 0, 'warnings': [
-                    'deep packet inspection only blocks, protocol selectors are ignored in pass policies']}
-                continue
             notes = []
+            # pass: nothing is blocked, the protocol is reported (log) and its
+            # next connections take the gateway or shaper of the policy
+            watch = item['action'] == 'pass'
             local = resolver.resolve(item['network'])
             if local is None:
                 status[item['uuid']] = {'entries': 0, 'warnings': [
@@ -137,14 +138,22 @@ class Backend:
                 else:
                     notes.append('DPI layer: interface %s unknown' % ifname)
             table = table_name(item)
-            lines.append('rule %s %s %s' % (table, ','.join(local) if local else 'any', ','.join(protocols)))
+            kind = 'rule'
+            if watch:
+                kind = 'watch' if not steering(item) else 'steer-log' if item['log'] else 'steer'
+            lines.append('%s %s %s %s' % (kind, table, ','.join(local) if local else 'any', ','.join(protocols)))
             remote = '<%s>' % table
             local_pf = item['network'] if item['network'] != 'any' else ''
             descr = 'Bergfried DPI: %s' % (item['description'] or 'policy %d' % item['sequence'])
+            if watch and not steering(item):
+                # observe only: events, no table and no pf rule
+                rules.append({'uuid': item['uuid'], 'table': table, 'rule': None})
+                status[item['uuid']] = {'entries': len(protocols), 'warnings': notes}
+                continue
             rules.append({
                 'uuid': item['uuid'],
                 'table': table,
-                'rule': {
+                'rule': dict({
                     'type': item['action'],
                     'interface': ','.join(item['interfaces']),
                     'ipprotocol': item['ipprotocol'],
@@ -155,7 +164,7 @@ class Backend:
                     'to': remote if item['traffic'] == 'outbound' else local_pf,
                     'descr': descr[:250],
                     '#ref': 'ui/bergfried/#policies'
-                }
+                }, **dict(steering(item), **({'statetype': 'keep'} if watch else {})))
             })
             status[item['uuid']] = {'entries': len(protocols), 'warnings': notes}
 

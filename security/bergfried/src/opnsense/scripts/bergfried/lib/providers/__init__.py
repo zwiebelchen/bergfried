@@ -43,6 +43,8 @@ class Resolution:
     def __init__(self, networks=None, domains=None, warnings=None, domain_files=None, protocols=None):
         self.networks = set()
         self.domains = set()
+        # networks shared with other services: for gateway and bandwidth, never to block
+        self.steer = set()
         # protocols and categories recognised by deep packet inspection (nDPI), "bittorrent", "cat:vpn"
         self.protocols = set(x.lower() for x in protocols or [])
         self.warnings = list(warnings or [])
@@ -67,6 +69,7 @@ class Resolution:
 
     def update(self, other):
         self.networks.update(other.networks)
+        self.steer.update(other.steer)
         self.domains.update(other.domains)
         self.protocols.update(other.protocols)
         self.warnings.extend(x for x in other.warnings if x not in self.warnings)

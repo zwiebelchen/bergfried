@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.8.2</version>
+    <version>0.9.0</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -271,6 +271,52 @@
                     <MaskPerItem>Y</MaskPerItem>
                     <ValidationMessage>Enter users as user:name and groups as group:name.</ValidationMessage>
                 </users>
+                <gateway type="JsonKeyValueStoreField">
+                    <ConfigdPopulateAct>interface gateways list -g</ConfigdPopulateAct>
+                    <ValidationMessage>Select a gateway or gateway group from the list.</ValidationMessage>
+                </gateway>
+                <shaper_up type="ModelRelationField">
+                    <Model>
+                        <pipes>
+                            <source>OPNsense.TrafficShaper.TrafficShaper</source>
+                            <items>pipes.pipe</items>
+                            <display>description</display>
+                            <filters>
+                                <description>/(.){1,255}/</description>
+                            </filters>
+                        </pipes>
+                        <queues>
+                            <source>OPNsense.TrafficShaper.TrafficShaper</source>
+                            <items>queues.queue</items>
+                            <display>description</display>
+                            <filters>
+                                <description>/(.){1,255}/</description>
+                            </filters>
+                        </queues>
+                    </Model>
+                    <ValidationMessage>Related pipe or queue not found.</ValidationMessage>
+                </shaper_up>
+                <shaper_down type="ModelRelationField">
+                    <Model>
+                        <pipes>
+                            <source>OPNsense.TrafficShaper.TrafficShaper</source>
+                            <items>pipes.pipe</items>
+                            <display>description</display>
+                            <filters>
+                                <description>/(.){1,255}/</description>
+                            </filters>
+                        </pipes>
+                        <queues>
+                            <source>OPNsense.TrafficShaper.TrafficShaper</source>
+                            <items>queues.queue</items>
+                            <display>description</display>
+                            <filters>
+                                <description>/(.){1,255}/</description>
+                            </filters>
+                        </queues>
+                    </Model>
+                    <ValidationMessage>Related pipe or queue not found.</ValidationMessage>
+                </shaper_down>
                 <origin type="OptionField">
                     <OptionValues>
                         <adblock>Ad blocking</adblock>

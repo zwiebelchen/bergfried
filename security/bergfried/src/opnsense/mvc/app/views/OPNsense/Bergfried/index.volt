@@ -43,7 +43,15 @@
                             'pass': 'fa-play text-success'
                         };
                         const icon = icons[String(row.action ?? '').toLowerCase()] ?? 'fa-question';
-                        return '<i class="fa fa-fw ' + icon + '"></i> ' + row.action;
+                        const esc = s => $('<div/>').text(s ?? '').html();
+                        let html = '<i class="fa fa-fw ' + icon + '"></i> ' + esc(row.action);
+                        if (row.gateway) {
+                            html += '<br/><i class="fa fa-fw fa-random"></i> ' + esc(row.gateway);
+                        }
+                        if (row.shaper_up || row.shaper_down) {
+                            html += '<br/><i class="fa fa-fw fa-tachometer"></i> ' + esc(row.shaper_down || row.shaper_up);
+                        }
+                        return html;
                     },
                     source: function (column, row) {
                         const esc = s => $('<div/>').text(s ?? '').html();
@@ -95,7 +103,8 @@
         const appIcons = {
             'Social media': 'fa-users', 'Messaging': 'fa-comments', 'Streaming': 'fa-film', 'Music': 'fa-music',
             'Gaming': 'fa-gamepad', 'AI': 'fa-magic', 'File sharing': 'fa-cloud', 'Conferencing': 'fa-video-camera',
-            'Remote access': 'fa-desktop', 'VPN and anonymizers': 'fa-user-secret', 'Shopping': 'fa-shopping-cart'
+            'Remote access': 'fa-desktop', 'VPN and anonymizers': 'fa-user-secret', 'Shopping': 'fa-shopping-cart',
+            'Office and collaboration': 'fa-briefcase', 'Development': 'fa-code', 'Finance': 'fa-money'
         };
         let appsInstalled = false;
         let appsChanged = false;

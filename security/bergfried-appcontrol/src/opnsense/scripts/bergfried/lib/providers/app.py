@@ -63,7 +63,7 @@ class Provider(BaseProvider):
                 networks = [x.split('#')[0].strip() for x in handle if x.split('#')[0].strip()]
         except OSError:
             pass
-        return Resolution(networks=networks, domain_files=[{
+        result = Resolution(networks=networks, domain_files=[{
             'path': path,
             'wildcard': False,        # per line: "*.example.com" includes subdomains
             'count': count,
@@ -71,3 +71,10 @@ class Provider(BaseProvider):
             'version': int(os.path.getmtime(path)),
             'sni': True,              # small enough for the TLS/QUIC layer
         }])
+        try:
+            # networks shared with other services, only for gateway and bandwidth
+            with open(os.path.join(self.data_dir, 'apps', '%s.steer' % key)) as handle:
+                result.steer.update(x.strip() for x in handle if x.strip() and not x.startswith('#'))
+        except OSError:
+            pass
+        return result

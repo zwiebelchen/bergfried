@@ -29,6 +29,8 @@
 namespace OPNsense\Bergfried;
 
 use OPNsense\Base\BaseModel;
+use OPNsense\Base\Messages\Message;
+use OPNsense\TrafficShaper\TrafficShaper;
 
 /**
  * Bergfried policy model: custom objects and policies, enforced by the
@@ -36,4 +38,34 @@ use OPNsense\Base\BaseModel;
  */
 class Bergfried extends BaseModel
 {
+    public function performValidation($validateFullModel = false)
+    {
+        $messages = parent::performValidation($validateFullModel);
+        $targets = null;
+        foreach ($this->policies->policy->iterateItems() as $policy) {
+            if (!$validateFullModel && !$policy->isFieldChanged()) {
+                continue;
+            }
+            foreach (['gateway', 'shaper_up', 'shaper_down'] as $name) {
+                if ((string)$policy->$name !== '' && ((string)$policy->action != 'pass' || (string)$policy->traffic != 'outbound')) {
+                    $messages->appendMessage(new Message(
+                        gettext('Gateway and bandwidth need the action pass and outbound traffic.'),
+                        $policy->$name->__reference
+                    ));
+                }
+            }
+            $up = (string)$policy->shaper_up;
+            $down = (string)$policy->shaper_down;
+            if ($up !== '' && $down !== '') {
+                $targets = $targets ?? (new TrafficShaper())->fetchAllTargets();
+                if (($targets[$up]['type'] ?? '') !== ($targets[$down]['type'] ?? '')) {
+                    $messages->appendMessage(new Message(
+                        gettext('Select two pipes or two queues, pf can not combine them.'),
+                        $policy->shaper_down->__reference
+                    ));
+                }
+            }
+        }
+        return $messages;
+    }
 }

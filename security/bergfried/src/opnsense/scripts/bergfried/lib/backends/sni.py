@@ -47,10 +47,14 @@ import glob
 import hashlib
 import os
 
+from .dns import MAX_EXCEPTIONS
+from ..learn import names_of
+
 RULES_FILE = '/usr/local/etc/suricata/rules/bergfried.rules'
 DATASET_DIR = '/usr/local/etc/suricata/bergfried'
 SID_BASE = 3000000000
 SID_RANGE = 90000000
+
 MAX_RULES = 40000
 # up to this many names per policy: one rule per name, above: datasets
 DATASET_THRESHOLD = 200
@@ -139,6 +143,7 @@ class SniBackend:
                 if item['enabled'] and item['action'] == 'pass' and item['traffic'] == 'outbound' \
                         and item['uuid'] in resolutions:
                     allowed.update(resolutions[item['uuid']].domains)
+                    allowed.update(names_of(resolutions[item['uuid']], MAX_EXCEPTIONS)[0])
             for entry in sorted(x for x in allowed if _valid(x)):
                 for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
                     rules.append('pass %s any any -> any any (msg:"Bergfried: allowed %s"; %s %s '

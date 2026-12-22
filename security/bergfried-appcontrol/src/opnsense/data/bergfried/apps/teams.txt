@@ -1,0 +1,5 @@
+*.lync.com
+*.skype.com
+*.teams.cloud.microsoft
+*.teams.live.com
+*.teams.microsoft.com

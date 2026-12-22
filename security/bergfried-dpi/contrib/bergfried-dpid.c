@@ -39,6 +39,8 @@
  *   rule <table> <source nets|any> <protocol,protocol,cat:category,...>
  *   exclude <net>        own networks and gateways, never added to a table
  *   expire <seconds>     remove blocked addresses after this time (default 3600)
+ *   watch, steer, steer-log   like rule, for policies that do not block: report
+ *                        the protocol, fill the table (gateway, shaper) or both
  *   events <file>        append one JSON line per block (Bergfried event log)
  *
  * Usage:
@@ -80,6 +82,8 @@
 #define FLOW_IDLE_SECS 120
 #define MAX_DETECT_PACKETS 32
 #define RECENT_SIZE 4096
+#define WATCH_ONLY 1	/* report the protocol */
+#define WATCH_STEER 2	/* put the address into the table (gateway, shaper) */
 #define RECENT_SECS 60
 #define PFCTL "/sbin/pfctl"
 
@@ -96,6 +100,8 @@ struct rule {
 	int num_nets;
 	char protos[MAX_PROTOS][48];
 	int num_protos;
+	int watch;	/* pass policy: never block, see classified() */
+	int log;
 	uint64_t hits;
 };
 
@@ -249,12 +255,18 @@ load_config(const char *filename)
 			snprintf(events_file, sizeof(events_file), "%s", argv[1]);
 		} else if (argc == 2 && strcmp(argv[0], "stats") == 0) {
 			snprintf(stats_file, sizeof(stats_file), "%s", argv[1]);
-		} else if (argc == 4 && strcmp(argv[0], "rule") == 0 && num_rules < MAX_RULES) {
+		} else if (argc == 4 && (strcmp(argv[0], "rule") == 0 || strcmp(argv[0], "watch") == 0 ||
+		    strcmp(argv[0], "steer") == 0 || strcmp(argv[0], "steer-log") == 0) && num_rules < MAX_RULES) {
 			struct rule *r = &rules[num_rules];
 			char *item, *save2 = NULL;
 
 			memset(r, 0, sizeof(*r));
 			snprintf(r->table, sizeof(r->table), "%s", argv[1]);
+			if (strcmp(argv[0], "watch") == 0)
+				r->watch = WATCH_ONLY;
+			else if (argv[0][0] == 's')
+				r->watch = WATCH_STEER;
+			r->log = strcmp(argv[0], "steer") != 0;
 			if (strcmp(argv[2], "any") == 0) {
 				r->any = 1;
 			} else {
@@ -502,7 +514,7 @@ stat_for(const char *client, const char *proto)
  * but never blocks (port 443 is not proof of TLS, port 1194 not of OpenVPN)
  */
 static void
-write_event(const char *table, const char *protocol, const char *local, const char *remote, time_t now)
+write_event(const struct rule *r, const char *protocol, const char *local, const char *remote, time_t now)
 {
 	FILE *fp;
 	struct stat st;
@@ -517,14 +529,14 @@ write_event(const char *table, const char *protocol, const char *local, const ch
 	if (fp == NULL)
 		return;
 	fprintf(fp, "{\"time\": %ld, \"table\": ", (long)now);
-	json_string(fp, table);
+	json_string(fp, r->table);
 	fprintf(fp, ", \"protocol\": ");
 	json_string(fp, protocol);
 	fprintf(fp, ", \"src\": ");
 	json_string(fp, local);
 	fprintf(fp, ", \"dst\": ");
 	json_string(fp, remote);
-	fprintf(fp, "}\n");
+	fprintf(fp, ", \"action\": \"%s\"}\n", r->watch ? "watch" : "block");
 	fclose(fp);
 }
 
@@ -558,6 +570,11 @@ classified(struct flow *f, ndpi_protocol proto, time_t now, int guessed)
 		    f->cport, server, f->sport, master, app, category, guessed ? " guessed" : "");
 	if (guessed)
 		return;
+	/* "unknown" as a selector means that nothing at all was recognised */
+	if (strcmp(app, "unknown") == 0 && strcmp(master, "unknown") != 0)
+		app[0] = '\0';
+	else if (strcmp(master, "unknown") == 0 && strcmp(app, "unknown") != 0)
+		master[0] = '\0';
 	for (i = 0; i < num_rules; i++) {
 		const struct addr *local, *remote;
 		char *localstr, *remotestr;
@@ -579,17 +596,25 @@ classified(struct flow *f, ndpi_protocol proto, time_t now, int guessed)
 		}
 		(void)local;
 		rules[i].hits++;
-		total_blocked++;
-		if (e != NULL)
-			e->blocked++;
+		if (!rules[i].watch) {
+			total_blocked++;
+			if (e != NULL)
+				e->blocked++;
+		}
 		if (!recently_blocked(remote, i, now)) {
 			char *add[] = {PFCTL, "-t", rules[i].table, "-T", "add", remotestr, NULL};
 			char *kill[] = {PFCTL, "-k", localstr, "-k", remotestr, NULL};
 
-			logmsg(LOG_NOTICE, "%s: %s from %s to %s blocked", rules[i].table, shown, localstr, remotestr);
-			write_event(rules[i].table, shown, localstr, remotestr, now);
-			run_pfctl(add);
-			run_pfctl(kill);
+			if (!rules[i].watch)
+				logmsg(LOG_NOTICE, "%s: %s from %s to %s blocked", rules[i].table, shown, localstr,
+				    remotestr);
+			if (rules[i].log)
+				write_event(&rules[i], shown, localstr, remotestr, now);
+			if (rules[i].watch != WATCH_ONLY)
+				run_pfctl(add);
+			/* steered connections go on, the next ones take the new way */
+			if (!rules[i].watch)
+				run_pfctl(kill);
 		}
 		break;
 	}
@@ -773,8 +798,8 @@ process_ip(const uint8_t *ip, size_t len, uint64_t time_ms)
 		f->done = 1;
 		if (!known(proto))
 			proto = ndpi_detection_giveup(ndpi, f->ndpi);
-		if (known(proto))
-			classified(f, proto, now, !confident(f->ndpi));
+		/* neither recognised nor guessed after this many packets: "unknown" */
+		classified(f, proto, now, known(proto) && !confident(f->ndpi));
 	}
 	if (f->done && f->ndpi != NULL) {
 		/* detection finished: keep the flow entry, release the nDPI state */

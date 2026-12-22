@@ -101,6 +101,20 @@ def _logging(raw):
     }
 
 
+def steering(item):
+    """ pf options of a pass policy that chooses the gateway or limits the bandwidth, {} for others """
+    if item['action'] != 'pass' or item['traffic'] != 'outbound':
+        return {}
+    result = {}
+    if item.get('gateway'):
+        result['gateway'] = item['gateway']
+    if item.get('shaper_up') or item.get('shaper_down'):
+        # pf wants the direction of the rule first, clients enter the firewall: upload
+        result['shaper1'] = item.get('shaper_up') or item['shaper_down']
+        result['shaper2'] = item.get('shaper_down') or item['shaper_up']
+    return result
+
+
 def load_policy(filename):
     """
     :param filename: rendered policy.json
@@ -179,6 +193,10 @@ def load_policy(filename):
             'origin': policy.get('origin') or '',
             'schedule': policy.get('schedule') or '',
             'users': _csv(policy.get('users')),
+            # steering of pass policies: gateway (group), traffic shaper per direction
+            'gateway': policy.get('gateway') or '',
+            'shaper_up': policy.get('shaper_up') or '',
+            'shaper_down': policy.get('shaper_down') or '',
         })
     from .enforce import virtual_policy
     from .threat import virtual_policies

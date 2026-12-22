@@ -84,3 +84,17 @@ def test_telegram_networks(tmp_path, monkeypatch):
     assert 'pf' in item['layers'] and 'dns' in item['layers']
     nets = open(os.path.join(DATA, 'apps', 'telegram.net')).read()
     assert '149.154.160.0/20' in nets and '2001:67c:4e8::/48' in nets
+
+
+def test_steer_networks_never_block(tmp_path, monkeypatch):
+    """ networks shared by Microsoft 365: used for routing, not for blocking """
+    monkeypatch.setenv('BERGFRIED_APP_DATA', DATA)
+    xml = POLICY.replace('app:tiktok,app:steam,app:doesnotexist', 'app:teams')
+    compile_policy(render(tmp_path, xml), str(tmp_path / 'state'), dns_resolver=NetworkResolver({}))
+    assert json.loads((tmp_path / 'state' / 'pf_rules.json').read_text())['rules'] == []
+    xml = xml.replace('<action>block</action>', '<action>pass</action><gateway>WAN2</gateway>')
+    status, _ = compile_policy(render(tmp_path, xml), str(tmp_path / 'state'), dns_resolver=NetworkResolver({}))
+    rule = json.loads((tmp_path / 'state' / 'pf_rules.json').read_text())['rules'][0]
+    assert rule['rule']['gateway'] == 'WAN2'
+    assert '52.112.0.0/14' in (tmp_path / 'state' / 'tables' / ('%s.txt' % rule['table'])).read_text()
+    assert list(status['policies'].values())[0]['warnings'] == []

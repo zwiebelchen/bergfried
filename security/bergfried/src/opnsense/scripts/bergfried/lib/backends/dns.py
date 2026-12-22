@@ -44,8 +44,11 @@ import os
 import re
 import subprocess
 
+from ..learn import names_of
+
 PFCTL = '/sbin/pfctl'
 IFCONFIG = '/sbin/ifconfig'
+MAX_EXCEPTIONS = 2000       # names of a pass policy, every blocked query is compared with them
 
 
 def _write_atomic(filename, content):
@@ -174,9 +177,11 @@ class DnsBackend:
             if item['action'] == 'pass':
                 # exceptions for all Bergfried DNS policies
                 passlist.update(_pattern(x) for x in resolution.domains)
-                for listfile in resolution.domain_files:
-                    warnings.append('%s: lists can not be used as DNS exceptions' % listfile.get('name', 'list'))
-                status[item['uuid']] = {'entries': len(resolution.domains), 'warnings': warnings}
+                names, note = names_of(resolution, MAX_EXCEPTIONS)
+                if note:
+                    warnings.append('DNS: %s' % note.replace('addresses are not learned', 'too many for DNS exceptions'))
+                passlist.update(_pattern(x) for x in names)
+                status[item['uuid']] = {'entries': len(names) or len(resolution.domains), 'warnings': warnings}
                 continue
             networks = resolver.resolve(item['network'])
             if networks is None:

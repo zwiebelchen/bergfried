@@ -1,0 +1,116 @@
+"""
+Addresses of applications learned from the DNS cache, gateway and bandwidth
+per policy.
+"""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'bergfried'))
+sys.path.insert(0, HERE)
+
+import lib.backends.pf  # noqa: E402
+from lib.backends.pf import PfBackend  # noqa: E402
+from lib.compiler import compile_policy  # noqa: E402
+from lib.learn import KEEP, learn, match, parse_cache  # noqa: E402
+from test_compiler import render  # noqa: E402
+
+lib.backends.pf.PFCTL = 'true'
+UUID = 'aaaaaaaa-0000-0000-0000-000000000001'
+CONFIG = """
+<opnsense><OPNsense><Bergfried>
+  <general><enabled>1</enabled></general>
+  <objects>
+    <object uuid="bbbbbbbb-0000-0000-0000-000000000001"><enabled>1</enabled><name>Meetings</name>
+      <domains>*.meet.example,exact.example</domains><networks>198.51.100.0/24</networks></object>
+  </objects>
+  <policies>
+    <policy uuid="%s">
+      <enabled>1</enabled><sequence>10</sequence><action>pass</action><traffic>outbound</traffic>
+      <interfaces>lan</interfaces><ipprotocol>inet</ipprotocol><network>any</network>
+      <selectors>custom:bbbbbbbb-0000-0000-0000-000000000001</selectors>
+      <gateway>WAN_GROUP</gateway><shaper_up>pipe-up</shaper_up><shaper_down>pipe-down</shaper_down>
+    </policy>
+  </policies>
+</Bergfried></OPNsense></opnsense>
+""" % UUID
+
+# excerpt of "unbound-control dump_cache"
+CACHE = """START_RRSET_CACHE
+;rrset 291 2 0 8 0
+www.meet.example.	291	IN	CNAME	edge.cdn.example.
+;rrset 51 2 0 8 0
+edge.cdn.example.	51	IN	A	8.8.4.10
+edge.cdn.example.	51	IN	A	8.8.4.11
+;rrset 51 1 0 8 0
+edge.cdn.example.	51	IN	AAAA	2001:4860::10
+other.cdn.example.	51	IN	A	8.8.4.99
+exact.example.	10	IN	A	9.9.9.10
+sub.exact.example.	10	IN	A	9.9.9.11
+blocked.meet.example.	10	IN	A	0.0.0.0
+intern.meet.example.	10	IN	A	192.168.1.5
+notmeet.example.	10	IN	A	9.9.9.12
+loop.meet.example.	10	IN	CNAME	loop.meet.example.
+END_RRSET_CACHE
+START_MSG_CACHE
+msg www.meet.example. IN A 33152 1 291 3 1 0 0
+END_MSG_CACHE
+EOF""".split('\n')
+
+
+def test_match():
+    addresses, aliases = parse_cache(CACHE)
+    assert match(['*.meet.example', 'exact.example'], addresses, aliases) == \
+        {'8.8.4.10', '8.8.4.11', '2001:4860::10', '9.9.9.10'}
+
+
+def compile_and_rules(tmp_path, xml=CONFIG):
+    state = tmp_path / 'state'
+    status, _ = compile_policy(render(tmp_path, xml), str(state))
+    rules = json.loads((state / 'pf_rules.json').read_text())['rules']
+    return status['policies'][UUID], rules, state
+
+
+def test_policy(tmp_path):
+    item, rules, state = compile_and_rules(tmp_path)
+    assert 'pf' in item['layers'] and any('seen yet' in x for x in item['warnings'])
+    rule = rules[0]['rule']
+    assert rule['gateway'] == 'WAN_GROUP' and rule['shaper1'] == 'pipe-up' and rule['shaper2'] == 'pipe-down'
+    table = state / 'tables' / ('%s.txt' % rules[0]['table'])
+    assert table.read_text() == '198.51.100.0/24\n'
+
+    # learn live: IPv4 only policy, the full list stays in learned.json
+    assert learn(str(state), CACHE, now=1000) == {UUID}
+    learned = json.loads((state / 'learned.json').read_text())
+    assert len(learned[UUID]) == 4
+    PfBackend(str(state)).update_learned({UUID}, learned)
+    assert table.read_text().split() == ['198.51.100.0/24', '8.8.4.10', '8.8.4.11', '9.9.9.10']
+    assert learn(str(state), CACHE, now=1010) == set()
+    # addresses not seen any longer go
+    assert learn(str(state), [], now=1010 + KEEP + 1) == {UUID}
+    PfBackend(str(state)).update_learned({UUID}, json.loads((state / 'learned.json').read_text()))
+    assert table.read_text() == '198.51.100.0/24\n'
+
+
+def test_compile_keeps_learned(tmp_path):
+    import time
+    _, rules, state = compile_and_rules(tmp_path)
+    learn(str(state), CACHE, now=time.time())
+    item, rules, state = compile_and_rules(tmp_path)
+    assert item['warnings'] == [] and item['entries'] >= 4
+    assert '8.8.4.10' in (state / 'tables' / ('%s.txt' % rules[0]['table'])).read_text()
+    # names of a pass policy are exceptions of the DNS layer
+    assert 'meet' in json.loads((state / 'dns_policies.json').read_text())['passlist']
+
+
+def test_block_policies_do_not_learn(tmp_path):
+    xml = CONFIG.replace('<action>pass</action>', '<action>block</action>')
+    item, rules, state = compile_and_rules(tmp_path, xml)
+    assert not (state / 'learn.json').exists()
+    assert 'gateway' not in rules[0]['rule'] and 'shaper1' not in rules[0]['rule']
+    # switching from pass to block forgets the addresses
+    compile_and_rules(tmp_path)
+    learn(str(state), CACHE)
+    item, rules, state = compile_and_rules(tmp_path, xml)
+    assert '8.8.4.10' not in (state / 'tables' / ('%s.txt' % rules[0]['table'])).read_text()

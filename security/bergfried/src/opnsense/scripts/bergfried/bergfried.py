@@ -33,16 +33,19 @@
       apply    render, compile and reload everything (after a HA sync)
       schedule apply when a policy schedule started or ended (cron)
       identity users logged on or off: update the policies with users and groups
+      learn    addresses of applications from the DNS cache (cron, every minute)
       collect  event log and quarantine (cron, every minute)
       quarantine        list quarantined hosts (JSON)
       release <address> end a quarantine
       selftest          check that everything generated is active (JSON)
 """
+import fcntl
 import json
 import os
 import subprocess
 import sys
 import syslog
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -52,6 +55,8 @@ from lib.config import load_policy  # noqa: E402
 from lib.report import dns_report, dpi_report, pf_report  # noqa: E402
 from lib.schedule import is_active  # noqa: E402
 from lib.events import Collector, EventStore, label_map, load_users, to_syslog  # noqa: E402
+from lib.backends.pf import PfBackend  # noqa: E402
+from lib.learn import dump_cache, learn  # noqa: E402
 from lib.quarantine import Quarantine  # noqa: E402
 from lib.backends.dns import NetworkResolver  # noqa: E402
 
@@ -108,6 +113,32 @@ def apply_identity():
     if status['sni_changed']:
         configctl('ids', 'reload')
     return status
+
+
+def learn_addresses(seconds=50, pause=10):
+    """
+    addresses of the applications in pass policies: look into the DNS cache
+    every few seconds until cron starts the next run
+    """
+    names = os.path.join(STATE_DIR, 'learn.json')
+    if not os.path.isfile(names) or os.path.getsize(names) <= 2:
+        return 0
+    with open(os.path.join(STATE_DIR, 'learn.lock'), 'w') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return 0
+        count = 0
+        end = time.time() + seconds
+        while True:
+            changed = learn(STATE_DIR, dump_cache())
+            if changed:
+                count += len(changed)
+                with open(os.path.join(STATE_DIR, 'learned.json')) as handle:
+                    PfBackend(STATE_DIR).update_learned(changed, json.load(handle))
+            if time.time() + pause > end:
+                return count
+            time.sleep(pause)
 
 
 def make_quarantine(policy, pfctl='/sbin/pfctl'):
@@ -244,6 +275,9 @@ def main(argv):
             print('ERROR %s' % exc)
             return 1
         print('OK %d policies with users' % len([x for x in status['policies'].values() if 'users' in x]))
+        return 0
+    if command == 'learn':
+        print('OK %d tables updated' % learn_addresses())
         return 0
     if command == 'collect':
         events = collect(load_policy(POLICY_FILE))

@@ -58,7 +58,7 @@ class PolicyController extends ApiMutableModelControllerBase
         $result = $this->searchBase(
             'policies.policy',
             ['enabled', 'sequence', 'action', 'traffic', 'interfaces', 'network', 'selectors', 'log', 'description',
-                'schedule', 'users'],
+                'schedule', 'users', 'gateway', 'shaper_up', 'shaper_down'],
             'sequence'
         );
         $status = $this->compileStatus();

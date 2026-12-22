@@ -94,12 +94,124 @@ APPS = {
     # other
     'medium': ('medium', 'Medium', 'Other'),
     'bilibili': ('bilibili', 'Bilibili', 'Streaming'),
+    # office and collaboration
+    'slack': ('slack', 'Slack', 'Office and collaboration'),
+    'zoho': ('zoho', 'Zoho', 'Office and collaboration'),
+    'notion': ('notion', 'Notion', 'Office and collaboration'),
+    'trello': ('trello', 'Trello', 'Office and collaboration'),
+    'atlassian': ('atlassian', 'Atlassian (Jira, Confluence)', 'Office and collaboration'),
+    'evernote': ('evernote', 'Evernote', 'Office and collaboration'),
+    'figma': ('figma', 'Figma', 'Office and collaboration'),
+    'canva': ('canva', 'Canva', 'Office and collaboration'),
+    'adobe': ('adobe', 'Adobe', 'Office and collaboration'),
+    'salesforce': ('salesforce', 'Salesforce', 'Office and collaboration'),
+    'protonmail': ('protonmail', 'Proton Mail', 'Office and collaboration'),
+    'tuta': ('tutanota', 'Tuta', 'Office and collaboration'),
+    'lark': ('lark', 'Lark', 'Office and collaboration'),
+    # development
+    'github': ('github', 'GitHub', 'Development'),
+    'gitlab': ('gitlab', 'GitLab.com', 'Development'),
+    'docker': ('docker', 'Docker Hub', 'Development'),
+    'pastebin': ('pastebin', 'Pastebin', 'Development'),
+    # more messaging and social media
+    'messenger': ('messenger', 'Facebook Messenger', 'Messaging'),
+    'matrix': ('matrix', 'Matrix', 'Messaging'),
+    'teamspeak': ('teamspeak', 'TeamSpeak', 'Messaging'),
+    'kakao': ('kakao', 'KakaoTalk', 'Messaging'),
+    'bluesky': ('bluesky', 'Bluesky', 'Social media'),
+    'vk': ('vk', 'VK', 'Social media'),
+    'xiaohongshu': ('xiaohongshu', 'Xiaohongshu (RedNote)', 'Social media'),
+    # more artificial intelligence
+    'xai': ('xai', 'Grok (xAI)', 'AI'),
+    'githubcopilot': ('github-copilot', 'GitHub Copilot', 'AI'),
+    'cursor': ('cursor', 'Cursor', 'AI'),
+    'windsurf': ('windsurf', 'Windsurf', 'AI'),
+    'elevenlabs': ('elevenlabs', 'ElevenLabs', 'AI'),
+    'metaai': ('meta-ai', 'Meta AI', 'AI'),
+    'manus': ('manus', 'Manus', 'AI'),
+    'aiservices': ('category-ai-!cn', 'AI services (all known)', 'AI'),
+    # more streaming, music, gaming
+    'hulu': ('hulu', 'Hulu', 'Streaming'),
+    'plex': ('plex', 'Plex', 'Streaming'),
+    'plutotv': ('plutotv', 'Pluto TV', 'Streaming'),
+    'rumble': ('rumble', 'Rumble', 'Streaming'),
+    'sky': ('sky', 'Sky', 'Streaming'),
+    'appletv': ('apple-tvplus', 'Apple TV+', 'Streaming'),
+    'applemusic': ('apple-music', 'Apple Music', 'Music'),
+    'bandcamp': ('bandcamp', 'Bandcamp', 'Music'),
+    'gog': ('gog', 'GOG', 'Gaming'),
+    'mojang': ('mojang', 'Minecraft (Mojang)', 'Gaming'),
+    'wargaming': ('wargaming', 'Wargaming', 'Gaming'),
+    'itchio': ('itchio', 'itch.io', 'Gaming'),
+    # more file sharing, networks, shopping, finance
+    'netdisks': ('category-netdisk-!cn', 'Cloud storage (all known)', 'File sharing'),
+    'tailscale': ('tailscale', 'Tailscale', 'VPN and anonymizers'),
+    'tunnels': ('category-proxy-tunnels', 'Proxy and tunnel services', 'VPN and anonymizers'),
+    'shopee': ('shopee', 'Shopee', 'Shopping'),
+    'booking': ('booking', 'Booking.com', 'Shopping'),
+    'airbnb': ('airbnb', 'Airbnb', 'Shopping'),
+    'paypal': ('paypal', 'PayPal', 'Finance'),
+    'binance': ('binance', 'Binance', 'Finance'),
+    'cryptocurrency': ('category-cryptocurrency', 'Cryptocurrency (all known)', 'Finance'),
+    'duolingo': ('duolingo', 'Duolingo', 'Other'),
+    'speedtest': ('ookla-speedtest', 'Speedtest (Ookla)', 'Other'),
+}
+
+
+# applications without a v2fly list: (domains with subdomains, display name, category)
+OWN = {
+    # domains and networks: https://learn.microsoft.com/microsoft-365/enterprise/urls-and-ip-address-ranges
+    'teams': (['teams.microsoft.com', 'teams.cloud.microsoft', 'teams.live.com', 'lync.com', 'skype.com'],
+              'Microsoft Teams', 'Conferencing'),
+    'sharepoint': (['sharepoint.com', 'sharepointonline.com', 'svc.ms'],
+                   'SharePoint / OneDrive for Business', 'Office and collaboration'),
+    'exchange': (['outlook.office.com', 'outlook.office365.com', 'outlook.cloud.microsoft', 'smtp.office365.com',
+                  'outlook.com', 'mx.microsoft'], 'Exchange Online / Outlook', 'Office and collaboration'),
+    'mscopilot': (['copilot.microsoft.com', 'copilot.cloud.microsoft'], 'Microsoft Copilot', 'AI'),
+    'googlemeet': (['meet.google.com'], 'Google Meet', 'Conferencing'),
+    'googledrive': (['drive.google.com', 'docs.google.com'], 'Google Drive and Docs', 'File sharing'),
+    'gmail': (['mail.google.com', 'gmail.com'], 'Gmail', 'Office and collaboration'),
+    'wetransfer': (['wetransfer.com', 'we.tl'], 'WeTransfer', 'File sharing'),
+    'anydesk': (['anydesk.com'], 'AnyDesk', 'Remote access'),
+    'rustdesk': (['rustdesk.com'], 'RustDesk (public servers)', 'Remote access'),
+    'nomachine': (['nomachine.com'], 'NoMachine', 'Remote access'),
+    'mistral': (['mistral.ai'], 'Mistral AI', 'AI'),
+    'midjourney': (['midjourney.com'], 'Midjourney', 'AI'),
+    'crunchyroll': (['crunchyroll.com'], 'Crunchyroll', 'Streaming'),
+    'ardmediathek': (['ardmediathek.de', 'daserste.de'], 'ARD Mediathek', 'Streaming'),
+    'zdf': (['zdf.de'], 'ZDF', 'Streaming'),
+    'joyn': (['joyn.de'], 'Joyn', 'Streaming'),
+    'protonvpn': (['protonvpn.com'], 'Proton VPN', 'VPN and anonymizers'),
+    'surfshark': (['surfshark.com'], 'Surfshark', 'VPN and anonymizers'),
+    'expressvpn': (['expressvpn.com'], 'ExpressVPN', 'VPN and anonymizers'),
+    'mullvad': (['mullvad.net'], 'Mullvad VPN', 'VPN and anonymizers'),
+    'zerotier': (['zerotier.com'], 'ZeroTier', 'VPN and anonymizers'),
+    'temu': (['temu.com'], 'Temu', 'Shopping'),
+    'shein': (['shein.com'], 'SHEIN', 'Shopping'),
+    'etsy': (['etsy.com'], 'Etsy', 'Shopping'),
+    'zalando': (['zalando.de', 'zalando.com'], 'Zalando', 'Shopping'),
 }
 
 
 # official network lists of applications that do not need DNS to connect
 NETWORKS = {
     'telegram': 'https://core.telegram.org/resources/cidr.txt',
+}
+
+
+# networks published on a page: gateway and bandwidth rules work from the first packet on.
+# STEER_ONLY: the networks are shared by Microsoft 365 services, never block by them.
+M365 = 'https://learn.microsoft.com/microsoft-365/enterprise/urls-and-ip-address-ranges'
+STEER_ONLY = {
+    'teams': (M365, ['52.112.0.0/14', '52.122.0.0/15', '2603:1027::/48', '2603:1037::/48', '2603:1047::/48',
+                     '2603:1057::/48', '2603:1063::/38', '2620:1ec:6::/48', '2620:1ec:40::/42']),
+    'sharepoint': (M365, ['13.107.136.0/22', '40.108.128.0/17', '52.104.0.0/14', '104.146.128.0/17',
+                          '150.171.40.0/22', '2603:1061:1300::/40', '2603:1063:6000::/35', '2620:1ec:8f8::/46',
+                          '2620:1ec:908::/46', '2a01:111:f402::/48']),
+    'exchange': (M365, ['13.107.6.152/31', '13.107.18.10/31', '13.107.128.0/22', '40.96.0.0/13', '40.104.0.0/15',
+                        '52.96.0.0/14', '131.253.33.215/32', '132.245.0.0/16', '150.171.32.0/22',
+                        '204.79.197.215/32', '2603:1006::/36', '2603:1016::/36', '2603:1026::/36',
+                        '2603:1036::/36', '2603:1046::/36', '2603:1056::/36']),
 }
 
 
@@ -165,11 +277,23 @@ def main(data_dir, target):
         with open(os.path.join(target, 'apps', '%s.txt' % key), 'w') as handle:
             for entry in sorted(entries):
                 handle.write('%s%s\n' % ('*.' if entries[entry] else '', entry))
-                if key != 'vpnservices':
+                if not APPS[key][0].startswith('category-'):
                     owners.setdefault(entry, []).append(key)
         items[key] = name
         groups[key] = category
         print('%-14s %5d domains' % (key, len(entries)))
+    for key, (domains, name, category) in sorted(OWN.items()):
+        with open(os.path.join(target, 'apps', '%s.txt' % key), 'w') as handle:
+            handle.write(''.join('*.%s\n' % x for x in sorted(domains)))
+        for entry in domains:
+            owners.setdefault(entry, []).append(key)
+        items[key] = name
+        groups[key] = category
+    for key, (url, nets) in sorted(STEER_ONLY.items()):
+        with open(os.path.join(target, 'apps', '%s.steer' % key), 'w') as handle:
+            handle.write('# %s, networks published by the provider (%s)\n' % (items[key], url))
+            handle.write('# Shared by several services: only for gateway and bandwidth, never to block.\n')
+            handle.write(''.join('%s\n' % x for x in nets))
     with open(os.path.join(target, 'catalog', 'app.json'), 'w') as handle:
         json.dump({
             'prefix': 'app', 'label': 'Application',
@@ -178,8 +302,13 @@ def main(data_dir, target):
             'source': 'v2fly/domain-list-community (MIT)'
         }, handle, indent=1, ensure_ascii=False)
     for key, url in sorted(NETWORKS.items()):
-        with urllib.request.urlopen(url, timeout=30) as response:
-            nets = [x.strip() for x in response.read().decode().splitlines() if x.strip() and not x.startswith('#')]
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                payload = response.read().decode()
+        except OSError as exc:
+            print('%-14s networks kept, download failed: %s' % (key, exc))
+            continue
+        nets = [x.strip() for x in payload.splitlines() if x.strip() and not x.startswith('#')]
         with open(os.path.join(target, 'apps', '%s.net' % key), 'w') as handle:
             handle.write('# %s, official list of its networks (%s)\n' % (items[key], url))
             handle.write('# The apps connect to these addresses directly, without DNS.\n')

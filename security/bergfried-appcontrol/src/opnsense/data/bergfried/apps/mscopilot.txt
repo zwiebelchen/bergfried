@@ -1,0 +1,2 @@
+*.copilot.cloud.microsoft
+*.copilot.microsoft.com

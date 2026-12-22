@@ -63,6 +63,29 @@
         <help>Only enforce this policy at the times of a schedule (Firewall: Schedules), e.g. block social media during working hours. Checked every 15 minutes.</help>
     </field>
     <field>
+        <type>header</type>
+        <label>Routing and bandwidth (action pass, outbound)</label>
+        <collapse>true</collapse>
+    </field>
+    <field>
+        <id>policy.gateway</id>
+        <label>Gateway</label>
+        <type>dropdown</type>
+        <help>Send this traffic over a certain gateway or gateway group. A group (System: Gateways: Group) adds failover and load balancing depending on packet loss and latency. Without a selection the routing table decides, also while the gateway is down. A gateway only carries its own TCP/IP version.</help>
+    </field>
+    <field>
+        <id>policy.shaper_up</id>
+        <label>Upload limit</label>
+        <type>dropdown</type>
+        <help>Pipe or queue of the traffic shaper (Firewall: Shaper) for packets from the clients. Pipes limit the bandwidth, queues share a pipe by weight.</help>
+    </field>
+    <field>
+        <id>policy.shaper_down</id>
+        <label>Download limit</label>
+        <type>dropdown</type>
+        <help>Pipe or queue for packets to the clients. With only one direction selected the same pipe or queue is used for both.</help>
+    </field>
+    <field>
         <id>policy.log</id>
         <label>Log</label>
         <type>checkbox</type>

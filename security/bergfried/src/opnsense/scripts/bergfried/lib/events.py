@@ -323,7 +323,8 @@ class Collector:
             except ValueError:
                 continue
             uuid = self.label_map.get(item.get('table'), (None, None))[0]
-            result.append(self.event(time=item.get('time') or self.now, layer='dpi', action='block',
+            result.append(self.event(time=item.get('time') or self.now, layer='dpi',
+                                     action='alert' if item.get('action') == 'watch' else 'block',
                                      policy_uuid=uuid, src=item.get('src'), dst=item.get('dst'),
                                      detail=item.get('protocol')))
         return result

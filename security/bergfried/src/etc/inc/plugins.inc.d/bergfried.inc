@@ -266,6 +266,8 @@ function bergfried_cron()
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried update', '17'];
     /* event log and quarantine */
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried collect', '*'];
+    /* addresses of applications (gateway and bandwidth per application) */
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried learn', '*'];
     if (bergfried_has_schedule()) {
         /* same times as OPNsense uses for scheduled firewall rules */
         $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried schedule', '1,16,31,46'];
