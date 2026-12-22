@@ -21,7 +21,14 @@
         <id>bergfried.general.sni_layer</id>
         <label>TLS/QUIC layer (Suricata)</label>
         <type>checkbox</type>
-        <help>Also block applications and object domains by the server name of TLS and QUIC connections, independent of the DNS server a client uses. Needs Services: Intrusion Detection enabled in IPS mode (netmap) on the internal interfaces. The rules appear there as ruleset "bergfried.rules".</help>
+        <help>Also block by the server name of TLS and QUIC connections, independent of the DNS server a client uses: applications, objects, and large lists (ads, threats, DoH servers, categories) as Suricata datasets. Needs Services: Intrusion Detection enabled in IPS mode (netmap) on the internal interfaces. The rules appear there as ruleset "bergfried.rules".</help>
+    </field>
+    <field>
+        <id>bergfried.general.sni_max_names</id>
+        <label>TLS/QUIC layer: names at most</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>Names of all large lists Suricata keeps in memory, about 150 bytes each (default 1500000, about 220 MB). Policies beyond the limit are only enforced by DNS, the policy list says which.</help>
     </field>
     <field>
         <id>bergfried.general.dns_forwarders</id>

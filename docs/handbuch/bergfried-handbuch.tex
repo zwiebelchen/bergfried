@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.18 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.19 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -205,7 +205,7 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest & 0.18\\
+os-bergfried & Policy-Engine, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest & 0.19\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 67 Anwendungen als Kacheln (\texttt{app:}) & 0.3\\
@@ -438,6 +438,15 @@ Verbindung:
   Modus \textbf{IPS (netmap)}, interne Schnittstellen, \btn{Apply}.
 \item In Bergfried, Reiter \menu{Settings}: \feld{TLS/QUIC layer (Suricata)}, \btn{Apply}.
 \end{enumerate}
+
+Kleine Auswahlen (Apps, eigene Objekte) werden zu je einer Regel pro Domain.
+Große Listen – Werbung, Bedrohungen, DoH-Server, Kategorien – lädt Suricata als
+\emph{Datasets}: Eine feste Handvoll Regeln pro Policy schlägt den Servernamen
+und alle seine übergeordneten Domains in der Liste nach. Begrenzt wird das nur
+durch den Speicher, etwa 150 Byte pro Name. Unter \menu{Settings} legt
+\feld{TLS/QUIC layer: names at most} die Obergrenze fest (Standard 1,5 Millionen,
+rund 220\,MB). Policies darüber hinaus sperrt nur das DNS; die Policy-Liste
+sagt, welche.
 
 % ================================================================ 4 Plugins
 \chapter{Die Plugins im Einzelnen}

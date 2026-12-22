@@ -132,6 +132,7 @@ def load_policy(filename):
         # settings of other Bergfried plugins (config.xml OPNsense/Bergfried*), raw
         'extensions': extensions if isinstance(extensions, dict) else {},
         'sni_layer': _bool(general.get('sni_layer'), False),
+        'sni_max_names': _int(general.get('sni_max_names'), 1500000, 10000, 20000000),
         'ids': {
             'enabled': _bool(ids.get('enabled')),
             'mode': ids.get('mode') or 'pcap',

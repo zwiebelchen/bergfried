@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.8.1</version>
+    <version>0.8.2</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -20,6 +20,13 @@
                 <Default>0</Default>
                 <Required>Y</Required>
             </sni_layer>
+            <sni_max_names type="IntegerField">
+                <Default>1500000</Default>
+                <Required>Y</Required>
+                <MinimumValue>10000</MinimumValue>
+                <MaximumValue>20000000</MaximumValue>
+                <ValidationMessage>Enter a number between 10000 and 20000000.</ValidationMessage>
+            </sni_max_names>
             <dns_forwarders type="NetworkField">
                 <AsList>Y</AsList>
                 <FieldSeparator>,</FieldSeparator>

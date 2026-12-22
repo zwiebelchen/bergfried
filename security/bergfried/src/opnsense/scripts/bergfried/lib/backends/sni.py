@@ -29,16 +29,35 @@
     which the intrusion detection of OPNsense installs like any other local
     ruleset ("configctl ids reload"); Suricata itself stays untouched.
 
-    Only domains from objects and lists flagged "sni" (applications) are used,
-    large lists (ads, categories) stay with the DNS layer.
+    Small selections get one rule per domain. Large ones (ads, threat lists,
+    DoH servers, categories) become Suricata datasets: the names go into a
+    file next to the rules, and a fixed number of rules per policy look the
+    server name up in it - the exact name, and for "*.domain" entries every
+    parent of the name (pcrexform strips one label after the other). The
+    number of rules no longer depends on the size of the lists; what limits
+    them is memory, MAX_NAMES in all.
+
+    Dataset names carry a hash of their content: a changed list is a new
+    dataset, Suricata loads it on the next rule reload and drops the old one.
+    The files live in DATASET_DIR and are loaded by absolute path: OPNsense
+    copies the rules into opnsense.rules and removes unknown files there.
 """
+import base64
+import glob
 import hashlib
 import os
 
 RULES_FILE = '/usr/local/etc/suricata/rules/bergfried.rules'
+DATASET_DIR = '/usr/local/etc/suricata/bergfried'
 SID_BASE = 3000000000
 SID_RANGE = 90000000
 MAX_RULES = 40000
+# up to this many names per policy: one rule per name, above: datasets
+DATASET_THRESHOLD = 200
+# names in datasets of all policies together (memory, about 150 bytes each); setting sni_max_names
+MAX_NAMES = 1500000
+# labels stripped in front of a "*.domain" entry: www.a.b.example.com is found below example.com
+MAX_DEPTH = 9
 
 
 def _write_atomic(filename, content):
@@ -65,6 +84,8 @@ class SniBackend:
 
     def __init__(self, rules_file=None):
         self.rules_file = rules_file or os.environ.get('BERGFRIED_SURICATA_RULES', RULES_FILE)
+        default_dir = DATASET_DIR if self.rules_file == RULES_FILE else os.path.dirname(self.rules_file)
+        self.dataset_dir = os.environ.get('BERGFRIED_SURICATA_DATASETS', default_dir)
         self._sids = set()
 
     def _sid(self, key):
@@ -91,11 +112,6 @@ class SniBackend:
     def _entries(self, resolution, notes):
         entries = set(x for x in resolution.domains)
         for listfile in resolution.domain_files:
-            if not listfile.get('sni'):
-                note = 'TLS/QUIC layer: list %s only enforced by DNS' % listfile.get('name', '')
-                if note not in notes:
-                    notes.append(note)
-                continue
             try:
                 with open(listfile['path']) as handle:
                     for line in handle:
@@ -112,6 +128,9 @@ class SniBackend:
         """
         status = {}
         rules = []
+        datasets = {}       # file name -> content
+        names_used = 0
+        max_names = policy.get('sni_max_names') or MAX_NAMES
         enabled = policy.get('sni_layer') and policy['enabled']
         if enabled:
             # allowlist and pass policies first, Suricata applies pass before drop
@@ -141,18 +160,29 @@ class SniBackend:
                 source = '[%s]' % ','.join(networks) if networks else 'any'
                 action = 'reject' if item['action'] == 'reject' else 'drop'
                 label = (item['description'] or 'policy %d' % item['sequence']).replace('"', "'").replace(';', ',')
-                for entry in entries:
-                    for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
-                        rules.append('%s %s %s any -> any any (msg:"Bergfried: %s %s"; %s %s sid:%d; rev:1;)' % (
-                            action, proto, source, label, entry, buffer, _match(entry),
-                            self._sid('%s|%s|%s' % (item['uuid'], proto, entry))))
+                if len(entries) <= DATASET_THRESHOLD:
+                    for entry in entries:
+                        for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
+                            rules.append('%s %s %s any -> any any (msg:"Bergfried: %s %s"; %s %s sid:%d; rev:1;)' % (
+                                action, proto, source, label, entry, buffer, _match(entry),
+                                self._sid('%s|%s|%s' % (item['uuid'], proto, entry))))
+                elif names_used + len(entries) > max_names:
+                    status[item['uuid']] = {'entries': 0, 'warnings': notes + [
+                        'TLS/QUIC layer: more than %d names in all policies (Settings), this policy is only '
+                        'enforced by DNS' % max_names]}
+                    continue
+                else:
+                    names_used += len(entries)
+                    rules.extend(self._dataset_rules(item, entries, action, source, label, datasets))
                 status[item['uuid']] = {'entries': len(entries), 'warnings': notes + self._ids_warnings(policy, item)}
             if len(rules) > MAX_RULES:
                 for item in status.values():
                     item['warnings'].append('TLS/QUIC layer: more than %d rules, layer disabled' % MAX_RULES)
                     item['entries'] = 0
                 rules = []
+                datasets = {}
 
+        dataset_changed = self._write_datasets(datasets)
         content = '# AUTO GENERATED by Bergfried, DO NOT EDIT\n' + '\n'.join(rules) + '\n'
         previous = None
         if os.path.isfile(self.rules_file):
@@ -164,4 +194,49 @@ class SniBackend:
         changed = previous != content
         if changed:
             _write_atomic(self.rules_file, content)
-        return status, changed
+        return status, changed or dataset_changed
+
+    def _dataset_rules(self, item, entries, action, source, label, datasets):
+        """ a fixed number of rules for any number of names """
+        exact = sorted(x for x in entries if not x.startswith('*.'))
+        wild = sorted(x[2:] for x in entries if x.startswith('*.'))
+        rules = []
+        for kind, names in (('e', exact), ('w', wild)):
+            if not names:
+                continue
+            digest = hashlib.sha1('\n'.join(names).encode()).hexdigest()[:10]
+            name = 'bf_%s_%s_%s' % (item['uuid'].replace('-', '')[:12], kind, digest)
+            filename = 'bergfried-%s.lst' % name[3:]
+            path = os.path.join(self.dataset_dir, filename)
+            datasets[filename] = ''.join('%s\n' % base64.b64encode(x.encode()).decode() for x in names)
+            # about 150 bytes per name, at least 16 MB; hash rows about one per two names
+            memcap = max(16, (len(names) * 150) // (1024 * 1024) + 16)
+            hashsize = 4096
+            while hashsize < len(names) // 2 and hashsize < 4194304:
+                hashsize *= 2
+            lookup = 'dataset:isset,%s,type string,load %s,memcap %dmb,hashsize %d;' % (name, path, memcap, hashsize)
+            # exact names: the server name itself; "*.domain": the name and each of its parents
+            transforms = [''] if kind == 'e' else [''] + [
+                'pcrexform:"^(?:[^.]+\\.){%d}([^.]+\\..+)$"; ' % depth for depth in range(1, MAX_DEPTH + 1)]
+            for depth, transform in enumerate(transforms):
+                for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
+                    rules.append('%s %s %s any -> any any (msg:"Bergfried: %s (%d names)"; %s to_lowercase; %s%s '
+                                 'sid:%d; rev:1;)' % (
+                                     action, proto, source, label, len(entries), buffer, transform, lookup,
+                                     self._sid('%s|%s|%s|%d' % (item['uuid'], proto, kind, depth))))
+        return rules
+
+    def _write_datasets(self, datasets):
+        """ dataset files next to the rules; files of earlier runs are removed """
+        directory = self.dataset_dir
+        changed = False
+        for filename, content in datasets.items():
+            path = os.path.join(directory, filename)
+            if not os.path.isfile(path):
+                _write_atomic(path, content)
+                changed = True
+        for path in glob.glob(os.path.join(directory, 'bergfried-*.lst')):
+            if os.path.basename(path) not in datasets:
+                os.unlink(path)
+                changed = True
+        return changed

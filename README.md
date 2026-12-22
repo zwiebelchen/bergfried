@@ -26,7 +26,7 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget | 0.18 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget | 0.19 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.3 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`) | 0.3 |
@@ -56,7 +56,11 @@ Selektoren haben die Form `<prefix>:<key>` und lassen sich frei mischen:
 
 Der Compiler verteilt jede Policy auf die passenden Schichten: Adressen
 landen in pf-Tabellen, Domains im DNS (Unbound-DNSBL), Servernamen in
-Suricata-Regeln (TLS-SNI, QUIC), Protokolle beim DPI-Daemon. Die Spalte
+Suricata-Regeln (TLS-SNI, QUIC), Protokolle beim DPI-Daemon. Große Listen
+(Werbung, Bedrohungen, DoH-Server, Kategorien) nutzt die TLS/QUIC-Schicht als
+Suricata-Datasets: gut 20 Regeln pro Policy statt zwei pro Domain, auch
+Subdomains werden erkannt; begrenzt nur durch den Speicher (Einstellung
+„TLS/QUIC layer: names at most“, Standard 1,5 Millionen ≈ 220 MB). Die Spalte
 *Entries* zeigt pro Policy, welche Schichten greifen, und warnt, wenn etwas
 nicht durchgesetzt werden kann. Eigene Netze und Gateways werden nie
 gesperrt („Protect own networks“).
