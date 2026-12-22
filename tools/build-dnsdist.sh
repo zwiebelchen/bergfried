@@ -61,7 +61,10 @@ CONF
 cd "${PORTSDIR}/dns/dnsdist"
 # binary packages where available; the rest (e.g. Python helpers in the
 # flavour of OPNsense) is built from the same ports tree by "make package"
-make install-missing-packages || echo ">>> some dependencies are built from source"
+# one by one: "make install-missing-packages" installs nothing if one is missing
+for ORIGIN in $(make missing); do
+	pkg install -y -A "${ORIGIN}" || echo ">>> ${ORIGIN}: no package, built from source"
+done
 make clean package
 cp "$(make -V WRKDIR)"/pkg/dnsdist-*.pkg "${OUT}/"
 
