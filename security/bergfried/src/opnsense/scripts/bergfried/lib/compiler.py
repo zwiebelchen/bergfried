@@ -50,6 +50,14 @@ from .sources import load_sources
 from . import backends as backends_pkg
 
 
+
+# virtual policies of the core, not in the policy list
+BUILTIN_NAMES = {
+    'bergfried-enforce': 'DNS enforcement',
+    'bergfried-threat-in': 'Threat protection',
+    'bergfried-threat-out': 'Threat protection',
+}
+
 def load_extra_backends():
     """ backends installed by other plugins: [Backend instance] sorted by name """
     result = {}
@@ -242,7 +250,9 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
         'compiled': time.strftime('%Y-%m-%d %H:%M:%S'),
         'schedule_state': schedule_state,
         'enabled': policy['enabled'],
-        'active': len(resolutions),
+        # own policies; the built-in ones (DNS enforcement, threat protection) are listed apart
+        'active': len([x for x in resolutions if x not in BUILTIN_NAMES]),
+        'builtin': sorted(set(BUILTIN_NAMES[x] for x in resolutions if x in BUILTIN_NAMES)),
         'entries': sum(x['entries'] for x in per_policy.values()),
         'providers': sorted(providers),
         'dns_changed': dns_changed,

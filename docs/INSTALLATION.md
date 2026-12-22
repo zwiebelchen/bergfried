@@ -178,8 +178,11 @@ nutzen Unbound auf der OPNsense als DNS (direkt oder über einen Forwarder).
    AdGuard Home/Windows-DNS vor Unbound hängt, dessen IP bei *DNS forwarders*.
 2. *Firewall ▸ Bergfried ▸ Policies*, Reiter *Ad blocking*: **Block ads and trackers**, Stufe
    *Normal*, bei Bedarf Extras (Pop-ups, Fake-Shops, Bedrohungen).
-3. **Apply**. Die Listen werden beim ersten Mal geladen (einige Sekunden),
-   danach zeigt der Reiter die Zahl der blockierten Domains.
+3. **Apply**. Die Listen werden beim ersten Mal geladen (einige Sekunden).
+   Oben im Reiter steht dann grün „Active: … domains blocked“. Grau „Off“
+   heißt aus, gelb „Switched on, but not applied yet“ heißt: noch **Apply**
+   drücken. Der Reiter pflegt die Policy „Ad blocking“ in der Policy-Liste;
+   ihr Haken *Enabled* ist derselbe Schalter.
 4. Test vom Client: `nslookup doubleclick.net` → `0.0.0.0`.
 5. Geht eine Seite nicht mehr: Domain unter *Allowed domains* eintragen,
    **Apply**. Welche Domain blockiert wurde, zeigt *Reporting ▸ Unbound DNS*.

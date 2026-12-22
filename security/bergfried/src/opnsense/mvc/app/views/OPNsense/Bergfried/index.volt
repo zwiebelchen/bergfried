@@ -166,11 +166,17 @@
                 adblockInstalled = info.installed === '1';
                 $("#adblock_missing").toggle(!adblockInstalled);
                 $("#frm_adblock").toggle(adblockInstalled);
-                let text = '';
-                if (info.enabled === '1') {
-                    text = info.entries ? info.entries + " {{ lang._('domains blocked') }}" : "{{ lang._('Apply to load the lists') }}";
+                /* say plainly whether ads are blocked right now */
+                let state;
+                if (info.enabled !== '1') {
+                    state = ['alert-default', 'fa-power-off', "{{ lang._('Off: ads are not blocked. Tick “Block ads and trackers” and press Apply.') }}"];
+                } else if (!info.entries) {
+                    state = ['alert-warning', 'fa-hourglass-half', "{{ lang._('Switched on, but not applied yet: press Apply to load the lists.') }}"];
+                } else {
+                    state = ['alert-success', 'fa-check', "{{ lang._('Active') }}: " + info.entries + " {{ lang._('domains blocked') }}"];
                 }
-                $("#adblock_status").text(text);
+                $("#adblock_status").attr('class', 'alert ' + state[0]).html('<i class="fa fa-fw ' + state[1] + '"></i> ')
+                    .append(document.createTextNode(state[2])).toggle(adblockInstalled);
                 $("#adblock_warnings").text(info.warnings || '').toggle(!!info.warnings);
             });
         }
@@ -181,7 +187,8 @@
                 if (data && data.compiled) {
                     $("#bergfried_status").text(
                         "{{ lang._('Last applied') }}: " + data.compiled + " — " +
-                        data.active + " {{ lang._('active policies') }}, " +
+                        data.active + " {{ lang._('active policies') }}" +
+                        ((data.builtin || []).length ? " + " + data.builtin.join(', ') : '') + ", " +
                         data.entries + " {{ lang._('table entries') }}"
                     );
                 } else {
@@ -339,9 +346,9 @@
         <div id="adblock_missing" class="alert alert-info" style="display: none; margin: 10px;" role="alert">
             {{ lang._('Ad blocking needs the plugin os-bergfried-webfilter (System: Firmware: Plugins).') }}
         </div>
+        <div id="adblock_status" class="alert" style="display: none; margin: 10px;"></div>
         {{ partial("layout_partials/base_form", ['fields': formAdblock, 'id': 'frm_adblock']) }}
         <div style="padding: 0 10px 10px 10px;">
-            <span id="adblock_status" class="text-muted"></span>
             <div id="adblock_warnings" class="alert alert-warning" style="display: none; margin-top: 10px;"></div>
             <p class="text-muted" style="margin-top: 10px;">
                 {{ lang._('Ad blocking is a regular policy named "Ad blocking" in the policy list. Blocked queries are listed under') }}

@@ -82,8 +82,7 @@
   title={#1},attach title to upper={\ \ }}
 \newtcolorbox{pruefen}{enhanced,breakable,colback=gruen!5,colframe=gruen,
   boxrule=0pt,leftrule=3pt,arc=0pt,outer arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
-  fonttitle=\sffamily\bfseries,coltitle=gruen!70!black,colbacktitle=gruen!5,
-  title={So prüfen Sie es},attach title to upper={\\[2pt]},before upper=\raggedright}
+  before upper={\raggedright{\sffamily\bfseries\color{gruen!70!black}So prüfen Sie es}\par\smallskip}}
 
 % Steckbrief eines Plugins
 \newcommand{\sblabel}[1]{\textsf{\textbf{\textcolor{stein}{#1}}}}
@@ -402,6 +401,11 @@ Log & Treffer im Firewall-Log und im Ereignis-Log\\
 \end{tabularx}
 \end{center}
 
+Unter der Liste steht nach jedem \btn{Apply} eine Zeile wie \enquote{Last
+applied: … — 2 active policies + DNS enforcement, 96066 table entries}. Gezählt
+werden nur eingeschaltete eigene Policies; DNS-Erzwingung und Bedrohungsschutz
+arbeiten mit eigenen, unsichtbaren Policies und stehen deshalb hinter dem Plus.
+
 Nach \btn{Apply} zeigt die Spalte \feld{Entries}, wie viele Einträge die
 Policy umfasst und welche Schichten greifen (\texttt{pf}, \texttt{dns},
 \texttt{sni}, \texttt{dpi}). Ein gelbes Warndreieck erklärt per Tooltip, was
@@ -474,8 +478,26 @@ für das Widget \enquote{Access map} (nur Regeln mit eingeschaltetem Logging).
   \emph{Normal} (empfohlen) bis \emph{Ultimate} (sehr streng).
 \item Optional unter \feld{Additionally block} Pop-ups, Fake-Shops oder
   Bedrohungen hinzunehmen; \feld{Apply to} grenzt auf ein Netz ein.
-\item \btn{Apply}. Der Reiter zeigt danach die Zahl der gesperrten Domains.
+\item \btn{Apply}.
 \end{enumerate}
+
+Oben im Reiter steht immer, ob der Werbefilter gerade wirkt:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.3cm} L@{}}
+\toprule
+\textbf{Anzeige} & \textbf{Bedeutung}\\
+\midrule
+\textcolor{stein}{\textbf{Off}} & aus – Haken setzen und \btn{Apply}\\
+\textcolor{gelb}{\textbf{Switched on, but not applied}} & gespeichert, aber noch nicht angewendet – \btn{Apply}\\
+\textcolor{gruen}{\textbf{Active: … domains blocked}} & wirkt, mit Zahl der gesperrten Domains\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Der Reiter pflegt eine normale Policy \enquote{Ad blocking} (Sequenz 1000) in der
+Policy-Liste. Ihr Haken \feld{Enabled} dort ist derselbe Schalter wie
+\feld{Block ads and trackers}.
 
 Funktioniert eine Seite nicht mehr, tragen Sie die Domain unter
 \feld{Allowed domains} ein oder klicken im Dashboard bei der Domain auf

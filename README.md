@@ -72,7 +72,8 @@ Policy, erkannte Protokolle und eine Länderkarte.
 
 Werbung, Tracking, Malware-Domains und Kategorien (UT1) werden per DNS
 gesperrt; der Reiter *Ad blocking* pflegt dafür eine normale Policy mit
-Stufen von *Light* bis *Ultimate* und eine Ausnahmeliste. Ein Klick auf
+Stufen von *Light* bis *Ultimate* und eine Ausnahmeliste und zeigt oben, ob
+der Filter gerade wirkt. Ein Klick auf
 „Allow“ im Dashboard gibt eine Domain frei. Listen lädt jede Firewall selbst,
 höchstens alle 24 Stunden.
 

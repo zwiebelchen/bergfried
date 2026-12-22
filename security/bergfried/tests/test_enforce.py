@@ -145,3 +145,9 @@ echo json_encode(['tables' => $fw->tables, 'nat' => $fw->nat, 'filter' => $fw->f
     assert {x['to_port'] for x in out['filter']} == {'853', '443'}
     assert all(x['type'] == 'reject' and x['from_not'] for x in out['filter'])
     assert any(x['to'] == '<bergfried_enf_doh>' for x in out['filter'])
+
+
+def test_builtin_policies_counted_apart(tmp_path):
+    """ the status line names DNS enforcement apart from the own policies """
+    status = compile_policy(render(tmp_path, CONFIG), str(tmp_path / 'state'))[0]
+    assert status['active'] == 0 and status['builtin'] == ['DNS enforcement']
