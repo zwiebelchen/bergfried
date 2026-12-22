@@ -304,7 +304,11 @@ Voraussetzung: TLS-Inspection läuft auf dem Test-Client.
 3. Test: `https://www.heise.de` öffnen. Im Quelltext der Seite steht im Kopf ein
    `<link>` mit `/.bergfried-…`, der Cookie-Hinweis fehlt.
 4. Funktioniert eine Seite nicht, sie unter *Never filter these sites* eintragen.
-5. *YouTube advertisements* erst einschalten, wenn der Rest läuft. Die
+5. *Where it applies* zeigt den Test-Client als „filtered“. Ihn unter *Never filter these
+   networks and devices* eintragen, **Apply**: nach einigen Sekunden fehlt der `<link>`.
+6. *Answer cookie questions automatically* mit dem Test-Client als einzigem Gerät, dann
+   `https://web.de` in einem neuen Inkognito-Fenster: die Frage verschwindet von selbst.
+7. *YouTube advertisements* erst einschalten, wenn der Rest läuft. Die
    YouTube-App auf Handy und Fernseher akzeptiert die eigene CA nicht. Für diese
    Geräte unter *TLS inspection ▸ Never decrypt domains* `youtubei.googleapis.com`
    und `googlevideo.com` eintragen oder das Gerät ganz ausnehmen.

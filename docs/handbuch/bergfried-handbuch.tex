@@ -208,14 +208,14 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Einrichtungsassistent & 0.30\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Einrichtungsassistent & 0.31\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.0\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.5\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.9\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.6\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.7\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.2\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
 os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.4\\
@@ -1009,6 +1009,21 @@ schon.
 \end{hinweis}
 
 % ---------------------------------------------------------------- HTML-Filter
+\section{Übersicht – welcher Schutz gilt für welches Gerät?}
+\label{sec:uebersicht}
+
+\menu{Firewall\gt Bergfried\gt Overview} zeigt auf einer Seite, was wo wirkt. Oben steht jedes
+interne Netz, darunter jedes Gerät, dessen Verkehr entschlüsselt wird, mit Benutzer und
+Zahl der gefilterten Seiten. Die Spalten sind die Schutzarten:
+
+\begin{itemize}
+\item \textbf{grüner Haken}: aktiv.
+\item \textbf{gelbes Dreieck}: eingeschaltet, wirkt aber nicht. Der Grund steht dabei.
+\item \textbf{grauer Strich}: aus, oder nicht für dieses Netz.
+\end{itemize}
+
+Ein Klick auf die Spaltenüberschrift öffnet die Seite, auf der Sie es ändern.
+
 \section{HTML-Filter – Werbung und Cookie-Hinweise}
 
 \steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt HTML filter}}
@@ -1022,6 +1037,10 @@ uBlock-Listen) und blendet leere Werbeplätze und Cookie-Hinweise aus.
 \begin{enumerate}
 \item \feld{Enable HTML filter}, \feld{Advertisements}, \feld{Cookie notices}, \btn{Apply}.
   Beim ersten Mal werden die Listen geladen.
+\item Nur für bestimmte Netze oder Geräte: unter \feld{Filter only these networks and devices}
+  eintragen. Einzelne ausnehmen: \feld{Never filter these networks and devices}.
+\item Unten auf der Seite steht unter \feld{Where it applies}, welches Netz und welches Gerät
+  gefiltert wird, und sonst der Grund, warum nicht.
 \item Funktioniert eine Seite nicht, sie unter \feld{Never filter these sites} eintragen.
 \item Weitere Listen auswählen, siehe unten.
 \item Eigene Regeln stehen (im \feld{advanced mode}) unter \feld{Own rules}, in der Schreibweise von Adblock Plus, etwa
@@ -1045,12 +1064,31 @@ Lists: own addresses & eigene Listen in der Schreibweise von Adblock Plus oder u
 \end{center}
 
 Mehr Listen finden mehr, machen aber auch öfter eine Seite kaputt. Fügen Sie eine nach der
-anderen hinzu. Regeln, die ein Skript in der Seite bräuchten, lässt der Filter weg.
+anderen hinzu. Regeln, die ein Skript in der Seite bräuchten, lässt der Filter weg
+(Ausnahme: Cookie-Fragen, siehe unten).
 
-Cookie-Hinweise werden nur \emph{ausgeblendet}. Der Filter erteilt nie eine
-Zustimmung und lehnt auch nichts ab. Manche Seiten, etwa web.de, leiten beim ersten Besuch auf
-eine eigene Zustimmungsseite um. Dort gibt es nichts auszublenden; die Frage kommt einmal
-pro Browser und in jedem neuen Inkognito-Fenster. Fällt der Dienst aus, laden Seiten
+\subsection*{Cookie-Fragen: ausblenden oder beantworten?}
+
+\feld{Cookie notices} blendet Hinweise nur \emph{aus}. Der Filter stimmt dabei weder zu noch
+lehnt er ab. Manche Seiten, etwa web.de, leiten aber auf eine eigene Zustimmungsseite um.
+Dort gibt es nichts auszublenden. Dafür gibt es \feld{Answer cookie questions automatically}
+(normalerweise aus). So richten Sie es für ein Handy im OpenVPN ein:
+
+\begin{enumerate}
+\item Die Adresse des Handys im Tunnel steht in der Tabelle \feld{Where it applies}, z.\,B. \texttt{10.10.12.2}.
+\item \feld{Answer cookie questions automatically} einschalten.
+\item Diese Adresse unter \feld{Answer only for these devices} eintragen, \btn{Apply}.
+\item Auf dem Handy die Seite neu laden. Der Klick geschieht nach etwa einer Sekunde, danach
+  merkt sich der Browser die Antwort.
+\end{enumerate}
+
+\begin{achtung}[Die Antwort kann \enquote{alles akzeptieren} heißen]
+Wo die Seite es anbietet, lehnt die Liste oft ab. Bei web.de und ähnlichen Seiten akzeptiert
+sie alles und erlaubt damit auch Tracking. Schalten Sie es nur für Ihre eigenen Geräte ein:
+Für andere Personen kann eine Firewall keine Einwilligung erteilen.
+\end{achtung}
+
+Fällt der Dienst aus, laden Seiten
 ungefiltert. Besuchte Adressen protokolliert er nicht (nur gesperrte Seiten der
 URL-Regeln stehen mit Servername im Ereignis-Log).
 

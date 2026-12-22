@@ -62,6 +62,8 @@ INSPECTION = os.environ.get('BERGFRIED_INSPECTION', '/var/db/bergfried/inspectio
 INSPECTION_PIDFILE = '/var/run/bergfried_inspection.pid'
 INSPECTION_RC = '/usr/local/etc/rc.d/bergfried_inspection'
 DEVICE = '/dev/tap3301'
+# the only list whose rules may answer questions about cookies
+ANSWERS = 'ublock-cookies'
 LISTEN = '127.0.0.1:1345'
 USER = 'nobody'
 USER_AGENT = 'OPNsense-bergfried-htmlfilter/0.2'
@@ -117,6 +119,10 @@ def load_settings(filename=None):
         'ads_lists': _csv(raw.get('ads_lists')),
         'cookies': raw.get('cookies', '1') == '1',
         'annoyances': _csv(raw.get('annoyances')),
+        'answers': raw.get('answers') == '1',
+        'clients': _csv(raw.get('clients')),
+        'clients_exempt': _csv(raw.get('clients_exempt')),
+        'answer_clients': _csv(raw.get('answer_clients')),
         'own_lists': [x for x in (raw.get('own_lists') or '').split() if re.match(r'^https://[^\s"\'<>]+$', x)],
         'youtube': raw.get('youtube') == '1',
         'ips': raw.get('ips') == '1',
@@ -136,6 +142,8 @@ def used_lists(settings):
         result.update({x: True for x in settings['ads_lists']})
     if settings['cookies']:
         result.update({'cookies': True, 'ublock-cookies': True})
+    if settings['answers']:
+        result.setdefault(ANSWERS, False)
     result.update({x: True for x in settings['annoyances']})
     result.update({own_key(x): True for x in settings['own_lists']})
     if settings['youtube']:
@@ -276,11 +284,14 @@ def apply(settings, lists=None):
     config = {
         'listen': LISTEN,
         'token': token(),
-        'lists': [{'path': lists.path(key), 'hide': active, 'block': active}
+        'lists': [{'path': lists.path(key), 'hide': active, 'block': active, 'answer': settings['answers'] and key == ANSWERS}
                   for key, active in used_lists(settings).items() if lists.available(key)],
         'rules': settings['rules'],
         'exempt': settings['exempt'],
         'youtube': settings['youtube'],
+        'clients': settings['clients'],
+        'clients_exempt': settings['clients_exempt'],
+        'answer_clients': settings['answer_clients'],
         'stats': os.path.join(stats, 'stats.json'),
         'url_rules': url_rules_file(),
         'url_events': os.path.join(stats, 'url_events.jsonl'),

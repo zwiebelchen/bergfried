@@ -12,9 +12,11 @@
 //!
 //! URL rules of the security policies answer with a page that says so.
 //!
-//! No script is ever added to a page. Logged are blocked requests: the server
+//! No script is ever added to a page, unless the administrator lets the filter
+//! answer questions about cookies (answers.rs). Logged are blocked requests: the server
 //! name, for URL rules also the client and the rule, never a full address.
 
+mod answers;
 mod codec;
 mod html;
 mod icap;
@@ -39,7 +41,20 @@ const MAX_WHOLE: usize = 16 * 1024 * 1024;
 const MAX_NAMES: usize = 5000;
 const EMPTY_ANSWER: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
 
+/// what the filter did for one device
+#[derive(Clone, Default, serde::Serialize)]
+struct Client {
+    pages: u64,
+    blocked: u64,
+    denied: u64,
+    requests: u64,
+    last: u64,
+}
+
+const MAX_CLIENTS: usize = 2000;
+
 struct Service {
+    clients: Mutex<HashMap<IpAddr, Client>>,
     rules: RwLock<Arc<Rules>>,
     urls: RwLock<Arc<UrlRules>>,
     mirror: RwLock<Arc<Mirror>>,
@@ -197,6 +212,12 @@ impl Service {
             return icap::unchanged(message, reader, writer, &rules.version);
         };
         if path.strip_prefix("/.bergfried-").is_some_and(|x| x.split('/').next() == Some(&rules.config.token)) {
+            if path.ends_with(".js") {
+                let script = rules.answers.script(&host).unwrap_or_default();
+                let fields = [("Content-Type", "text/javascript; charset=utf-8"), ("Cache-Control", "private, max-age=86400"),
+                              ("X-Content-Type-Options", "nosniff")];
+                return self.answer(rules, message, reader, writer, "200 OK", &fields, script.as_bytes());
+            }
             let css = rules.css(&host);
             let gzip = accepts_gzip(&request);
             let mut fields = vec![
@@ -212,7 +233,9 @@ impl Service {
         }
         let urls = self.urls.read().unwrap().clone();
         let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
+        self.count(client, |x| x.requests += 1);
         if let Some(verdict) = client.and_then(|x| urls.blocked(x, &host, path)) {
+            self.count(client, |x| x.denied += 1);
             self.denied.fetch_add(1, Relaxed);
             self.journal.write(&rules.config.url_events, now(), client.unwrap(), &host, &verdict);
             let page = if is_navigation(&request) {
@@ -223,7 +246,7 @@ impl Service {
             let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Bergfried", "blocked")];
             return self.answer(rules, message, reader, writer, "403 Forbidden", &fields, page.as_bytes());
         }
-        if rules.exempt(&host) {
+        if rules.exempt(&host) || !rules.filters(client) {
             return icap::unchanged(message, reader, writer, &rules.version);
         }
         if rules.blocks_requests() {
@@ -232,6 +255,7 @@ impl Service {
             if let (Some(kind), Some((_, page, _))) = (request.get("Sec-Fetch-Dest").and_then(kind_of), split_url(&source)) {
                 if !rules.exempt(&page) && rules.should_block(&plain_url(&url), &plain_url(&source), kind, &method.to_ascii_lowercase()) {
                     self.blocked.fetch_add(1, Relaxed);
+                    self.count(client, |x| x.blocked += 1);
                     let mut names = self.names.lock().unwrap();
                     if names.len() < MAX_NAMES || names.contains_key(&host) {
                         *names.entry(host).or_default() += 1;
@@ -243,7 +267,7 @@ impl Service {
             }
         }
         // ask only for encodings that the response filter understands
-        let wanted = (rules.hides_elements() && is_navigation(&request)) || (rules.config.youtube && is_youtube(&host));
+        let wanted = ((rules.hides_elements() || rules.answers.count() > 0) && is_navigation(&request)) || (rules.config.youtube && is_youtube(&host));
         if wanted {
             if let Some(value) = request.get("Accept-Encoding").map(str::to_string) {
                 let known: Vec<&str> = value.split(',').map(str::trim)
@@ -269,8 +293,9 @@ impl Service {
         let (Some((method, url, site, host)), Some(decoder)) = (target, decoder) else {
             return icap::unchanged(message, reader, writer, &rules.version);
         };
+        let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
         if !message.body.present || status < 200 || matches!(status, 204 | 205 | 206 | 304) || rules.exempt(&host)
-            || method == "HEAD" || response.get("Content-Range").is_some()
+            || !rules.filters(client) || method == "HEAD" || response.get("Content-Range").is_some()
         {
             return icap::unchanged(message, reader, writer, &rules.version);
         }
@@ -279,13 +304,26 @@ impl Service {
         let charset = response.get("Content-Type").unwrap_or("").to_ascii_lowercase();
         let page = kind == "text/html" && is_navigation(&request) && !charset.contains("utf-16") && !charset.contains("utf-32")
             && !response.get("Content-Disposition").is_some_and(|x| x.trim().to_ascii_lowercase().starts_with("attachment"));
-        let link = (page && rules.hides_elements()).then(|| {
+        let answers = page && rules.answers.count() > 0 && rules.answers_for(client) && rules.answers.script(&host).is_some();
+        let policy = response.get("Content-Security-Policy").unwrap_or("").to_string();
+        let link = (page && (rules.hides_elements() || answers)).then(|| {
             let folder = format!("{site}/.bergfried-{}/", rules.config.token);
-            (format!("<link rel=\"stylesheet\" href=\"{folder}{}.css\">", rules.version), folder)
+            let mut text = String::new();
+            if rules.hides_elements() {
+                text.push_str(&format!("<link rel=\"stylesheet\" href=\"{folder}{}.css\">", rules.version));
+            }
+            if answers {
+                let nonce = html::nonce(&policy).map(|x| format!(" nonce=\"{x}\"")).unwrap_or_default();
+                text.push_str(&format!("<script{nonce} src=\"{folder}{}.js\"></script>", rules.version));
+            }
+            (text, folder)
         });
         let whole = video && (page || (kind == "application/json" && rules.replaces(&plain_url(url))));
         if link.is_none() && !whole {
             return icap::unchanged(message, reader, writer, &rules.version);
+        }
+        if page {
+            self.count(client, |x| x.pages += 1);
         }
         let encoded = response.get("Content-Encoding").is_some_and(|x| !x.trim().is_empty() && !x.eq_ignore_ascii_case("identity"));
         let gzip = encoded && accepts_gzip(&request);
@@ -301,6 +339,9 @@ impl Service {
             for (name, value) in head.fields.iter_mut() {
                 if name.eq_ignore_ascii_case("Content-Security-Policy") {
                     *value = html::allow_style(value, folder);
+                    if answers {
+                        *value = html::allow_script(value, folder);
+                    }
                 }
             }
         }
@@ -499,6 +540,20 @@ impl Service {
         self.answer(rules, message, reader, writer, "403 Forbidden", &fields, page.as_bytes())
     }
 
+    fn count(&self, client: Option<IpAddr>, change: impl Fn(&mut Client)) {
+        let Some(address) = client.map(|x| x.to_canonical()) else { return };
+        let mut clients = self.clients.lock().unwrap();
+        if clients.len() >= MAX_CLIENTS && !clients.contains_key(&address) {
+            // the one that was away longest makes room
+            if let Some(old) = clients.iter().min_by_key(|x| x.1.last).map(|x| *x.0) {
+                clients.remove(&old);
+            }
+        }
+        let entry = clients.entry(address).or_default();
+        change(entry);
+        entry.last = now();
+    }
+
     fn write_stats(&self, started: u64) {
         let rules = self.current();
         if rules.config.stats.is_empty() {
@@ -510,10 +565,12 @@ impl Service {
         names.truncate(20);
         let data = serde_json::json!({
             "started": started, "updated": now(), "hide_rules": rules.hides, "block_rules": rules.blocks,
+            "answer_rules": rules.answers.count(),
             "pages": self.pages.load(Relaxed), "blocked": self.blocked.load(Relaxed),
             "youtube": self.videos.load(Relaxed), "url_rules": self.urls.read().unwrap().count(),
             "inspection": {"active": mirror.active(), "attached": mirror.attached(), "packets": mirror.sent.load(Relaxed),
                 "lost": mirror.lost.load(Relaxed), "alerts": mirror.alerts.load(Relaxed), "blocked": mirror.blocked.load(Relaxed)},
+            "clients": *self.clients.lock().unwrap(),
             "url_blocked": self.denied.load(Relaxed), "top_blocked": names,
         });
         let tmp = format!("{}.tmp", rules.config.stats);
@@ -580,7 +637,7 @@ fn main() {
     let urls = UrlRules::load(&config.url_rules);
     let inspect = config.mirror.clone();
     let rules = Rules::load(config);
-    println!("{} hide rules, {} block rules, {} URL rules", rules.hides, rules.blocks, urls.count());
+    println!("{} hide rules, {} block rules, {} URL rules, {} answers", rules.hides, rules.blocks, urls.count(), rules.answers.count());
     if test {
         return;
     }
@@ -592,6 +649,7 @@ fn main() {
         rules: RwLock::new(Arc::new(rules)),
         urls: RwLock::new(Arc::new(urls)),
         mirror: RwLock::new(Mirror::new(inspect)),
+        clients: Mutex::default(),
         journal: Journal::default(),
         denied: AtomicU64::new(0),
         connections: AtomicUsize::new(0),

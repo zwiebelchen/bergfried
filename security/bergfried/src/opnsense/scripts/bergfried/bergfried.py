@@ -320,6 +320,11 @@ def main(argv):
             store.close()
         print(json.dumps({'released': event is not None}))
         return 0
+    if command == 'overview':
+        from lib.overview import Overview
+        policy = load_policy(POLICY_FILE)
+        print(json.dumps(Overview(policy, NetworkResolver(policy.get('interfaces')), STATE_DIR, load_users()).build()))
+        return 0
     if command == 'selftest':
         from lib.selftest import SelfTest
         print(json.dumps(SelfTest(load_policy(POLICY_FILE), STATE_DIR).run_all()))

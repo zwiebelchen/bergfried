@@ -1,5 +1,5 @@
 PLUGIN_NAME=		bergfried-htmlfilter
-PLUGIN_VERSION=		0.6
+PLUGIN_VERSION=		0.7
 PLUGIN_COMMENT=		Bergfried HTML filter: advertisements and cookie notices in decrypted pages
 PLUGIN_DEPENDS=		os-bergfried-tls
 PLUGIN_MAINTAINER=	zwiebelchen@users.noreply.github.com

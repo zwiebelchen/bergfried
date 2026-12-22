@@ -606,6 +606,15 @@ class Archive:
 
 def ids_warnings(policy, item):
     ids = policy.get('ids', {})
+    plugins = policy.get('extensions', {})
+    tunnels = [x for x in item['interfaces'] if x in ('openvpn', 'wireguard', 'enc0')]
+    if tunnels:
+        # only the Suricata behind the web proxy sees them
+        note = [] if str((plugins.get('BergfriedHtmlFilter') or {}).get('ips')) == '1' and \
+            str((plugins.get('BergfriedTls') or {}).get('enabled')) == '1' else \
+            ['%s: only in decrypted traffic (page TLS inspection: Look for attacks in decrypted traffic)' % ', '.join(tunnels)]
+        item = dict(item, interfaces=[x for x in item['interfaces'] if x not in tunnels])
+        return note + (ids_warnings(policy, item) if item['interfaces'] else [])
     if not ids.get('enabled'):
         return ['Suricata is disabled (Services: Intrusion Detection), nothing is inspected']
     result = []

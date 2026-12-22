@@ -8,12 +8,14 @@ use adblock::lists::{parse_filter, FilterSet, ParseOptions, ParsedLine};
 use adblock::request::Request;
 use adblock::Engine;
 use regex::bytes::{Regex, RegexBuilder};
+use std::net::IpAddr;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
-use crate::codec;
+use crate::answers::Answers;
+use crate::{codec, urls};
 
 #[derive(Clone, Debug, Default, serde::Deserialize, Hash)]
 #[serde(default)]
@@ -23,6 +25,8 @@ pub struct List {
     pub hide: bool,
     /// block requests (network rules)
     pub block: bool,
+    /// answer questions about cookies (answers.rs)
+    pub answer: bool,
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize, Hash)]
@@ -37,12 +41,24 @@ pub struct Config {
     /// sites that are never changed, subdomains included
     pub exempt: Vec<String>,
     pub youtube: bool,
+    /// networks for which questions about cookies are answered, empty: all
+    pub answer_clients: Vec<String>,
+    /// networks and addresses whose pages are filtered, empty: all
+    pub clients: Vec<String>,
+    pub clients_exempt: Vec<String>,
     pub stats: String,
     /// rules of the security policies, a file of its own: it changes with every logon
     pub url_rules: String,
     pub url_events: String,
     /// intrusion prevention for decrypted traffic
     pub mirror: crate::mirror::Settings,
+}
+
+fn inside(networks: &[String], client: Option<IpAddr>) -> bool {
+    client.is_some_and(|x| {
+        let x = x.to_canonical();
+        networks.iter().filter_map(|n| urls::parse_network(n)).any(|n| urls::contains(&n, x))
+    })
 }
 
 /// A "replace=" rule: change text in a response. The engine does not know
@@ -67,6 +83,7 @@ pub struct Rules {
     /// hide rules for all sites: (selector, style)
     generic: Vec<(String, String)>,
     replace: Vec<Replace>,
+    pub answers: Answers,
     css: Mutex<HashMap<String, Arc<Css>>>,
     pub hides: usize,
     pub blocks: usize,
@@ -160,9 +177,16 @@ impl Rules {
         let mut hasher = DefaultHasher::new();
         config.hash(&mut hasher);
         let mut lists: Vec<(String, bool, bool)> = Vec::new();
+        let mut answers = Answers::default();
         for list in &config.lists {
             match std::fs::read(&list.path) {
-                Ok(data) => lists.push((String::from_utf8_lossy(&data).into_owned(), list.hide, list.block)),
+                Ok(data) => {
+                    let text = String::from_utf8_lossy(&data).into_owned();
+                    if list.answer {
+                        answers = Answers::load(&active_lines(&text));
+                    }
+                    lists.push((text, list.hide, list.block));
+                }
                 Err(e) => eprintln!("list {}: {e}", list.path),
             }
         }
@@ -231,6 +255,7 @@ impl Rules {
             engine: engine_of(&used),
             generic,
             replace,
+            answers,
             css: Mutex::new(HashMap::new()),
             hides,
             blocks,
@@ -245,6 +270,16 @@ impl Rules {
         let options = options.trim_end_matches(',');
         let rule = if options.is_empty() { address.to_string() } else { format!("{address}${options}") };
         Some(Replace { engine: engine_of(&[&rule]), regex, with, all })
+    }
+
+    /// does this client want its questions about cookies answered?
+    pub fn answers_for(&self, client: Option<IpAddr>) -> bool {
+        self.config.answer_clients.is_empty() || inside(&self.config.answer_clients, client)
+    }
+
+    /// are advertisements, cookie notices ... of this client filtered? URL rules have their own networks.
+    pub fn filters(&self, client: Option<IpAddr>) -> bool {
+        (self.config.clients.is_empty() || inside(&self.config.clients, client)) && !inside(&self.config.clients_exempt, client)
     }
 
     pub fn hides_elements(&self) -> bool {
@@ -352,6 +387,19 @@ mod tests {
 
     fn css(rules: &Rules, host: &str) -> String {
         String::from_utf8(rules.css(host).plain.clone()).unwrap()
+    }
+
+    #[test]
+    fn clients() {
+        let list = |x: &str| x.split(' ').filter(|x| !x.is_empty()).map(str::to_string).collect::<Vec<_>>();
+        for (only, never, address, expected) in [("", "", "10.0.0.1", true), ("10.0.0.0/24", "", "10.0.0.1", true),
+                ("10.0.0.0/24", "", "10.0.1.1", false), ("10.0.0.0/24", "10.0.0.1", "10.0.0.1", false),
+                ("", "10.0.0.1", "10.0.0.2", true), ("10.0.0.2", "", "::ffff:10.0.0.2", true), ("fd00::/8", "", "10.0.0.2", false)] {
+            let r = Rules::load(Config { clients: list(only), clients_exempt: list(never), ..Default::default() });
+            assert_eq!(r.filters(address.parse().ok()), expected, "{only} {never} {address}");
+        }
+        let r = Rules::load(Config { clients: list("10.0.0.0/24"), ..Default::default() });
+        assert!(!r.filters(None));
     }
 
     #[test]

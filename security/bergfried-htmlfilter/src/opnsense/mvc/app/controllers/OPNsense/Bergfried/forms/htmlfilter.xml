@@ -6,6 +6,22 @@
         <help>Filter the pages that TLS inspection decrypts. Sites that are never decrypted (banking, own exceptions ...) are not filtered either.</help>
     </field>
     <field>
+        <id>htmlfilter.clients</id>
+        <label>Filter only these networks and devices</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Addresses or networks, for a phone in the VPN its tunnel address. Empty: everything that TLS inspection decrypts. What is not decrypted can not be filtered, the table "Where it applies" below shows both.</help>
+    </field>
+    <field>
+        <id>htmlfilter.clients_exempt</id>
+        <label>Never filter these networks and devices</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Their pages stay as they are. TLS inspection, malware scan, attack detection and the URL rules of the policies continue to work.</help>
+    </field>
+    <field>
         <id>htmlfilter.ads</id>
         <label>Advertisements</label>
         <type>checkbox</type>
@@ -22,6 +38,20 @@
         <label>Cookie notices</label>
         <type>checkbox</type>
         <help>Hide cookie notices. No choice is made on behalf of the user, neither consent nor refusal. Sites that insist on an answer may not work, add them to the exceptions.</help>
+    </field>
+    <field>
+        <id>htmlfilter.answers</id>
+        <label>Answer cookie questions automatically</label>
+        <type>checkbox</type>
+        <help>For sites that let nobody in without an answer, such as web.de. The filter then clicks for the user or stores the answer, with the rules of the uBlock list for cookie notices. Where a site offers it, that is often a refusal; on others, web.de included, it is "accept all" and allows tracking. Only for your own devices: consent of other people can not be given by a firewall. Adds a script to the pages concerned.</help>
+    </field>
+    <field>
+        <id>htmlfilter.answer_clients</id>
+        <label>Answer only for these devices</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Addresses or networks, for a phone in the VPN its tunnel address. Empty: all devices that are filtered.</help>
     </field>
     <field>
         <id>htmlfilter.annoyances</id>

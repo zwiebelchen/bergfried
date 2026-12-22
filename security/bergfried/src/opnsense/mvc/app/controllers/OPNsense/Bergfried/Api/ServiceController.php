@@ -101,6 +101,15 @@ class ServiceController extends ApiControllerBase
     /**
      * self test: is everything Bergfried generated active?
      */
+    /**
+     * which protection applies to which network and device
+     */
+    public function overviewAction()
+    {
+        $data = json_decode((new Backend())->configdRun('bergfried overview'), true);
+        return is_array($data) ? $data : [];
+    }
+
     public function selftestAction()
     {
         $data = json_decode((new Backend())->configdRun('bergfried selftest'), true);

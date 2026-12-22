@@ -83,6 +83,9 @@ def _valid(entry):
     return entry and all(c.isalnum() or c in '.-_*' for c in entry) and '"' not in entry and ';' not in entry
 
 
+UNSEEN = ('lo0', 'loopback', 'openvpn', 'wireguard', 'enc0')
+
+
 class SniBackend:
     name = 'sni'
 
@@ -108,7 +111,8 @@ class SniBackend:
             result.append('Suricata runs in IDS mode (pcap): TLS/QUIC matches are only logged, use IPS mode')
         elif ids.get('mode') == 'divert':
             result.append('Suricata runs in divert mode: traffic is only inspected with divert-to firewall rules')
-        missing = [x for x in item['interfaces'] if x not in ids.get('interfaces', [])]
+        # tunnels and the firewall itself never pass Suricata, DNS does the work there (page Overview)
+        missing = [x for x in item['interfaces'] if x not in ids.get('interfaces', []) and x not in UNSEEN]
         if missing:
             result.append('Suricata does not inspect interface(s) %s' % ', '.join(missing))
         return result

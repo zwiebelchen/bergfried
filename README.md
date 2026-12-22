@@ -305,6 +305,12 @@ Entschlüsseln ist rechtlich heikel (Fernmeldegeheimnis bei erlaubter
 Privatnutzung, Mitbestimmung des Betriebsrats, DSGVO). Die Hinweise stehen
 auf der Einstellungsseite und müssen bestätigt werden.
 
+### Übersicht: welcher Schutz gilt wo?
+
+*Firewall ▸ Bergfried ▸ Overview* zeigt jedes interne Netz und jedes Gerät, dessen
+Verkehr entschlüsselt wird, mit allen Schutzarten: aktiv, eingeschaltet aber
+wirkungslos (mit Grund) oder aus.
+
 ### HTML-Filter (os-bergfried-htmlfilter)
 
 Arbeitet in den Seiten, die die TLS-Inspection entschlüsselt. Squid reicht
@@ -314,8 +320,12 @@ Anfragen und HTML-Antworten per ICAP an `bergfried-icapd`:
   nicht nur nach Servername; weitere Listen (AdGuard, EasyPrivacy, Pop-ups, App-Banner …)
   und eigene Listen-Adressen nach Wahl;
 * Seiten bekommen eine Zeile mit einem Stylesheet, das Werbeplätze und
-  Cookie-Hinweise ausblendet. Skripte werden nie eingefügt, eine
-  Zustimmung wird nie erteilt;
+  Cookie-Hinweise ausblendet;
+* auf Wunsch (Standard: aus) beantwortet der Filter Cookie-Fragen selbst, etwa auf web.de.
+  Nur dann bekommt eine Seite ein Skript, nur wo die uBlock-Liste eine Regel hat und
+  nur für die gewählten Geräte. Je nach Seite ist die Antwort eine Ablehnung oder „alles akzeptieren“;
+* gilt für alles, was entschlüsselt wird, oder nur für gewählte Netze und Geräte; Ausnahmen
+  sind möglich. Die Seite zeigt je Netz und Gerät, ob gefiltert wird und warum nicht;
 * YouTube-Werbung (experimentell, nur im Browser): Der Werbeplan wird aus den
   Antworten von YouTube entfernt.
 

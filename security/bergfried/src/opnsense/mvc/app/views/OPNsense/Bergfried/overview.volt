@@ -1,0 +1,106 @@
+{#
+ # Copyright (C) 2026 The Bergfried Project
+ # All rights reserved.
+ #
+ # Redistribution and use in source and binary forms, with or without
+ # modification, are permitted provided that the following conditions are met:
+ #
+ # 1. Redistributions of source code must retain the above copyright notice,
+ #    this list of conditions and the following disclaimer.
+ #
+ # 2. Redistributions in binary form must reproduce the above copyright
+ #    notice, this list of conditions and the following disclaimer in the
+ #    documentation and/or other materials provided with the distribution.
+ #
+ # THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ # INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+ # AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ # AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+ # OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ # SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ # INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ # CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ # POSSIBILITY OF SUCH DAMAGE.
+ #}
+
+<style>
+    #ov_networks td, #ov_devices td { vertical-align: top; }
+    #ov_networks small, #ov_devices small { display: block; color: #777; }
+    .ov_scroll { overflow-x: auto; }
+</style>
+
+<script>
+    $(document).ready(function () {
+        const esc = s => $('<div/>').text(s ?? '').html();
+        const parts = {
+            ads: ["{{ lang._('Advertisements (DNS)') }}", '/ui/bergfried/#adblock'],
+            apps: ["{{ lang._('Applications') }}", '/ui/bergfried/#applications'],
+            threat: ["{{ lang._('Known attackers') }}", '/ui/bergfried/#threat'],
+            dns: ["{{ lang._('DNS enforcement') }}", '/ui/bergfried/#enforce'],
+            decrypt: ["{{ lang._('Decryption') }}", '/ui/bergfried/tls'],
+            html: ["{{ lang._('HTML filter, cookie notices') }}", '/ui/bergfried/htmlfilter'],
+            malware: ["{{ lang._('Malware scan') }}", '/ui/bergfried/tls'],
+            attacks: ["{{ lang._('Attacks (IPS)') }}", '/ui/bergfried/#security'],
+            search: ["{{ lang._('SafeSearch') }}", '/ui/bergfried/#security']
+        };
+        const icons = {
+            on: ['fa-check-circle text-success', "{{ lang._('active') }}"],
+            part: ['fa-exclamation-triangle text-warning', "{{ lang._('switched on, but does not work') }}"],
+            off: ['fa-minus text-muted', "{{ lang._('off') }}"]
+        };
+        const cell = item => '<td><i class="fa fa-fw ' + icons[item[0]][0] + '" title="' + icons[item[0]][1] + '"></i><small>' + esc(item[1] || icons[item[0]][1]) + '</small></td>';
+        const mark = item => '<td class="text-center"><i class="fa fa-fw ' + icons[item[0]][0] + '" title="' + esc(icons[item[0]][1] + (item[1] ? ': ' + item[1] : '')) + '"></i></td>';
+        const names = {};
+
+        function load() {
+            ajaxGet('/api/bergfried/service/overview', {}, function (data) {
+                $("#ov_loading").hide();
+                const keys = (data.keys || []).filter(x => parts[x]);
+                const head = keys.map(x => '<th><a href="' + parts[x][1] + '">' + parts[x][0] + '</a></th>').join('');
+                $("#ov_off").toggle(data.enabled === false);
+                $("#ov_networks thead").html('<tr><th>' + "{{ lang._('Network') }}" + '</th>' + head + '</tr>');
+                $("#ov_networks tbody").html((data.networks || []).map(x => '<tr><td><b>' + esc(names[x.interface] || x.interface) + '</b><small>' + esc(x.network) +
+                    '</small></td>' + keys.map(k => cell(x.protection[k])).join('') + '</tr>').join('') ||
+                    '<tr><td colspan="' + (keys.length + 1) + '">' + "{{ lang._('no internal network found') }}" + '</td></tr>');
+                $("#ov_devices thead").html('<tr><th>' + "{{ lang._('Device') }}" + '</th><th>' + "{{ lang._('Last seen') }}" + '</th><th>' +
+                    "{{ lang._('Pages filtered') }}" + '</th><th>' + "{{ lang._('Advertisements blocked') }}" + '</th>' + head + '</tr>');
+                $("#ov_devices tbody").html((data.devices || []).map(x => '<tr><td><b>' + esc(x.address) + '</b><small>' +
+                    esc([names[x.interface] || x.interface, x.user].filter(y => y).join(', ')) + '</small></td><td>' + esc(new Date(x.last * 1000).toLocaleString()) +
+                    '</td><td>' + Number(x.pages) + '</td><td>' + (Number(x.blocked) + Number(x.denied)) + '</td>' + keys.map(k => mark(x.protection[k])).join('') +
+                    '</tr>').join('') || '<tr><td colspan="' + (keys.length + 4) + '">' + "{{ lang._('No device yet. Only devices whose traffic is decrypted appear here.') }}" + '</td></tr>');
+                $("#ov_since").text(data.since ? "{{ lang._('counted since') }} " + new Date(data.since * 1000).toLocaleString() : '');
+            });
+        }
+        /* names of the interfaces, as on every other page */
+        ajaxGet('/api/bergfried/policy/get_policy', {}, function (data) {
+            const all = ((data || {}).policy || {}).interfaces || {};
+            Object.keys(all).forEach(k => { names[k] = all[k].value; });
+            load();
+        });
+        $("#ov_refresh").click(load);
+    });
+</script>
+
+<div class="content-box" style="padding: 10px 15px;">
+    <button class="btn btn-default btn-sm pull-right" id="ov_refresh" type="button"><i class="fa fa-refresh fa-fw"></i></button>
+    <h2 style="font-size: 18px; margin-top: 5px;">{{ lang._('Which protection applies where?') }}</h2>
+    <div class="alert alert-warning" id="ov_off" style="display: none;">{{ lang._('Bergfried is switched off (Policies, Settings).') }}</div>
+    <div id="ov_loading"><i class="fa fa-spinner fa-pulse fa-fw"></i></div>
+    <div class="ov_scroll">
+        <table class="table table-condensed table-striped" id="ov_networks"><thead></thead><tbody></tbody></table>
+    </div>
+    <p class="text-muted">
+        <i class="fa fa-check-circle fa-fw text-success"></i> {{ lang._('active') }} &nbsp;
+        <i class="fa fa-exclamation-triangle fa-fw text-warning"></i> {{ lang._('switched on, but does not work') }} &nbsp;
+        <i class="fa fa-minus fa-fw text-muted"></i> {{ lang._('off') }}. {{ lang._('Click a heading to change it.') }}
+    </p>
+</div>
+
+<div class="content-box" style="padding: 10px 15px; margin-top: 15px;">
+    <h2 style="font-size: 18px; margin-top: 5px;">{{ lang._('Devices whose traffic is decrypted') }}</h2>
+    <div class="ov_scroll">
+        <table class="table table-condensed table-striped" id="ov_devices"><thead></thead><tbody></tbody></table>
+    </div>
+    <p class="text-muted" id="ov_since"></p>
+</div>

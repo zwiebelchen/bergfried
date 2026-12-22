@@ -1,12 +1,24 @@
 <model>
     <mount>//OPNsense/BergfriedHtmlFilter</mount>
-    <version>0.1.1</version>
+    <version>0.1.2</version>
     <description>Bergfried HTML filter for decrypted pages</description>
     <items>
         <enabled type="BooleanField">
             <Default>0</Default>
             <Required>Y</Required>
         </enabled>
+        <clients type="NetworkField">
+            <AsList>Y</AsList>
+            <FieldSeparator>,</FieldSeparator>
+            <WildcardEnabled>N</WildcardEnabled>
+            <ValidationMessage>Enter addresses or networks.</ValidationMessage>
+        </clients>
+        <clients_exempt type="NetworkField">
+            <AsList>Y</AsList>
+            <FieldSeparator>,</FieldSeparator>
+            <WildcardEnabled>N</WildcardEnabled>
+            <ValidationMessage>Enter addresses or networks.</ValidationMessage>
+        </clients_exempt>
         <ads type="BooleanField">
             <Default>1</Default>
             <Required>Y</Required>
@@ -29,6 +41,16 @@
             <Default>1</Default>
             <Required>Y</Required>
         </cookies>
+        <answers type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </answers>
+        <answer_clients type="NetworkField">
+            <AsList>Y</AsList>
+            <FieldSeparator>,</FieldSeparator>
+            <WildcardEnabled>N</WildcardEnabled>
+            <ValidationMessage>Enter addresses or networks.</ValidationMessage>
+        </answer_clients>
         <annoyances type="OptionField">
             <Multiple>Y</Multiple>
             <OptionValues>

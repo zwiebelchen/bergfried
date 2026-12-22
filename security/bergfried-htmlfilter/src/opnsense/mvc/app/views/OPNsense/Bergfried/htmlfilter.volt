@@ -57,6 +57,24 @@
             });
         }
 
+        /* networks and devices with the reason why one is not filtered */
+        const names = {};
+        function updateWhere() {
+            $.ajax({url: '/api/bergfried/service/overview', dataType: 'json', global: false}).done(function (data) {
+                const icons = {on: 'fa-check-circle text-success', part: 'fa-exclamation-triangle text-warning', off: 'fa-minus text-muted'};
+                const row = (title, small, item, pages, blocked) => '<tr><td><b>' + esc(title) + '</b> <small class="text-muted">' + esc(small) +
+                    '</small></td><td><i class="fa fa-fw ' + icons[item[0]] + '"></i> ' + (item[0] === 'on' ? "{{ lang._('filtered') }}" : "{{ lang._('not filtered') }}") +
+                    (item[1] ? ': ' + esc(item[1]) : '') + '</td><td>' + pages + '</td><td>' + blocked + '</td></tr>';
+                $("#html_where").html((data.networks || []).map(x => row(names[x.interface] || x.interface, x.network, x.protection.html, '', '')).join('') +
+                    (data.devices || []).map(x => row(x.address, [names[x.interface] || x.interface, x.user].filter(y => y).join(', '), x.protection.html,
+                        Number(x.pages), Number(x.blocked) + Number(x.denied))).join(''));
+            });
+        }
+        $.ajax({url: '/api/bergfried/policy/get_policy', dataType: 'json', global: false}).done(function (data) {
+            const all = ((data || {}).policy || {}).interfaces || {};
+            Object.keys(all).forEach(k => { names[k] = all[k].value; });
+        }).always(updateWhere);
+
         mapDataToFormUI({'frm_htmlfilter': '/api/bergfried/htmlfilter/get'}).done(function () {
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');
@@ -72,7 +90,7 @@
                 return dfObj;
             },
             onAction: function () {
-                setTimeout(updateStatus, 1500);
+                setTimeout(function () { updateStatus(); updateWhere(); }, 1500);
             }
         });
     });
@@ -98,6 +116,15 @@
         </div>
     </div>
 </section>
+
+<div class="content-box" style="padding: 10px; margin-bottom: 15px;">
+    <table class="table table-condensed">
+        <thead><tr><th>{{ lang._('Where it applies') }}</th><th></th><th>{{ lang._('Pages filtered') }}</th><th>{{ lang._('Requests blocked') }}</th></tr></thead>
+        <tbody id="html_where"></tbody>
+    </table>
+    <small class="text-muted">{{ lang._('Networks first, then the devices seen so far.') }}
+        <a href="/ui/bergfried/overview">{{ lang._('All protections at a glance') }}</a></small>
+</div>
 
 <div class="content-box" style="padding: 10px;">
     <div class="row">

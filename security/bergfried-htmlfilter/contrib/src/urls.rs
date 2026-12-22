@@ -52,13 +52,13 @@ fn bits(address: IpAddr) -> (u128, u8) {
     }
 }
 
-fn contains(network: &(IpAddr, u8), address: IpAddr) -> bool {
+pub fn contains(network: &(IpAddr, u8), address: IpAddr) -> bool {
     let ((net, size), (address, other)) = (bits(network.0), bits(address));
     let shift = u32::from(size - network.1);
     size == other && (net ^ address).checked_shr(shift).unwrap_or(0) == 0
 }
 
-fn parse_network(text: &str) -> Option<(IpAddr, u8)> {
+pub fn parse_network(text: &str) -> Option<(IpAddr, u8)> {
     let (address, prefix) = text.split_once('/').map_or((text, None), |(a, p)| (a, Some(p)));
     let address: IpAddr = address.parse().ok()?;
     let size = bits(address).1;

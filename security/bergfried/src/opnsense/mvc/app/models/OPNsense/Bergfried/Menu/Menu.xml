@@ -5,6 +5,7 @@
     <Firewall>
         <Bergfried VisibleName="Bergfried" cssClass="fa fa-fort-awesome fa-fw" order="65">
             <Assistant VisibleName="Setup assistant" order="5" url="/ui/bergfried/assistant"/>
+            <Overview VisibleName="Overview" order="7" url="/ui/bergfried/overview"/>
             <Policies order="10" url="/ui/bergfried/"/>
             <Dashboard order="20" url="/ui/bergfried/report"/>
             <Events order="22" url="/ui/bergfried/events"/>

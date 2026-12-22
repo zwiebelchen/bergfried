@@ -97,7 +97,7 @@ def test_apply(env):
     config = json.loads((tmp_path / 'state' / 'icapd.json').read_text())
     assert [os.path.basename(x['path']) for x in config['lists']] == \
         ['easylist.txt', 'ublock.txt', 'cookies.txt', 'ublock-cookies.txt']
-    assert all(x['hide'] and x['block'] for x in config['lists'])
+    assert all(x['hide'] and x['block'] and not x['answer'] for x in config['lists'])
     assert config['exempt'] == ['shop.example', 'bank.example'] and config['youtube']
     assert config['rules'] == ['||own.example^', 'example.com##.own']
     assert re.match('^[a-f0-9]{12}$', config['token'])
@@ -142,6 +142,18 @@ def test_refresh(env):
     assert not lists.refresh('easylist')
     assert fetched == [('https://easylist.to/easylist/easylist.txt', 'Mon')]
     assert os.stat(lists.path('easylist')).st_mtime_ns == before
+
+
+def test_answers(env):
+    settings, fetched, tmp_path = env
+    xml = CONFIG.replace('<cookies>1</cookies>', '<cookies>0</cookies><answers>1</answers><answer_clients>10.10.12.2</answer_clients>'
+                         '<clients>10.10.12.0/24,192.168.1.5</clients><clients_exempt>10.10.12.7</clients_exempt>'
+                         '<own_lists>https://lists.example/a.txt</own_lists>')
+    htmlfilter.apply(settings(xml))
+    config = json.loads((tmp_path / 'state' / 'icapd.json').read_text())
+    assert config['answer_clients'] == ['10.10.12.2'] and config['clients'] == ['10.10.12.0/24', '192.168.1.5']
+    assert config['clients_exempt'] == ['10.10.12.7']
+    assert [(os.path.basename(x['path']), x['hide']) for x in config['lists'] if x['answer']] == [('ublock-cookies.txt', False)]
 
 
 def test_more_lists(env):
@@ -389,12 +401,13 @@ def proxy(request):
     (d / 'ca.pem').write_text((d / 'ca.key').read_text() + (d / 'ca.crt').read_text())
     (d / 'hosts').write_text('127.0.0.1 %s\n' % ' '.join(names))
     (d / 'src.acl').write_text('127.0.0.0/8\n')
-    (d / 'list.txt').write_text('##.cookie-banner\n||ads.example^$third-party\n!#if cap_html_filtering\n'
+    (d / 'list.txt').write_text('news.example##+js(trusted-click-element, button#yes, , 1000)\n##.cookie-banner\n||ads.example^$third-party\n!#if cap_html_filtering\n'
                                 '||www.youtube.com/youtubei/v1/player?$xhr,1p,replace=/"adPlacements"/"no_ads"/\n!#endif\n')
     port, icap_port, origin_port = _free_port(), _free_port(), _free_port()
     (d / 'icapd.json').write_text(json.dumps({
         'listen': '127.0.0.1:%d' % icap_port, 'token': 'test', 'youtube': True, 'exempt': ['shop.example'],
-        'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True}], 'stats': str(d / 'stats.json'),
+        'answer_clients': ['127.0.0.0/8'] if request.param == 'chained' else ['192.0.2.1'],
+        'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True, 'answer': True}], 'stats': str(d / 'stats.json'),
         'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
         'mirror': {'device': 'tap:bftest0', 'socket': str(d / 'alerts.sock'), 'events': str(d / 'ips_events.jsonl')}
         if inspected else {}}))
@@ -508,6 +521,7 @@ coredump_dir {d}
 def test_pages(proxy):
     headers, body = proxy.get('news.example', '/')
     page = body.decode()
+    page = re.sub(r'<script src="https://news.example:\d+/\.bergfried-test/\w+\.js"></script>', '', page)
     link = re.search(r'<title>News</title><link rel="stylesheet" href="(https://news.example:\d+(/\.bergfried-test/\w+\.css))"><script>', page)
     assert link, page[:300] + headers
     assert page.replace(link.group(0), '<title>News</title><script>') == PAGE
@@ -563,6 +577,34 @@ def test_cache(proxy):
     for _ in range(2):
         assert b'/.bergfried-test/' in proxy.get('news.example', '/cached')[1]
     assert [x[1] for x in Origin.seen].count('/cached') == 2
+
+
+def test_cookie_answers(proxy):
+    """ the script only where a rule exists and only for the chosen clients """
+    headers, body = proxy.get('news.example', '/csp')
+    found = re.search(rb'<script src="https://news.example:\d+(/\.bergfried-test/\w+\.js)"></script>', body)
+    assert bool(found) == (proxy.mode == 'chained')
+    assert ('script-src-elem https://news.example' in headers) == (proxy.mode == 'chained')
+    if found:
+        headers, script = proxy.get('news.example', found.group(1).decode(), 'script')
+        assert 'text/javascript' in headers and b'[["button#yes"],[],1000]' in script
+    assert b'.js"></script>' not in proxy.get('ads.example', '/')[1]
+
+
+def test_not_for_every_client(proxy):
+    """ chosen networks: the pages of all others stay as they are """
+    file = proxy.folder / 'icapd.json'
+    before = file.read_text()
+    for change, filtered in (({'clients_exempt': ['127.0.0.1']}, False), ({'clients': ['127.0.0.0/8']}, True), ({'clients': ['192.0.2.0/24']}, False)):
+        file.write_text(json.dumps(dict(json.loads(before), **change)))
+        for _ in range(60):
+            if (b'.bergfried-test/' in proxy.get('news.example', '/')[1]) == filtered:
+                break
+            time.sleep(0.5)
+        else:
+            pytest.fail('%s has no effect' % change)
+    file.write_text(before)
+    time.sleep(12)
 
 
 def test_url_rules(proxy):

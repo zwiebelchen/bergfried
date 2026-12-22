@@ -437,6 +437,22 @@ Ergänzung von `style-src` in der CSP. HTML wird im Durchfluss geändert; bis
 zur Einfügestelle bleibt das Original erhalten, Unerwartetes geht unverändert
 durch. Listen und Einstellungen liest der Dienst bei Änderung neu ein.
 
+* Für wen: `clients` und `clients_exempt` (leer: alle entschlüsselten). URL-Regeln haben eigene
+  Netze, IPS und Malware-Prüfung laufen weiter. Squid speichert HTML-Seiten dieser Quellen nicht
+  zwischen, sonst bekäme ein Gerät die Seite eines anderen.
+* Cookie-Fragen beantworten (`answers`, Standard aus): `answers.rs` liest aus uBlocks
+  `annoyances-cookies` nur `trusted-click-element`, `(trusted-)set-cookie(-reload)` und
+  `(trusted-)set-local-storage-item`. Eingefügt wird die feste, eigene Datei `answers.js` mit den
+  Regeln der Seite als Daten; Code aus Listen wird nie ausgeführt. Vorhandene Antworten
+  überschreibt sie nicht. Ausgeliefert unter dem Namen der Seite, die CSP wird nur dafür ergänzt.
+
+## Übersicht (lib/overview.py)
+
+`bergfried.py overview` rechnet je Netz (Stichprobe: erste Adresse) und je Gerät aus der Statistik
+von `bergfried-icapd`, welcher Schutz greift. Zustände: `on`, `part` (eingeschaltet, wirkt nicht)
+und `off`, jeweils mit Grund. Ob entschlüsselt wird, entscheiden `tls_src.txt` und
+`tls_status.json`, nicht die Einstellung.
+
 ## IPS im entschlüsselten Verkehr (lib/backends/inspection.py, contrib/src/mirror.rs)
 
 ```

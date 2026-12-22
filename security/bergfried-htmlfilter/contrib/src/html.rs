@@ -99,10 +99,21 @@ pub fn find_place(buf: &[u8], eof: bool) -> Place {
 /// Allow the style sheet in a Content-Security-Policy header, everything else
 /// stays as strict as the site wants it.
 pub fn allow_style(header: &str, source: &str) -> String {
-    header.split(',').map(|policy| allow_style_policy(policy, source)).collect::<Vec<_>>().join(",")
+    header.split(',').map(|policy| allow(policy, source, ["style-src-elem", "style-src"])).collect::<Vec<_>>().join(",")
 }
 
-fn allow_style_policy(policy: &str, source: &str) -> String {
+pub fn allow_script(header: &str, source: &str) -> String {
+    header.split(',').map(|policy| allow(policy, source, ["script-src-elem", "script-src"])).collect::<Vec<_>>().join(",")
+}
+
+/// number the site uses once for its own scripts; needed next to 'strict-dynamic', which ignores addresses
+pub fn nonce(header: &str) -> Option<&str> {
+    let start = header.find("'nonce-")? + 7;
+    let nonce = &header[start..start + header[start..].find('\'')?];
+    (!nonce.is_empty() && nonce.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/=-_".contains(&c))).then_some(nonce)
+}
+
+fn allow(policy: &str, source: &str, names: [&str; 2]) -> String {
     let mut directives: Vec<String> = policy.split(';').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
     let name = |x: &str| x.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
     let add = |x: &str| {
@@ -110,12 +121,12 @@ fn allow_style_policy(policy: &str, source: &str) -> String {
         words.push(source);
         words.join(" ")
     };
-    for wanted in ["style-src-elem", "style-src", "default-src"] {
+    for wanted in [names[0], names[1], "default-src"] {
         // the first directive of a name counts
         if let Some(i) = directives.iter().position(|x| name(x) == wanted) {
             let sources = add(&directives[i]);
             if wanted == "default-src" {
-                directives.push(format!("style-src-elem {sources}"));
+                directives.push(format!("{} {sources}", names[0]));
             } else {
                 directives[i] = format!("{wanted} {sources}");
             }
@@ -165,6 +176,14 @@ mod tests {
             let part = find_place(&page[..i], false);
             assert!(part == Place::More || part == full, "{i} {part:?}");
         }
+    }
+
+    #[test]
+    fn csp_script() {
+        let src = "https://a.example/.b/";
+        assert_eq!(allow_script("script-src 'self'; style-src 'none'", src), "script-src 'self' https://a.example/.b/; style-src 'none'");
+        assert_eq!(nonce("script-src 'strict-dynamic' 'nonce-aB1+/=' x"), Some("aB1+/="));
+        assert!(nonce("script-src 'nonce-a\"b'").is_none() && nonce("script-src 'self'").is_none());
     }
 
     #[test]
