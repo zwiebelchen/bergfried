@@ -211,7 +211,7 @@ os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 67 Anwendungen als Kacheln (\texttt{app:}) & 0.3\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.3\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.3\\
-os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.2\\
+os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.3\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.5\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.1\\
 \bottomrule
@@ -671,7 +671,7 @@ Aussteller, eine Bankseite das Original-Zertifikat.
 % ---------------------------------------------------------------- Identity
 \section{Benutzer und Gruppen}
 
-\steckbrief{os-bergfried-identity}{\menu{Firewall\gt Bergfried\gt Users (Active Directory)}}
+\steckbrief{os-bergfried-identity}{\menu{Firewall\gt Bergfried\gt Users}}
 {für das AD ein LDAP-Server, für lokale Benutzer nichts}
 {Regeln pro Benutzer oder Gruppe statt pro IP-Adresse – im Büro und per VPN}
 
@@ -705,7 +705,7 @@ die Firewall – nach dem Vorbild von FortiGate FSSO, ohne Fremdsoftware.
   wählen, Dienstkonten unter \feld{Ignore users}. \btn{Apply}.
 \item API-Benutzer anlegen (\menu{System\gt Access\gt Users}), einziges Recht
   \emph{Firewall: Bergfried: Users: domain controller agent}, API-Schlüssel erzeugen.
-\item Reiter \menu{Domain controller agent}: Skript herunterladen und auf jedem
+\item Reiter \menu{Active Directory agent}: Skript herunterladen und auf jedem
   Domänencontroller als Administrator ausführen – erst testen, dann installieren:
 \begin{lstlisting}
 powershell -ExecutionPolicy Bypass -File bergfried-agent.ps1 -Test

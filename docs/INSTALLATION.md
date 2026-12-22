@@ -303,7 +303,7 @@ Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
 3. API-Benutzer für den Agenten: *System ▸ Access ▸ Users* ▸ neuer Benutzer
    (z. B. `bergfried-agent`), einziges Recht *Firewall: Bergfried: Users:
    domain controller agent*, API-Key erzeugen.
-4. Reiter *Domain controller agent*: `bergfried-agent.ps1` herunterladen und
+4. Reiter *Active Directory agent*: `bergfried-agent.ps1` herunterladen und
    auf jedem Domänencontroller als Administrator ausführen, erst zum Testen:
 
    ```powershell
@@ -323,10 +323,10 @@ Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
 Log des Agenten: `C:\ProgramData\Bergfried\agent.log`.
 
 **Lokale Benutzer (VPN, Captive Portal):** `os-bergfried-identity`
-installieren, *Firewall ▸ Bergfried ▸ Users (Active Directory)*, Reiter
+installieren, *Firewall ▸ Bergfried ▸ Users*, Reiter
 *Settings*: **Enable** und **Local users (VPN, captive portal)** (LDAP-Server
 darf leer bleiben), **Apply**. Verbundene Benutzer erscheinen innerhalb einer
-Minute unter *Logged on users* (Spalte „Reported by“: OpenVPN, IPsec, Captive
+Minute unter *Logged on users* (Spalte „Source“: OpenVPN, IPsec, Captive
 portal). In Policies `user:max` oder `group:VPN-Kinder` (Gruppe aus *System ▸
 Access ▸ Groups*) eintragen. Bei OpenVPN zählt der Benutzername der Anmeldung,
 ohne Passwortabfrage der Name im Zertifikat.

@@ -40,14 +40,16 @@
         function load() {
             ajaxGet('/api/bergfried/identity/sessions', {}, function (data) {
                 const now = data.now || Date.now() / 1000;
-                const rows = (data.sessions || []).map(s => '<tr><td>' + esc(s.user) + '</td><td>' + esc(s.domain) +
-                    '</td><td>' + esc(s.address) + '</td><td>' + esc(s.workstation) + '</td><td>' + esc((s.groups || []).join(', ')) +
+                const rows = (data.sessions || []).map(s => '<tr><td>' + esc(s.user) + '</td><td class="bf-ad">' + esc(s.domain) +
+                    '</td><td>' + esc(s.address) + '</td><td class="bf-ad">' + esc(s.workstation) + '</td><td>' + esc((s.groups || []).join(', ')) +
                     '</td><td>' + (s.source ? esc(sources[s.source] || s.source) : esc(s.dc) + ' (' + esc(String(s.event)) + ')') +
                     '</td><td>' + ago(now, s.first) + '</td><td>' + ago(now, s.last) +
                     '</td><td><button class="btn btn-xs btn-default logoff" data-address="' + esc(s.address) +
                     '" title="{{ lang._('Log off') }}"><i class="fa fa-sign-out"></i></button></td></tr>');
                 $("#sessions tbody").html(rows.join('') || '<tr><td colspan="9"><i>{{ lang._('No user logged on.') }}</i></td></tr>');
                 $("#sessions_count").text((data.sessions || []).length);
+                /* Active Directory columns and sections only when a directory or an agent is used */
+                $(".bf-ad").toggle(!!data.directory);
 
                 const agents = Object.entries(data.agents || {}).map(([dc, a]) => {
                     const late = now - (a.last_seen || 0) > 300;
@@ -108,26 +110,29 @@
 <ul class="nav nav-tabs" data-tabs="tabs">
     <li class="active"><a data-toggle="tab" href="#monitor">{{ lang._('Logged on users') }} (<span id="sessions_count">0</span>)</a></li>
     <li><a data-toggle="tab" href="#settings">{{ lang._('Settings') }}</a></li>
-    <li><a data-toggle="tab" href="#agent">{{ lang._('Domain controller agent') }}</a></li>
+    <li><a data-toggle="tab" href="#agent">{{ lang._('Active Directory agent') }}</a></li>
 </ul>
 <div class="tab-content content-box">
     <div id="monitor" class="tab-pane fade in active" style="padding: 10px;">
         <table id="sessions" class="table table-condensed table-striped">
-            <thead><tr><th>{{ lang._('User') }}</th><th>{{ lang._('Domain') }}</th><th>{{ lang._('Address') }}</th><th>{{ lang._('Workstation') }}</th>
-                <th>{{ lang._('Groups') }}</th><th>{{ lang._('Reported by (event)') }}</th><th>{{ lang._('Logged on') }}</th><th>{{ lang._('Last event') }}</th><th></th></tr></thead>
+            <thead><tr><th>{{ lang._('User') }}</th><th class="bf-ad">{{ lang._('Domain') }}</th><th>{{ lang._('Address') }}</th><th class="bf-ad">{{ lang._('Workstation') }}</th>
+                <th>{{ lang._('Groups') }}</th><th>{{ lang._('Source') }}</th><th>{{ lang._('Logged on') }}</th><th>{{ lang._('Last event') }}</th><th></th></tr></thead>
             <tbody></tbody>
         </table>
-        <h3 style="font-size: 16px;">{{ lang._('Agents') }}</h3>
+        <div class="bf-ad">
+        <h3 style="font-size: 16px;">{{ lang._('Active Directory: agents on the domain controllers') }}</h3>
         <table id="agents" class="table table-condensed">
             <thead><tr><th>{{ lang._('Domain controller') }}</th><th>{{ lang._('Address') }}</th><th>{{ lang._('Version') }}</th><th>{{ lang._('Last report') }}</th><th>{{ lang._('Events') }}</th></tr></thead>
             <tbody></tbody>
         </table>
+        </div>
         <h3 style="font-size: 16px;">{{ lang._('Groups used by policies') }}</h3>
         <table id="groups" class="table table-condensed">
             <thead><tr><th>{{ lang._('Group') }}</th><th>{{ lang._('Members (nested)') }}</th><th>{{ lang._('Read') }}</th><th>{{ lang._('Error') }}</th></tr></thead>
             <tbody></tbody>
         </table>
-        <button class="btn btn-default btn-xs" id="showGroups" type="button"><i class="fa fa-list"></i> {{ lang._('Show all groups of the directory') }}</button>
+        <button class="btn btn-default btn-xs bf-ad" id="showGroups" type="button"><i class="fa fa-list"></i> {{ lang._('Show all groups of the Active Directory') }}</button>
+        <p class="text-muted" style="margin-top: 10px;">{{ lang._('Local groups are managed under System: Access: Groups.') }}</p>
     </div>
     <div id="settings" class="tab-pane fade in">
         {{ partial("layout_partials/base_form", ['fields': formIdentity, 'id': 'frm_identity']) }}

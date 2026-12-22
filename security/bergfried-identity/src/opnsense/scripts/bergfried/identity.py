@@ -65,6 +65,7 @@ def load_settings(filename=SETTINGS):
         'ignore': [x.strip() for x in (raw.get('ignore_users') or '').split(',') if x.strip()],
         # users of OpenVPN, IPsec and the captive portal
         'local': raw.get('local_users', '1') == '1',
+        'directory': bool(raw.get('ldap_server')),
     }
 
 
@@ -144,7 +145,12 @@ def main(argv):
         print(json.dumps(result))
         return 0
     if command == 'sessions':
-        print(json.dumps(sessions_report(store, policy_entries())))
+        settings = load_settings()
+        report = sessions_report(store, policy_entries())
+        # the page shows the Active Directory parts only when they are used
+        report['directory'] = settings['directory'] or bool(report['agents'])
+        report['local'] = settings['local']
+        print(json.dumps(report))
         return 0
     if command == 'logoff' and len(argv) > 2:
         with store.lock():
