@@ -53,7 +53,12 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
    Umleitung dann sofort entfernen.
 3. **Berichte per Mail** und **Verhaltensanalyse** (Beaconing, DNS-Tunnel, DGA) – gebaut. Offen: Praxistest,
    vor allem die Zahl der Fehlalarme.
-4. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse, danach `device:` als
+4. **WAF für eigene Webserver** (`os-bergfried-waf`): [Coraza](https://github.com/corazawaf/coraza)
+   (Apache-2.0) mit dem OWASP Core Rule Set hinter dem Reverse Proxy der Firewall. Zuerst nur melden,
+   dann sperren; Ausnahmen mit einem Klick aus dem Ereignis-Log. OPNsense hat bisher OPNWAF
+   (nur Business Edition) und NAXSI im nginx-Plugin (ohne mitgelieferte Regeln). Keines der
+   Reverse-Proxy-Plugins bringt Coraza mit, es braucht also einen eigenen kleinen Dienst.
+5. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse, danach `device:` als
    Selektor in Policies (Grundlage für NAC).
 
 Die frühere Betriebsart des IPS im entschlüsselten Verkehr (nur lauschen) steckt noch in
@@ -74,6 +79,30 @@ Zustand an einer Stelle.
 | DLP | Muster (IBAN, Kreditkarten mit Prüfziffer, Schlüsselwörter, Fingerabdrücke eigener Dokumente) in Uploads, die `bergfried-icapd` schon sieht. Text aus Office und PDF braucht einen eigenen, abgeschotteten Prozess | mittel |
 | Zentrale Verwaltung | Policies und Objekte per API auf mehrere Firewalls verteilen, Stände in Git (Rollback, Audit); für große Umgebungen zusätzlich OPNsense-API und Ansible | groß |
 | ZTNA / NAC | NAC: 802.1X mit FreeRADIUS (os-freeradius), Zuordnung der Adressen über RADIUS-Accounting. ZTNA: Veröffentlichung interner Dienste hinter Anmeldung (OIDC) am Reverse Proxy, Gerätezustand über Zertifikat | groß |
+
+## Vergleich mit Sophos Firewall und FortiGate
+
+Stand Dezember 2026, nach der Funktionsliste von Sophos und dem Handbuch von FortiOS 7.6.
+
+| Funktion | Sophos | FortiGate | Bergfried |
+|---|---|---|---|
+| IPS, Application Control, Webfilter, DNS-Filter, TLS-Inspection, Virenscan | ja | ja | ja |
+| Benutzer aus dem AD, Captive Portal, VPN | ja | ja | ja |
+| SD-WAN, Hochverfügbarkeit | ja | ja | ja, mit OPNsense |
+| Virtual patching | – | ja | ja (IPS-Profil) |
+| Fremde Bedrohungsdaten | ja | ja | MISP und freie Listen |
+| Erkennung von DGA und auffälligem Verhalten | NDR in der Cloud | – | ja, aus dem DNS-Log |
+| WAF | ja | einfach, sonst FortiWeb | geplant |
+| Sandbox | ja, Cloud | ja, FortiSandbox | später (CAPEv2) |
+| DLP | in E-Mails | ja | später |
+| ZTNA | ja | ja | später |
+| Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | nur als Anwendung |
+| YouTube nach Kanal filtern | – | ja | nein, nur eingeschränkter Modus |
+| Datenkontingente pro Benutzer | ja | – | nein |
+| Mailschutz | ja | ja | nicht geplant, dafür gibt es eigene Gateways |
+| Zentrale Verwaltung | ja, Cloud | FortiManager | später |
+
+„–“ heißt: in der gelesenen Quelle nicht gefunden.
 
 ## Vorhanden, nur anders benannt
 
