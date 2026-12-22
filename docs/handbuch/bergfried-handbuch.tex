@@ -427,8 +427,8 @@ pkg unlock os-bergfried-htmlfilter                       # wieder aktualisieren
 
 Die Konfiguration bleibt dabei erhalten; Einstellungen, die die ältere Version nicht kennt, gehen beim
 nächsten Speichern verloren. Ältere Stände stehen unter \menu{System\gt Configuration\gt History}.
-Nehmen Sie zusammengehörige Plugins gemeinsam zurück: \pkg{os-bergfried}, \pkg{os-bergfried-tls} und
-\pkg{os-bergfried-htmlfilter} vom selben Tag.
+Nehmen Sie zusammengehörige Plugins gemeinsam zurück, jeweils die Versionen vom selben Tag:
+\pkg{os-bergfried}, \pkg{os-bergfried-tls} und \pkg{os-bergfried-htmlfilter}.
 
 \section{Für Entwickler: eigene Paketquelle}
 
@@ -1368,7 +1368,7 @@ Benutzer die Seite \enquote{Schutz ausgefallen}.
 Alle Plugins melden sich unter \menu{System\gt High Availability} zur
 Synchronisation an. Wählen Sie dort alle Einträge von Bergfried und GeoBlock aus. Nach dem Abgleich wenden
 die Dienste auf dem Backup-Knoten die Einstellungen an: \menu{System\gt High Availability\gt Status},
-Knopf zum Abgleichen und Neustarten aller Dienste. Das gilt auch für alles, was Sie abschalten.
+\feld{Synchronize and reconfigure all}. Das gilt auch für alles, was Sie abschalten.
 
 \begin{achtung}[Shaper mitnehmen]
 Nutzt eine Policy \emph{Limit} oder eigene Pipes, muss auch der \emph{Traffic
