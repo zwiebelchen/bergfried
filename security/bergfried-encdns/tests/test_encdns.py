@@ -91,7 +91,10 @@ include: "{d}/encdns.conf"
 """)
     check = subprocess.run(['unbound-checkconf', str(d / 'unbound.conf')], capture_output=True, text=True)
     assert check.returncode == 0, check.stdout + check.stderr
-    server = subprocess.Popen(['unbound', '-c', str(d / 'unbound.conf')])
+    # a copy of the binary: Ubuntu's AppArmor profile for /usr/sbin/unbound only allows /etc/unbound
+    binary = d / 'unbound-test'
+    shutil.copy(shutil.which('unbound'), binary)
+    server = subprocess.Popen([str(binary), '-c', str(d / 'unbound.conf')])
     try:
         answers = {}
         for name, args in (('plain', ['-p', str(plain)]), ('dot', ['+tls', '-p', str(dot)]),
