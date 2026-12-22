@@ -1,0 +1,37 @@
+#!/bin/sh
+# Back to an earlier version of a Bergfried plugin.
+#
+#   bergfried-rollback                                  list the earlier versions
+#   bergfried-rollback os-bergfried-htmlfilter-0.9 ...  install them and keep them (pkg lock)
+#
+# The earlier versions are in a repository of their own with the same signature: next to the current
+# ones "pkg upgrade" would no longer find updates. It is only used for this one call.
+
+CONF=${BERGFRIED_REPO_CONF:-/usr/local/etc/pkg/repos/bergfried.conf}
+if ! grep -q '/repo"' "${CONF}" 2> /dev/null; then
+	echo "The Bergfried repository is not configured (${CONF})" >&2
+	exit 1
+fi
+for PACKAGE in "$@"; do
+	case "${PACKAGE}" in
+	os-bergfried*-[0-9]*|os-geoblock-[0-9]*) ;;
+	*) echo "Name and version are needed, for example os-bergfried-htmlfilter-0.9" >&2; exit 1 ;;
+	esac
+done
+DIR=$(mktemp -d) || exit 1
+trap 'rm -rf "${DIR}"' EXIT
+sed -e 's|/repo"|/previous"|' -e 's|^bergfried:|bergfried-previous:|' "${CONF}" > "${DIR}/previous.conf"
+PKG="pkg -o REPOS_DIR=${DIR}"
+${PKG} update -f > "${DIR}/log" 2>&1 || { cat "${DIR}/log" >&2; exit 1; }
+if [ $# -eq 0 ]; then
+	${PKG} rquery -a '%n-%v'
+	exit
+fi
+for PACKAGE in "$@"; do
+	pkg unlock -q -y "${PACKAGE%-*}" > /dev/null 2>&1
+done
+${PKG} install -y -f "$@" || exit 1
+for PACKAGE in "$@"; do
+	pkg lock -q -y "${PACKAGE%-*}"
+	echo "${PACKAGE} stays installed until: pkg unlock ${PACKAGE%-*}"
+done

@@ -2,9 +2,8 @@
 """
     Copyright (c) 2026 The Bergfried Project, BSD-2-Clause (see LICENSE)
 
-    Keeps earlier versions in the package repository, so that a firewall can go
-    back ("pkg install -f os-bergfried-0.32"). Downloads the newest versions of
-    our plugins from the published repository.
+    Keeps earlier versions for bergfried-rollback, in a repository of their own.
+    Downloads the newest versions of our plugins from the published site.
 
         keep-previous.py <address of the repository> <folder> [number]
 """
@@ -53,11 +52,16 @@ def main(argv):
         print('::warning::no earlier versions: %s' % exc)
         return 0
     for name in chosen(files, building(root), int(argv[3]) if len(argv) > 3 else 3):
-        try:
-            with urllib.request.urlopen('%s/repo/All/%s' % (base, urllib.parse.quote(name)), timeout=120) as response:
-                data = response.read()
-        except urllib.error.URLError as exc:
-            print('::warning::%s: %s' % (name, exc))
+        data = None
+        for place in ('repo', 'previous'):
+            try:
+                with urllib.request.urlopen('%s/%s/All/%s' % (base, place, urllib.parse.quote(name)), timeout=120) as response:
+                    data = response.read()
+                break
+            except urllib.error.URLError as exc:
+                error = exc
+        if data is None:
+            print('::warning::%s: %s' % (name, error))
             continue
         with open(os.path.join(folder, name), 'wb') as handle:
             handle.write(data)

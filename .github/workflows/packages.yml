@@ -152,14 +152,13 @@ jobs:
             cp work/packages/*.pkg site/repo/All/
             cp deps/*.pkg site/repo/All/ 2>/dev/null || true
             python3 tools/sbom.py site/repo/All > site/sbom.json
-            # earlier versions, to go back to
-            cp -n previous/*.pkg site/repo/All/ 2>/dev/null || true
-            if [ -f signing.key ]; then
-              pkg repo site/repo signing.key
-              rm -f signing.key
-            else
-              pkg repo site/repo
-            fi
+            # earlier versions for bergfried-rollback, apart: next to the current ones "pkg upgrade" finds no updates
+            mkdir -p site/previous/All
+            cp previous/*.pkg site/previous/All/ 2>/dev/null || true
+            for REPO in site/repo site/previous; do
+              if [ -f signing.key ]; then pkg repo ${REPO} signing.key; else pkg repo ${REPO}; fi
+            done
+            rm -f signing.key
             if [ -f keys/bergfried.pub ]; then cp keys/bergfried.pub site/; fi
             ls -lR site
       - name: Index page
@@ -168,6 +167,8 @@ jobs:
             echo '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bergfried packages</title></head><body>'
             echo '<h1>Bergfried pkg repository</h1><p>See <a href="https://github.com/${{ github.repository }}/blob/main/docs/INSTALLATION.md">docs/INSTALLATION.md</a>. <a href="sbom.json">Software bill of materials (CycloneDX)</a></p><ul>'
             for f in site/repo/All/*.pkg; do echo "<li>$(basename "$f")</li>"; done
+            echo '</ul><h2>Earlier versions</h2><p>Install them with <code>bergfried-rollback</code>.</p><ul>'
+            for f in site/previous/All/*.pkg; do [ -f "$f" ] && echo "<li>$(basename "$f")</li>"; done
             echo '</ul></body></html>'
           } > site/index.html
       - uses: actions/upload-pages-artifact@v3

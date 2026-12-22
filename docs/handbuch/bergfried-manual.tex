@@ -442,13 +442,14 @@ rm /usr/local/etc/pkg/repos/bergfried.conf      # remove the repository
 \textbf{The safest way: a snapshot.} On firewalls with ZFS create one at \menu{System\gt Snapshots} before
 every update. It contains programs and configuration. To go back, activate it there and restart.
 
-\textbf{Taking back a single plugin:} the package repository keeps up to three earlier versions of each plugin.
+\textbf{Taking back a single plugin:} there are up to three earlier versions of each plugin. The command
+\texttt{bergfried-rollback} (since os-bergfried 0.34) fetches them from a repository of their own with the same signature and
+holds them, so that the next update does not replace them at once.
 
 \begin{lstlisting}
-pkg rquery -a -r bergfried '%n-%v' | grep os-bergfried   # what there is
-pkg install -f os-bergfried-htmlfilter-0.9               # one of them
-pkg lock os-bergfried-htmlfilter                         # leave it so
-pkg unlock os-bergfried-htmlfilter                       # update again
+bergfried-rollback                               # what there is
+bergfried-rollback os-bergfried-htmlfilter-0.9   # one of them
+pkg unlock os-bergfried-htmlfilter               # update again
 \end{lstlisting}
 
 The configuration is kept; settings unknown to the older version are lost when you save the next time. Earlier

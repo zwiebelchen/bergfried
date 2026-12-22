@@ -427,8 +427,8 @@ das noch nicht erprobt.
 
 ### Rückkehr zur vorigen Version
 
-Die Paketquelle hält zu jedem Plugin bis zu drei frühere Versionen bereit
-(`pkg install -f os-bergfried-htmlfilter-0.9`), sicherer ist ein Snapshot unter *System ▸ Snapshots*. Eine
+Zu jedem Plugin gibt es bis zu drei frühere Versionen
+(`bergfried-rollback os-bergfried-htmlfilter-0.9`), sicherer ist ein Snapshot unter *System ▸ Snapshots*. Eine
 Stückliste aller Bestandteile (SBOM, CycloneDX) liegt neben der Paketquelle:
 `https://zwiebelchen.github.io/bergfried/sbom.json`.
 

@@ -44,8 +44,8 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
 
 ### Reihenfolge
 
-1. **Betrieb** – gebaut: Abgleich bei Hochverfügbarkeit samt Abschalten, frühere Versionen in der
-   Paketquelle, Stückliste (SBOM). Offen: Test mit zwei echten Knoten.
+1. **Betrieb** – gebaut: Abgleich bei Hochverfügbarkeit samt Abschalten, frühere Versionen
+   (`bergfried-rollback`), Stückliste (SBOM). Offen: Test mit zwei echten Knoten.
 2. **Application Control im Datenpfad** – gebaut (`ipfw divert` statt `divert-to` von pf, Gründe in
    ARCHITEKTUR.md), abschaltbar und zunächst aus. Offen: Praxistest, danach Voreinstellung überdenken; über
    2,5 Gbit/s entschiedene Verbindungen am Daemon vorbeileiten (Prototyp: `ipfw table type flow`).

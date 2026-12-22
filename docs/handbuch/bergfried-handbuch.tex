@@ -450,13 +450,14 @@ rm /usr/local/etc/pkg/repos/bergfried.conf      # Quelle austragen
 \menu{System\gt Snapshots} einen an. Er enthält Programme und Konfiguration. Zum Zurückkehren
 aktivieren Sie ihn dort und starten neu.
 
-\textbf{Nur ein Plugin zurücknehmen:} Die Paketquelle hält zu jedem Plugin bis zu drei frühere Versionen bereit.
+\textbf{Nur ein Plugin zurücknehmen:} Zu jedem Plugin gibt es bis zu drei frühere Versionen. Der Befehl
+\texttt{bergfried-rollback} (ab os-bergfried 0.34) holt sie aus einer eigenen, ebenso signierten Quelle und
+hält sie fest, damit die nächste Aktualisierung sie nicht gleich ersetzt.
 
 \begin{lstlisting}
-pkg rquery -a -r bergfried '%n-%v' | grep os-bergfried   # was es gibt
-pkg install -f os-bergfried-htmlfilter-0.9               # eine davon
-pkg lock os-bergfried-htmlfilter                         # so lassen
-pkg unlock os-bergfried-htmlfilter                       # wieder aktualisieren
+bergfried-rollback                               # was es gibt
+bergfried-rollback os-bergfried-htmlfilter-0.9   # eine davon
+pkg unlock os-bergfried-htmlfilter               # wieder aktualisieren
 \end{lstlisting}
 
 Die Konfiguration bleibt dabei erhalten; Einstellungen, die die ältere Version nicht kennt, gehen beim

@@ -383,7 +383,7 @@ written there again. This has not been tried with two real nodes yet.
 
 ### Going back to the previous version
 
-The package repository keeps up to three earlier versions of each plugin (`pkg install -f os-bergfried-htmlfilter-0.9`); a
+There are up to three earlier versions of each plugin (`bergfried-rollback os-bergfried-htmlfilter-0.9`); a
 snapshot at *System ▸ Snapshots* is safer. A software bill of materials (SBOM, CycloneDX) is next to the repository:
 `https://zwiebelchen.github.io/bergfried/sbom.json`.
 

@@ -6,7 +6,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [divert, inline, dpi, waf]
+        options: [divert, inline, dpi, waf, rollback]
 
 permissions:
   contents: read
@@ -33,6 +33,8 @@ jobs:
                 timeout 600 sh tools/test-inline-freebsd.sh
             elif [ "${{ inputs.what }}" = waf ]; then
               cd tools/prototype-waf && go version && go mod tidy && CGO_ENABLED=0 go build -buildvcs=false -o /tmp/waf . && ls -l /tmp/waf && /tmp/waf
+            elif [ "${{ inputs.what }}" = rollback ]; then
+              sh tools/test-rollback-freebsd.sh
             else
               timeout 600 python3 tools/prototype-inline.py
             fi
