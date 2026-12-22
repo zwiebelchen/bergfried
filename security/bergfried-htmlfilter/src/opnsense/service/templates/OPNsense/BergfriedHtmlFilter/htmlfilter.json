@@ -1,0 +1,2 @@
+{# Settings for scripts/bergfried/htmlfilter.py #}
+{{ {'htmlfilter': OPNsense.BergfriedHtmlFilter|default({})}|tojson }}

@@ -1,0 +1,39 @@
+<model>
+    <mount>//OPNsense/BergfriedHtmlFilter</mount>
+    <version>0.1.0</version>
+    <description>Bergfried HTML filter for decrypted pages</description>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <ads type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </ads>
+        <ads_lists type="OptionField">
+            <Multiple>Y</Multiple>
+            <Default>easylist,easylistgermany,ublock</Default>
+            <OptionValues>
+                <easylist>EasyList (international)</easylist>
+                <easylistgermany>EasyList Germany (German sites)</easylistgermany>
+                <ublock>uBlock filters (additions and corrections)</ublock>
+            </OptionValues>
+        </ads_lists>
+        <cookies type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </cookies>
+        <youtube type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </youtube>
+        <exempt type="CSVListField">
+            <Mask>/^([a-zA-Z0-9\.\-\*]+,)*([a-zA-Z0-9\.\-\*]+)?$/</Mask>
+            <ValidationMessage>Enter domain names separated by commas.</ValidationMessage>
+        </exempt>
+        <rules type="TextField">
+            <AllowSpecial>N</AllowSpecial>
+        </rules>
+    </items>
+</model>

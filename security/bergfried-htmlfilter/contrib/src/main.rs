@@ -1,0 +1,500 @@
+//! Copyright (c) 2026 The Bergfried Project, BSD-2-Clause (see LICENSE)
+//!
+//! bergfried-icapd: filters web pages that the Squid web proxy has decrypted.
+//!
+//!   icap://127.0.0.1:1345/request   blocks advertisement requests, serves the
+//!                                   style sheet of a site under its own name
+//!   icap://127.0.0.1:1345/response  links that style sheet in pages, removes
+//!                                   advertisements from YouTube answers
+//!
+//! No script is ever added to a page, no address is logged.
+
+mod codec;
+mod html;
+mod icap;
+mod rules;
+
+use icap::{Head, Message};
+use rules::{is_youtube, Config, Rules};
+use std::collections::HashMap;
+use std::io::{self, BufRead, BufReader, BufWriter, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, SystemTime};
+
+const MAX_CONNECTIONS: usize = 1000;
+/// answers changed as a whole (YouTube) are held in memory up to this size
+const MAX_WHOLE: usize = 16 * 1024 * 1024;
+const MAX_NAMES: usize = 5000;
+
+struct Service {
+    rules: RwLock<Arc<Rules>>,
+    connections: AtomicUsize,
+    pages: AtomicU64,
+    blocked: AtomicU64,
+    videos: AtomicU64,
+    names: Mutex<HashMap<String, u64>>,
+}
+
+/// "https://host[:port]" and host name of an absolute address
+fn split_url(url: &str) -> Option<(&str, String, &str)> {
+    let start = url.find("://")? + 3;
+    if !matches!(&url[..start], "http://" | "https://") {
+        return None;
+    }
+    let end = url[start..].find(['/', '?', '#']).map_or(url.len(), |x| x + start);
+    let site = &url[start..end];
+    if site.is_empty() || !site.bytes().all(|c| c.is_ascii_alphanumeric() || b".-:[]_".contains(&c)) {
+        return None;
+    }
+    let host = match site.rsplit_once(':') {
+        Some((x, port)) if port.bytes().all(|c| c.is_ascii_digit()) => x,
+        _ => site,
+    };
+    Some((&url[..end], host.to_ascii_lowercase(), &url[end..]))
+}
+
+/// address as the filter lists expect it, without a port
+fn plain_url(url: &str) -> String {
+    match split_url(url) {
+        Some((site, host, path)) => format!("{}://{host}{path}", if site.starts_with("https:") { "https" } else { "http" }),
+        None => url.to_string(),
+    }
+}
+
+fn request_line(head: &Head) -> Option<(&str, &str)> {
+    let mut words = head.start.split(' ');
+    Some((words.next()?, words.next()?))
+}
+
+fn media_type(head: &Head) -> String {
+    head.get("Content-Type").unwrap_or("").split(';').next().unwrap_or("").trim().to_ascii_lowercase()
+}
+
+/// is a page (or frame) loaded, not data requested by a script?
+fn is_navigation(request: &Head) -> bool {
+    match request.get("Sec-Fetch-Dest") {
+        Some(x) => matches!(x, "document" | "iframe" | "frame"),
+        // plain HTTP and old browsers
+        None => request.get("X-Requested-With").is_none() && request.get("Accept").is_some_and(|x| x.contains("text/html")),
+    }
+}
+
+fn accepts_gzip(request: &Head) -> bool {
+    request.get("Accept-Encoding").is_some_and(|x| {
+        x.split(',').any(|x| {
+            let mut x = x.trim().split(';');
+            x.next().is_some_and(|n| n.trim().eq_ignore_ascii_case("gzip"))
+                && !x.any(|q| matches!(q.trim(), "q=0" | "q=0.0" | "q=0.00" | "q=0.000"))
+        })
+    })
+}
+
+/// request type names of the filter engine
+fn kind_of(destination: &str) -> Option<&'static str> {
+    Some(match destination {
+        "document" | "" => return None,
+        "iframe" | "frame" => "subdocument",
+        "script" | "worker" | "sharedworker" | "serviceworker" | "audioworklet" | "paintworklet" => "script",
+        "style" => "stylesheet",
+        "image" => "image",
+        "font" => "font",
+        "audio" | "video" | "track" => "media",
+        "object" | "embed" => "object",
+        "empty" => "xmlhttprequest",
+        _ => "other",
+    })
+}
+
+impl Service {
+    fn current(&self) -> Arc<Rules> {
+        self.rules.read().unwrap().clone()
+    }
+
+    fn connection(&self, stream: TcpStream) -> io::Result<()> {
+        stream.set_nodelay(true)?;
+        stream.set_write_timeout(Some(Duration::from_secs(300)))?;
+        let mut reader = BufReader::with_capacity(32 * 1024, stream.try_clone()?);
+        let mut writer = BufWriter::with_capacity(32 * 1024, stream);
+        while let Some(mut message) = icap::read_message(&mut reader)? {
+            let rules = self.current();
+            match message.method.as_str() {
+                "OPTIONS" => {
+                    let method = if message.icap.start.contains("/request") { "REQMOD" } else { "RESPMOD" };
+                    write!(writer, "ICAP/1.0 200 OK\r\nMethods: {method}\r\nService: Bergfried HTML filter\r\n\
+                        ISTag: \"{}\"\r\nMax-Connections: {MAX_CONNECTIONS}\r\nOptions-TTL: 300\r\nAllow: 204\r\n\
+                        Preview: 0\r\nTransfer-Preview: *\r\nEncapsulated: null-body=0\r\n\r\n", rules.version)?;
+                    writer.flush()?;
+                }
+                "REQMOD" => self.request(&rules, &mut message, &mut reader, &mut writer)?,
+                "RESPMOD" => self.response(&rules, &mut message, &mut reader, &mut writer)?,
+                _ => {
+                    writer.write_all(b"ICAP/1.0 405 Method not allowed\r\nConnection: close\r\nEncapsulated: null-body=0\r\n\r\n")?;
+                    return writer.flush();
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// answer a request instead of the web server
+    fn answer(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write,
+              status: &str, fields: &[(&str, &str)], body: &[u8]) -> io::Result<()> {
+        while message.body.read(reader, writer)?.is_some() {}
+        let mut head = Head { start: format!("HTTP/1.1 {status}"), fields: vec![] };
+        for (k, v) in fields {
+            head.set(k, v);
+        }
+        head.set("Content-Length", &body.len().to_string());
+        icap::write_head(writer, &rules.version, "res", &head, !body.is_empty())?;
+        if !body.is_empty() {
+            icap::write_chunk(writer, body)?;
+            icap::write_end(writer)?;
+        }
+        Ok(())
+    }
+
+    fn request(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write) -> io::Result<()> {
+        let Some(mut request) = message.request.clone() else {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        };
+        let Some((method, url)) = request_line(&request).map(|(m, u)| (m.to_string(), u.to_string())) else {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        };
+        let Some((_, host, path)) = split_url(&url) else {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        };
+        if path.strip_prefix("/.bergfried-").is_some_and(|x| x.split('/').next() == Some(&rules.config.token)) {
+            let css = rules.css(&host);
+            let gzip = accepts_gzip(&request);
+            let mut fields = vec![
+                ("Content-Type", "text/css; charset=utf-8"),
+                ("Cache-Control", "private, max-age=86400"),
+                ("Vary", "Accept-Encoding"),
+                ("X-Content-Type-Options", "nosniff"),
+            ];
+            if gzip {
+                fields.push(("Content-Encoding", "gzip"));
+            }
+            return self.answer(rules, message, reader, writer, "200 OK", &fields, if gzip { &css.gzip } else { &css.plain });
+        }
+        if rules.exempt(&host) {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        }
+        if rules.blocks_requests() {
+            // without a known page rules can not be judged, such requests pass
+            let source = request.get("Referer").or(request.get("Origin")).unwrap_or("").to_string();
+            if let (Some(kind), Some((_, page, _))) = (request.get("Sec-Fetch-Dest").and_then(kind_of), split_url(&source)) {
+                if !rules.exempt(&page) && rules.should_block(&plain_url(&url), &plain_url(&source), kind, &method.to_ascii_lowercase()) {
+                    self.blocked.fetch_add(1, Relaxed);
+                    let mut names = self.names.lock().unwrap();
+                    if names.len() < MAX_NAMES || names.contains_key(&host) {
+                        *names.entry(host).or_default() += 1;
+                    }
+                    drop(names);
+                    let fields = [("Cache-Control", "no-store"), ("X-Bergfried", "blocked")];
+                    return self.answer(rules, message, reader, writer, "403 Forbidden", &fields, b"");
+                }
+            }
+        }
+        // ask only for encodings that the response filter understands
+        let wanted = (rules.hides_elements() && is_navigation(&request)) || (rules.config.youtube && is_youtube(&host));
+        if wanted {
+            if let Some(value) = request.get("Accept-Encoding").map(str::to_string) {
+                let known: Vec<&str> = value.split(',').map(str::trim)
+                    .filter(|x| matches!(x.split(';').next().unwrap_or("").trim().to_ascii_lowercase().as_str(), "gzip" | "br" | "identity"))
+                    .collect();
+                if known.len() != value.split(',').count() {
+                    request.set("Accept-Encoding", &if known.is_empty() { "identity".into() } else { known.join(", ") });
+                    request.remove("Available-Dictionary");
+                    return icap::copy(message, reader, writer, &rules.version, "req", &request, Vec::new());
+                }
+            }
+        }
+        icap::unchanged(message, reader, writer, &rules.version)
+    }
+
+    fn response(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write) -> io::Result<()> {
+        let (Some(request), Some(response)) = (message.request.clone(), message.response.clone()) else {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        };
+        let status: u16 = response.start.split(' ').nth(1).and_then(|x| x.parse().ok()).unwrap_or(0);
+        let target = request_line(&request).and_then(|(m, u)| split_url(u).map(|(site, host, _)| (m, u, site, host)));
+        let decoder = codec::Decoder::new(response.get("Content-Encoding"));
+        let (Some((method, url, site, host)), Some(decoder)) = (target, decoder) else {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        };
+        if !message.body.present || status < 200 || matches!(status, 204 | 205 | 206 | 304) || rules.exempt(&host)
+            || method == "HEAD" || response.get("Content-Range").is_some()
+        {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        }
+        let kind = media_type(&response);
+        let video = rules.config.youtube && is_youtube(&host);
+        let charset = response.get("Content-Type").unwrap_or("").to_ascii_lowercase();
+        let page = kind == "text/html" && is_navigation(&request) && !charset.contains("utf-16") && !charset.contains("utf-32")
+            && !response.get("Content-Disposition").is_some_and(|x| x.trim().to_ascii_lowercase().starts_with("attachment"));
+        let link = (page && rules.hides_elements()).then(|| {
+            let folder = format!("{site}/.bergfried-{}/", rules.config.token);
+            (format!("<link rel=\"stylesheet\" href=\"{folder}{}.css\">", rules.version), folder)
+        });
+        let whole = video && (page || (kind == "application/json" && rules.replaces(&plain_url(url))));
+        if link.is_none() && !whole {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        }
+        let encoded = response.get("Content-Encoding").is_some_and(|x| !x.trim().is_empty() && !x.eq_ignore_ascii_case("identity"));
+        let gzip = encoded && accepts_gzip(&request);
+        let mut head = response.clone();
+        for name in ["Content-Length", "Content-Encoding", "Transfer-Encoding", "Accept-Ranges", "Content-MD5", "Digest",
+                     "Content-Digest", "Repr-Digest"] {
+            head.remove(name);
+        }
+        if gzip {
+            head.set("Content-Encoding", "gzip");
+        }
+        if let Some((_, folder)) = &link {
+            for (name, value) in head.fields.iter_mut() {
+                if name.eq_ignore_ascii_case("Content-Security-Policy") {
+                    *value = html::allow_style(value, folder);
+                }
+            }
+        }
+        let link = link.map(|x| x.0);
+        let changed = Changed { head, original: response, gzip, decoder };
+        if whole {
+            self.whole(rules, message, reader, writer, changed, url, page, link)
+        } else {
+            self.stream(rules, message, reader, writer, changed, &link.unwrap_or_default())
+        }
+    }
+
+    /// Add the link while the page arrives. Until the place is found the
+    /// original is kept, so anything unexpected passes unchanged.
+    fn stream(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write,
+              mut changed: Changed, link: &str) -> io::Result<()> {
+        let (mut raw, mut text) = (Vec::new(), Vec::new());
+        let place = loop {
+            let data = message.body.read(reader, writer)?;
+            let eof = data.is_none();
+            if let Some(data) = data {
+                raw.extend_from_slice(&data);
+                match changed.decoder.push(&data) {
+                    Ok(x) => text.extend_from_slice(&x),
+                    Err(_) => break None,
+                }
+            }
+            match html::find_place(&text, eof) {
+                html::Place::At(pos) => break Some(pos),
+                html::Place::No => break None,
+                html::Place::More => {}
+            }
+        };
+        let Some(pos) = place else {
+            return original(message, reader, writer, &rules.version, &changed.original, raw);
+        };
+        self.pages.fetch_add(1, Relaxed);
+        drop(raw);
+        let mut encoder = codec::Encoder::new(changed.gzip);
+        text.splice(pos..pos, link.bytes());
+        icap::write_head(writer, &rules.version, "res", &changed.head, true)?;
+        icap::write_chunk(writer, &encoder.push(&text)?)?;
+        writer.flush()?;
+        while let Some(data) = message.body.read(reader, writer)? {
+            let text = changed.decoder.push(&data)?;
+            icap::write_chunk(writer, &encoder.push(&text)?)?;
+            writer.flush()?;
+        }
+        icap::write_chunk(writer, &encoder.finish()?)?;
+        icap::write_end(writer)
+    }
+
+    /// Change an answer that has to be known completely (YouTube).
+    #[allow(clippy::too_many_arguments)]
+    fn whole(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write,
+             mut changed: Changed, url: &str, page: bool, link: Option<String>) -> io::Result<()> {
+        let (mut raw, mut text) = (Vec::new(), Vec::new());
+        let mut usable = true;
+        while let Some(data) = message.body.read(reader, writer)? {
+            raw.extend_from_slice(&data);
+            match changed.decoder.push(&data) {
+                Ok(x) => text.extend_from_slice(&x),
+                Err(_) => usable = false,
+            }
+            if !usable || text.len() > MAX_WHOLE || raw.len() > MAX_WHOLE {
+                usable = false;
+                break;
+            }
+        }
+        if !usable {
+            return original(message, reader, writer, &rules.version, &changed.original, raw);
+        }
+        let mut text = rules.youtube(&plain_url(url), page, text);
+        self.videos.fetch_add(1, Relaxed);
+        if let (Some(link), html::Place::At(pos)) = (link, html::find_place(&text[..text.len().min(200_000)], true)) {
+            text.splice(pos..pos, link.bytes());
+            self.pages.fetch_add(1, Relaxed);
+        }
+        let mut encoder = codec::Encoder::new(changed.gzip);
+        icap::write_head(writer, &rules.version, "res", &changed.head, true)?;
+        icap::write_chunk(writer, &encoder.push(&text)?)?;
+        icap::write_chunk(writer, &encoder.finish()?)?;
+        icap::write_end(writer)
+    }
+
+    fn write_stats(&self, started: u64) {
+        let rules = self.current();
+        if rules.config.stats.is_empty() {
+            return;
+        }
+        let mut names: Vec<(String, u64)> = self.names.lock().unwrap().iter().map(|(k, v)| (k.clone(), *v)).collect();
+        names.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        names.truncate(20);
+        let data = serde_json::json!({
+            "started": started, "updated": now(), "hide_rules": rules.hides, "block_rules": rules.blocks,
+            "pages": self.pages.load(Relaxed), "blocked": self.blocked.load(Relaxed),
+            "youtube": self.videos.load(Relaxed), "top_blocked": names,
+        });
+        let tmp = format!("{}.tmp", rules.config.stats);
+        if let Err(e) = std::fs::write(&tmp, data.to_string()).and_then(|_| std::fs::rename(&tmp, &rules.config.stats)) {
+            eprintln!("statistics: {e}");
+        }
+    }
+}
+
+struct Changed {
+    head: Head,
+    original: Head,
+    gzip: bool,
+    decoder: codec::Decoder,
+}
+
+fn original(message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write, istag: &str, head: &Head,
+            raw: Vec<u8>) -> io::Result<()> {
+    icap::copy(message, reader, writer, istag, "res", head, raw)
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |x| x.as_secs())
+}
+
+fn load_config(filename: &str) -> Result<Config, String> {
+    let text = std::fs::read_to_string(filename).map_err(|e| format!("{filename}: {e}"))?;
+    let mut config: Config = serde_json::from_str(&text).map_err(|e| format!("{filename}: {e}"))?;
+    if config.token.is_empty() || !config.token.bytes().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(format!("{filename}: token missing"));
+    }
+    if config.listen.is_empty() {
+        config.listen = "127.0.0.1:1345".into();
+    }
+    Ok(config)
+}
+
+/// modification times of settings and lists
+fn stamp(filename: &str, config: &Config) -> Vec<Option<(SystemTime, u64)>> {
+    let of = |x: &str| std::fs::metadata(x).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+    std::iter::once(of(filename)).chain(config.lists.iter().map(|x| of(&x.path))).collect()
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let (test, filename) = match args.iter().map(String::as_str).collect::<Vec<_>>()[1..] {
+        ["-c", x] => (false, x.to_string()),
+        ["-t", "-c", x] => (true, x.to_string()),
+        _ => {
+            eprintln!("usage: bergfried-icapd [-t] -c <settings.json>   (-t: check settings and lists)");
+            std::process::exit(64);
+        }
+    };
+    let config = load_config(&filename).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(78);
+    });
+    let mut last = stamp(&filename, &config);
+    let listen = config.listen.clone();
+    let rules = Rules::load(config);
+    println!("{} hide rules, {} block rules", rules.hides, rules.blocks);
+    if test {
+        return;
+    }
+    let listener = TcpListener::bind(&listen).unwrap_or_else(|e| {
+        eprintln!("{listen}: {e}");
+        std::process::exit(71);
+    });
+    let service = Arc::new(Service {
+        rules: RwLock::new(Arc::new(rules)),
+        connections: AtomicUsize::new(0),
+        pages: AtomicU64::new(0),
+        blocked: AtomicU64::new(0),
+        videos: AtomicU64::new(0),
+        names: Mutex::new(HashMap::new()),
+    });
+    {
+        // changed settings and lists apply without a restart
+        let service = service.clone();
+        std::thread::spawn(move || {
+            let started = now();
+            service.write_stats(started);
+            for round in 1u64.. {
+                std::thread::sleep(Duration::from_secs(5));
+                if let Ok(config) = load_config(&filename) {
+                    let current = stamp(&filename, &config);
+                    if current != last {
+                        last = current;
+                        let rules = Rules::load(config);
+                        println!("reloaded: {} hide rules, {} block rules", rules.hides, rules.blocks);
+                        *service.rules.write().unwrap() = Arc::new(rules);
+                    }
+                }
+                if round % 6 == 0 {
+                    service.write_stats(started);
+                }
+            }
+        });
+    }
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else {
+            std::thread::sleep(Duration::from_millis(50));
+            continue;
+        };
+        if service.connections.load(Relaxed) >= MAX_CONNECTIONS {
+            continue; // closed, Squid goes on without the filter
+        }
+        service.connections.fetch_add(1, Relaxed);
+        let owner = service.clone();
+        let started = std::thread::Builder::new().stack_size(1024 * 1024).spawn(move || {
+            struct Guard(Arc<Service>);
+            impl Drop for Guard {
+                fn drop(&mut self) {
+                    self.0.connections.fetch_sub(1, Relaxed);
+                }
+            }
+            let guard = Guard(owner);
+            let _ = guard.0.connection(stream);
+        });
+        if started.is_err() {
+            service.connections.fetch_sub(1, Relaxed);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses() {
+        assert_eq!(split_url("https://A.example:8443/x?y"), Some(("https://A.example:8443", "a.example".into(), "/x?y")));
+        assert_eq!(split_url("https://a.example"), Some(("https://a.example", "a.example".into(), "")));
+        assert_eq!(split_url("http://[::1]:80/"), Some(("http://[::1]:80", "[::1]".into(), "/")));
+        assert_eq!(split_url("https://a\"><script>/"), None);
+        assert_eq!(split_url("ftp://a.example/"), None);
+        assert_eq!(plain_url("https://A.example:8443/x?Y"), "https://a.example/x?Y");
+    }
+
+    #[test]
+    fn gzip_accepted() {
+        let head = |x: &str| Head { start: String::new(), fields: vec![("accept-encoding".into(), x.into())] };
+        assert!(accepts_gzip(&head("br, gzip;q=0.5")) && !accepts_gzip(&head("br, gzip;q=0")) && !accepts_gzip(&head("br")));
+    }
+}

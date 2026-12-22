@@ -1,0 +1,26 @@
+#!/bin/sh
+#
+# PROVIDE: bergfried_icapd
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+#
+# Bergfried HTML filter, ICAP service for the Squid web proxy. Settings are
+# written by scripts/bergfried/htmlfilter.py, changes apply without a restart.
+
+. /etc/rc.subr
+
+name="bergfried_icapd"
+rcvar="bergfried_icapd_enable"
+
+load_rc_config ${name}
+
+: ${bergfried_icapd_enable:="NO"}
+: ${bergfried_icapd_config:="/var/db/bergfried-htmlfilter/icapd.json"}
+
+pidfile="/var/run/${name}.pid"
+procname="daemon"
+command="/usr/sbin/daemon"
+# daemon(8) supervises, drops privileges and sends messages to syslog
+command_args="-f -S -T bergfried -P ${pidfile} -R 5 -u nobody /usr/local/sbin/bergfried-icapd -c ${bergfried_icapd_config}"
+
+run_rc_command "$1"

@@ -40,6 +40,12 @@ jobs:
           make -C security/bergfried-dpi/contrib NDPI_PREFIX="$NDPI_PREFIX"
           echo "BERGFRIED_DPID=$PWD/security/bergfried-dpi/contrib/bergfried-dpid" >> "$GITHUB_ENV"
           echo "NDPI_TESTS=$PWD/work/ndpi/tests/cfgs/default/pcap" >> "$GITHUB_ENV"
+      - name: Build and test bergfried-icapd
+        run: |
+          cd security/bergfried-htmlfilter/contrib
+          cargo test --release --locked
+          cargo build --release --locked
+          echo "BERGFRIED_ICAPD=$PWD/target/release/bergfried-icapd" >> "$GITHUB_ENV"
       - run: pip install pytest jinja2 duckdb
       - name: PHP syntax
         run: find security -name '*.php' -o -name '*.inc' | xargs -n1 php -l
@@ -85,7 +91,7 @@ jobs:
           release: '15.1'
           usesh: true
           prepare: |
-            pkg install -y git python3 autoconf automake libtool pkgconf gmake
+            pkg install -y git python3 autoconf automake libtool pkgconf gmake rust
           run: |
             set -e
             git config --global --add safe.directory '*'

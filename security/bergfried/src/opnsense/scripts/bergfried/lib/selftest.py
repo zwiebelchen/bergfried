@@ -180,6 +180,12 @@ class SelfTest:
             else:
                 self.add('TLS inspection', 'warn' if tls.get('notes') else 'ok', '; '.join(
                     ['%d networks inspected' % tls.get('sources', 0)] + tls.get('notes', [])))
+        html = self.policy['extensions'].get('BergfriedHtmlFilter')
+        if html is not None and str(html.get('enabled')) == '1':
+            ok = running('bergfried-icapd', self.run)
+            seen = tls and tls.get('active')
+            self.add('HTML filter', 'fail' if not ok else 'ok' if seen else 'warn', 'bergfried-icapd is not running'
+                     if not ok else 'running' if seen else 'running, but TLS inspection is not active')
         encdns = self.policy['extensions'].get('BergfriedEncDns')
         if encdns is not None and str(encdns.get('enabled')) == '1':
             active = os.path.isfile('/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf')

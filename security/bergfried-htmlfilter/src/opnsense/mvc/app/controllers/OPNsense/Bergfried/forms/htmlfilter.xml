@@ -1,0 +1,48 @@
+<form>
+    <field>
+        <id>htmlfilter.enabled</id>
+        <label>Enable HTML filter</label>
+        <type>checkbox</type>
+        <help>Filter the pages that TLS inspection decrypts. Sites that are never decrypted (banking, own exceptions ...) are not filtered either.</help>
+    </field>
+    <field>
+        <id>htmlfilter.ads</id>
+        <label>Advertisements</label>
+        <type>checkbox</type>
+        <help>Block advertisement requests by their full address and hide the empty spaces they leave. Complements the ad blocker of the policies, which only knows server names.</help>
+    </field>
+    <field>
+        <id>htmlfilter.ads_lists</id>
+        <label>Advertisement lists</label>
+        <type>select_multiple</type>
+        <help>Downloaded by this firewall itself, at most once a day.</help>
+    </field>
+    <field>
+        <id>htmlfilter.cookies</id>
+        <label>Cookie notices</label>
+        <type>checkbox</type>
+        <help>Hide cookie notices. No choice is made on behalf of the user, neither consent nor refusal. Sites that insist on an answer may not work, add them to the exceptions.</help>
+    </field>
+    <field>
+        <id>htmlfilter.youtube</id>
+        <label>YouTube advertisements (experimental)</label>
+        <type>checkbox</type>
+        <help>Browsers only, not the YouTube apps on phones and televisions. YouTube changes often: expect interruptions until the lists catch up. Blocking advertisements violates the terms of service of YouTube.</help>
+    </field>
+    <field>
+        <id>htmlfilter.exempt</id>
+        <label>Never filter these sites</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Domains whose pages stay unchanged, subdomains included.</help>
+    </field>
+    <field>
+        <id>htmlfilter.rules</id>
+        <label>Own rules</label>
+        <type>textbox</type>
+        <height>120</height>
+        <help>One rule per line in the syntax of Adblock Plus and uBlock Origin, e.g. ||ads.example.com^ or example.com##.banner. Rules that need scripts are ignored.</help>
+        <advanced>true</advanced>
+    </field>
+</form>

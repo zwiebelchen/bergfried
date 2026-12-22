@@ -1,0 +1,7 @@
+<menu>
+    <Firewall>
+        <Bergfried>
+            <HtmlFilter VisibleName="HTML filter" order="45" url="/ui/bergfried/htmlfilter"/>
+        </Bergfried>
+    </Firewall>
+</menu>

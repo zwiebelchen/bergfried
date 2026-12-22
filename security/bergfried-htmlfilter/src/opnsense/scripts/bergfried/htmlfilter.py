@@ -1,0 +1,308 @@
+#!/usr/local/bin/python3
+"""
+    Copyright (c) 2026 The Bergfried Project
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+    THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+    INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+    AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+    OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+    SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+    INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+    ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+    POSSIBILITY OF SUCH DAMAGE.
+
+    HTML filter (os-bergfried-htmlfilter): download the filter lists and
+    write the settings of bergfried-icapd, which applies them on its own.
+
+        htmlfilter.py apply    write settings, download missing lists
+        htmlfilter.py update   refresh the lists (cron, daily)
+        htmlfilter.py status   state for the settings page
+
+    Rules for list sources (as in os-bergfried-webfilter): at most one
+    download per 24 hours, after a failure the next attempt after 1 hour,
+    If-Modified-Since is sent, only lists in use are downloaded.
+"""
+import hashlib
+import json
+import os
+import pwd
+import re
+import secrets
+import subprocess
+import sys
+import syslog
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+SETTINGS = os.environ.get('BERGFRIED_HTML_SETTINGS', '/usr/local/etc/bergfried/htmlfilter.json')
+# own directory: bergfried-icapd runs as nobody and can not read /var/db/bergfried
+STATE_DIR = os.environ.get('BERGFRIED_HTML_STATE', '/var/db/bergfried-htmlfilter')
+CATALOG = os.environ.get('BERGFRIED_HTML_LISTS', '/usr/local/opnsense/data/bergfried/htmlfilter/lists.json')
+TLS_STATUS = os.environ.get('BERGFRIED_TLS_STATUS', '/var/db/bergfried/tls_status.json')
+SOURCES_ACL = os.environ.get('BERGFRIED_TLS_SOURCES', '/usr/local/etc/squid/bergfried_src.acl')
+PIDFILE = '/var/run/bergfried_icapd.pid'
+LISTEN = '127.0.0.1:1345'
+USER = 'nobody'
+USER_AGENT = 'OPNsense-bergfried-htmlfilter/0.1'
+MIN_INTERVAL = 24 * 3600
+RETRY_AFTER_FAILURE = 3600
+TIMEOUT = 60
+MAX_SIZE = 30 * 1024 * 1024
+MIN_RULES = 20
+
+
+def _read_json(filename):
+    try:
+        with open(filename) as handle:
+            data = json.load(handle)
+            return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_changed(filename, content):
+    """ replace the file only when its content changes, bergfried-icapd watches the time """
+    try:
+        with open(filename) as handle:
+            if handle.read() == content:
+                return False
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(filename), exist_ok=True)
+    tmp = '%s.tmp' % filename
+    with open(tmp, 'w') as handle:
+        handle.write(content)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, filename)
+    return True
+
+
+def _csv(value):
+    return [x.strip() for x in (value or '').split(',') if x.strip()]
+
+
+def load_settings(filename=None):
+    raw = _read_json(filename or SETTINGS).get('htmlfilter') or {}
+    return {
+        'enabled': raw.get('enabled') == '1',
+        'ads': raw.get('ads', '1') == '1',
+        'ads_lists': _csv(raw.get('ads_lists')),
+        'cookies': raw.get('cookies', '1') == '1',
+        'youtube': raw.get('youtube') == '1',
+        'exempt': [x.lower().lstrip('*.').rstrip('.') for x in _csv(raw.get('exempt'))],
+        'rules': [x.strip() for x in (raw.get('rules') or '').splitlines() if x.strip()],
+    }
+
+
+def used_lists(settings):
+    """ {list: apply its rules?}, False: only the rules for YouTube are needed """
+    result = {}
+    if settings['ads']:
+        result.update({x: True for x in settings['ads_lists']})
+    if settings['cookies']:
+        result.update({'cookies': True, 'ublock-cookies': True})
+    if settings['youtube']:
+        result.setdefault('ublock', False)
+    return result
+
+
+def fetch(url, last_modified=None):
+    """ :return: (text or None when unchanged, last_modified) """
+    request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
+    if last_modified:
+        request.add_header('If-Modified-Since', last_modified)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            data = response.read(MAX_SIZE + 1)
+            if len(data) > MAX_SIZE:
+                raise ValueError('list too large')
+            return data.decode('utf-8', 'replace'), response.headers.get('Last-Modified')
+    except urllib.error.HTTPError as exc:
+        if exc.code == 304:
+            return None, last_modified
+        raise
+
+
+class Lists:
+    def __init__(self, state_dir=None, catalog=None):
+        self.base = os.path.join(state_dir or STATE_DIR, 'lists')
+        self.meta_file = os.path.join(self.base, 'meta.json')
+        self.catalog = _read_json(catalog or CATALOG)
+        self.meta = _read_json(self.meta_file)
+
+    def path(self, key):
+        return os.path.join(self.base, '%s.txt' % key)
+
+    def available(self, key):
+        return os.path.isfile(self.path(key))
+
+    def due(self, key, now=None):
+        now = now or time.time()
+        meta = self.meta.get(key, {})
+        if meta.get('error') and now - meta.get('last_attempt', 0) < RETRY_AFTER_FAILURE:
+            return False
+        return not self.available(key) or now - meta.get('last_success', 0) >= MIN_INTERVAL
+
+    def _load(self, url, files, depth=0):
+        """ text of a list including "!#include" parts from the same directory """
+        if url in files:
+            return ''
+        cache = os.path.join(self.base, 'raw', hashlib.sha256(url.encode()).hexdigest()[:24])
+        info = _read_json(cache + '.json')
+        text, modified = fetch(url, info.get('last_modified') if os.path.isfile(cache) else None)
+        if text is None:
+            with open(cache) as handle:
+                text = handle.read()
+        else:
+            _write_changed(cache, text)
+            _write_changed(cache + '.json', json.dumps({'url': url, 'last_modified': modified}))
+        files.add(url)
+        result = []
+        for line in text.splitlines():
+            match = re.match(r'^!#include\s+([A-Za-z0-9_-][A-Za-z0-9_.-]*)\s*$', line)
+            if match and depth < 3:
+                line = self._load(urllib.parse.urljoin(url, match.group(1)), files, depth + 1)
+            result.append(line)
+        return '\n'.join(result)
+
+    def refresh(self, key):
+        """ :return: True when the content changed """
+        if key not in self.catalog or not self.due(key):
+            return False
+        meta = self.meta.setdefault(key, {})
+        meta['last_attempt'] = time.time()
+        changed = False
+        try:
+            files = set()
+            text = '\n'.join(self._load(url, files) for url in self.catalog[key]['urls']) + '\n'
+            count = sum(1 for x in text.splitlines() if x.strip() and x[0] not in '![')
+            if count < MIN_RULES or text.lstrip().lower().startswith(('<!doctype', '<html')):
+                raise ValueError('not a filter list')
+            changed = _write_changed(self.path(key), text)
+            meta.update(last_success=time.time(), error=None, count=count)
+            syslog.syslog(syslog.LOG_NOTICE, 'bergfried: HTML filter list %s %s (%d rules)' % (
+                key, 'updated' if changed else 'unchanged', count))
+        except Exception as exc:
+            meta['error'] = str(exc)
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: HTML filter list %s download failed (%s)' % (key, exc))
+        _write_changed(self.meta_file, json.dumps(self.meta))
+        return changed
+
+
+def token():
+    """ random path of the style sheets, kept for this firewall """
+    filename = os.path.join(STATE_DIR, 'token')
+    try:
+        with open(filename) as handle:
+            value = handle.read().strip()
+        if re.match(r'^[a-z0-9]{8,32}$', value):
+            return value
+    except OSError:
+        pass
+    value = secrets.token_hex(6)
+    _write_changed(filename, value + '\n')
+    return value
+
+
+def apply(settings, lists=None):
+    lists = lists or Lists()
+    os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
+    stats = os.path.join(STATE_DIR, 'stats')
+    os.makedirs(stats, mode=0o755, exist_ok=True)
+    if os.geteuid() == 0:
+        try:
+            os.chown(stats, pwd.getpwnam(USER).pw_uid, -1)
+        except KeyError:
+            pass
+    if settings['enabled']:
+        # the Squid include refers to this list of os-bergfried-tls, Squid does not start without it
+        if not os.path.exists(SOURCES_ACL) and os.path.isdir(os.path.dirname(SOURCES_ACL)):
+            _write_changed(SOURCES_ACL, '0.0.0.0/32\n')
+        for key in used_lists(settings):
+            lists.refresh(key)
+    config = {
+        'listen': LISTEN,
+        'token': token(),
+        'lists': [{'path': lists.path(key), 'hide': active, 'block': active}
+                  for key, active in used_lists(settings).items() if lists.available(key)],
+        'rules': settings['rules'],
+        'exempt': settings['exempt'],
+        'youtube': settings['youtube'],
+        'stats': os.path.join(stats, 'stats.json'),
+    }
+    return _write_changed(os.path.join(STATE_DIR, 'icapd.json'), json.dumps(config, indent=2))
+
+
+def running():
+    try:
+        with open(PIDFILE) as handle:
+            return subprocess.run(['/bin/pgrep', '-F', PIDFILE], capture_output=True).returncode == 0 if \
+                handle.read().strip() else False
+    except OSError:
+        return False
+
+
+def status(settings, lists=None, is_running=None):
+    lists = lists or Lists()
+    problems = []
+    notes = []
+    if settings['enabled']:
+        if not _read_json(TLS_STATUS).get('active'):
+            problems.append('TLS inspection is not active: without it the filter does not see any page')
+        if not (running() if is_running is None else is_running):
+            problems.append('the filter service (bergfried-icapd) does not run')
+        if not used_lists(settings) and not settings['rules']:
+            notes.append('nothing selected, pages stay as they are')
+    items = []
+    for key in used_lists(settings):
+        meta = lists.meta.get(key, {})
+        items.append({
+            'name': lists.catalog.get(key, {}).get('name', key),
+            'rules': meta.get('count', 0),
+            'updated': time.strftime('%Y-%m-%d %H:%M', time.localtime(meta['last_success']))
+            if meta.get('last_success') else '',
+            'error': meta.get('error') or '',
+        })
+        if settings['enabled'] and not lists.available(key):
+            notes.append('list %s not downloaded yet (%s)' % (items[-1]['name'], meta.get('error') or 'retry later'))
+    return {
+        'enabled': settings['enabled'],
+        'active': settings['enabled'] and not problems,
+        'problems': problems,
+        'notes': notes,
+        'lists': items,
+        'stats': _read_json(os.path.join(STATE_DIR, 'stats', 'stats.json')) if settings['enabled'] else {},
+    }
+
+
+def main(argv):
+    command = argv[1] if len(argv) > 1 else 'status'
+    settings = load_settings()
+    if command in ('apply', 'update'):
+        changed = apply(settings)
+        print('OK %s%s' % ('enabled' if settings['enabled'] else 'disabled', ', settings changed' if changed else ''))
+        return 0
+    if command == 'status':
+        print(json.dumps(status(settings)))
+        return 0
+    print('ERROR unknown command %s' % command)
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

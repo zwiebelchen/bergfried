@@ -61,7 +61,7 @@ for PLUGIN in ${PLUGINS}; do
 	rm -rf "${WORK}/plugins/${PLUGIN}"
 	mkdir -p "${WORK}/plugins/${PLUGIN}"
 	# copy without tests and local work directories
-	(cd "${ROOT}/${PLUGIN}" && tar --exclude ./tests --exclude ./work --exclude ./contrib/bergfried-dpid -cf - .) | \
+	(cd "${ROOT}/${PLUGIN}" && tar --exclude ./tests --exclude ./work --exclude ./contrib/bergfried-dpid --exclude ./contrib/target -cf - .) | \
 	    (cd "${WORK}/plugins/${PLUGIN}" && tar -xf -)
 	make -C "${WORK}/plugins/${PLUGIN}" ${TARGET}
 	if [ "${TARGET}" = "package" ]; then

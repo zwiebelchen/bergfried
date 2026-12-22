@@ -1,0 +1,9 @@
+<acl>
+    <page-firewall-bergfried-htmlfilter>
+        <name>Firewall: Bergfried: HTML filter</name>
+        <patterns>
+            <pattern>ui/bergfried/htmlfilter</pattern>
+            <pattern>api/bergfried/htmlfilter/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-htmlfilter>
+</acl>

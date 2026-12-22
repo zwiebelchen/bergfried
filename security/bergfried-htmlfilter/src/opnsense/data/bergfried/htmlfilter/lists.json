@@ -1,0 +1,26 @@
+{
+  "easylist": {
+    "name": "EasyList", "license": "GPL-3.0 / CC BY-SA 3.0",
+    "urls": ["https://easylist.to/easylist/easylist.txt"]
+  },
+  "easylistgermany": {
+    "name": "EasyList Germany", "license": "GPL-3.0 / CC BY-SA 3.0",
+    "urls": ["https://easylist.to/easylistgermany/easylistgermany.txt"]
+  },
+  "ublock": {
+    "name": "uBlock filters", "license": "GPL-3.0",
+    "urls": [
+      "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt",
+      "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt",
+      "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt"
+    ]
+  },
+  "cookies": {
+    "name": "EasyList Cookie List", "license": "GPL-3.0 / CC BY-SA 3.0",
+    "urls": ["https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"]
+  },
+  "ublock-cookies": {
+    "name": "uBlock filters, cookie notices", "license": "GPL-3.0",
+    "urls": ["https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-cookies.txt"]
+  }
+}
