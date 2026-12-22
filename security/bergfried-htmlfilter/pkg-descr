@@ -5,6 +5,7 @@ proxy:
 - hides advertisements and cookie notices in pages (EasyList, uBlock lists)
 - blocks advertisement requests by address, not only by server name
 - YouTube advertisements in browsers (experimental)
+- URL rules of the security policies, for networks, users and groups
 
 Pages only get a link to a style sheet, scripts are never added. Uses the
 filter engine of the Brave browser (adblock-rust, MPL-2.0), unmodified.

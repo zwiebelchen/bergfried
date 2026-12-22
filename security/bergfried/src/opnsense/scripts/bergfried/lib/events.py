@@ -32,6 +32,7 @@
       ips     other Suricata alerts          /var/log/suricata/eve.json
       dpi     protocols blocked by nDPI      /var/db/bergfried/dpi_events.jsonl
       av      malware found in downloads     /var/log/cicap/latest.log (c-icap)
+      url     URL rules in decrypted pages   bergfried-icapd (os-bergfried-htmlfilter)
       quarantine                             lib/quarantine.py
 
     "bergfried.py collect" runs every minute: it reads what is new since the
@@ -40,7 +41,6 @@
     days) and writes each one to syslog (program bergfried), so OPNsense can
     show and forward it (System: Settings: Logging: Remote, e.g. to a SIEM).
 """
-import ipaddress
 import json
 import os
 import re
@@ -48,11 +48,12 @@ import sqlite3
 import syslog
 import time
 
-from .ips import original_sid
+from .ips import group_of, original_sid
 
 FILTER_LOG = '/var/log/filter/latest.log'
 EVE_LOG = '/var/log/suricata/eve.json'
 CICAP_LOG = '/var/log/cicap/latest.log'
+URL_EVENTS = '/var/db/bergfried-htmlfilter/stats/url_events.jsonl'
 SESSIONS_FILE = '/var/db/bergfried/identity/sessions.json'
 SNI_SID_BASE = 3000000000
 MAX_LINES = 200000          # per source and run, the rest follows next minute
@@ -231,7 +232,7 @@ def _syslog_time(line, now):
 
 class Collector:
     def __init__(self, state_dir, policy, label_map, users=None, filter_log=FILTER_LOG, eve_log=EVE_LOG,
-                 cicap_log=CICAP_LOG, dpi_events=None, now=None):
+                 cicap_log=CICAP_LOG, dpi_events=None, url_events=URL_EVENTS, now=None):
         self.state_dir = state_dir
         self.policy = policy
         self.label_map = label_map
@@ -239,6 +240,7 @@ class Collector:
         self.filter_log = filter_log
         self.eve_log = eve_log
         self.cicap_log = cicap_log
+        self.url_events = url_events
         self.dpi_events = dpi_events or os.path.join(state_dir, 'dpi_events.jsonl')
         self.now = now or time.time()
         self.state_file = os.path.join(state_dir, 'collect_state.json')
@@ -291,20 +293,17 @@ class Collector:
                                      detail=label if not uuid else None))
         return result
 
-    def ips_policy(self, *addresses):
-        """ name of the security policy whose profile reported something """
+    def ips_policy(self, sid):
+        """ name of the security policy whose copy of a rule reported something """
         if self.ips_groups is None:
             try:
                 with open(os.path.join(self.state_dir, 'ips.json')) as handle:
                     names = {x['uuid']: x['name'] for x in self.policy.get('security', [])}
-                    self.ips_groups = [(x['networks'], ', '.join(names.get(u, '?') for u in x['policies']))
-                                       for x in json.load(handle)['groups']]
+                    self.ips_groups = [', '.join(names.get(u, '?') for u in x['policies']) for x in json.load(handle)['groups']]
             except (OSError, ValueError, KeyError):
                 self.ips_groups = []
-        for networks, name in self.ips_groups:
-            if any(is_local(x, networks) for x in addresses):
-                return name
-        return None
+        group = group_of(sid)
+        return self.ips_groups[group] if group < len(self.ips_groups) else None
 
     def eve(self):
         result = []
@@ -331,7 +330,7 @@ class Collector:
             result.append(self.event(
                 time=when, layer='sni' if bergfried else 'ips', action=action,
                 policy=str(alert.get('signature', ''))[len('Bergfried: '):] if bergfried else
-                self.ips_policy(item.get('src_ip'), item.get('dest_ip')) if copy else None,
+                self.ips_policy(sid) if copy else None,
                 src=item.get('src_ip'), dst=sni or item.get('dest_ip'), dport=item.get('dest_port'),
                 proto=str(item.get('proto', '')).lower(),
                 detail=None if bergfried else '%s (%d)' % (alert.get('signature', ''), copy or sid),
@@ -350,6 +349,17 @@ class Collector:
                                      action='alert' if item.get('action') == 'watch' else 'block',
                                      policy_uuid=uuid, src=item.get('src'), dst=item.get('dst'),
                                      detail=item.get('protocol')))
+        return result
+
+    def url(self):
+        result = []
+        for line in self.tail.lines(self.url_events, 'url'):
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            result.append(self.event(time=item.get('time') or self.now, layer='url', action='block', policy=item.get('policy'),
+                                     src=item.get('src'), dst=item.get('host'), detail=item.get('rule')))
         return result
 
     def av(self):
@@ -395,7 +405,7 @@ class Collector:
     def collect(self, include_pass=False):
         events = []
         for name, source in (('pf', lambda: self.pf(include_pass)), ('dns', self.dns), ('eve', self.eve),
-                             ('dpi', self.dpi), ('av', self.av)):
+                             ('dpi', self.dpi), ('url', self.url), ('av', self.av)):
             try:
                 events.extend(source())
             except Exception as exc:
@@ -426,17 +436,3 @@ def load_users(path=SESSIONS_FILE):
             return json.load(handle)
     except (OSError, ValueError):
         return {}
-
-
-def is_local(address, networks):
-    try:
-        addr = ipaddress.ip_address(address)
-    except ValueError:
-        return False
-    for net in networks:
-        try:
-            if addr in ipaddress.ip_network(net, strict=False):
-                return True
-        except ValueError:
-            continue
-    return False

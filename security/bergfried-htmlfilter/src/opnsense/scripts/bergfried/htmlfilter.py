@@ -58,7 +58,7 @@ SOURCES_ACL = os.environ.get('BERGFRIED_TLS_SOURCES', '/usr/local/etc/squid/berg
 PIDFILE = '/var/run/bergfried_icapd.pid'
 LISTEN = '127.0.0.1:1345'
 USER = 'nobody'
-USER_AGENT = 'OPNsense-bergfried-htmlfilter/0.1'
+USER_AGENT = 'OPNsense-bergfried-htmlfilter/0.2'
 MIN_INTERVAL = 24 * 3600
 RETRY_AFTER_FAILURE = 3600
 TIMEOUT = 60
@@ -204,6 +204,11 @@ class Lists:
         return changed
 
 
+def url_rules_file():
+    """ written by lib/backends/url.py from the security policies """
+    return os.path.join(STATE_DIR, 'url_rules.json')
+
+
 def token():
     """ random path of the style sheets, kept for this firewall """
     filename = os.path.join(STATE_DIR, 'token')
@@ -244,6 +249,8 @@ def apply(settings, lists=None):
         'exempt': settings['exempt'],
         'youtube': settings['youtube'],
         'stats': os.path.join(stats, 'stats.json'),
+        'url_rules': url_rules_file(),
+        'url_events': os.path.join(stats, 'url_events.jsonl'),
     }
     return _write_changed(os.path.join(STATE_DIR, 'icapd.json'), json.dumps(config, indent=2))
 
@@ -266,7 +273,10 @@ def status(settings, lists=None, is_running=None):
             problems.append('TLS inspection is not active: without it the filter does not see any page')
         if not (running() if is_running is None else is_running):
             problems.append('the filter service (bergfried-icapd) does not run')
-        if not used_lists(settings) and not settings['rules']:
+        urls = sum(len(x.get('rules') or []) for x in _read_json(url_rules_file()).get('policies') or [])
+        if urls:
+            notes.append('%d URL rules of the security policies are active' % urls)
+        elif not used_lists(settings) and not settings['rules']:
             notes.append('nothing selected, pages stay as they are')
     items = []
     for key in used_lists(settings):

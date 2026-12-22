@@ -50,6 +50,12 @@
                     html += '<div class="text-warning"><i class="fa fa-exclamation-triangle fa-fw"></i> ' +
                         "{{ lang._('File hashes need os-clamav.') }}</div>";
                 }
+                if (data.enabled && data.sightings) {
+                    html += data.sightings.error ?
+                        '<div class="text-danger"><i class="fa fa-times-circle fa-fw"></i> ' + "{{ lang._('Sightings') }}: " + esc(data.sightings.error) + '</div>' :
+                        '<div class="text-muted">' + Number(data.sightings.sent || 0) + " {{ lang._('sightings reported') }}" +
+                        (data.sightings.last_sent ? ' (' + esc(new Date(data.sightings.last_sent * 1000).toLocaleString()) + ')' : '') + '</div>';
+                }
                 $("#misp_messages").html(html);
             });
         }

@@ -48,4 +48,10 @@
         <label>Query every (hours)</label>
         <type>text</type>
     </field>
+    <field>
+        <id>misp.sightings</id>
+        <label>Report sightings</label>
+        <type>checkbox</type>
+        <help>Tell MISP when one of its indicators turns up in the event log. Sent are the indicator, the time and the name of this firewall, never the client or the user. The role of the MISP user needs the permission to add sightings, "Read Only" does not have it.</help>
+    </field>
 </form>

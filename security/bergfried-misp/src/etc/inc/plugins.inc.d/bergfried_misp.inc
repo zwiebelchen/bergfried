@@ -26,6 +26,16 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
+/**
+ * report hits to MISP, ends at once unless switched on
+ */
+function bergfried_misp_cron()
+{
+    $jobs = [];
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_misp sightings', '*/5'];
+    return $jobs;
+}
+
 function bergfried_misp_xmlrpc_sync()
 {
     $result = [];

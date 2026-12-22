@@ -217,6 +217,8 @@ def load_policy(filename):
             'schedule': policy.get('schedule') or '',
             'log': _bool(policy.get('log'), True),
             'entries': policy.get('entries') or '',
+            'safesearch': policy.get('safesearch') or '',
+            'urls': policy.get('urls') or '',
             'ips': policy.get('ips') or '',
             'ips_mode': policy.get('ips_mode') or 'protect',
             'ips_exclude': _csv(policy.get('ips_exclude')),

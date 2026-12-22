@@ -47,6 +47,7 @@ from .backends.sni import SniBackend
 from .ips import compile_ips
 from .learn import prepare as prepare_learning
 from .enforce import compile_enforce
+from .safesearch import compile_safesearch
 from .schedule import is_active
 from .sources import load_sources
 from . import backends as backends_pkg
@@ -88,27 +89,20 @@ def _write_status(state_dir, status):
 NOBODY = ['0.0.0.0/32', '::/128']
 
 
-def apply_sources(policy, resolutions, warnings, resolver, state_dir):
-    """
-    Policies with users/groups: the local side becomes the addresses of the
-    logged on users (inside the local network of the policy). The backends
-    get a source table name (pf) or the addresses through the resolver.
-    :return: {policy uuid: number of addresses}
-    """
-    result = {}
-    sources = None
-    for item in policy['policies']:
-        if not item['enabled'] or not item.get('users') or item['uuid'] not in resolutions:
-            continue
-        if sources is None:
-            sources = load_sources(state_dir)
+def make_lookup(state_dir):
+    """ function: users and groups of a policy -> (addresses where they are logged on, [warnings]) """
+    sources = {}
+
+    def lookup(users):
+        if not sources:
+            sources.update(load_sources(state_dir) or {'': None})
         addresses = set()
         notes = []
-        missing = sorted(set(x.split(':', 1)[0] for x in item['users']) - set(sources))
+        missing = sorted(set(x.split(':', 1)[0] for x in users) - set(sources))
         if missing:
             notes.append('users and groups need os-bergfried-identity (%s)' % ', '.join(missing))
         by_source = {}
-        for entry in item['users']:
+        for entry in users:
             prefix = entry.split(':', 1)[0]
             if prefix in sources:
                 by_source.setdefault(id(sources[prefix]), (sources[prefix], []))[1].append(entry)
@@ -116,6 +110,22 @@ def apply_sources(policy, resolutions, warnings, resolver, state_dir):
             found, source_notes = source.resolve(entries)
             addresses.update(found)
             notes.extend(source_notes)
+        return addresses, notes
+    return lookup
+
+
+def apply_sources(policy, resolutions, warnings, resolver, lookup):
+    """
+    Policies with users/groups: the local side becomes the addresses of the
+    logged on users (inside the local network of the policy). The backends
+    get a source table name (pf) or the addresses through the resolver.
+    :return: {policy uuid: number of addresses}
+    """
+    result = {}
+    for item in policy['policies']:
+        if not item['enabled'] or not item.get('users') or item['uuid'] not in resolutions:
+            continue
+        addresses, notes = lookup(item['users'])
         if item['network'] not in ('', 'any'):
             local = resolver.resolve(item['network'])
             if local is None:
@@ -188,7 +198,8 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
         warnings[item['uuid']] = problems
 
     resolver = dns_resolver or NetworkResolver(policy.get('interfaces'))
-    user_status = apply_sources(policy, resolutions, warnings, resolver, state_dir)
+    lookup = make_lookup(state_dir)
+    user_status = apply_sources(policy, resolutions, warnings, resolver, lookup)
     backend = PfBackend(state_dir)
     learned, learn_notes = prepare_learning(policy, resolutions, state_dir)
     for uuid, notes in learn_notes.items():
@@ -197,13 +208,25 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
     dns_status, dns_changed = DnsBackend(state_dir, resolver).compile(policy, resolutions)
     sni_status, sni_changed = SniBackend().compile(policy, resolutions, resolver)
     try:
-        ips_status, ips_changed = compile_ips(policy, resolver, state_dir, update_providers)
+        ips_status, ips_changed = compile_ips(policy, resolver, state_dir, update_providers, members_of=lookup)
     except Exception as exc:  # must not take the other layers down
         syslog.syslog(syslog.LOG_ERR, 'bergfried: intrusion prevention failed (%s)' % exc)
         ips_status, ips_changed = {x['uuid']: {'rules': 0, 'blocking': 0, 'warnings': ['failed: %s' % exc]}
                                    for x in policy.get('security', []) if x['ips']}, False
-    extra_status = {}
+    # notes of the parts of a security policy that are no applications
+    security_notes = {}
     changed = []
+    try:
+        found, search_changed = compile_safesearch(policy, resolver, state_dir)
+        for uuid, notes in found.items():
+            security_notes.setdefault(uuid, []).extend(notes)
+        if search_changed:
+            changed.append('safesearch')
+    except Exception as exc:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: SafeSearch failed (%s)' % exc)
+    extra_status = {}
+    # addresses of users for the other backends
+    policy['members_of'] = lookup
     for extra in load_extra_backends():
         try:
             extra_status[extra.name], extra_changed = extra.compile(policy, resolutions, resolver, state_dir)
@@ -214,6 +237,12 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
             extra_changed = False
         if extra_changed:
             changed.append(extra.name)
+        for uuid, notes in getattr(extra, 'security_notes', {}).items():
+            security_notes.setdefault(uuid, []).extend(notes)
+    if 'url' not in extra_status:
+        for item in policy.get('security', []) if policy['enabled'] else []:
+            if item['enabled'] and item['urls'].strip():
+                security_notes.setdefault(item['uuid'], []).append('URL rules need the HTML filter (os-bergfried-htmlfilter)')
 
     enforce_status, enforce_changed = compile_enforce(policy, resolver, providers, state_dir)
     if enforce_changed:
@@ -267,6 +296,7 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
     status = {
         'security': security,
         'ips': ips_status,
+        'security_notes': security_notes,
         'compiled': time.strftime('%Y-%m-%d %H:%M:%S'),
         'schedule_state': schedule_state,
         'enabled': policy['enabled'],

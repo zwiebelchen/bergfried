@@ -7,6 +7,7 @@ for Bergfried:
   downloads (os-c-icap, os-clamav) finds these files
 - filter by age and tags, MISP warning lists are respected
 
-Reads only, nothing is sent to MISP except the query.
+On request it reports hits back (sightings): indicator, time and the name of
+the firewall, never the client. Otherwise it only reads.
 
 WWW: https://github.com/zwiebelchen/bergfried

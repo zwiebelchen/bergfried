@@ -48,12 +48,14 @@ class SecurityController extends ApiMutableModelControllerBase
     {
         $result = $this->searchBase(
             'security.policy',
-            ['enabled', 'sequence', 'name', 'interfaces', 'network', 'users', 'schedule', 'entries', 'ips', 'ips_mode'],
+            ['enabled', 'sequence', 'name', 'interfaces', 'network', 'users', 'schedule', 'entries', 'ips', 'ips_mode',
+             'safesearch', 'urls'],
             'sequence'
         );
         $status = json_decode(@file_get_contents(self::STATUS_FILE) ?: '{}', true);
         foreach ($result['rows'] as &$row) {
             $row['lines'] = $status['security'][$row['uuid']] ?? [];
+            $row['notes'] = $status['security_notes'][$row['uuid']] ?? [];
             $row['ips_status'] = $status['ips'][$row['uuid']] ?? null;
         }
         return $result;

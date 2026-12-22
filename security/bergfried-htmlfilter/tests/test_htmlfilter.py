@@ -29,7 +29,13 @@ sys.path.insert(0, os.path.join(CORE, 'src', 'opnsense', 'scripts', 'bergfried')
 sys.path.insert(0, os.path.join(CORE, 'tests'))
 sys.path.insert(0, os.path.join(SRC, 'scripts', 'bergfried'))
 
-from test_compiler import traverse  # noqa: E402
+import lib.backends  # noqa: E402
+lib.backends.__path__.append(os.path.join(SRC, 'scripts', 'bergfried', 'lib', 'backends'))
+from lib import compiler  # noqa: E402
+from lib.backends.dns import NetworkResolver  # noqa: E402
+from lib.config import load_policy  # noqa: E402
+from lib.events import Collector  # noqa: E402
+from test_compiler import render as render_policy, traverse  # noqa: E402
 import htmlfilter  # noqa: E402
 
 ICAPD = os.environ.get('BERGFRIED_ICAPD', '')
@@ -293,7 +299,8 @@ def proxy(request):
     port, icap_port, origin_port = _free_port(), _free_port(), _free_port()
     (d / 'icapd.json').write_text(json.dumps({
         'listen': '127.0.0.1:%d' % icap_port, 'token': 'test', 'youtube': True, 'exempt': ['shop.example'],
-        'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True}], 'stats': str(d / 'stats.json')}))
+        'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True}], 'stats': str(d / 'stats.json'),
+        'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl')}))
     other = OtherService()
     other.start()
     config = CONFIG if request.param == 'alone' else CONFIG.replace('<enable>0</enable>', '<enable>1</enable>')
@@ -440,7 +447,85 @@ def test_cache(proxy):
     assert [x[1] for x in Origin.seen].count('/cached') == 2
 
 
+def test_url_rules(proxy):
+    """ the answer depends on client and address; the change applies without a restart """
+    name = json.loads((proxy.folder / 'icapd.json').read_text())
+    path = '/fragment'
+    assert b'403' not in proxy.get('news.example', path)[0].encode()
+
+    def write(networks):
+        file = proxy.folder / 'url_rules.json'
+        file.write_text(json.dumps({'policies': [{'name': 'Azubis & Co', 'networks': networks, 'log': True, 'rules': [
+            ['allow', 'news.example', '/file.bin'], ['block', 'example', '/f*']]}]}))
+        file.chmod(0o644)
+        time.sleep(6)
+    write(['127.0.0.0/8'])
+    headers, body = proxy.get('news.example', path, 'document', '-H', 'Accept-Language: de')
+    assert ' 403' in headers.split('\r\n')[0] and b'Seite gesperrt' in body and b'Azubis &amp; Co' in body
+    # no page for scripts and images; the exception; sites the HTML filter leaves alone are no exception
+    assert proxy.get('news.example', path, 'image')[1] == b''
+    assert len(proxy.get('news.example', '/file.bin', 'empty')[1]) == 3000000
+    assert ' 403' in proxy.get('www.shop.example', path)[0].split('\r\n')[0]
+    lines = [json.loads(x) for x in open(name['url_events'])]
+    assert [(x['host'], x['rule'], x['src']) for x in lines] == [
+        ('news.example', 'example/f*', '127.0.0.1'), ('www.shop.example', 'example/f*', '127.0.0.1')]
+    write(['10.0.0.0/8'])
+    assert ' 403' not in proxy.get('news.example', path)[0].split('\r\n')[0]
+
+
 def test_filter_down(proxy):
     proxy.stop_filter()
     headers, body = proxy.get('news.example', '/')
     assert body == PAGE.encode() or gzip.decompress(body) == PAGE.encode()
+
+
+POLICIES = """<opnsense><interfaces><lan><if>vtnet1</if><ipaddr>192.168.40.1</ipaddr><subnet>24</subnet></lan></interfaces><OPNsense>
+<BergfriedTls><enabled>1</enabled></BergfriedTls><BergfriedHtmlFilter><enabled>%s</enabled></BergfriedHtmlFilter>
+<Bergfried><general><enabled>1</enabled></general><security>
+<policy uuid="aaaaaaaa-0000-0000-0000-000000000001"><enabled>1</enabled><sequence>10</sequence><name>Azubis</name><interfaces>lan</interfaces>
+  <network>lan</network><users>group:azubis</users><log>1</log><urls>block example.com/games
+# comment
+
+allow https://Example.com/x
+*.example.net/*.exe
+block exa mple</urls></policy>
+<policy uuid="aaaaaaaa-0000-0000-0000-000000000002"><enabled>1</enabled><sequence>20</sequence><name>Alle</name><interfaces>lan</interfaces>
+  <network>any</network><log>0</log><urls>block example.org</urls></policy>
+</security></Bergfried></OPNsense></opnsense>"""
+
+
+def test_url_rules_of_policies(tmp_path, monkeypatch):
+    class Logons:
+        prefixes = ('user', 'group')
+        addresses = {'192.168.40.7', '10.0.0.1'}
+
+        def resolve(self, entries):
+            return set(self.addresses), []
+    monkeypatch.setattr(compiler, 'load_sources', lambda _: {'user': Logons(), 'group': Logons()})
+    output = tmp_path / 'html' / 'url_rules.json'
+    monkeypatch.setenv('BERGFRIED_URL_RULES', str(output))
+
+    def run(html='1'):
+        filename = render_policy(tmp_path, POLICIES % html)
+        return compiler.compile_policy(filename, str(tmp_path / 'state'), dns_resolver=NetworkResolver(
+            load_policy(filename)['interfaces']))[0]
+    status = run()
+    policies = json.loads(output.read_text())['policies']
+    assert policies[0]['networks'] == ['192.168.40.7'] and policies[0]['log']
+    assert policies[0]['rules'] == [['block', 'example.com', '/games'], ['allow', 'example.com', '/x'],
+                                    ['block', '*.example.net', '/*.exe']]
+    assert policies[1] == {'name': 'Alle', 'networks': ['0.0.0.0/0', '::/0'], 'log': False, 'rules': [['block', 'example.org', '']]}
+    assert status['security_notes'] == {'aaaaaaaa-0000-0000-0000-000000000001': ['URL rules: line not understood: block exa mple'],
+                                        'aaaaaaaa-0000-0000-0000-000000000002': []}
+    Logons.addresses = set()
+    assert any('the HTML filter, it is switched off' in x for x in run('0')['security_notes']['aaaaaaaa-0000-0000-0000-000000000002'])
+    assert [x['name'] for x in json.loads(output.read_text())['policies']] == ['Alle']
+
+
+def test_url_events(tmp_path):
+    (tmp_path / 'collect_state.json').write_text('{"initialized": true}')
+    log = tmp_path / 'url_events.jsonl'
+    log.write_text('{"time": 5, "src": "192.168.40.7", "host": "example.com", "policy": "Azubis", "rule": "example.com/games"}\nbroken\n')
+    events = Collector(str(tmp_path), {'policies': []}, {}, {'192.168.40.7': {'user': 'max'}}, url_events=str(log)).url()
+    assert [(x['layer'], x['action'], x['user'], x['dst'], x['detail'], x['policy']) for x in events] == [
+        ('url', 'block', 'max', 'example.com', 'example.com/games', 'Azubis')]

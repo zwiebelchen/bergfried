@@ -341,6 +341,32 @@ ET Open (Archiv, höchstens 1x/24 h) -> Regeln des Profils
 Policies mit gleichem Profil teilen sich eine Kopie. Überschneiden sich Netze,
 gilt die erste Policy.
 
+Benutzer: Die Regeln einer Policy mit Benutzern enden mit `ip.src` bzw. `ip.dst` und
+`dataset:isset,bfips_<gruppe>`, die Regeln der übrigen Policies mit
+`dataset:isnotset,bfips_taken`. Die Adressen stehen in
+`/usr/local/etc/suricata/bergfried/ips-*.lst`. Eine Anmeldung ändert Datei und
+laufendes Suricata (`dataset-add`/`dataset-remove` über
+`/var/run/bergfried-suricata.socket`, eingeschaltet in `conf.d/bergfried.yaml`);
+antwortet der Socket nicht, folgt `ids reload`. IPv4-Adressen nimmt der Socket nur in
+der internen Schreibweise (vier Byte am Anfang einer IPv6-Adresse).
+`conf.d/bergfried.yaml` wird nie gelöscht, weil `suricata.yaml` sie einbindet.
+
+## SafeSearch (lib/safesearch.py)
+
+`safesearch.json` nennt Suchmaschinen und ihre gefilterten Server. Je Stufe entsteht
+eine View (`view-first`, `local-zone … redirect`, CNAME), `access-control-view` ordnet
+die Netze zu. Die Datei endet mit `server:`, damit danach eingebundene Dateien im
+richtigen Abschnitt landen. `bergfried safesearch` kopiert sie nach
+`unbound.opnsense.d`, startet Unbound neu und nimmt sie bei einem Fehler zurück.
+
+## URL-Regeln (os-bergfried-htmlfilter)
+
+`lib/backends/url.py` schreibt `/var/db/bergfried-htmlfilter/url_rules.json`,
+`bergfried-icapd` liest sie bei Änderung neu (alle 5 Sekunden). Die Client-Adresse
+liefert Squid mit `adaptation_send_client_ip`. Adressen werden vor dem Vergleich
+vereinheitlicht (`%61`, `//`, Groß-/Kleinschreibung). Sperren gehen nach
+`stats/url_events.jsonl` und von dort ins Ereignis-Log (Schicht `url`).
+
 ## App-Übersicht (lib/apps.py)
 
 Ordnet das Abfrage-Log von Unbound dem App-Katalog zu. `broad` in
@@ -377,6 +403,11 @@ durch. Listen und Einstellungen liest der Dienst bei Änderung neu ein.
 Provider `misp`, aktualisiert mit `bergfried update` (stündlich). Ist MISP
 eingerichtet, ergänzt `lib/threat.py` die Selektoren `misp:ip` und `misp:all`.
 Der API-Schlüssel steht in `policy.json`, die Datei ist nur für root lesbar.
+
+`misp_sightings.py` (cron, alle 5 Minuten) sucht in neuen Ereignissen nach Adressen,
+Domains und ClamAV-Signaturen (`MISP.Event-<id>.<hash>`) aus der letzten Abfrage und
+meldet sie an `/sightings/add`. Nach einem Fehler werden dieselben Ereignisse erneut
+gelesen, höchstens 24 Stunden zurück.
 
 ## Zeitpläne (lib/schedule.py)
 

@@ -67,7 +67,7 @@ jobs:
           else
             echo '::warning::YARA Forge not reachable, only tested with samples'
           fi
-      - run: pip install pytest jinja2 duckdb dnspython
+      - run: pip install pytest jinja2 duckdb dnspython scapy
       - name: PHP syntax
         run: find security -name '*.php' -o -name '*.inc' | xargs -n1 php -l
       - run: python -m pytest -q -rP -k 'loads_everything' security/bergfried/tests

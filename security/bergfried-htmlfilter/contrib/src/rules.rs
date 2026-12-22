@@ -38,6 +38,9 @@ pub struct Config {
     pub exempt: Vec<String>,
     pub youtube: bool,
     pub stats: String,
+    /// rules of the security policies, a file of its own: it changes with every logon
+    pub url_rules: String,
+    pub url_events: String,
 }
 
 /// A "replace=" rule: change text in a response. The engine does not know

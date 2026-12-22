@@ -61,6 +61,13 @@ class ServiceController extends ApiControllerBase
         }
         /* pf picks up the compiled rules and tables through bergfried_firewall() */
         $backend->configdRun('filter reload');
+        if (strpos($output, 'safesearch changed') !== false) {
+            /* views of Unbound, needs a restart */
+            $result = trim($backend->configdRun('bergfried safesearch', false, 120));
+            if (strpos($result, 'OK') !== 0 && $error === null) {
+                $error = preg_replace('/^ERROR /', '', $result);
+            }
+        }
         if (strpos($output, 'dns changed') !== false) {
             /* Unbound's DNSBL loads bergfried_bl.py, rebuilding may take a while for large lists */
             $backend->configdRun('unbound dnsbl', true);

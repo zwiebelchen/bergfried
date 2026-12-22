@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.22 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.23 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,16 +208,16 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest & 0.22\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest & 0.23\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.5\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.4\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten & 0.1\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln & 0.2\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.1\\
-os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}) & 0.1\\
-os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.3\\
+os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
+os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.4\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.6\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.1\\
 \bottomrule
@@ -435,8 +435,8 @@ Suricata im IPS-Modus grundsätzlich nicht prüfen.
 {\enquote{Mitarbeiter dürfen Teams, aber kein Dropbox, und YouTube nur mit 5\,Mbit/s}}
 
 Eine einzelne Policy hat genau eine Aktion. Eine \emph{Security policy} fasst
-alles zusammen, was für eine Gruppe von Clients gilt: eine Aktion pro Anwendung
-und ein Profil für den Angriffsschutz (nächster Abschnitt). Ein Beispiel:
+alles zusammen, was für eine Gruppe von Clients gilt: eine Aktion pro Anwendung,
+SafeSearch, URL-Regeln und ein Profil für den Angriffsschutz (nächste Abschnitte). Ein Beispiel:
 
 \begin{center}\small
 \begin{tabularx}{\linewidth}{@{}l l L@{}}
@@ -513,15 +513,87 @@ Virtual patching & nur bekannte Schwachstellen (CVE) – überbrückt die Zeit b
 \item Dann auf \emph{Block attacks} umstellen.
 \end{enumerate}
 
-Die Spalte \feld{Intrusion prevention} zeigt, wie viele Regeln gelten und wie
-viele davon sperren. Alle übrigen melden nur.
+Die Spalte \feld{Protection} zeigt, wie viele Regeln gelten und wie viele davon
+sperren. Alle übrigen melden nur.
+
+\subsection*{Benutzer und Gruppen}
+Stehen in der Policy \feld{Users and groups}, folgt das Profil dem Benutzer an die
+Adresse, an der er angemeldet ist. Alle anderen Clients im selben Netz bekommen das
+Profil der nächsten passenden Policy. Die Policy für Benutzer braucht deshalb die
+kleinere \feld{Sequence}.
+
+An- und Abmeldungen gibt Bergfried direkt an das laufende Suricata weiter, ohne die
+Regeln neu zu laden. Dafür muss Suricata \textbf{nach dem ersten Einrichten einmal
+neu gestartet} werden (\menu{Services\gt Intrusion Detection}). Bis dahin lädt jede
+Anmeldung alle Regeln neu. Die Policy-Liste und der Selbsttest weisen darauf hin.
 
 \begin{hinweis}[Gut zu wissen]
-Das Profil gilt für das \emph{Netz} der Policy, nicht für einzelne Benutzer, und
-unabhängig vom Zeitplan. Aktivieren Sie dieselben ET-Regelsätze nicht zusätzlich
+Das Profil gilt unabhängig vom Zeitplan der Policy. Mit Benutzern in einer Policy
+zeigt OPNsense auf den Seiten der Intrusion Detection den Hinweis \enquote{IDS config
+override}. Er meint die Datei \texttt{conf.d/bergfried.yaml}, die nur den Zugang
+für An- und Abmeldungen öffnet; bitte nicht löschen. Aktivieren Sie dieselben ET-Regelsätze nicht zusätzlich
 unter \menu{Intrusion Detection}, sonst kommt jeder Alarm doppelt. In
 verschlüsselten Verbindungen sieht Suricata nur Namen, Zertifikat und Adressen,
 nicht den Inhalt.
+\end{hinweis}
+
+\section{SafeSearch pro Policy}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}, Reiter \menu{Security policies}, Feld \feld{SafeSearch}}
+{Clients nutzen Unbound auf der Firewall als DNS}
+{Schulen, Ausbildungsräume, Kinder-WLAN}
+
+Google, Bing, DuckDuckGo, Ecosia und Pixabay liefern dann nur gefilterte Ergebnisse.
+YouTube läuft im eingeschränkten Modus, wahlweise \emph{moderate} oder \emph{strict}.
+Eine Entschlüsselung ist nicht nötig: Bergfried leitet die Namen im DNS auf die
+Server um, die die Anbieter dafür betreiben.
+
+\begin{enumerate}
+\item In der Security policy unter \feld{SafeSearch} eine Stufe wählen, \btn{Apply}.
+  Unbound startet dabei kurz neu.
+\item Ausnahmen, etwa für Lehrkräfte: eine Policy mit kleinerer \feld{Sequence},
+  deren Netz und \feld{Off (exception from later policies)}.
+\end{enumerate}
+
+SafeSearch gilt für Netze, nicht für Benutzer, und unabhängig vom Zeitplan. Andere
+Suchmaschinen bleiben offen; sperren Sie sie bei Bedarf mit einem eigenen Objekt.
+Startet Unbound mit der Änderung nicht, nimmt Bergfried sie sofort zurück.
+
+\begin{pruefen}
+Vom Client: \texttt{nslookup www.google.de} nennt \texttt{forcesafesearch.google.com}.
+Vorher den DNS-Cache leeren (\texttt{ipconfig /flushdns}).
+\end{pruefen}
+
+\section{URL-Regeln pro Policy}
+
+\steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt Policies}, Reiter \menu{Security policies}, Feld \feld{URL rules}}
+{laufende TLS-Inspection und eingeschalteter HTML-Filter}
+{einzelne Bereiche einer Website sperren statt der ganzen Seite}
+
+Eine Regel pro Zeile, die erste passende gilt:
+
+\begin{lstlisting}
+allow example.com/games/chess
+block example.com/games
+block *.example.net/*.exe
+block shop.example.org
+\end{lstlisting}
+
+Ein Name meint auch seine Subdomains, eine Adresse alles darunter
+(\texttt{/games} trifft \texttt{/games/x}, aber nicht \texttt{/gamestop}). Der Stern
+steht für beliebigen Text, Groß- und Kleinschreibung sind egal. Zeilen mit
+\texttt{\#} sind Kommentare. Mit \feld{Users and groups} gelten die Regeln für die
+angemeldeten Benutzer.
+
+Im Browser erscheint die Seite \enquote{Seite gesperrt} mit dem Namen der Policy. Im
+Ereignis-Log steht die Sperre als Schicht \emph{URL} mit Client, Servername und
+Regel, nie mit der vollen Adresse.
+
+\begin{hinweis}[Grenzen]
+Die Regeln wirken nur in Verbindungen, die entschlüsselt werden, also nicht bei
+Banken und anderen Ausnahmen der TLS-Inspection. Fällt der Filterdienst aus, sind die
+Seiten erreichbar. Eine ganze Website sperren Sie besser mit einem eigenen
+Objekt unter \feld{Applications}, das geht ohne Entschlüsselung.
 \end{hinweis}
 
 \section{Routing und Bandbreite}\label{sec:routing}
@@ -770,6 +842,13 @@ Reiter und wird nach Ablauf der Zeit oder mit \btn{Release} wieder frei.
 Adressen, Domains und Datei-Hashes. \feld{Not older than} und \feld{Tags} grenzen
 sie ein. Ist MISP nicht erreichbar, gilt die letzte Antwort weiter.
 
+\textbf{Sightings:} Mit \feld{Report sightings} meldet Bergfried alle fünf Minuten an
+MISP zurück, welche seiner Indikatoren im Ereignis-Log aufgetaucht sind. Gesendet
+werden der Indikator, die Zeit und der Name der Firewall, nie Client oder
+Benutzer. Derselbe Indikator wird höchstens einmal pro Stunde gemeldet. Die Rolle des
+MISP-Benutzers braucht dafür das Recht, Sightings anzulegen; \emph{Read Only} hat es
+nicht. Der Schalter ist zunächst aus.
+
 % ---------------------------------------------------------------- DPI
 \section{Deep Packet Inspection}
 
@@ -853,7 +932,8 @@ uBlock-Listen) und blendet leere Werbeplätze und Cookie-Hinweise aus.
 
 Cookie-Hinweise werden nur \emph{ausgeblendet}. Der Filter erteilt nie eine
 Zustimmung und lehnt auch nichts ab. Fällt der Dienst aus, laden Seiten
-ungefiltert. Besuchte Adressen protokolliert er nicht.
+ungefiltert. Besuchte Adressen protokolliert er nicht (nur gesperrte Seiten der
+URL-Regeln stehen mit Servername im Ereignis-Log).
 
 \begin{achtung}[YouTube-App]
 Die YouTube-App auf Handy und Fernseher akzeptiert die eigene CA nicht. Tragen
@@ -1037,7 +1117,7 @@ markierte Domains nutzen viele Seiten gemeinsam – bitte nicht sperren.
 \section{Ereignis-Log und SIEM}
 
 \menu{Firewall\gt Bergfried\gt Events} sammelt jede Minute alles, was Bergfried
-blockiert oder meldet – pf, DNS, TLS/QUIC, IPS, DPI, Malware, Quarantäne – mit
+blockiert oder meldet – pf, DNS, TLS/QUIC, URL-Regeln, IPS, DPI, Malware, Quarantäne – mit
 Benutzer und Policy. Suche, Filter und CSV-Export inklusive. Aufbewahrung und
 Syslog stellen Sie im Reiter \menu{Settings}, Abschnitt \feld{Event log}, ein
 (Standard: 30 Tage). An ein SIEM weiterleiten: \menu{System\gt Settings\gt

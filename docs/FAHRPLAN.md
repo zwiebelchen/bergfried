@@ -13,27 +13,28 @@ erprobt ist davon nur, was die README nennt.
 | Security policies | Aktion pro App für eine Gruppe: Allow, Block, Reject, Limit, Route, Inspect |
 | App-Übersicht | Anwendungen pro Client, Domains ohne Anwendung |
 | IPS pro Policy | Profile Clients, Servers, DMZ, Virtual patching |
+| IPS für Benutzer und Gruppen | Anmeldungen ohne Neuladen der Regeln |
+| SafeSearch, URL-Regeln | pro Security policy |
 | YARA | YARA Forge und eigene Regeln über ClamAV |
-| MISP | Adressen, Domains, Datei-Hashes |
+| MISP | Adressen, Domains, Datei-Hashes; Sightings |
 | HTML-Filter | Werbung, Cookie-Hinweise, YouTube (experimentell) |
 
 ## Als Nächstes
 
 1. **Praxistest** aller neuen Funktionen, zuerst Security policies und IPS.
-2. **IPS für Benutzer und Gruppen**: Heute gilt ein Profil nur für Netze.
-3. **MISP-Sightings**: Treffer an MISP zurückmelden (abschaltbar).
-4. **URL-Regeln und SafeSearch** über `bergfried-icapd`.
+2. **Berichte per Mail** aus dem Ereignis-Log, täglich oder wöchentlich.
+3. **Verhaltensanalyse**: regelmäßige Verbindungen (Beaconing) und DNS-Tunnel aus den
+   vorhandenen Logs erkennen.
+4. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse.
 
 ## Danach
 
 | Thema | Weg | Aufwand |
 |---|---|---|
 | Sandbox | CAPEv2 auf eigenem Server; ICAP-Dienst reicht unbekannte Dateien weiter. Die Datei wird nicht aufgehalten, der Client kommt nach dem Befund in Quarantäne | groß |
-| Verhaltensanalyse, C2 | regelmäßige Verbindungen (Beaconing) und DNS-Tunnel aus dem Ereignis-Log erkennen; Zeek optional auf einem Spiegelport | mittel |
+| Tiefere Verkehrsanalyse | Zeek optional auf einem Spiegelport | mittel |
 | IPS in entschlüsseltem Verkehr | Squid kann den Klartext nicht an Suricata geben. Ersatz: Muster in `bergfried-icapd` | mittel |
 | Identity | mehrere Domänen, RADIUS-Accounting (deckt 802.1X ab), Entra ID über OIDC am Captive Portal, Terminalserver-Agent | je mittel |
-| Geräteerkennung | DHCP-Fingerabdruck und Hersteller der MAC-Adresse | mittel |
-| Berichte per Mail | aus dem Ereignis-Log, täglich oder wöchentlich | klein |
 | Zentrale Verwaltung | Policies und Objekte per API auf mehrere Firewalls verteilen, Stände in Git (Rollback, Audit); für große Umgebungen zusätzlich OPNsense-API und Ansible | groß |
 
 ## Vorhanden, nur anders benannt

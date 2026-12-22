@@ -253,6 +253,18 @@
                     <Default>1</Default>
                     <Required>Y</Required>
                 </log>
+                <safesearch type="OptionField">
+                    <BlankDesc>not set</BlankDesc>
+                    <OptionValues>
+                        <moderate>On, YouTube moderate</moderate>
+                        <strict>On, YouTube strict</strict>
+                        <off>Off (exception from later policies)</off>
+                    </OptionValues>
+                </safesearch>
+                <urls type="TextField">
+                    <Mask>/\A(?!(?s:.*)^(?![ \t]*(?:#.*|(?:(?:block|allow)[ \t]+)?[^\s"#][^\s"]*[ \t]*)?\r?$))/imu</Mask>
+                    <ValidationMessage>One rule per line: block example.com/games or allow example.com/games/chess</ValidationMessage>
+                </urls>
                 <ips type="OptionField">
                     <BlankDesc>none</BlankDesc>
                     <OptionValues>

@@ -49,7 +49,7 @@ import urllib.request
 from . import BaseProvider, Resolution
 
 PREFIX = 'misp'
-USER_AGENT = 'OPNsense-bergfried-misp/0.1'
+USER_AGENT = 'OPNsense-bergfried-misp/0.2'
 CLAMAV_DIR = os.environ.get('BERGFRIED_CLAMAV_DIR', '/var/db/clamav')
 CLAMDSCAN = '/usr/local/bin/clamdscan'
 PAGE = 5000
@@ -85,6 +85,7 @@ def settings_of(policy):
         'hours': number('hours', 1, 1, 24),
         'tags': [x.strip() for x in str(raw.get('tags') or '').split(',') if x.strip()],
         'types': [x for x in types.split(',') if x in TYPES],
+        'sightings': str(raw.get('sightings', '0')) == '1',
     }
 
 
@@ -92,6 +93,30 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     """ the API key only goes to the configured server """
     def redirect_request(self, *args, **kwargs):
         return None
+
+
+def call(settings, path, body):
+    """ POST to the REST API, the answer as an object; RuntimeError with a readable text """
+    request = urllib.request.Request(
+        settings['url'] + path, data=json.dumps(body).encode(), method='POST',
+        headers={'Authorization': settings['api_key'], 'Accept': 'application/json',
+                 'Content-Type': 'application/json', 'User-Agent': USER_AGENT})
+    context = ssl.create_default_context()
+    if not settings['verify']:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), NoRedirect())
+    try:
+        with opener.open(request, timeout=TIMEOUT) as response:
+            return json.loads(response.read().decode('utf-8', 'replace'))
+    except urllib.error.HTTPError as exc:
+        hint = {401: 'API key not accepted', 403: 'API key not accepted or access denied',
+                404: 'no MISP at this address'}.get(exc.code, exc.reason)
+        raise RuntimeError('HTTP %d: %s' % (exc.code, hint))
+    except urllib.error.URLError as exc:
+        raise RuntimeError(str(exc.reason))
+    except ValueError:
+        raise RuntimeError('the answer is not JSON, check the address of the server')
 
 
 def query(settings, types, page):
@@ -104,26 +129,7 @@ def query(settings, types, page):
         include = [x for x in settings['tags'] if not x.startswith('!')]
         exclude = [x[1:] for x in settings['tags'] if x.startswith('!')]
         body['tags'] = dict(([('OR', include)] if include else []) + ([('NOT', exclude)] if exclude else []))
-    request = urllib.request.Request(
-        settings['url'] + '/attributes/restSearch', data=json.dumps(body).encode(), method='POST',
-        headers={'Authorization': settings['api_key'], 'Accept': 'application/json',
-                 'Content-Type': 'application/json', 'User-Agent': USER_AGENT})
-    context = ssl.create_default_context()
-    if not settings['verify']:
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), NoRedirect())
-    try:
-        with opener.open(request, timeout=TIMEOUT) as response:
-            data = json.loads(response.read().decode('utf-8', 'replace'))
-    except urllib.error.HTTPError as exc:
-        hint = {401: 'API key not accepted', 403: 'API key not accepted or access denied',
-                404: 'no MISP at this address'}.get(exc.code, exc.reason)
-        raise RuntimeError('HTTP %d: %s' % (exc.code, hint))
-    except urllib.error.URLError as exc:
-        raise RuntimeError(str(exc.reason))
-    except ValueError:
-        raise RuntimeError('the answer is not JSON, check the address of the server')
+    data = call(settings, '/attributes/restSearch', body)
     attributes = (data.get('response') or {}) if isinstance(data, dict) else None
     attributes = attributes.get('Attribute') if isinstance(attributes, dict) else attributes
     if not isinstance(attributes, list):
@@ -160,7 +166,7 @@ def clamav_signatures(hashes):
     """ .hdb (MD5) and .hsb (SHA1, SHA256) lines, size unknown: needs functionality level 73 """
     lines = {'hdb': [], 'hsb': []}
     for value, event in sorted(hashes.items()):
-        lines['hdb' if len(value) == 32 else 'hsb'].append('%s:*:MISP.Event-%s:73\n' % (value, event))
+        lines['hdb' if len(value) == 32 else 'hsb'].append('%s:*:MISP.Event-%s.%s:73\n' % (value, event, value[:16]))
     return {k: ''.join(v) for k, v in lines.items()}
 
 

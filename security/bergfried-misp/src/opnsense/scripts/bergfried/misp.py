@@ -46,11 +46,18 @@ def main(argv):
     if len(argv) > 1 and argv[1] == 'test':
         provider.refresh(force=True)
     meta = provider.meta()
+    try:
+        with open(os.path.join(provider.base, 'sightings.json')) as handle:
+            sightings = json.load(handle)
+    except (OSError, ValueError):
+        sightings = {}
     print(json.dumps({
         'enabled': provider.settings['enabled'],
         'error': meta.get('error') or '',
         'last_success': meta.get('last_success') or 0,
         'counts': meta.get('counts') or {},
+        'sightings': {k: sightings.get(k) for k in ('sent', 'last_sent', 'error')}
+        if provider.settings['sightings'] else None,
         'protection': policy['threat']['enabled'],
         'clamav': os.path.isdir('/var/db/clamav'),
     }))

@@ -42,6 +42,13 @@
     Networks: the first policy that holds an address decides, so the networks
     of later policies are reduced. Policies with the same profile share one
     copy. Copies get own numbers: BASE + group * SPAN + original number.
+
+    Users and groups: their addresses change with every logon, the rules must
+    not. The copies of such a policy look the client up in a Suricata dataset
+    (SETS_DIR/ips-*.lst); the copies of ordinary policies skip everyone who is
+    in the set "taken". Logons change the sets through the command socket of
+    Suricata (SOCKET), without a reload. When the socket does not answer, the
+    rules are reloaded, which reads the files again.
 """
 import hashlib
 import io
@@ -49,6 +56,8 @@ import ipaddress
 import json
 import os
 import re
+import socket
+import subprocess
 import syslog
 import tarfile
 import time
@@ -56,9 +65,14 @@ import urllib.error
 import urllib.request
 
 RULES_FILE = '/usr/local/etc/suricata/rules/bergfried-ips.rules'
+SETS_DIR = '/usr/local/etc/suricata/bergfried'
+# conf.d of the intrusion detection: OPNsense includes every file there
+SOCKET_CONF = '/usr/local/etc/suricata/conf.d/bergfried.yaml'
+SOCKET = '/var/run/bergfried-suricata.socket'
+CONFIGCTL = '/usr/local/sbin/configctl'
 OPNSENSE_SOURCE = '/usr/local/opnsense/scripts/suricata/metadata/rules/et-open.xml'
 URL = 'https://rules.emergingthreats.net/open/suricata-8.0/emerging.rules.tar.gz'
-USER_AGENT = 'OPNsense-bergfried/0.22'
+USER_AGENT = 'OPNsense-bergfried/0.23'
 MIN_INTERVAL = 24 * 3600
 RETRY_AFTER_FAILURE = 3600
 BASE = 1000000000
@@ -255,33 +269,56 @@ def replace_home(token, home):
     return result if found else None
 
 
-def scope(source, destination, home, whole):
-    """ address pairs that limit a rule to the networks "home" """
-    if whole:
-        return [(source, destination)]
+def scope(source, destination, home):
+    """ address pairs that limit a rule to the networks "home", and the side the client is on """
     src, dst = replace_home(source, home), replace_home(destination, home)
     if src and dst:
         # inside the own networks: attacker or victim belongs to the policy
-        return [(src, destination), (source, dst)]
+        return [(src, destination, 'src'), (source, dst, 'dst')]
     if src or dst:
-        return [(src or source, dst or destination)]
+        return [(src or source, dst or destination, 'src' if src else 'dst')]
     result = []
     if source == 'any':
-        result.append((home, destination))
+        result.append((home, destination, 'src'))
     if destination == 'any':
-        result.append((source, home))
+        result.append((source, home, 'dst'))
     return result
 
 
-def render(rule, group, home, whole, action, helper=False):
+def set_name(name):
+    return 'bfips_%s' % name
+
+
+def lookup(name, sets_dir):
+    return 'type ip,load %s,memcap 16mb,hashsize 4096' % os.path.join(sets_dir, 'ips-%s.lst' % name)
+
+
+def render(rule, group, home, action, helper=False, members=None, others=None, sets_dir=SETS_DIR):
+    """
+    :param members: only clients in this dataset
+    :param others: not the clients in this dataset
+    """
     options = re.sub(r'\bsid\s*:\s*\d+\s*;', 'sid:%d;', rule.options, count=1)
     if helper and not rule.noalert:
         options = re.sub(r'(msg\s*:\s*"(?:[^"\\]|\\.)*"\s*;)', lambda x: x.group(1) + ' flowbits:noalert;', options, count=1)
     result = []
     head = rule.head
-    for i, (src, dst) in enumerate(scope(head[2], head[5], home, whole)):
+    pairs = [(src, head[3], dst, head[6], side) for src, dst, side in scope(head[2], head[5], home)]
+    arrow = head[4]
+    if arrow == '<>' and (members or others):
+        # the lookup needs to know on which side the client is
+        arrow = '->'
+        if len(pairs) == 1:
+            src, sport, dst, dport, side = pairs[0]
+            pairs.append((dst, dport, src, sport, 'dst' if side == 'src' else 'src'))
+    for i, (src, sport, dst, dport, side) in enumerate(pairs):
         sid = BASE + (group * 2 + i) * SPAN + rule.sid
-        text = '%s %s %s %s %s %s %s (%s)' % (action, head[1], src, head[3], head[4], dst, head[6], options)
+        extra = ''
+        if members or others:
+            name = members or others
+            extra = ' ip.%s; dataset:%s,%s,%s;' % (side, 'isset' if members else 'isnotset', set_name(name),
+                                                    lookup(name, sets_dir))
+        text = '%s %s %s %s %s %s %s (%s%s)' % (action, head[1], src, sport, arrow, dst, dport, options, extra)
         result.append(text.replace('sid:%d;', 'sid:%d;' % sid, 1))
     return result
 
@@ -289,6 +326,11 @@ def render(rule, group, home, whole, action, helper=False):
 def original_sid(sid):
     """ number of the original rule, None when it is not a copy """
     return (sid - BASE) % SPAN if BASE <= sid < BASE + (MAX_GROUPS * 2 + 2) * SPAN else None
+
+
+def group_of(sid):
+    """ index of the group a copy belongs to """
+    return (sid - BASE) // SPAN // 2
 
 
 # ---------------------------------------------------------------- networks
@@ -313,19 +355,25 @@ def collapse(networks):
     return result
 
 
-def plan(policies, resolver):
+def inside(address, networks):
+    address = ipaddress.ip_address(address)
+    return any(address in ipaddress.ip_network(x, strict=False) for x in networks)
+
+
+def plan(policies, resolver, members_of=None):
     """
-    :return: ([{'key', 'home', 'whole', 'policies'}], {uuid: [warnings]}), one entry per
-             different combination of profile, mode and switched off rules
+    :param members_of: function, (addresses where the users of a policy are logged on, [warnings])
+    :return: ([{'key', 'home', 'networks', 'policies', 'members', 'others'}], {uuid: [warnings]},
+             {dataset: [addresses]}), one group per different combination of
+             profile, mode and switched off rules, with and without users
     """
     groups, warnings = {}, {}
     claimed = []
+    sets, taken = {}, set()
     for item in policies:
         if not item['enabled'] or item['ips'] not in list(FILES) + ['patch']:
             continue
         notes = warnings.setdefault(item['uuid'], [])
-        if item['users']:
-            notes.append('intrusion prevention applies to the whole network of the policy, not to single users')
         if item['schedule']:
             notes.append('intrusion prevention ignores the schedule')
         nets = resolver.resolve(item['network'])
@@ -340,12 +388,23 @@ def plan(policies, resolver):
         for value in item['ips_exclude']:
             exclude += resolver.resolve(value) or []
         own = subtract(nets, claimed + exclude)
-        claimed += nets
+        if not item['users']:
+            claimed += nets
         if not own:
             notes.append('earlier policies cover this network completely')
             continue
-        key = (item['ips'], item['ips_mode'], tuple(sorted(item['ips_off'])))
-        group = groups.setdefault(key, {'key': key, 'networks': [], 'policies': []})
+        key = (item['ips'], item['ips_mode'], tuple(sorted(item['ips_off'])), bool(item['users']))
+        group = groups.setdefault(key, {'key': key, 'networks': [], 'policies': [], 'members': None, 'others': None})
+        if item['users']:
+            addresses, user_notes = members_of(item['users']) if members_of else (set(), [])
+            notes += user_notes
+            group['members'] = hashlib.sha256(json.dumps(key).encode()).hexdigest()[:10]
+            rest = [x for x in addresses if x not in taken and inside(x, subtract(nets, claimed))]
+            taken.update(rest)
+            sets.setdefault(group['members'], set()).update(x for x in rest if inside(x, own))
+        elif sets:
+            # users of earlier policies have their own profile
+            group['others'] = 'taken'
         group['networks'] += own
         group['policies'].append(item['uuid'])
     result = []
@@ -358,7 +417,109 @@ def plan(policies, resolver):
             continue
         group['home'] = '[%s]' % ','.join(group['networks'])
         result.append(group)
-    return result, warnings
+    if sets:
+        sets['taken'] = taken
+    return result, warnings, {k: sorted(v, key=lambda x: (':' in x, x)) for k, v in sets.items()}
+
+
+# --------------------------------------------------------- users: datasets
+
+def stored(address):
+    """
+    The command socket only takes IPv6 notation for sets with both versions.
+    Suricata keeps an IPv4 address in the first four bytes, so that is sent.
+    """
+    address = ipaddress.ip_address(address)
+    if address.version == 6:
+        return str(address)
+    return str(ipaddress.IPv6Address(address.packed + b'\0' * 12))
+
+
+def push(changes, path=None):
+    """
+    :param changes: [('dataset-add' or 'dataset-remove', dataset, address)]
+    :return: True when Suricata took all of them
+    """
+    def answer(sock):
+        data = b''
+        while True:
+            part = sock.recv(65536)
+            if not part:
+                raise OSError('connection closed')
+            data += part
+            try:
+                return json.loads(data)
+            except ValueError:
+                continue
+
+    try:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(10)
+            sock.connect(path or SOCKET)
+            sock.sendall(b'{"version": "0.2"}\n')
+            if answer(sock).get('return') != 'OK':
+                return False
+            for command, name, address in changes:
+                sock.sendall(json.dumps({'command': command, 'arguments': {
+                    'setname': set_name(name), 'settype': 'ip', 'datavalue': stored(address)}}).encode() + b'\n')
+                reply = answer(sock)
+                # gone already is as good as removed, an unknown set is not
+                if reply.get('return') != 'OK' and (command == 'dataset-add' or 'not found' in str(reply.get('message'))):
+                    return False
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def write_sets(sets, sets_dir):
+    """ :return: changes as for push() """
+    changes = []
+    for name, addresses in sorted(sets.items()):
+        filename = os.path.join(sets_dir, 'ips-%s.lst' % name)
+        content = ''.join('%s\n' % x for x in addresses)
+        before = None
+        try:
+            with open(filename) as handle:
+                before = handle.read()
+        except OSError:
+            pass
+        if before == content:
+            continue
+        os.makedirs(sets_dir, exist_ok=True)
+        with open(filename + '.tmp', 'w') as handle:
+            handle.write(content)
+        os.replace(filename + '.tmp', filename)
+        old = set((before or '').split())
+        changes += [('dataset-remove', name, x) for x in sorted(old - set(addresses))]
+        changes += [('dataset-add', name, x) for x in addresses if x not in old]
+    return changes
+
+
+def remove_sets(keep, sets_dir):
+    for filename in os.listdir(sets_dir) if os.path.isdir(sets_dir) else []:
+        if filename.startswith('ips-') and filename.endswith('.lst') and filename[4:-4] not in keep:
+            os.unlink(os.path.join(sets_dir, filename))
+
+
+def enable_socket(filename=None):
+    """
+    Switch the command socket on. The file stays when it is not needed any
+    more: suricata.yaml includes it, without it Suricata would not start.
+    """
+    filename = filename or os.environ.get('BERGFRIED_SURICATA_CONF', SOCKET_CONF)
+    content = '%%YAML 1.1\n---\n# AUTO GENERATED by Bergfried: logons change the intrusion prevention without a reload\n' \
+              'unix-command:\n  enabled: yes\n  filename: %s\n' % SOCKET
+    try:
+        with open(filename) as handle:
+            if handle.read() == content:
+                return
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(filename), exist_ok=True)
+    with open(filename, 'w') as handle:
+        handle.write(content)
+    if os.path.exists(CONFIGCTL):
+        subprocess.run([CONFIGCTL, 'template', 'reload', 'OPNsense/IDS'], capture_output=True)
 
 
 # ---------------------------------------------------------------- download
@@ -450,17 +611,20 @@ def ids_warnings(policy, item):
     return result
 
 
-def compile_ips(policy, resolver, state_dir, update=False, rules_file=None):
+def compile_ips(policy, resolver, state_dir, update=False, rules_file=None, members_of=None):
     """ :return: ({policy uuid: {'rules', 'blocking', 'warnings'}}, changed) """
     rules_file = rules_file or os.environ.get('BERGFRIED_IPS_RULES', RULES_FILE)
     state_file = os.path.join(state_dir, 'ips.json')
     items = policy.get('security', []) if policy['enabled'] else []
-    groups, warnings = plan(items, resolver)
+    groups, warnings, sets = plan(items, resolver, members_of)
+    sets_dir = os.environ.get('BERGFRIED_IPS_SETS') or (
+        SETS_DIR if rules_file == RULES_FILE else os.path.dirname(rules_file))
     if not groups:
         changed = os.path.isfile(rules_file)
         for filename in (rules_file, state_file):
             if os.path.isfile(filename):
                 os.unlink(filename)
+        remove_sets((), sets_dir)
         return {k: {'rules': 0, 'blocking': 0, 'warnings': v} for k, v in warnings.items()}, changed
     archive = Archive(state_dir)
     if update or not archive.available():
@@ -470,28 +634,32 @@ def compile_ips(policy, resolver, state_dir, update=False, rules_file=None):
         note = 'rules not downloaded yet (%s)' % (archive.meta().get('error') or 'retry later')
         return {k: {'rules': 0, 'blocking': 0, 'warnings': v + [note]} for k, v in warnings.items()}, False
 
-    key = hashlib.sha256(json.dumps([archive.version(), 1, [[x['key'], x['home']] for x in groups]]).encode()).hexdigest()
+    key = hashlib.sha256(json.dumps([archive.version(), 2, sets_dir, [[x['key'], x['home'], x['members'], x['others']] for x in groups]]).encode()).hexdigest()
     try:
         with open(state_file) as handle:
             state = json.load(handle)
     except (OSError, ValueError):
         state = {}
+    if sets:
+        enable_socket()
+    changes = write_sets(sets, sets_dir)
     changed = False
     if state.get('key') != key or not os.path.isfile(rules_file):
         rules = archive.rules()
         lines, counts = [], []
         for index, group in enumerate(groups):
-            profile, mode, off = group['key']
+            profile, mode, off = group['key'][:3]
+            who = {'members': group['members'], 'others': group['others'], 'sets_dir': sets_dir}
             chosen, helpers = select(rules, profile, off)
             count = blocking = 0
             for rule in chosen:
                 block = mode == 'protect' and blocks(rule, profile)
-                text = render(rule, index, group['home'], False, 'drop' if block else 'alert')
+                text = render(rule, index, group['home'], 'drop' if block else 'alert', **who)
                 lines += text
                 count += bool(text)
                 blocking += bool(text) and block
             for rule in helpers:
-                lines += render(rule, index, group['home'], False, 'alert', helper=True)
+                lines += render(rule, index, group['home'], 'alert', helper=True, **who)
             counts.append([count, blocking])
         content = '# AUTO GENERATED by Bergfried from Emerging Threats Open, DO NOT EDIT\n' + '\n'.join(lines) + '\n'
         os.makedirs(os.path.dirname(rules_file), exist_ok=True)
@@ -501,9 +669,17 @@ def compile_ips(policy, resolver, state_dir, update=False, rules_file=None):
         os.replace(tmp, rules_file)
         changed = True
         state = {'key': key, 'counts': counts, 'groups': [
-            {'networks': x['networks'], 'policies': x['policies']} for x in groups]}
+            {'networks': x['networks'], 'policies': x['policies'], 'members': x['members']} for x in groups]}
         with open(state_file, 'w') as handle:
             json.dump(state, handle)
+    remove_sets(sets, sets_dir)
+    if changes and not changed and not push(changes):
+        # no socket (yet): a reload reads the files again
+        changed = True
+        for item in items:
+            if item['uuid'] in warnings and item['users']:
+                warnings[item['uuid']].append('restart Suricata once (Services: Intrusion Detection), until then every '
+                                              'logon reloads all rules')
     result = {k: {'rules': 0, 'blocking': 0, 'warnings': v} for k, v in warnings.items()}
     for group, (count, blocking) in zip(groups, state['counts']):
         for uuid in group['policies']:

@@ -7,18 +7,23 @@
 //!   icap://127.0.0.1:1345/response  links that style sheet in pages, removes
 //!                                   advertisements from YouTube answers
 //!
-//! No script is ever added to a page, no address is logged.
+//! URL rules of the security policies answer with a page that says so.
+//!
+//! No script is ever added to a page. Logged are blocked requests: the server
+//! name, for URL rules also the client and the rule, never a full address.
 
 mod codec;
 mod html;
 mod icap;
 mod rules;
+mod urls;
 
 use icap::{Head, Message};
 use rules::{is_youtube, Config, Rules};
+use urls::{Journal, UrlRules};
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, SystemTime};
@@ -30,6 +35,9 @@ const MAX_NAMES: usize = 5000;
 
 struct Service {
     rules: RwLock<Arc<Rules>>,
+    urls: RwLock<Arc<UrlRules>>,
+    journal: Journal,
+    denied: AtomicU64,
     connections: AtomicUsize,
     pages: AtomicU64,
     blocked: AtomicU64,
@@ -178,6 +186,19 @@ impl Service {
                 fields.push(("Content-Encoding", "gzip"));
             }
             return self.answer(rules, message, reader, writer, "200 OK", &fields, if gzip { &css.gzip } else { &css.plain });
+        }
+        let urls = self.urls.read().unwrap().clone();
+        let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
+        if let Some(verdict) = client.and_then(|x| urls.blocked(x, &host, path)) {
+            self.denied.fetch_add(1, Relaxed);
+            self.journal.write(&rules.config.url_events, now(), client.unwrap(), &host, &verdict);
+            let page = if is_navigation(&request) {
+                urls::page(&host, verdict.policy, request.get("Accept-Language").unwrap_or(""))
+            } else {
+                String::new()
+            };
+            let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Bergfried", "blocked")];
+            return self.answer(rules, message, reader, writer, "403 Forbidden", &fields, page.as_bytes());
         }
         if rules.exempt(&host) {
             return icap::unchanged(message, reader, writer, &rules.version);
@@ -353,7 +374,8 @@ impl Service {
         let data = serde_json::json!({
             "started": started, "updated": now(), "hide_rules": rules.hides, "block_rules": rules.blocks,
             "pages": self.pages.load(Relaxed), "blocked": self.blocked.load(Relaxed),
-            "youtube": self.videos.load(Relaxed), "top_blocked": names,
+            "youtube": self.videos.load(Relaxed), "url_rules": self.urls.read().unwrap().count(),
+            "url_blocked": self.denied.load(Relaxed), "top_blocked": names,
         });
         let tmp = format!("{}.tmp", rules.config.stats);
         if let Err(e) = std::fs::write(&tmp, data.to_string()).and_then(|_| std::fs::rename(&tmp, &rules.config.stats)) {
@@ -392,8 +414,11 @@ fn load_config(filename: &str) -> Result<Config, String> {
 
 /// modification times of settings and lists
 fn stamp(filename: &str, config: &Config) -> Vec<Option<(SystemTime, u64)>> {
-    let of = |x: &str| std::fs::metadata(x).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
-    std::iter::once(of(filename)).chain(config.lists.iter().map(|x| of(&x.path))).collect()
+    std::iter::once(file_stamp(filename)).chain(config.lists.iter().map(|x| file_stamp(&x.path))).collect()
+}
+
+fn file_stamp(filename: &str) -> Option<(SystemTime, u64)> {
+    std::fs::metadata(filename).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
 }
 
 fn main() {
@@ -412,8 +437,10 @@ fn main() {
     });
     let mut last = stamp(&filename, &config);
     let listen = config.listen.clone();
+    let mut last_urls = file_stamp(&config.url_rules);
+    let urls = UrlRules::load(&config.url_rules);
     let rules = Rules::load(config);
-    println!("{} hide rules, {} block rules", rules.hides, rules.blocks);
+    println!("{} hide rules, {} block rules, {} URL rules", rules.hides, rules.blocks, urls.count());
     if test {
         return;
     }
@@ -423,6 +450,9 @@ fn main() {
     });
     let service = Arc::new(Service {
         rules: RwLock::new(Arc::new(rules)),
+        urls: RwLock::new(Arc::new(urls)),
+        journal: Journal::default(),
+        denied: AtomicU64::new(0),
         connections: AtomicUsize::new(0),
         pages: AtomicU64::new(0),
         blocked: AtomicU64::new(0),
@@ -438,6 +468,11 @@ fn main() {
             for round in 1u64.. {
                 std::thread::sleep(Duration::from_secs(5));
                 if let Ok(config) = load_config(&filename) {
+                    let current = file_stamp(&config.url_rules);
+                    if current != last_urls {
+                        last_urls = current;
+                        *service.urls.write().unwrap() = Arc::new(UrlRules::load(&config.url_rules));
+                    }
                     let current = stamp(&filename, &config);
                     if current != last {
                         last = current;

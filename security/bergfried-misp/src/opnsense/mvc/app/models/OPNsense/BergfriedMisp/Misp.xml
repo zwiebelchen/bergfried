@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedMisp</mount>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <description>Bergfried threat intelligence from MISP</description>
     <items>
         <enabled type="BooleanField">
@@ -35,6 +35,10 @@
             <MinimumValue>1</MinimumValue>
             <MaximumValue>3650</MaximumValue>
         </days>
+        <sightings type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </sightings>
         <hours type="IntegerField">
             <Default>1</Default>
             <Required>Y</Required>

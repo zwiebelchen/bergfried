@@ -7,7 +7,6 @@ import http.server
 import json
 import os
 import shutil
-import stat
 import subprocess
 import sys
 import threading
@@ -19,6 +18,7 @@ SRC = os.path.join(HERE, '..', 'src', 'opnsense')
 CORE = os.path.join(HERE, '..', '..', 'bergfried')
 sys.path.insert(0, os.path.join(CORE, 'src', 'opnsense', 'scripts', 'bergfried'))
 sys.path.insert(0, os.path.join(CORE, 'tests'))
+sys.path.append(os.path.join(SRC, 'scripts', 'bergfried'))
 
 import lib.providers  # noqa: E402
 lib.providers.__path__.append(os.path.join(SRC, 'scripts', 'bergfried', 'lib', 'providers'))
@@ -26,7 +26,9 @@ lib.providers.__path__.append(os.path.join(SRC, 'scripts', 'bergfried', 'lib', '
 from lib.backends.dns import NetworkResolver  # noqa: E402
 from lib.compiler import compile_policy  # noqa: E402
 from lib.config import load_policy  # noqa: E402
+from lib.events import EventStore  # noqa: E402
 from lib.providers import misp  # noqa: E402
+import misp_sightings  # noqa: E402
 from test_compiler import render  # noqa: E402
 
 FILE = b'harmless test file, declared malware by the test'
@@ -66,6 +68,13 @@ class Misp(http.server.BaseHTTPRequestHandler):
             return
         if self.headers.get('Authorization') != 'key123':
             status = 403
+        elif self.path == '/sightings/add':
+            if Misp.mode == 'readonly':
+                status, answer = 403, b'{"name": "You do not have permission to use this functionality."}'
+            elif body['values'] == ['9.9.9.78']:
+                answer = b'{"message": "Could not add the Sighting. Reason: No valid attributes found that match the criteria."}'
+            else:
+                answer = b'{"Sighting": {"id": "7", "attribute_id": "9", "type": "0"}}'
         elif Misp.mode == 'html':
             answer = b'<html>login</html>'
         else:
@@ -166,3 +175,53 @@ def test_settings_file_is_private():
     """ policy.json holds the API key """
     targets = open(os.path.join(CORE, 'src', 'opnsense', 'service', 'templates', 'OPNsense', 'Bergfried', '+TARGETS')).read()
     assert targets.strip().split(':')[3] == '600'
+
+
+def test_sightings(tmp_path, server):
+    xml = config(server, '<sightings>1</sightings>')
+    compile_xml(tmp_path, xml)
+    state = str(tmp_path / 'state')
+    provider = misp.Provider(load_policy(render(tmp_path, xml)), state)
+    store = EventStore(os.path.join(state, 'events.db'))
+    now = 1790000000
+
+    def event(layer, src, dst, detail=None, when=now):
+        store.add([{'time': when, 'layer': layer, 'action': 'block', 'src': src, 'dst': dst, 'detail': detail, 'user': 'jdoe'}])
+
+    def sent():
+        result = [x[2] for x in Misp.requests if x[0] == '/sightings/add']
+        Misp.requests.clear()
+        return result
+    event('pf', '192.168.1.5', '9.9.9.77')
+    assert misp_sightings.report(provider, state, now) == 0         # nothing from before
+    sent()
+    event('pf', '192.168.1.5', '9.9.9.77', when=now - 5)
+    event('pf', '192.168.1.6', '9.9.9.77', when=now + 5)
+    event('pf', '9.9.8.13', '192.168.1.5')
+    event('pf', '192.168.1.5', '9.9.9.78')                          # no longer known to MISP
+    event('dns', '192.168.1.5', 'www.Evil.example')
+    event('sni', '192.168.1.5', 'other.shared-host.example')        # only c2. belongs to MISP
+    event('sni', '192.168.1.5', 'c2.shared-host.example')
+    digest = hashlib.sha256(FILE).hexdigest()
+    event('av', '192.168.1.5', 'https://x.example/secret?token=1', 'MISP.Event-42.%s.UNOFFICIAL' % digest[:16])
+    assert misp_sightings.report(provider, state, now + 60) == 5
+    bodies = sent()
+    assert sorted(x['values'][0] for x in bodies) == sorted(
+        ['9.9.9.77', '9.9.9.78', '9.9.8.0/24', 'evil.example', 'c2.shared-host.example', digest])
+    assert [x['timestamp'] for x in bodies if x['values'] == ['9.9.9.77']] == [now + 5]
+    assert not any(x in json.dumps(bodies) for x in ('192.168', 'jdoe', 'secret', 'www.'))
+    # the same one again: once an hour
+    event('pf', '192.168.1.5', '9.9.9.77', when=now + 120)
+    assert misp_sightings.report(provider, state, now + 120) == 0 and sent() == []
+    event('pf', '192.168.1.5', '9.9.9.77', when=now + 4000)
+    Misp.mode = 'readonly'
+    assert misp_sightings.report(provider, state, now + 4000) == 0
+    saved = json.loads((tmp_path / 'state' / 'lists' / 'misp' / 'sightings.json').read_text())
+    assert 'permission to add sightings' in saved['error']
+    Misp.mode = 'ok'
+    sent()
+    assert misp_sightings.report(provider, state, now + 4060) == 1 and sent()[0]['values'] == ['9.9.9.77']
+    # off by default
+    event('pf', '192.168.1.5', '9.9.9.77', when=now + 9000)
+    off = misp.Provider(load_policy(render(tmp_path, config(server))), state)
+    assert misp_sightings.report(off, state, now + 9000) == 0 and sent() == []

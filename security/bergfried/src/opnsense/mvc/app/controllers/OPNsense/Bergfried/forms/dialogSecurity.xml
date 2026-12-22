@@ -64,13 +64,30 @@
     </field>
     <field>
         <type>header</type>
+        <label>Web</label>
+    </field>
+    <field>
+        <id>security.safesearch</id>
+        <label>SafeSearch</label>
+        <type>dropdown</type>
+        <help>Only filtered results at Google, Bing, DuckDuckGo, Ecosia and Pixabay, and the restricted mode of YouTube. The first policy with a setting decides for a client. Works for networks, not for users, and for clients that ask the DNS of this firewall. Applying a change restarts Unbound.</help>
+    </field>
+    <field>
+        <id>security.urls</id>
+        <label>URL rules</label>
+        <type>textbox</type>
+        <height>6</height>
+        <help>One rule per line, the first match wins: "allow example.com/games/chess", "block example.com/games", "block *.example.net/*.exe". A name includes its subdomains, an address everything below it, * stands for any text. Only in connections that TLS inspection decrypts (os-bergfried-tls, os-bergfried-htmlfilter). To block a whole site use an own object under Applications, that works without decryption.</help>
+    </field>
+    <field>
+        <type>header</type>
         <label>Intrusion prevention</label>
     </field>
     <field>
         <id>security.ips</id>
         <label>Profile</label>
         <type>dropdown</type>
-        <help>Rules of Emerging Threats Open for these clients. Clients: malware, phishing, attacks on browsers. Servers: attacks on web, mail and database servers. DMZ: both, blocks earlier. Virtual patching: only rules for known vulnerabilities (CVE). Applies to the network above, not to single users. Needs Suricata in IPS mode on these interfaces.</help>
+        <help>Rules of Emerging Threats Open for these clients. Clients: malware, phishing, attacks on browsers. Servers: attacks on web, mail and database servers. DMZ: both, blocks earlier. Virtual patching: only rules for known vulnerabilities (CVE). For users and groups the profile follows them to the address where they are logged on. The first policy with a profile decides for a client. Needs Suricata in IPS mode on these interfaces.</help>
     </field>
     <field>
         <id>security.ips_mode</id>

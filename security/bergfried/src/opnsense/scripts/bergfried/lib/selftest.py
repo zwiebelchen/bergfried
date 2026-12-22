@@ -35,6 +35,8 @@ import os
 import subprocess
 import time
 
+from .ips import push
+
 PFCTL = '/sbin/pfctl'
 
 
@@ -161,6 +163,8 @@ class SelfTest:
             return
         rules = max(x['rules'] for x in profiles.values())
         warnings = sorted(set(w for x in profiles.values() for w in x['warnings']))
+        if any(x.get('members') for x in self.state('ips.json', {}).get('groups', [])) and not push([]):
+            warnings.append('logons reload all rules until Suricata is restarted once')
         if not rules:
             self.add('Intrusion prevention', 'fail', '; '.join(warnings) or 'no rules')
         elif not running('suricata', self.run):

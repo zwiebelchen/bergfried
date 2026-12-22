@@ -330,6 +330,8 @@ Voraussetzung: TLS-Inspection läuft auf dem Test-Client.
    Einträge oder den Fehler. Bei eigener CA diese unter *System ▸ Trust ▸
    Authorities* eintragen.
 3. Der *Bedrohungsschutz* nutzt die Daten von selbst, sobald er aktiv ist.
+4. Optional *Report sightings*: Der MISP-Benutzer braucht eine Rolle mit dem Recht,
+   Sightings anzulegen (nicht *Read Only*).
 
 ## Security policies und IPS
 
@@ -341,7 +343,13 @@ Voraussetzung: TLS-Inspection läuft auf dem Test-Client.
    *Only report*. **Apply**.
 3. Einige Tage *Events* ansehen, störende Regeln unter *Rules switched off*
    eintragen, dann auf *Block attacks* umstellen.
-4. HA: unter *System ▸ High Availability* auch den Traffic Shaper synchronisieren.
+4. IPS für Benutzer oder Gruppen: nach dem ersten **Apply** Suricata einmal neu
+   starten, danach wirken Anmeldungen ohne Neuladen der Regeln.
+5. *SafeSearch*: Stufe wählen, **Apply** (Unbound startet neu). Test:
+   `nslookup www.google.de` → `forcesafesearch.google.com`.
+6. *URL rules*: TLS-Inspection und HTML-Filter müssen laufen. Test: eine gesperrte
+   Adresse öffnen, es erscheint „Seite gesperrt“.
+7. HA: unter *System ▸ High Availability* auch den Traffic Shaper synchronisieren.
 
 ## YARA
 

@@ -71,6 +71,7 @@
                 <option value="pf">{{ lang._('Firewall (pf)') }}</option>
                 <option value="dns">DNS</option>
                 <option value="sni">{{ lang._('TLS/QUIC server name') }}</option>
+                <option value="url">{{ lang._('URL rules') }}</option>
                 <option value="ips">IPS (Suricata)</option>
                 <option value="dpi">{{ lang._('Deep packet inspection') }}</option>
                 <option value="av">{{ lang._('Malware (ClamAV)') }}</option>

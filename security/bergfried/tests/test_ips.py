@@ -185,6 +185,93 @@ def test_event_names_the_policy(env):
     assert event['layer'] == 'ips' and event['policy'] == 'Employees' and event['detail'] == 'ET MALWARE Lookup (2000001)'
 
 
+USERS = 'aaaaaaaa-0000-0000-0000-000000000009'
+USER_POLICY = """<policy uuid="%s"><enabled>1</enabled><sequence>5</sequence><name>Developers</name><interfaces>lan</interfaces>
+    <network>lan</network><users>group:dev</users><ips>patch</ips><ips_mode>detect</ips_mode>
+    <ips_exclude>192.168.40.99</ips_exclude></policy></security>""" % USERS
+
+
+class Logons:
+    prefixes = ('user', 'group')
+    addresses = set()
+
+    def resolve(self, entries):
+        return set(self.addresses), []
+
+
+@pytest.fixture
+def logons(env, monkeypatch):
+    from lib import compiler
+    run, tmp_path = env
+    source = Logons()
+    monkeypatch.setattr(compiler, 'load_sources', lambda _: {'user': source, 'group': source})
+    monkeypatch.setenv('BERGFRIED_SURICATA_CONF', str(tmp_path / 'conf.d' / 'bergfried.yaml'))
+    pushed = []
+    monkeypatch.setattr(ips, 'push', lambda changes, path=None: pushed.append(changes) or True)
+
+    def go(addresses, xml=CONFIG.replace('</security>', USER_POLICY)):
+        Logons.addresses = set(addresses)
+        return run(xml)
+    return go, tmp_path, pushed
+
+
+def members(tmp_path):
+    return {x.name: x.read_text().split() for x in tmp_path.glob('ips-*.lst')}
+
+
+def test_users(logons, monkeypatch):
+    go, tmp_path, pushed = logons
+    policy, status, rules = go(['192.168.40.7', '192.168.40.99', '10.9.9.9'])
+    assert status['sni_changed'] and status['ips'][USERS]['rules'] == 2 and status['ips'][USERS]['warnings'] == []
+    own = [x for x in rules.values() if 'dataset:isset' in x]
+    other = [x for x in rules.values() if 'dataset:isnotset,bfips_taken,' in x]
+    assert {ips.original_sid(k) for k, v in rules.items() if v in own} == {2000030, 2000031}
+    # the client is the destination of these, and the source of the lookup of evil.example
+    assert all('ip.dst; dataset:isset' in x for x in own)
+    assert any('evil.example' in x and 'ip.src; dataset:isnotset' in x for x in other)
+    # only policies behind the one for users have to skip them
+    assert len(own) + len(other) == len(rules)
+    sets = members(tmp_path)
+    assert sets['ips-taken.lst'] == ['192.168.40.7', '192.168.40.99']       # 10.9.9.9 is not in the network
+    assert [v for k, v in sets.items() if k != 'ips-taken.lst'] == [['192.168.40.7']]   # .99 is not inspected
+    assert 'unix-command' in (tmp_path / 'conf.d' / 'bergfried.yaml').read_text()
+    # an event carries the name of the policy whose copy matched
+    sid = [k for k, v in rules.items() if v in own][0]
+    assert Collector(str(tmp_path / 'state'), policy, {}).ips_policy(sid) == 'Developers'
+
+    # logon and logoff: no reload, only the sets change
+    pushed.clear()
+    _, status, after = go(['192.168.40.8'])
+    assert not status['sni_changed'] and after == rules
+    name = [k for k in sets if k != 'ips-taken.lst'][0][4:-4]
+    assert set(pushed[0]) == {('dataset-add', 'taken', '192.168.40.8'), ('dataset-add', name, '192.168.40.8'),
+                              ('dataset-remove', 'taken', '192.168.40.7'), ('dataset-remove', 'taken', '192.168.40.99'),
+                              ('dataset-remove', name, '192.168.40.7')}
+    # Suricata does not answer: reload
+    monkeypatch.setattr(ips, 'push', lambda changes, path=None: False)
+    _, status, _ = go(['192.168.40.9'])
+    assert status['sni_changed'] and any('restart Suricata once' in x for x in status['ips'][USERS]['warnings'])
+    # without the policy the rules are as before and the sets are gone
+    _, _, rules = go([], CONFIG)
+    assert rules and not any('dataset' in x for x in rules.values()) and members(tmp_path) == {}
+
+
+def test_users_need_the_plugin(env, monkeypatch):
+    run, tmp_path = env
+    monkeypatch.setenv('BERGFRIED_SURICATA_CONF', str(tmp_path / 'conf.d' / 'bergfried.yaml'))
+    _, status, _ = run(CONFIG.replace('</security>', USER_POLICY))
+    assert any('os-bergfried-identity' in x for x in status['ips'][USERS]['warnings'])
+
+
+def test_both_directions():
+    rule = ips.Rule('alert tcp $HOME_NET 5 <> $EXTERNAL_NET 6 (msg:"x"; content:"x"; sid:7;)', 'malware')
+    lines = ips.render(rule, 0, '[10.0.0.0/8]', 'alert', members='m', sets_dir='/x')
+    assert [x.split(' (')[0] for x in lines] == ['alert tcp [10.0.0.0/8] 5 -> $EXTERNAL_NET 6',
+                                                'alert tcp $EXTERNAL_NET 6 -> [10.0.0.0/8] 5']
+    assert 'ip.src; dataset:isset,bfips_m,type ip,load /x/ips-m.lst' in lines[0] and 'ip.dst;' in lines[1]
+    assert len(ips.render(rule, 0, '[10.0.0.0/8]', 'alert')) == 1
+
+
 def test_header_with_spaces():
     assert ips.split_header('alert tcp [$HOME_NET, 10.0.0.0/8] any -> any [80, 443] (msg:"a (b)"; sid:1;)')[:7] == \
         ['alert', 'tcp', '[$HOME_NET, 10.0.0.0/8]', 'any', '->', 'any', '[80, 443]']
@@ -223,11 +310,18 @@ app-layer:
 
 @pytest.mark.skipif(shutil.which('suricata') is None, reason='suricata not installed')
 @pytest.mark.parametrize('real', [False] + ([True] if REAL else []))
-def test_suricata_loads_everything(env, monkeypatch, real):
+@pytest.mark.parametrize('users', [False, True])
+def test_suricata_loads_everything(env, logons, monkeypatch, real, users):
     run, tmp_path = env
+    go = logons[0]
     if real:
         monkeypatch.setenv('BERGFRIED_ET_ARCHIVE', REAL)
-    _, status, rules = run(CONFIG.replace('<ips>servers</ips>', '<ips>dmz</ips>'))
+    xml = CONFIG.replace('<ips>servers</ips>', '<ips>dmz</ips>')
+    if users:
+        # everything twice: for the users, and for all others
+        _, status, rules = go(['192.168.40.7'], xml.replace('</security>', USER_POLICY.replace('<ips>patch', '<ips>dmz')))
+    else:
+        _, status, rules = run(xml)
     counts = {k: (v['rules'], v['blocking']) for k, v in status['ips'].items()}
     print('rules per policy (all, blocking):', counts, 'lines', len(rules))
     (tmp_path / 'suricata.yaml').write_text(SURICATA % (
@@ -248,3 +342,72 @@ def test_suricata_loads_everything(env, monkeypatch, real):
         assert int(loaded.group(2)) <= len(rules) * 0.01, errors
     else:
         assert loaded.group(1) == str(len(rules)) and loaded.group(2) == '0', output[-3000:]
+
+
+def write_pcap(path, client):
+    """ a client asks a web server for /gate.php and gets a harmful answer """
+    from scapy.all import IP, TCP, Ether, Raw, wrpcap
+    request = b'GET /x HTTP/1.1\r\nHost: h.example\r\n\r\n'
+    answer = b'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 13\r\n\r\nxx exploit yy'
+    a, b = 101 + len(request), 501 + len(answer)
+    packets = []
+    for up, flags, seq, ack, data in (
+            (1, 'S', 100, 0, b''), (0, 'SA', 500, 101, b''), (1, 'A', 101, 501, b''), (1, 'PA', 101, 501, request),
+            (0, 'A', 501, a, b''), (0, 'PA', 501, a, answer), (1, 'A', a, b, b''), (1, 'FA', a, b, b''),
+            (0, 'FA', b, a + 1, b''), (1, 'A', a + 1, b + 1, b'')):
+        packet = Ether() / (IP(src=client, dst='9.9.9.9') / TCP(sport=40000, dport=80, flags=flags, seq=seq, ack=ack) if up
+                            else IP(src='9.9.9.9', dst=client) / TCP(sport=80, dport=40000, flags=flags, seq=seq, ack=ack))
+        packet = packet / Raw(data) if data else packet
+        packet.time = 1000 + len(packets) / 100
+        packets.append(packet)
+    wrpcap(str(path), packets)
+
+
+@pytest.mark.skipif(shutil.which('suricata') is None, reason='suricata not installed')
+@pytest.mark.parametrize('client,policy', [('192.168.40.7', 'Developers'), ('192.168.40.8', 'Employees'), ('192.168.40.99', None)])
+def test_suricata_picks_the_policy_of_the_user(logons, client, policy):
+    """ real traffic: the user gets the profile of his group, the neighbour the one of the network """
+    pytest.importorskip('scapy.all')
+    go, tmp_path, _ = logons
+    loaded, _, _ = go(['192.168.40.7', '192.168.40.99'])
+    write_pcap(tmp_path / 't.pcap', client)
+    (tmp_path / 'suricata.yaml').write_text(SURICATA % (
+        '\n'.join('    %s: "$HOME_NET"' % x for x in sorted(ips.HOME_VARS - {'HOME_NET'})), tmp_path,
+        '    http:\n      enabled: yes\n      libhtp:\n        default-config:\n          personality: IDS\n'
+        '          request-body-limit: 100kb\n          response-body-limit: 100kb') +
+        'outputs:\n  - eve-log:\n      enabled: yes\n      filename: eve.json\n      types:\n        - alert\n')
+    result = subprocess.run(['suricata', '-c', str(tmp_path / 'suricata.yaml'), '-r', str(tmp_path / 't.pcap'), '-k', 'none',
+                             '-l', str(tmp_path)], capture_output=True, text=True)
+    (tmp_path / 'state' / 'collect_state.json').write_text('{"initialized": true}')
+    events = Collector(str(tmp_path / 'state'), loaded, {}, eve_log=str(tmp_path / 'eve.json')).eve()
+    assert [(x['policy'], x['detail']) for x in events] == (
+        [(policy, 'ET EXPLOIT Client hole (2000031)')] if policy else []), result.stdout + result.stderr
+
+
+@pytest.mark.skipif(shutil.which('suricata') is None, reason='suricata not installed')
+def test_logons_reach_the_running_suricata(tmp_path):
+    """ the command socket of a real Suricata takes the changes """
+    import time
+    (tmp_path / 'in').mkdir()
+    ips.write_sets({'x': ['192.168.40.7']}, str(tmp_path))
+    rule = ips.Rule('alert tcp $HOME_NET any -> any any (msg:"x"; content:"x"; sid:7;)', 'malware')
+    (tmp_path / 'bergfried-ips.rules').write_text(ips.render(rule, 0, '[10.0.0.0/8]', 'alert', members='x', sets_dir=str(tmp_path))[0] + '\n')
+    path = str(tmp_path / 's')
+    (tmp_path / 'suricata.yaml').write_text(SURICATA % ('', tmp_path, '    http:\n      enabled: yes') +
+                                            'unix-command:\n  enabled: yes\n  filename: %s\n' % path)
+    process = subprocess.Popen(['suricata', '-c', str(tmp_path / 'suricata.yaml'), '-r', str(tmp_path / 'in'),
+                                '--pcap-file-continuous', '-l', str(tmp_path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            if ips.push([], path):
+                break
+            time.sleep(0.2)
+        changes = ips.write_sets({'x': ['192.168.40.8', '2001:db8::1']}, str(tmp_path))
+        assert ips.push(changes, path)
+        assert ips.push(changes, path)          # twice does no harm
+        assert ips.push([('dataset-lookup', 'x', '192.168.40.8')], path)
+        assert not ips.push([('dataset-add', 'unknown', '192.168.40.8')], path)
+    finally:
+        process.kill()
+        process.wait()
+    assert not ips.push([('dataset-add', 'x', '192.168.40.8')], path)

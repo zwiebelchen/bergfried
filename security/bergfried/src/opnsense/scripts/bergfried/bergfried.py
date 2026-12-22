@@ -34,6 +34,7 @@
       schedule apply when a policy schedule started or ended (cron)
       identity users logged on or off: update the policies with users and groups
       learn    addresses of applications from the DNS cache (cron, every minute)
+      safesearch  hand the names of SafeSearch to Unbound (restarts it)
       collect  event log and quarantine (cron, every minute)
       quarantine        list quarantined hosts (JSON)
       release <address> end a quarantine
@@ -54,6 +55,7 @@ from lib.apps import app_report  # noqa: E402
 from lib.compiler import compile_policy  # noqa: E402
 from lib.config import load_policy  # noqa: E402
 from lib.report import dns_report, dpi_report, pf_report  # noqa: E402
+from lib.safesearch import activate as activate_safesearch  # noqa: E402
 from lib.schedule import is_active  # noqa: E402
 from lib.events import Collector, EventStore, label_map, load_users, to_syslog  # noqa: E402
 from lib.backends.pf import PfBackend  # noqa: E402
@@ -187,6 +189,8 @@ def apply(render=True):
         # HTTPS record filter (ECH) of the DNS enforcement: dnsdist of os-bergfried-dnsdist
         configctl('bergfried_dnsdist', 'apply')
     configctl('filter', 'reload')
+    if 'safesearch' in status.get('changed', []):
+        activate_safesearch(STATE_DIR)
     if status['dns_changed']:
         configctl('unbound', 'dnsbl')
     if status['sni_changed']:
@@ -262,6 +266,8 @@ def main(argv):
             os.system('/usr/local/sbin/configctl -d unbound dnsbl > /dev/null')
         if command == 'update' and status['sni_changed']:
             os.system('/usr/local/sbin/configctl -d ids reload > /dev/null')
+        if command == 'update' and 'safesearch' in status.get('changed', []):
+            activate_safesearch(STATE_DIR)
         print('OK %d policies, %d entries%s%s%s' % (
             status['active'], status['entries'], ', dns changed' if status['dns_changed'] else '',
             ', sni changed' if status['sni_changed'] else '',
@@ -292,6 +298,12 @@ def main(argv):
     if command == 'learn':
         print('OK %d tables updated' % learn_addresses())
         return 0
+    if command == 'safesearch':
+        if activate_safesearch(STATE_DIR):
+            print('OK')
+            return 0
+        print('ERROR Unbound did not start with SafeSearch, the change was taken back')
+        return 1
     if command == 'collect':
         events = collect(load_policy(POLICY_FILE))
         print('OK %d events' % len(events))
