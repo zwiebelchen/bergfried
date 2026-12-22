@@ -1,0 +1,15 @@
+dnsdist for Bergfried: DNS over QUIC (DoQ) and DNS over HTTP/3 for the
+clients, and the HTTPS record filter of the DNS enforcement, which answers
+HTTPS records empty so browsers connect without Encrypted Client Hello and
+the server name stays visible to the firewall.
+
+dnsdist hands every query with the client address (PROXY protocol) to
+Unbound, so blocklists, Bergfried policies and statistics apply as usual.
+There is no page of its own: DoQ/DoH3 are switched on under Services:
+Unbound DNS: Encrypted DNS, the ECH filter under Firewall: Bergfried:
+DNS enforcement.
+
+dnsdist is built unmodified from the OPNsense ports tree and published in
+the Bergfried package repository, as OPNsense does not ship it.
+
+WWW: https://github.com/zwiebelchen/bergfried

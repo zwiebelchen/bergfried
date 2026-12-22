@@ -55,6 +55,8 @@ from lib.events import Collector, EventStore, label_map, load_users, to_syslog  
 from lib.quarantine import Quarantine  # noqa: E402
 from lib.backends.dns import NetworkResolver  # noqa: E402
 
+DNSDIST_ACTIONS = '/usr/local/opnsense/service/conf/actions.d/actions_bergfried_dnsdist.conf'
+
 EVENTS_DB = os.path.join(STATE_DIR, 'events.db')
 
 CONFIGCTL = '/usr/local/sbin/configctl'
@@ -147,6 +149,9 @@ def apply(render=True):
     if render:
         configctl('template', 'reload', 'OPNsense/Bergfried')
     status, backend = compile_policy(POLICY_FILE, STATE_DIR)
+    if 'enforce' in status.get('changed', []) and os.path.isfile(DNSDIST_ACTIONS):
+        # HTTPS record filter (ECH) of the DNS enforcement: dnsdist of os-bergfried-dnsdist
+        configctl('bergfried_dnsdist', 'apply')
     configctl('filter', 'reload')
     if status['dns_changed']:
         configctl('unbound', 'dnsbl')

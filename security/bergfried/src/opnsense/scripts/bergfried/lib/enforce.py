@@ -27,7 +27,9 @@
     names through this firewall, so DNS policies, ad blocking and the
     statistics apply to all of them.
 
-    - plain DNS (53) to other servers is redirected to Unbound
+    - plain DNS (53) to other servers is redirected to Unbound (or, to drop
+      HTTPS records against ECH, to the dnsdist listener of
+      os-bergfried-dnsdist, which forwards to Unbound)
     - DNS over TLS/QUIC (853) to other servers is blocked
     - DNS over HTTPS: known servers are blocked by address (pf), by name
       (DNS) and by server name (TLS/QUIC layer), lists of os-bergfried-webfilter
@@ -44,6 +46,8 @@ import os
 VIRTUAL_UUID = 'bergfried-enforce'
 # Firefox (DoH), Apple iCloud Private Relay: NXDOMAIN asks the client to use the local resolver
 CANARY_DOMAINS = ['use-application-dns.net', 'mask.icloud.com', 'mask-h2.icloud.com']
+STRIP_PORT = 5357      # dnsdist listener of os-bergfried-dnsdist without HTTPS records
+DNSDIST_PLUGIN = '/usr/local/etc/inc/plugins.inc.d/bergfried_dnsdist.inc'
 
 
 def virtual_policy(enforce):
@@ -115,8 +119,13 @@ def compile_enforce(policy, resolver, providers, state_dir):
                 warnings.extend(ip_warnings)
     target_port = 53
     if active and enforce['strip_https']:
-        # Unbound can not filter by record type and OPNsense ships no DNS server that can
-        warnings.append('dropping HTTPS records (ECH) is not available yet: Unbound can not filter record types')
+        if not enforce['redirect_dns']:
+            warnings.append('dropping HTTPS records (ECH) needs "Redirect DNS"')
+        elif os.path.exists(DNSDIST_PLUGIN):
+            # the firewall falls back to port 53 while dnsdist is not running
+            target_port = STRIP_PORT
+        else:
+            warnings.append('dropping HTTPS records (ECH) needs os-bergfried-dnsdist from the Bergfried repository')
     if active and not enforce['redirect_dns'] and enforce['block_doh'] != 'none':
         warnings.append('without redirecting DNS clients can still use other plain DNS servers')
 

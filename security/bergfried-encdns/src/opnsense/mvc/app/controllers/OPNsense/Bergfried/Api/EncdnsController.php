@@ -56,6 +56,15 @@ class EncdnsController extends ApiMutableModelControllerBase
     public function statusAction()
     {
         $mdl = $this->getModel();
+        /* DoQ and DoH3 come with os-bergfried-dnsdist */
+        $quic = is_file('/usr/local/etc/inc/plugins.inc.d/bergfried_dnsdist.inc');
+        $quic_status = 'missing';
+        if ($quic) {
+            $wanted = (string)$mdl->enabled == '1' &&
+                ((string)$mdl->doq == '1' || ((string)$mdl->doh == '1' && (string)$mdl->doh3 == '1'));
+            exec('/bin/pgrep -x dnsdist', $dout, $drc);
+            $quic_status = !$wanted ? 'disabled' : ($drc == 0 ? 'running' : 'stopped');
+        }
         exec('/bin/pgrep -x unbound', $out, $rc);
         $active = is_file('/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf');
         if ((string)$mdl->enabled != '1') {
@@ -65,6 +74,6 @@ class EncdnsController extends ApiMutableModelControllerBase
         } else {
             $status = $active ? 'running' : 'pending';
         }
-        return ['status' => $status];
+        return ['status' => $status, 'quic' => $quic_status];
     }
 }

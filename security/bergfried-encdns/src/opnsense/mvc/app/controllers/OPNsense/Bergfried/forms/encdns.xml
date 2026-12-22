@@ -46,6 +46,24 @@
         <type>text</type>
     </field>
     <field>
+        <id>encdns.doh3</id>
+        <label>DoH over HTTP/3</label>
+        <type>checkbox</type>
+        <help>Same address and port as DoH, over QUIC (UDP). Browsers switch to it by themselves. Served by dnsdist (os-bergfried-dnsdist), which hands the queries with the client address to Unbound.</help>
+    </field>
+    <field>
+        <id>encdns.doq</id>
+        <label>DNS over QUIC (DoQ)</label>
+        <type>checkbox</type>
+        <help>Used by AdGuard apps and some Android versions. Served by dnsdist (os-bergfried-dnsdist).</help>
+    </field>
+    <field>
+        <id>encdns.doq_port</id>
+        <label>DoQ port (UDP)</label>
+        <type>text</type>
+        <help>853 is the standard port; it can be shared with DoT, which uses TCP.</help>
+    </field>
+    <field>
         <id>encdns.acl</id>
         <label>Allowed networks</label>
         <type>select_multiple</type>

@@ -41,7 +41,7 @@ cd /root/bergfried && git pull
 sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns security/bergfried-dpi security/bergfried-tls security/bergfried-identity
 ```
 
-**Entfernen:** `pkg delete os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dpi os-bergfried-tls os-bergfried-identity`
+**Entfernen:** `pkg delete os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist os-bergfried-dpi os-bergfried-tls os-bergfried-identity`
 
 ---
 
@@ -128,10 +128,12 @@ Es sollten alle Bergfried-Pakete und `os-geoblock` erscheinen.
 einmal *Check for updates* klicken) – oder in der Shell:
 
 ```sh
-pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dpi os-bergfried-tls os-bergfried-identity
+pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist os-bergfried-dpi os-bergfried-tls os-bergfried-identity
 ```
 
 Nur `os-bergfried` ist Pflicht; die anderen Pakete nach Bedarf.
+`os-bergfried-dnsdist` bringt dnsdist und dessen Bibliotheken aus dem
+Bergfried-Repo mit, die übrigen Bibliotheken kommen aus dem OPNsense-Repo.
 
 **Aktualisieren:** Neue Versionen kommen über *System ▸ Firmware ▸ Updates*
 bzw. `pkg upgrade`.
@@ -221,6 +223,13 @@ z. B. über das ACME-Plugin.
 4. Im Dashboard erscheinen die Clients mit ihrer eigenen IP; Werbefilter und
    App-Sperren gelten auch für verschlüsseltes DNS.
 
+**DoQ und DoH über HTTP/3:** `os-bergfried-dnsdist` installieren, danach
+zeigt dieselbe Seite die Schalter *DNS over QUIC* (UDP 853) und *DoH over
+HTTP/3* (UDP auf dem DoH-Port). **Apply** startet dnsdist; der Status steht
+neben „QUIC (dnsdist)“. Test: `kdig +quic @<hostname> example.com`.
+Hinweis: Unbound beantwortet DoH nur über HTTP/2 und kündigt HTTP/3 nicht an,
+DoH3 nutzen also nur Clients, bei denen es fest eingestellt ist.
+
 ## DNS erzwingen
 
 Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
@@ -231,6 +240,9 @@ Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
    DNS-Server oder Domänencontroller, der selbst nach außen auflöst).
 2. Optionen prüfen (DNS umleiten, DoT sperren, DoH-Server sperren,
    Canary-Domains; QUIC nur bei Bedarf), **Apply**.
+   **HTTPS-Records verwerfen (ECH)** braucht `os-bergfried-dnsdist`: umgeleitetes
+   DNS läuft dann über dnsdist, das HTTPS-Records leer beantwortet. Test:
+   `dig HTTPS cloudflare.com` vom Client → keine Antwort-Records.
 3. Test vom Client: `nslookup example.com 8.8.8.8` antwortet trotzdem die
    Firewall (Werbe-Domains liefern `0.0.0.0`);
    `nslookup use-application-dns.net` → *Non-existent domain*.

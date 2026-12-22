@@ -1,0 +1,16 @@
+#!/bin/sh
+
+# The firewall only redirects DNS into the HTTPS record filter while dnsdist
+# runs (bergfried_enforce_firewall). At boot the rules come before dnsdist:
+# load them again once dnsdist is up.
+
+grep -q YES /etc/rc.conf.d/dnsdist 2>/dev/null || exit 0
+grep -q '"redirect_port": 5357' /var/db/bergfried/enforce.json 2>/dev/null || exit 0
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+	if /bin/pgrep -x dnsdist > /dev/null; then
+		/usr/local/sbin/configctl filter reload > /dev/null
+		exit 0
+	fi
+	sleep 1
+done
+exit 0

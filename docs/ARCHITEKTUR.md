@@ -222,9 +222,9 @@ dort und können wie andere Regeln angesehen werden.
   fehlende Interfaces, Divert-Modus).
 - Die CI lädt die erzeugten Regeln in ein echtes Suricata (`suricata -T`).
 
-Grenze: Mit ECH ist der echte Servername verschlüsselt. Die DNS-Erzwingung
-nimmt Browsern DoH und damit Firefox das ECH; ECH in Chrome lässt sich derzeit
-nur per Browser-Richtlinie abschalten.
+Grenze: Mit ECH ist der echte Servername verschlüsselt. Dagegen hilft die
+DNS-Erzwingung mit ECH-Filter (os-bergfried-dnsdist): ohne HTTPS-Records kein
+ECH.
 
 ## Bedrohungsschutz (lib/threat.py)
 
@@ -339,14 +339,15 @@ Einstellungen unter `//OPNsense/Bergfried/enforce`, Reiter *DNS enforcement*.
   `enforce:canary` (Core, intern).
 * **Ports** schreibt `compile_enforce()` nach `enforce.json`;
   `bergfried_enforce_firewall()` registriert daraus pro Schnittstelle:
-  `rdr pass` TCP/UDP 53 → `127.0.0.1`/`::1`, `reject` für 853, für die Tabelle
+  `rdr pass` TCP/UDP 53 → `127.0.0.1`/`::1` (Port 53, oder 5357 = ECH-Filter
+  von dnsdist, nur wenn dnsdist läuft), `reject` für 853, für die Tabelle
   `bergfried_enf_doh` (Port 443) und optional UDP 443. Quelle ist jeweils
   `! <bergfried_enf_excl>` (Ausnahmen).
 * Die DoH-Adressen (dibdot/DoH-IP-blocklists, GPL-3.0) liefert
   `Provider.networks('doh')` des Providers `bypass`; sie gehen bewusst nicht
   über den pf-Layer der Policy, damit die Ausnahmen gelten.
-* ECH: HTTPS-Records herauszufiltern kann Unbound nicht; das Feld
-  `strip_https` bleibt im Modell, erzeugt aber nur einen Hinweis.
+* ECH: mit `os-bergfried-dnsdist` geht die Umleitung an `127.0.0.1:5357`
+  (dnsdist ohne HTTPS-Records), sonst ein Hinweis in den Warnungen.
 
 ## Deep Packet Inspection (os-bergfried-dpi)
 
@@ -430,10 +431,45 @@ Client ──DoH 4443/tcp─┘
   Datei zurückgenommen und Unbound erneut gestartet – DNS fällt nie aus.
 - Freigaberegeln für die aktiven Ports auf den gewählten Interfaces legt das
   Plugin selbst an (Priorität 140000).
-- DoQ und DoH über HTTP/3: Unbound ist ohne QUIC (ngtcp2) gebaut, dnsdist ist
-  nicht im OPNsense-Paketangebot – deshalb nicht enthalten.
+- DoQ und DoH über HTTP/3: Unbound ist ohne QUIC (ngtcp2) gebaut. Das
+  übernimmt dnsdist aus `os-bergfried-dnsdist` (siehe unten).
 - Getestet (CI): `unbound-checkconf` und ein echter Unbound mit der
   gerenderten Konfiguration beantwortet normales DNS, DoT und DoH.
+
+## dnsdist (os-bergfried-dnsdist)
+
+OPNsense liefert dnsdist nicht mit. `tools/build-dnsdist.sh` baut es in der CI
+(Workflow `dnsdist`, FreeBSD 15.1) aus dem **unveränderten** Port
+`dns/dnsdist` des OPNsense-Ports-Baums (Commit in `tools/dnsdist.conf`), mit den
+Build-Einstellungen von OPNsense 26.7 (`ssl=openssl`, Lua 5.4) und gegen die
+Bibliotheken aus dem OPNsense-Paketangebot. Bibliotheken, die OPNsense nicht hat
+(z. B. quiche, re2), werden mitpaketiert. Die Pakete liegen als Assets am Release
+`deps` und kommen bei jedem Lauf des Workflows `packages` ins Repo.
+
+Das Plugin hat keine eigene Seite. Die Templates entscheiden aus zwei Quellen:
+
+| Aufgabe | Schalter | Weg |
+|---|---|---|
+| DoQ | Encrypted DNS: *DNS over QUIC* | Client UDP 853 → `rdr pass` → dnsdist `127.0.0.1:5358` |
+| DoH3 | Encrypted DNS: *DoH over HTTP/3* | Client UDP 4443 → `rdr pass` → dnsdist `127.0.0.1:5359` |
+| ECH-Filter | DNS-Erzwingung: *HTTPS-Records verwerfen* | DNS-Umleitung → dnsdist `127.0.0.1:5357`, `QTypeRule(65) → NOERROR` |
+
+- Unbound belegt auf seinen DoT/DoH-Ports auch UDP; dnsdist lauscht deshalb nur
+  lokal, die Firewall leitet die UDP-Ports um.
+- dnsdist reicht alles mit PROXY-v2-Header an Unbound `127.0.0.1:5354`
+  (`proxy-protocol-port`, Datei in `unbound.opnsense.d` nur solange dnsdist
+  gebraucht wird; Rücknahme, wenn Unbound damit nicht startet). Unbound
+  entscheidet über Zugriff, Blocklisten und Statistik anhand der Client-IP.
+- `dnsdist_apply.php`: Template → `rc.conf.d` (YES/NO), Zertifikat aus
+  encdns, `dnsdist --check-config`, Unbound-Port, Neustart. Aufgerufen von
+  encdns (*Apply*, HA), vom Core bei geänderter DNS-Erzwingung und über die
+  Dienstliste.
+- Ausfallsicher: `bergfried_enforce_firewall()` leitet nur auf 5357 um, wenn
+  dnsdist läuft; sonst Port 53 von Unbound. Beim Booten lädt
+  `rc.syshook.d/start/60-bergfried-dnsdist` die Regeln nach, sobald dnsdist läuft.
+- Getestet: Templates; ECH-Filter Ende-zu-Ende (dnsdist 1.8 → PROXY → Unbound:
+  A beantwortet, HTTPS leer, Unbound sieht die HTTPS-Anfrage nie);
+  DoQ/DoH3-Listener per `--check-config` mit dem FreeBSD-Build.
 
 ## Dashboard
 

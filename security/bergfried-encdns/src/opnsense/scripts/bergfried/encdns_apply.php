@@ -109,5 +109,17 @@ if ($enabled) {
     @unlink(CERT_FILE);
     @unlink(KEY_FILE);
 }
+/* DoQ and DoH3: dnsdist of os-bergfried-dnsdist follows these settings */
+$error = '';
+if (is_file('/usr/local/opnsense/service/conf/actions.d/actions_bergfried_dnsdist.conf')) {
+    $output = trim($backend->configdRun('bergfried_dnsdist apply'));
+    if (strpos($output, 'OK') !== 0) {
+        $error = preg_replace('/^ERROR /', '', $output);
+    }
+}
 $backend->configdRun('filter reload');
+if ($error !== '') {
+    echo "ERROR DoT/DoH are active, but DoQ/DoH3 (dnsdist) failed: {$error}\n";
+    exit(1);
+}
 echo "OK\n";

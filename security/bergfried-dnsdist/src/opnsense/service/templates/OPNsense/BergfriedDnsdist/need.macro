@@ -1,0 +1,19 @@
+{#
+    What dnsdist has to do, shared by the templates of os-bergfried-dnsdist:
+    "doq"/"doh3" from the encrypted DNS settings, "strip" (HTTPS record
+    filter against ECH) from the DNS enforcement of the core.
+    Usage: {% from 'OPNsense/BergfriedDnsdist/need.macro' import need with context %}
+#}
+{% macro need() -%}
+{% set opn = OPNsense|default({}) %}
+{% set enc = opn.BergfriedEncDns|default({}) %}
+{% set core = opn.Bergfried|default({}) %}
+{% set enforce = core.enforce|default({}) %}
+{% set flags = [] %}
+{% if enc.enabled|default('0') == '1' and enc.doq|default('1') == '1' %}{% do flags.append('doq') %}{% endif %}
+{% if enc.enabled|default('0') == '1' and enc.doh|default('1') == '1' and enc.doh3|default('1') == '1' %}{% do flags.append('doh3') %}{% endif %}
+{% if (core.general|default({})).enabled|default('0') == '1' and enforce.enabled|default('0') == '1'
+      and enforce.redirect_dns|default('1') == '1' and enforce.strip_https|default('0') == '1'
+      and enforce.interfaces|default('') != '' %}{% do flags.append('strip') %}{% endif %}
+{{ flags|join(',') }}
+{%- endmacro %}

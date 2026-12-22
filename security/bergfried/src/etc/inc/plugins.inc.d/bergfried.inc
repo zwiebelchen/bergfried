@@ -105,6 +105,15 @@ function bergfried_enforce_firewall($fw)
         $fw->registerTable($rules['doh_table'], true, $rules['doh_file']);
     }
     $port = (string)(int)($rules['redirect_port'] ?? 53);
+    $redirect_self = !empty($rules['redirect_self']);
+    if ($port != '53') {
+        /* HTTPS record filter of os-bergfried-dnsdist: never redirect DNS into a listener that is not there */
+        exec('/bin/pgrep -x dnsdist', $out, $rc);
+        if ($rc != 0) {
+            $port = '53';
+            $redirect_self = false;
+        }
+    }
     $ref = 'ui/bergfried/#enforce';
     foreach ($rules['interfaces'] as $intf) {
         if (!empty($rules['redirect_dns'])) {
@@ -126,7 +135,7 @@ function bergfried_enforce_firewall($fw)
                     'descr' => 'Bergfried DNS enforcement: redirect DNS',
                     '#ref' => $ref,
                 ];
-                if (!empty($rules['redirect_self'])) {
+                if ($redirect_self) {
                     /* queries to this firewall pass the HTTPS record filter too */
                     $nat['to'] = 'any';
                     $nat['to_not'] = false;

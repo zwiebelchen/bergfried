@@ -49,4 +49,10 @@
         <type>checkbox</type>
         <help>Block UDP port 443, browsers fall back to HTTPS over TCP. Needed for DNS over HTTP/3 to unknown servers and for the TLS inspection; costs a little speed.</help>
     </field>
+    <field>
+        <id>bergfried.enforce.strip_https</id>
+        <label>Drop HTTPS records (ECH)</label>
+        <type>checkbox</type>
+        <help>With Encrypted Client Hello browsers hide the server name, the TLS/QUIC layer only sees a shared front name. The configuration comes from HTTPS records in DNS: answer them empty, so browsers connect without ECH. Needs os-bergfried-dnsdist and "Redirect DNS"; while dnsdist is not running, DNS goes to Unbound directly.</help>
+    </field>
 </form>

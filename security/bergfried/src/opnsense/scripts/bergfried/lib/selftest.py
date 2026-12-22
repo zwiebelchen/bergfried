@@ -185,6 +185,10 @@ class SelfTest:
             active = os.path.isfile('/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf')
             self.add('Encrypted DNS', 'ok' if active else 'fail', 'DoT/DoH options active in Unbound' if active
                      else 'not active in Unbound, press Apply on Services: Unbound DNS: Encrypted DNS')
+        if os.path.isfile('/etc/rc.conf.d/dnsdist') and 'YES' in open('/etc/rc.conf.d/dnsdist').read():
+            ok = running('dnsdist', self.run)
+            self.add('dnsdist (DoQ/DoH3, ECH filter)', 'ok' if ok else 'fail',
+                     'running' if ok else 'not running: Services: Unbound DNS: Encrypted DNS, Apply')
         identity = self.policy['extensions'].get('BergfriedIdentity')
         if identity is not None and str(identity.get('enabled')) == '1':
             base = os.path.join(self.state_dir, 'identity')

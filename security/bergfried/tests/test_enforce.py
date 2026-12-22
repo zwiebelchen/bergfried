@@ -68,11 +68,27 @@ def test_enforce(tmp_path):
     assert 'enforce' not in compile_policy(render(tmp_path, CONFIG), str(state))[0]['changed']
 
 
-def test_strip_https_not_available(tmp_path):
-    xml = CONFIG.replace('<BergfriedEncDns><enabled>1</enabled></BergfriedEncDns>', '')
-    status = compile_policy(render(tmp_path, xml), str(tmp_path / 'state'))[0]
+def test_strip_https_needs_dnsdist(tmp_path):
+    status = compile_policy(render(tmp_path, CONFIG), str(tmp_path / 'state'))[0]
     assert status['enforce']['redirect_port'] == 53
-    assert any('not available' in x for x in status['enforce']['warnings'])
+    assert any('os-bergfried-dnsdist' in x for x in status['enforce']['warnings'])
+
+
+def test_strip_https_with_dnsdist(tmp_path, monkeypatch):
+    import lib.enforce
+    marker = tmp_path / 'bergfried_dnsdist.inc'
+    marker.write_text('')
+    monkeypatch.setattr(lib.enforce, 'DNSDIST_PLUGIN', str(marker))
+    state = tmp_path / 'state'
+    status = compile_policy(render(tmp_path, CONFIG), str(state))[0]
+    assert status['enforce']['redirect_port'] == 5357 and not status['enforce']['warnings']
+    rules = json.loads((state / 'enforce.json').read_text())
+    assert rules['redirect_port'] == 5357 and rules['redirect_self']
+    # without "Redirect DNS" nothing reaches the filter
+    xml = CONFIG.replace('<redirect_dns>1</redirect_dns>', '<redirect_dns>0</redirect_dns>')
+    status = compile_policy(render(tmp_path, xml), str(tmp_path / 'state2'))[0]
+    assert status['enforce']['redirect_port'] == 53
+    assert any('Redirect DNS' in x for x in status['enforce']['warnings'])
 
 
 def test_bergfried_disabled(tmp_path):
@@ -118,6 +134,12 @@ echo json_encode(['tables' => $fw->tables, 'nat' => $fw->nat, 'filter' => $fw->f
     assert nat['localport'] == '53' and nat['to'] == '(self)' and nat['to_not'] is True
     assert nat['to_port'] == '53' and nat['pass'] is True
     assert {x['target'] for x in out['nat']} == {'127.0.0.1', '::1'}
+    # HTTPS record filter wanted, but dnsdist does not run here: plain redirect to Unbound
+    rules['redirect_port'] = 5357
+    rules['redirect_self'] = True
+    path.write_text(json.dumps(rules))
+    out2 = json.loads(subprocess.run(['php', str(script)], capture_output=True, text=True, check=True).stdout)
+    assert out2['nat'][0]['localport'] == '53' and out2['nat'][0]['to'] == '(self)'
     # DoT, DoH addresses, QUIC per interface
     assert len(out['filter']) == 6
     assert {x['to_port'] for x in out['filter']} == {'853', '443'}

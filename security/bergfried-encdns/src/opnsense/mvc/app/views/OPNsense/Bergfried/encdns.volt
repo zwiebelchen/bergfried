@@ -27,6 +27,7 @@
 <script>
     $(document).ready(function () {
         const esc = s => $('<div/>').text(s ?? '').html();
+        let quic = false;
 
         function updateStatus() {
             ajaxGet('/api/bergfried/encdns/status', {}, function (data) {
@@ -38,6 +39,20 @@
                 };
                 const l = labels[data.status] || labels.disabled;
                 $("#encdns_status").attr('class', 'label ' + l[0]).text(l[1]);
+                quic = data.quic !== 'missing';
+                /* DoQ and DoH3 need dnsdist from os-bergfried-dnsdist */
+                $("#row_encdns\\.doh3, #row_encdns\\.doq, #row_encdns\\.doq_port").toggle(quic);
+                $("#encdns_quic_missing").toggle(!quic);
+                const q = {
+                    running: ['label-success', "{{ lang._('running') }}"],
+                    stopped: ['label-danger', "{{ lang._('dnsdist is not running') }}"],
+                    disabled: ['label-default', "{{ lang._('not used') }}"]
+                }[data.quic];
+                $("#encdns_quic_status_box").toggle(!!q);
+                if (q) {
+                    $("#encdns_quic_status").attr('class', 'label ' + q[0]).text(q[1]);
+                }
+                updateHelp();
             });
         }
 
@@ -53,6 +68,14 @@
             if (on('doh')) {
                 rows += '<tr><td>DoH</td><td><code>https://' + host + ':' + esc(v('doh_port')) + esc(v('doh_path')) +
                     '</code></td><td>{{ lang._('Browsers (secure DNS, custom provider), Windows 11 (DNS over HTTPS template)') }}</td></tr>';
+            }
+            if (quic && on('doh') && on('doh3')) {
+                rows += '<tr><td>DoH3</td><td><code>https://' + host + ':' + esc(v('doh_port')) + esc(v('doh_path')) +
+                    '</code></td><td>{{ lang._('Same address as DoH, browsers use HTTP/3 by themselves') }}</td></tr>';
+            }
+            if (quic && on('doq')) {
+                rows += '<tr><td>DoQ</td><td><code>quic://' + host + (v('doq_port') !== '853' ? ':' + esc(v('doq_port')) : '') +
+                    '</code></td><td>{{ lang._('DoQ clients, e.g. AdGuard apps') }}</td></tr>';
             }
             $("#encdns_clients tbody").html(rows || '<tr><td colspan="3"><i>{{ lang._('No protocol enabled.') }}</i></td></tr>');
         }
@@ -103,6 +126,12 @@
                     type="button"
             ></button>
             &nbsp; {{ lang._('Status') }}: <span id="encdns_status" class="label label-default"></span>
+            <span id="encdns_quic_status_box" style="display: none;">
+                &nbsp; {{ lang._('QUIC (dnsdist)') }}: <span id="encdns_quic_status" class="label label-default"></span>
+            </span>
+            <p id="encdns_quic_missing" class="text-muted" style="display: none; margin-top: 10px;">
+                {{ lang._('DNS over QUIC and DNS over HTTP/3: install os-bergfried-dnsdist from the Bergfried repository.') }}
+            </p>
             <br/><br/>
         </div>
     </div>
