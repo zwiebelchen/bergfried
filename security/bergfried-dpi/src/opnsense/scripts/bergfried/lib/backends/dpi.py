@@ -31,7 +31,9 @@
     connection to the pf table of the policy (bergfried_dpi_<hash>), then
     kills the state. The filter rules for these tables are registered by
     bergfried_dpi_firewall() (plugins.inc.d/bergfried_dpi.inc), pf stays the
-    only component that blocks.
+    only component that blocks. With "Decide in the data path" the daemon gets
+    the packets itself (ipfw divert) and drops the connection, see
+    contrib/bergfried-dpid.c.
 """
 import hashlib
 import json
@@ -45,6 +47,7 @@ CONF_FILE = '/usr/local/etc/bergfried/dpid.conf'
 RC_CONF = '/etc/rc.conf.d/bergfried_dpid'
 RC_SCRIPT = '/usr/local/etc/rc.d/bergfried_dpid'
 STATS_FILE = '/var/db/bergfried/dpi_stats.json'
+INLINE_PORT = 8021       # divert socket, not a port on the network
 RULE_PRIORITY = 150000   # same block as the pf layer of Bergfried
 
 
@@ -88,6 +91,7 @@ class Backend:
             'enabled': str(raw.get('enabled', '0')) == '1',
             'license': 'full' if raw.get('license') == 'full' else 'lgpl',
             'expire': expire * 60,
+            'inline': str(raw.get('in_path', '0')) == '1',
         }
 
     def compile(self, policy, resolutions, resolver, state_dir):
@@ -186,7 +190,8 @@ class Backend:
             'expire %d\n' % settings['expire'],
             'stats %s\n' % STATS_FILE,
             'events %s\n' % os.path.join(state_dir, 'dpi_events.jsonl'),
-        ] + ['interface %s\n' % x for x in sorted(devices)]
+        ] + (['inline %d\n' % INLINE_PORT] if settings['inline'] else [])
+          + ['interface %s\n' % x for x in sorted(devices)]
           + ['exclude %s\n' % x for x in sorted(excludes)]
           + ['%s\n' % x for x in lines])
         changed = _read(self.conf_file) != content

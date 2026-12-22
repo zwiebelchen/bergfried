@@ -208,8 +208,16 @@ class SelfTest:
             else:
                 stats = self.state('dpi_stats.json', {})
                 age = self.now - float(stats.get('updated') or 0)
-                self.add('Deep packet inspection', 'ok' if age < 120 else 'warn', '%d connections recognised, '
-                         '%d blocked, statistics %d s old' % (stats.get('flows', 0), stats.get('blocked', 0), age))
+                detail = '%d connections recognised, %d blocked, statistics %d s old' % (
+                    stats.get('flows', 0), stats.get('blocked', 0), age)
+                good = age < 120
+                if str(dpi.get('in_path')) == '1':
+                    if self.run(['/sbin/ipfw', 'list', '2900']).strip():
+                        detail += ', in the data path (%d packets)' % (stats.get('inline') or {}).get('packets', 0)
+                    else:
+                        good = False
+                        detail += ', but traffic does not pass the daemon (ipfw rule 2900 missing)'
+                self.add('Deep packet inspection', 'ok' if good else 'warn', detail)
         tls = self.state('tls_status.json')
         if tls and tls.get('enabled'):
             if not tls.get('active'):

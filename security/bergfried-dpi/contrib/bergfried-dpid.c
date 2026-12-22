@@ -44,9 +44,19 @@
  *   pass                 like rule, an exception: later rules do not apply
  *   events <file>        append one JSON line per block (Bergfried event log)
  *
+ *   inline <divert port> decide in the data path instead of on a copy, see below
+ *
+ * Inline: ipfw hands every packet of the watched interfaces to a divert
+ * socket and only what this daemon hands back goes on. A connection that
+ * matches is dropped at the packet that gives it away, without a table and
+ * therefore without other services on the same address. pf has decided
+ * before, its rules stay in force. Traffic that ipfw does not see (proxied by
+ * Squid, policy routed) is handled as before, on the copy. A guard process
+ * owns the ipfw rules and removes them as soon as the worker dies or hangs.
+ *
  * Usage:
  *   bergfried-dpid -c <config> [-d]           run in the foreground (-d: log to stderr)
- *   bergfried-dpid -c <config> -r <pcap> [-n] read a capture file (-n: dry run)
+ *   bergfried-dpid -c <config> -r <pcap> [-n] [-i] read a capture file (-n: dry run, -i: as if inline)
  *   bergfried-dpid -l [lgpl|full]             list protocols and categories (JSON)
  */
 
@@ -66,6 +76,11 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/types.h>
+#ifdef __FreeBSD__
+#include <sys/procctl.h>
+#include <sys/sysctl.h>
+#endif
+#include <netinet/in.h>
 #include <sys/wait.h>
 #include <syslog.h>
 #include <time.h>
@@ -87,6 +102,17 @@
 #define WATCH_STEER 2	/* put the address into the table (gateway, shaper) */
 #define RECENT_SECS 60
 #define PFCTL "/sbin/pfctl"
+#define IPFW "/sbin/ipfw"
+#define IPFW_SET "7"		/* our rules, removed in one step */
+#define IPFW_OWN "2890"		/* own networks do not pass the daemon */
+#define IPFW_DIVERT 2900
+#define IPFW_NEXT "2990"	/* before the captive portal (3000) and the shaper (60000) of OPNsense */
+#define IPFW_TABLE "bergfried_own"
+#define HOOKS "/usr/local/opnsense/scripts/shaper/sync_fw_hooks.py"
+#define BATCH 256
+#define MAX_PENDING 4096
+#define PENDING_MS 1500
+#define HANG_SECS 8
 
 struct net {
 	int family;
@@ -117,9 +143,17 @@ struct flow {
 	uint16_t cport, sport;
 	uint8_t l4;
 	uint8_t done;
+	uint8_t drop;		/* inline: no further packet passes */
+	uint8_t midstream;	/* the beginning is missing, "unknown" means nothing */
+	uint8_t claimed;	/* inline: seen from the inside */
 	uint16_t packets;
 	time_t last_seen;
 	struct ndpi_flow_struct *ndpi;
+};
+
+struct flows {
+	struct flow *buckets[FLOW_BUCKETS];
+	unsigned long count;
 };
 
 struct stat_entry {
@@ -141,13 +175,15 @@ static char events_file[512];
 static int license_full;
 static int expire_secs = 3600;
 static int dry_run;
+static int simulate;
 static int foreground;
 static volatile sig_atomic_t running = 1;
 static volatile sig_atomic_t reload = 0;
 
 static struct ndpi_detection_module_struct *ndpi;
-static struct flow *buckets[FLOW_BUCKETS];
-static unsigned long num_flows;
+static struct flows watched, inlined;
+static int inline_port;
+static uint64_t inline_packets, inline_dropped, inline_failed;
 static struct stat_entry *stats;
 static uint64_t total_flows, total_blocked;
 static time_t started;
@@ -232,6 +268,7 @@ load_config(const char *filename)
 	expire_secs = 3600;
 	stats_file[0] = '\0';
 	events_file[0] = '\0';
+	inline_port = 0;
 	while (fgets(line, sizeof(line), fp) != NULL) {
 		char *argv[4] = {NULL}, *p = line, *save = NULL;
 		int argc = 0;
@@ -252,6 +289,10 @@ load_config(const char *filename)
 			expire_secs = atoi(argv[1]);
 			if (expire_secs < 60)
 				expire_secs = 60;
+		} else if (argc == 2 && strcmp(argv[0], "inline") == 0) {
+			inline_port = atoi(argv[1]);
+			if (inline_port < 1 || inline_port > 65535)
+				inline_port = 0;
 		} else if (argc == 2 && strcmp(argv[0], "events") == 0) {
 			snprintf(events_file, sizeof(events_file), "%s", argv[1]);
 		} else if (argc == 2 && strcmp(argv[0], "stats") == 0) {
@@ -439,11 +480,11 @@ rule_matches(const struct rule *r, const char *master, const char *app, const ch
 	return 0;
 }
 
-static void
-run_pfctl(char *const argv[])
+static int
+run(char *const argv[])
 {
 	pid_t pid;
-	int status;
+	int status = 0;
 
 	if (dry_run) {
 		int i;
@@ -452,7 +493,7 @@ run_pfctl(char *const argv[])
 		for (i = 0; argv[i] != NULL; i++)
 			fprintf(stdout, " %s", argv[i]);
 		fputc('\n', stdout);
-		return;
+		return 0;
 	}
 	pid = fork();
 	if (pid == 0) {
@@ -462,11 +503,14 @@ run_pfctl(char *const argv[])
 			dup2(fd, STDOUT_FILENO);
 			dup2(fd, STDERR_FILENO);
 		}
-		execv(PFCTL, argv);
+		execv(argv[0], argv);
 		_exit(127);
 	} else if (pid > 0) {
-		waitpid(pid, &status, 0);
+		while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+			;
+		return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 	}
+	return -1;
 }
 
 static void
@@ -543,7 +587,7 @@ write_event(const struct rule *r, const char *protocol, const char *local, const
 }
 
 static void
-classified(struct flow *f, ndpi_protocol proto, time_t now, int guessed)
+classified(struct flow *f, ndpi_protocol proto, time_t now, int guessed, int in_path)
 {
 	char master[48], app[48], category[48], client[INET6_ADDRSTRLEN], server[INET6_ADDRSTRLEN];
 	const char *shown;
@@ -598,6 +642,8 @@ classified(struct flow *f, ndpi_protocol proto, time_t now, int guessed)
 		}
 		(void)local;
 		rules[i].hits++;
+		if (in_path && !rules[i].watch)
+			f->drop = 1;
 		if (!rules[i].watch) {
 			total_blocked++;
 			if (e != NULL)
@@ -612,11 +658,13 @@ classified(struct flow *f, ndpi_protocol proto, time_t now, int guessed)
 				    remotestr);
 			if (rules[i].log)
 				write_event(&rules[i], shown, localstr, remotestr, now);
+			if (f->drop)
+				break;
 			if (rules[i].watch != WATCH_ONLY)
-				run_pfctl(add);
+				run(add);
 			/* steered connections go on, the next ones take the new way */
 			if (!rules[i].watch)
-				run_pfctl(kill);
+				run(kill);
 		}
 		break;
 	}
@@ -665,12 +713,13 @@ flow_hash(const struct addr *a, const struct addr *b, uint16_t pa, uint16_t pb, 
 }
 
 static struct flow *
-flow_lookup(struct addr *src, struct addr *dst, uint16_t sport, uint16_t dport, uint8_t l4, time_t now)
+flow_lookup(struct flows *t, const struct addr *src, const struct addr *dst, uint16_t sport, uint16_t dport, uint8_t l4,
+    time_t now, int create)
 {
 	unsigned h = flow_hash(src, dst, sport, dport, l4);
 	struct flow *f;
 
-	for (f = buckets[h]; f != NULL; f = f->next) {
+	for (f = t->buckets[h]; f != NULL; f = f->next) {
 		if (f->l4 != l4)
 			continue;
 		if ((memcmp(&f->client, src, sizeof(*src)) == 0 && memcmp(&f->server, dst, sizeof(*dst)) == 0 &&
@@ -679,7 +728,7 @@ flow_lookup(struct addr *src, struct addr *dst, uint16_t sport, uint16_t dport, 
 		    f->cport == dport && f->sport == sport))
 			return f;
 	}
-	if (num_flows >= MAX_FLOWS)
+	if (!create || t->count >= MAX_FLOWS)
 		return NULL;
 	f = calloc(1, sizeof(*f));
 	if (f == NULL)
@@ -697,9 +746,9 @@ flow_lookup(struct addr *src, struct addr *dst, uint16_t sport, uint16_t dport, 
 	f->sport = dport;
 	f->l4 = l4;
 	f->last_seen = now;
-	f->next = buckets[h];
-	buckets[h] = f;
-	num_flows++;
+	f->next = t->buckets[h];
+	t->buckets[h] = f;
+	t->count++;
 	return f;
 }
 
@@ -711,13 +760,64 @@ flow_free(struct flow *f)
 	free(f);
 }
 
+/*
+ * In inline mode the copy decides only for what does not pass the divert
+ * socket. Its verdicts wait until the socket had a chance to see the
+ * connection as well.
+ */
+static struct {
+	struct flow flow;
+	ndpi_protocol proto;
+	int guessed;
+	uint64_t due;
+} pending[MAX_PENDING];
+static unsigned pending_head, pending_tail;
+
+static uint64_t
+now_ms(void)
+{
+	struct timeval tv;
+
+	gettimeofday(&tv, NULL);
+	return (uint64_t)tv.tv_sec * 1000 + (uint64_t)tv.tv_usec / 1000;
+}
+
 static void
-expire_flows(time_t now)
+decided(struct flows *t, struct flow *f, ndpi_protocol proto, time_t now, int guessed)
+{
+	if (t == &watched && inline_port && !dry_run) {
+		if (pending_head - pending_tail >= MAX_PENDING)
+			return;
+		pending[pending_head % MAX_PENDING].flow = *f;
+		pending[pending_head % MAX_PENDING].flow.ndpi = NULL;
+		pending[pending_head % MAX_PENDING].proto = proto;
+		pending[pending_head % MAX_PENDING].guessed = guessed;
+		pending[pending_head++ % MAX_PENDING].due = now_ms() + PENDING_MS;
+		return;
+	}
+	classified(f, proto, now, guessed, t == &inlined);
+}
+
+static void
+settle(uint64_t ms)
+{
+	for (; pending_tail != pending_head && pending[pending_tail % MAX_PENDING].due <= ms; pending_tail++) {
+		struct flow *f = &pending[pending_tail % MAX_PENDING].flow, *seen;
+
+		seen = flow_lookup(&inlined, &f->client, &f->server, f->cport, f->sport, f->l4, 0, 0);
+		if (seen == NULL || !seen->claimed)
+			classified(f, pending[pending_tail % MAX_PENDING].proto, (time_t)(ms / 1000),
+			    pending[pending_tail % MAX_PENDING].guessed, 0);
+	}
+}
+
+static void
+expire_flows(struct flows *t, time_t now)
 {
 	int i;
 
 	for (i = 0; i < FLOW_BUCKETS; i++) {
-		struct flow **pp = &buckets[i];
+		struct flow **pp = &t->buckets[i];
 
 		while (*pp != NULL) {
 			struct flow *f = *pp;
@@ -728,10 +828,10 @@ expire_flows(time_t now)
 					ndpi_protocol p = ndpi_detection_giveup(ndpi, f->ndpi);
 
 					if (known(p))
-						classified(f, p, now, !confident(f->ndpi));
+						decided(t, f, p, now, !confident(f->ndpi));
 				}
 				flow_free(f);
-				num_flows--;
+				t->count--;
 			} else {
 				pp = &f->next;
 			}
@@ -741,8 +841,8 @@ expire_flows(time_t now)
 
 /* ------------------------------------------------------------- packets */
 
-static void
-process_ip(const uint8_t *ip, size_t len, uint64_t time_ms)
+static struct flow *
+process_ip(struct flows *t, const uint8_t *ip, size_t len, uint64_t time_ms)
 {
 	struct addr src, dst;
 	uint8_t l4;
@@ -755,60 +855,388 @@ process_ip(const uint8_t *ip, size_t len, uint64_t time_ms)
 	memset(&src, 0, sizeof(src));
 	memset(&dst, 0, sizeof(dst));
 	if (len < 20)
-		return;
+		return NULL;
 	if ((ip[0] >> 4) == 4) {
 		hlen = (size_t)(ip[0] & 0x0f) * 4;
 		if (hlen < 20 || len < hlen)
-			return;
+			return NULL;
 		if ((ip[6] & 0x1f) != 0 || ip[7] != 0)
-			return; /* not the first fragment */
+			return NULL; /* not the first fragment */
 		src.family = dst.family = AF_INET;
 		memcpy(src.a, ip + 12, 4);
 		memcpy(dst.a, ip + 16, 4);
 		l4 = ip[9];
 	} else if ((ip[0] >> 4) == 6) {
 		if (len < 40)
-			return;
+			return NULL;
 		hlen = 40;
 		src.family = dst.family = AF_INET6;
 		memcpy(src.a, ip + 8, 16);
 		memcpy(dst.a, ip + 24, 16);
 		l4 = ip[6];
 	} else {
-		return;
+		return NULL;
 	}
 	if (l4 != 6 && l4 != 17)
-		return;
+		return NULL;
 	if (len < hlen + 4)
-		return;
+		return NULL;
 	sport = (uint16_t)((ip[hlen] << 8) | ip[hlen + 1]);
 	dport = (uint16_t)((ip[hlen + 2] << 8) | ip[hlen + 3]);
 
-	f = flow_lookup(&src, &dst, sport, dport, l4, now);
+	f = flow_lookup(t, &src, &dst, sport, dport, l4, now, 1);
 	if (f == NULL)
-		return;
+		return NULL;
 	f->last_seen = now;
 	if (f->done)
-		return;
+		return f;
+	if (f->packets == 0 && l4 == 6 && len >= hlen + 14)
+		f->midstream = (ip[hlen + 13] & 0x02) == 0;
 	proto = ndpi_detection_process_packet(ndpi, f->ndpi, ip, (unsigned short)len, time_ms, NULL);
 	f->packets++;
 	if (known(proto) && f->ndpi->confidence != NDPI_CONFIDENCE_MATCH_BY_IP && confident(f->ndpi)) {
 		f->done = 1;
-		classified(f, proto, now, 0);
+		decided(t, f, proto, now, 0);
 	} else if (f->packets >= MAX_DETECT_PACKETS) {
 		/* a match by address alone, a guess or nothing: decide now */
 		f->done = 1;
 		if (!known(proto))
 			proto = ndpi_detection_giveup(ndpi, f->ndpi);
 		/* neither recognised nor guessed after this many packets: "unknown" */
-		classified(f, proto, now, known(proto) && !confident(f->ndpi));
+		if (known(proto) || !f->midstream)
+			decided(t, f, proto, now, known(proto) && !confident(f->ndpi));
 	}
 	if (f->done && f->ndpi != NULL) {
 		/* detection finished: keep the flow entry, release the nDPI state */
 		ndpi_flow_free(f->ndpi);
 		f->ndpi = NULL;
 	}
+	return f;
 }
+
+/* ------------------------------------------------------------- inline */
+
+static uint32_t
+sum(const uint8_t *p, size_t n, uint32_t s)
+{
+	for (; n > 1; n -= 2, p += 2)
+		s += (uint32_t)(p[0] << 8 | p[1]);
+	return n ? s + (uint32_t)(p[0] << 8) : s;
+}
+
+static void
+store_sum(uint8_t *p, uint32_t s)
+{
+	s = (s >> 16) + (s & 0xffff);
+	s = ~(s + (s >> 16)) & 0xffff;
+	p[0] = (uint8_t)(s >> 8);
+	p[1] = (uint8_t)s;
+}
+
+/*
+ * The answer to a dropped TCP packet: the sender learns at once that the
+ * connection is over and does not wait for a timeout.
+ * :return length of the packet in out, 0 when there is nothing to answer
+ */
+static size_t
+build_reset(const uint8_t *ip, size_t len, uint8_t out[60])
+{
+	int v6 = (ip[0] >> 4) == 6;
+	size_t h = v6 ? 40 : (size_t)(ip[0] & 15) * 4, o = v6 ? 40 : 20;
+	const uint8_t *t = ip + h;
+	uint32_t seq, payload;
+
+	if ((v6 ? ip[6] : ip[9]) != 6 || len < h + 20 || (t[13] & 0x04) != 0)
+		return 0;
+	payload = (uint32_t)(len - h);
+	if (payload < (uint32_t)(t[12] >> 4) * 4)
+		return 0;
+	payload -= (uint32_t)(t[12] >> 4) * 4;
+	/* SYN and FIN count as one byte each */
+	payload += (t[13] & 0x01) + ((t[13] >> 1) & 0x01);
+	memset(out, 0, 60);
+	if (v6) {
+		out[0] = 0x60;
+		out[5] = 20;
+		out[6] = 6;
+		out[7] = 64;
+		memcpy(out + 8, ip + 24, 16);
+		memcpy(out + 24, ip + 8, 16);
+	} else {
+		out[0] = 0x45;
+		out[3] = 40;
+		out[6] = 0x40;
+		out[8] = 64;
+		out[9] = 6;
+		memcpy(out + 12, ip + 16, 4);
+		memcpy(out + 16, ip + 12, 4);
+		store_sum(out + 10, sum(out, 20, 0));
+	}
+	memcpy(out + o, t + 2, 2);
+	memcpy(out + o + 2, t, 2);
+	if (t[13] & 0x10)
+		memcpy(out + o + 4, t + 8, 4);
+	memcpy(&seq, t + 4, 4);
+	seq = htonl(ntohl(seq) + payload);
+	memcpy(out + o + 8, &seq, 4);
+	out[o + 12] = 0x50;
+	out[o + 13] = 0x14;	/* RST, ACK */
+	store_sum(out + o + 16, sum(out + (v6 ? 8 : 12), v6 ? 52 : 28, 6 + 20));
+	return o + 20;
+}
+
+/* :return 1 when the packet may go on */
+static int
+inline_verdict(const uint8_t *ip, size_t len, uint64_t time_ms, int from_inside)
+{
+	struct flow *f = process_ip(&inlined, ip, len, time_ms);
+
+	inline_packets++;
+	if (f == NULL)
+		return 1;
+	if (from_inside)
+		f->claimed = 1;
+	if (!f->drop)
+		return 1;
+	inline_dropped++;
+	return 0;
+}
+
+#ifdef __FreeBSD__
+static int
+open_divert(int port)
+{
+	struct sockaddr_in sin;
+	int fd, size;
+
+	fd = socket(PF_DIVERT, SOCK_RAW, 0);
+	if (fd < 0)
+		return -1;
+	/* room for bursts, as much as the system allows */
+	for (size = 16 * 1024 * 1024; size > 65536; size /= 2)
+		if (setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size)) == 0)
+			break;
+	memset(&sin, 0, sizeof(sin));
+	sin.sin_len = sizeof(sin);
+	sin.sin_family = AF_INET;
+	sin.sin_port = htons((uint16_t)port);
+	if (bind(fd, (struct sockaddr *)&sin, sizeof(sin)) < 0 || fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {
+		close(fd);
+		return -1;
+	}
+	return fd;
+}
+
+static void
+read_divert(int fd)
+{
+	static uint8_t buf[65536];
+	uint64_t ms = now_ms();
+	int i;
+
+	for (i = 0; i < BATCH; i++) {
+		struct sockaddr_in from;
+		socklen_t slen = sizeof(from);
+		ssize_t n = recvfrom(fd, buf, sizeof(buf), 0, (struct sockaddr *)&from, &slen);
+		int incoming;
+
+		if (n <= 0)
+			return;
+		incoming = from.sin_addr.s_addr != INADDR_ANY;
+		if (!inline_verdict(buf, (size_t)n, ms, incoming)) {
+			uint8_t out[60];
+			size_t o = build_reset(buf, (size_t)n, out);
+
+			from.sin_addr.s_addr = INADDR_ANY;
+			if (o > 0)
+				(void)sendto(fd, out, o, 0, (struct sockaddr *)&from, slen);
+			continue;
+		}
+		if (incoming) {
+			/*
+			 * pf comes before ipfw here and has allowed the packet.
+			 * Handed back as incoming it would pass pf again, which
+			 * forgets where ipfw was: the packet would circle for ever.
+			 * So it goes on as outgoing, with one hop less.
+			 */
+			from.sin_addr.s_addr = INADDR_ANY;
+			if ((buf[0] >> 4) == 4) {
+				uint32_t c = (uint32_t)(buf[10] << 8 | buf[11]) + 0x100;
+
+				if (buf[8] <= 1)
+					continue;
+				buf[8]--;
+				c = (c >> 16) + (c & 0xffff);
+				buf[10] = (uint8_t)(c >> 8);
+				buf[11] = (uint8_t)c;
+			} else {
+				if (buf[7] <= 1)
+					continue;
+				buf[7]--;
+			}
+		}
+		if (sendto(fd, buf, (size_t)n, 0, (struct sockaddr *)&from, slen) < 0)
+			inline_failed++;
+	}
+}
+
+#define CALL(...) run((char *const[]){__VA_ARGS__, NULL})
+
+static void
+rules_remove(void)
+{
+	CALL(IPFW, "-q", "delete", "set", IPFW_SET);
+}
+
+static void
+rules_leave(void)
+{
+	int off = 0;
+
+	rules_remove();
+	CALL(IPFW, "-q", "table", IPFW_TABLE, "destroy");
+	/* nobody else uses ipfw: switch it off again */
+	if (CALL("/bin/sh", "/etc/rc.d/ipfw", "enabled") != 0) {
+		sysctlbyname("net.inet.ip.fw.enable", NULL, NULL, &off, sizeof(off));
+		sysctlbyname("net.inet6.ip6.fw.enable", NULL, NULL, &off, sizeof(off));
+	}
+}
+
+static void
+rules_install(void)
+{
+	char number[16], port[16], net[80], addr[INET6_ADDRSTRLEN];
+	int i, on = 1;
+
+	snprintf(number, sizeof(number), "%d", IPFW_DIVERT);
+	snprintf(port, sizeof(port), "%d", inline_port);
+	rules_remove();
+	/* the last word is always "allow", whatever the default of the module is */
+	if (CALL(IPFW, "-q", "list", "65533") != 0)
+		CALL(IPFW, "-q", "add", "65533", "allow", "ip", "from", "any", "to", "any");
+	CALL(IPFW, "-q", "set", "disable", IPFW_SET);
+	CALL(IPFW, "-q", "table", IPFW_TABLE, "destroy");
+	CALL(IPFW, "-q", "table", IPFW_TABLE, "create", "type", "addr");
+	for (i = 0; i < num_excludes; i++) {
+		inet_ntop(excludes[i].family, excludes[i].addr, addr, sizeof(addr));
+		snprintf(net, sizeof(net), "%s/%d", addr, excludes[i].bits);
+		CALL(IPFW, "-q", "table", IPFW_TABLE, "add", net);
+	}
+	CALL(IPFW, "-q", "add", IPFW_OWN, "set", IPFW_SET, "skipto", IPFW_NEXT, "ip", "from", "any", "to",
+	    "table(" IPFW_TABLE ")", "in");
+	CALL(IPFW, "-q", "add", IPFW_OWN, "set", IPFW_SET, "skipto", IPFW_NEXT, "ip", "from",
+	    "table(" IPFW_TABLE ")", "to", "any", "out");
+	/* the kernel answers an expired packet (traceroute), not we */
+	CALL(IPFW, "-q", "add", IPFW_OWN, "set", IPFW_SET, "skipto", IPFW_NEXT, "ip4", "from", "any", "to", "any",
+	    "in", "ipttl", "1");
+	for (i = 0; i < num_interfaces; i++) {
+		CALL(IPFW, "-q", "add", number, "set", IPFW_SET, "divert", port, "{", "tcp", "or", "udp", "}", "from",
+		    "any", "to", "not", "me", "in", "recv", interfaces[i]);
+		CALL(IPFW, "-q", "add", number, "set", IPFW_SET, "divert", port, "{", "tcp", "or", "udp", "}", "from",
+		    "not", "me", "to", "any", "out", "xmit", interfaces[i]);
+	}
+	sysctlbyname("net.inet.ip.fw.enable", NULL, NULL, &on, sizeof(on));
+	sysctlbyname("net.inet6.ip6.fw.enable", NULL, NULL, &on, sizeof(on));
+	/* pf before ipfw for incoming packets, the other way round for outgoing ones */
+	if (access(HOOKS, X_OK) == 0)
+		CALL(HOOKS);
+	CALL(IPFW, "-q", "set", "enable", IPFW_SET);
+}
+
+static int
+rules_present(void)
+{
+	char number[16];
+	int on = 0;
+	size_t len = sizeof(on);
+
+	snprintf(number, sizeof(number), "%d", IPFW_DIVERT);
+	return sysctlbyname("net.inet.ip.fw.enable", &on, &len, NULL, 0) == 0 && on == 1 &&
+	    CALL(IPFW, "-q", "list", number) == 0;
+}
+
+/*
+ * The guard never touches a packet. It starts the worker, lets ipfw divert
+ * only while the worker shows signs of life, and puts the rules back when
+ * OPNsense has loaded its own set.
+ * :return in the worker: descriptor for the signs of life, in the guard: -1
+ */
+static int
+guard(const char *config)
+{
+	int failures = 0;
+
+	/* ipfw blocks everything by default, this must be set before it is loaded */
+	CALL("/bin/kenv", "net.inet.ip.fw.default_to_accept=1");
+	CALL("/sbin/kldload", "-n", "ipfw", "ipdivert");
+	rules_remove();
+	while (running) {
+		int fd[2], sig = SIGTERM, active = 0;
+		time_t alive = time(NULL), since = alive;
+		struct pollfd pfd;
+		pid_t worker;
+
+		if (pipe(fd) != 0)
+			return -1;
+		worker = fork();
+		if (worker == 0) {
+			close(fd[0]);
+			procctl(P_PID, 0, PROC_PDEATHSIG_CTL, &sig);
+			fcntl(fd[1], F_SETFL, O_NONBLOCK);
+			return fd[1];
+		}
+		close(fd[1]);
+		if (worker < 0) {
+			close(fd[0]);
+			return -1;
+		}
+		pfd.fd = fd[0];
+		pfd.events = POLLIN;
+		while (running) {
+			char beat[64];
+			int n = poll(&pfd, 1, 1000);
+
+			if (reload) {
+				reload = 0;
+				if (load_config(config) == 0 && inline_port && active)
+					rules_install();
+				kill(worker, SIGHUP);
+			}
+			if (n > 0) {
+				if (read(fd[0], beat, sizeof(beat)) <= 0)
+					break;
+				alive = time(NULL);
+				if (!active) {
+					rules_install();
+					active = 1;
+					logmsg(LOG_NOTICE, "inline: connections are decided in the data path");
+				}
+			}
+			if (time(NULL) - alive > HANG_SECS + (active ? 0 : 60))
+				break;
+			if (active && !rules_present()) {
+				logmsg(LOG_NOTICE, "inline: ipfw was reloaded, putting the rules back");
+				rules_install();
+			}
+		}
+		/* first let the traffic pass again, then clean up */
+		rules_remove();
+		if (running) {
+			logmsg(LOG_ERR, "inline: worker stopped, traffic passes without it, restarting");
+			kill(worker, SIGKILL);
+			failures = time(NULL) - since > 600 ? 1 : failures + 1;
+		} else {
+			kill(worker, SIGTERM);
+		}
+		waitpid(worker, NULL, 0);
+		close(fd[0]);
+		if (running)
+			sleep((unsigned)(failures > 6 ? 60 : failures));
+	}
+	rules_leave();
+	return -1;
+}
+#endif
 
 static void
 on_packet(u_char *user, const struct pcap_pkthdr *hdr, const u_char *data)
@@ -838,7 +1266,31 @@ on_packet(u_char *user, const struct pcap_pkthdr *hdr, const u_char *data)
 	}
 	if (hdr->caplen <= off)
 		return;
-	process_ip(data + off, hdr->caplen - off, time_ms);
+	if (simulate) {
+		if (!inline_verdict(data + off, hdr->caplen - off, time_ms, 1)) {
+			uint8_t out[60];
+			size_t i, n = build_reset(data + off, hdr->caplen - off, out);
+
+			printf("DROP ");
+			for (i = 0; i < n; i++)
+				printf("%02x", out[i]);
+			printf("\n");
+		}
+		return;
+	}
+	process_ip(&watched, data + off, hdr->caplen - off, time_ms);
+}
+
+static const char *
+inlined_json(void)
+{
+	static char buf[160];
+
+	if (!inline_port)
+		return "null";
+	snprintf(buf, sizeof(buf), "{\"packets\": %lu, \"dropped\": %lu, \"failed\": %lu, \"active_flows\": %lu}",
+	    (unsigned long)inline_packets, (unsigned long)inline_dropped, (unsigned long)inline_failed, inlined.count);
+	return buf;
 }
 
 static void
@@ -856,8 +1308,8 @@ write_stats(time_t now)
 	if (fp == NULL)
 		return;
 	fprintf(fp, "{\"started\": %ld, \"updated\": %ld, \"license\": \"%s\", \"flows\": %lu, \"active_flows\": %lu, "
-	    "\"blocked\": %lu, \"rules\": {", (long)started, (long)now, license_full ? "full" : "lgpl",
-	    (unsigned long)total_flows, num_flows, (unsigned long)total_blocked);
+	    "\"blocked\": %lu, \"inline\": %s, \"rules\": {", (long)started, (long)now, license_full ? "full" : "lgpl",
+	    (unsigned long)total_flows, watched.count, (unsigned long)total_blocked, inlined_json());
 	for (i = 0; i < num_rules; i++) {
 		fprintf(fp, "%s", i ? ", " : "");
 		json_string(fp, rules[i].table);
@@ -887,7 +1339,7 @@ expire_tables(void)
 	for (i = 0; i < num_rules; i++) {
 		char *argv[] = {PFCTL, "-t", rules[i].table, "-T", "expire", secs, NULL};
 
-		run_pfctl(argv);
+		run(argv);
 	}
 }
 
@@ -903,7 +1355,7 @@ on_signal(int sig)
 static void
 usage(void)
 {
-	fprintf(stderr, "usage: bergfried-dpid -c config [-d] | -c config -r file.pcap [-n] | -l [lgpl|full]\n");
+	fprintf(stderr, "usage: bergfried-dpid -c config [-d] | -c config -r file.pcap [-n] [-i] | -l [lgpl|full]\n");
 	exit(2);
 }
 
@@ -914,16 +1366,17 @@ main(int argc, char **argv)
 	char errbuf[PCAP_ERRBUF_SIZE];
 	pcap_t *handles[MAX_INTERFACES];
 	int dlts[MAX_INTERFACES];
-	struct pollfd pfds[MAX_INTERFACES];
-	time_t last_expire = 0, last_stats = 0, last_tables = 0;
-	int ch, i, opened = 0;
+	struct pollfd pfds[MAX_INTERFACES + 1];
+	time_t last_expire = 0, last_stats = 0, last_tables = 0, last_beat = 0;
+	int ch, i, opened = 0, divert = -1, beat = -1;
 
-	while ((ch = getopt(argc, argv, "c:dr:nl")) != -1) {
+	while ((ch = getopt(argc, argv, "c:dr:nil")) != -1) {
 		switch (ch) {
 		case 'c': config = optarg; break;
 		case 'd': foreground = 1; break;
 		case 'r': readfile = optarg; break;
 		case 'n': dry_run = 1; break;
+		case 'i': simulate = 1; break;
 		case 'l':
 			return list_protocols(optind < argc && strcmp(argv[optind], "full") == 0);
 		default: usage();
@@ -932,6 +1385,17 @@ main(int argc, char **argv)
 	if (config == NULL || load_config(config) != 0)
 		usage();
 	openlog("bergfried-dpid", LOG_PID, LOG_DAEMON);
+	signal(SIGTERM, on_signal);
+	signal(SIGINT, on_signal);
+	signal(SIGHUP, on_signal);
+	signal(SIGPIPE, SIG_IGN);
+#ifdef __FreeBSD__
+	if (inline_port && readfile == NULL) {
+		beat = guard(config);
+		if (beat < 0)
+			return 0;
+	}
+#endif
 	ndpi = init_ndpi(license_full);
 	if (ndpi == NULL) {
 		logmsg(LOG_ERR, "unable to initialise nDPI");
@@ -950,16 +1414,12 @@ main(int argc, char **argv)
 		dlt = pcap_datalink(p);
 		pcap_loop(p, -1, on_packet, (u_char *)&dlt);
 		pcap_close(p);
-		expire_flows(time(NULL) + 2 * FLOW_IDLE_SECS + 100000000);
+		expire_flows(simulate ? &inlined : &watched, time(NULL) + 2 * FLOW_IDLE_SECS + 100000000);
 		printf("TOTAL flows=%lu blocked=%lu\n", (unsigned long)total_flows, (unsigned long)total_blocked);
 		ndpi_exit_detection_module(ndpi);
 		return 0;
 	}
 
-	signal(SIGTERM, on_signal);
-	signal(SIGINT, on_signal);
-	signal(SIGHUP, on_signal);
-	signal(SIGPIPE, SIG_IGN);
 	for (i = 0; i < num_interfaces; i++) {
 		pcap_t *p = pcap_create(interfaces[i], errbuf);
 
@@ -985,6 +1445,19 @@ main(int argc, char **argv)
 		opened++;
 		logmsg(LOG_NOTICE, "watching %s", interfaces[i]);
 	}
+	pfds[opened].fd = -1;
+	pfds[opened].events = POLLIN;
+	pfds[opened].revents = 0;
+#ifdef __FreeBSD__
+	if (inline_port) {
+		divert = open_divert(inline_port);
+		if (divert < 0) {
+			logmsg(LOG_ERR, "inline: %s", strerror(errno));
+			return 1;
+		}
+		pfds[opened].fd = divert;
+	}
+#endif
 	if (opened == 0) {
 		logmsg(LOG_ERR, "no interface could be opened");
 		return 1;
@@ -995,12 +1468,23 @@ main(int argc, char **argv)
 	while (running) {
 		time_t now;
 
-		if (poll(pfds, (nfds_t)opened, 1000) > 0) {
+		if (poll(pfds, (nfds_t)opened + 1, pending_head != pending_tail ? 100 : 1000) > 0) {
+#ifdef __FreeBSD__
+			if (pfds[opened].revents & POLLIN)
+				read_divert(divert);
+#endif
 			for (i = 0; i < opened; i++)
 				if (pfds[i].revents & POLLIN)
 					pcap_dispatch(handles[i], 512, on_packet, (u_char *)&dlts[i]);
 		}
 		now = time(NULL);
+		if (inline_port)
+			settle(now_ms());
+		if (beat >= 0 && now != last_beat) {
+			/* the guard diverts packets to us only while it hears this */
+			(void)!write(beat, ".", 1);
+			last_beat = now;
+		}
 		if (reload) {
 			reload = 0;
 			memset(recent, 0, sizeof(recent));
@@ -1008,7 +1492,8 @@ main(int argc, char **argv)
 				logmsg(LOG_NOTICE, "configuration reloaded, %d rules", num_rules);
 		}
 		if (now - last_expire >= 10) {
-			expire_flows(now);
+			expire_flows(&watched, now);
+			expire_flows(&inlined, now);
 			last_expire = now;
 		}
 		if (now - last_stats >= 30) {
@@ -1020,6 +1505,12 @@ main(int argc, char **argv)
 			last_tables = now;
 		}
 	}
+	(void)divert;
+#ifdef __FreeBSD__
+	/* normally the guard does this, unless it is gone */
+	if (beat >= 0)
+		rules_remove();
+#endif
 	write_stats(time(NULL));
 	for (i = 0; i < opened; i++)
 		pcap_close(handles[i]);

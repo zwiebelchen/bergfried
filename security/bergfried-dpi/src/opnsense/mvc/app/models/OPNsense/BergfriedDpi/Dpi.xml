@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedDpi</mount>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <description>Bergfried deep packet inspection (nDPI)</description>
     <items>
         <enabled type="BooleanField">
@@ -15,6 +15,10 @@
                 <full>Full, including TLS, QUIC, DNS and DHCP (non-commercial use only)</full>
             </OptionValues>
         </license>
+        <in_path type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </in_path>
         <block_minutes type="IntegerField">
             <Default>60</Default>
             <Required>Y</Required>

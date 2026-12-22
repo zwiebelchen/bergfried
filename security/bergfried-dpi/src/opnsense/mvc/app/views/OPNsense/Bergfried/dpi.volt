@@ -50,7 +50,9 @@
                     $("#dpi_summary").text(
                         "{{ lang._('Since') }} " + new Date(data.started * 1000).toLocaleString() + ": " +
                         data.flows + " {{ lang._('connections recognised') }}, " + data.blocked + " {{ lang._('blocked') }}, " +
-                        data.active_flows + " {{ lang._('active') }} ({{ lang._('mode') }} " + esc(data.license) + ")"
+                        data.active_flows + " {{ lang._('active') }} ({{ lang._('mode') }} " + data.license + ")" +
+                        (data.inline ? ". {{ lang._('In the data path') }}: " + data.inline.packets + " {{ lang._('packets') }}, " +
+                            data.inline.dropped + " {{ lang._('dropped') }}" : '')
                     );
                 }
                 const protocols = {};
@@ -148,6 +150,6 @@
         </div>
     </div>
     <p class="text-muted">
-        {{ lang._('Statistics only cover the interfaces of policies with protocol selectors. nDPI recognises a protocol after a few packets: the first packets of a connection pass, then the remote address is blocked and the connection is cut.') }}
+        {{ lang._('Statistics only cover the interfaces of policies with protocol selectors. nDPI recognises a protocol after a few packets: the first packets of a connection pass, then the connection is cut. When nDPI only sees a copy, the remote address is blocked as well.') }}
     </p>
 </div>

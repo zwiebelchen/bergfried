@@ -6,7 +6,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [divert, inline]
+        options: [divert, inline, dpi]
 
 permissions:
   contents: read
@@ -20,11 +20,17 @@ jobs:
         with:
           release: '15.1'
           usesh: true
-          prepare: pkg install -y python3 suricata iperf3
+          prepare: pkg install -y python3 suricata iperf3 git autoconf automake libtool pkgconf gmake
           run: |
             uname -a
             if [ "${{ inputs.what }}" = divert ]; then
               timeout 900 sh tools/prototype-divert.sh
+            elif [ "${{ inputs.what }}" = dpi ]; then
+              git config --global --add safe.directory '*'
+              NDPI_PREFIX=$(sh tools/build-ndpi.sh "$PWD/work" | tail -1)
+              make -C security/bergfried-dpi/contrib NDPI_PREFIX="$NDPI_PREFIX" && mkdir -p /usr/local/sbin &&
+                cp security/bergfried-dpi/contrib/bergfried-dpid /usr/local/sbin/ &&
+                timeout 600 sh tools/test-inline-freebsd.sh
             else
               timeout 600 python3 tools/prototype-inline.py
             fi

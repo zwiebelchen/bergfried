@@ -12,9 +12,15 @@
         <help>nDPI is free software (LGPL-3.0), except the dissectors for TLS, QUIC, DNS and DHCP, which its authors only allow for non-commercial use. The LGPL mode leaves them out: Bergfried covers these protocols with the DNS layer and the TLS/QUIC layer (Suricata). Choose the full mode only at home or in non-profit organisations.</help>
     </field>
     <field>
+        <id>dpi.in_path</id>
+        <label>Decide in the data path</label>
+        <type>checkbox</type>
+        <help>Off: nDPI looks at a copy, a hit blocks the remote address for a while, including everything else on that address. On: every TCP and UDP packet of the policy interfaces passes nDPI and only the recognised connection is cut, at once and without blocking the address. Costs processor time, a small firewall handles about 1 to 2.5 Gbit/s. If the daemon fails, traffic passes without it.</help>
+    </field>
+    <field>
         <id>dpi.block_minutes</id>
         <label>Block remote address for (minutes)</label>
         <type>text</type>
-        <help>After a protocol was recognised, its remote address is blocked for the local network of the policy for this time.</help>
+        <help>After a protocol was recognised, its remote address is blocked for the local network of the policy for this time. Only used for what nDPI sees as a copy.</help>
     </field>
 </form>

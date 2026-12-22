@@ -169,6 +169,13 @@ def test_dpi_unused_creates_nothing(dpi):
     assert not (dpi / 'state' / 'dpi_rules.json').exists()
 
 
+def test_in_path(dpi):
+    compile_xml(dpi, POLICY)
+    assert 'inline' not in (dpi / 'dpid.conf').read_text()
+    compile_xml(dpi, POLICY.replace('<license>', '<in_path>1</in_path><license>'))
+    assert 'inline 8021\n' in (dpi / 'dpid.conf').read_text()
+
+
 def test_full_mode(dpi):
     xml = POLICY.replace('<license>lgpl</license>', '<license>full</license>')
     status = compile_xml(dpi, xml)
@@ -188,10 +195,10 @@ def test_daemon_protocol_list_matches_catalog():
         assert not missing, 'catalog out of date, run tools/gen_dpi_catalog.py: %s' % sorted(missing)[:10]
 
 
-def run_pcap(tmp_path, pcap, lines):
+def run_pcap(tmp_path, pcap, lines, *options):
     conf = tmp_path / 'test.conf'
     conf.write_text('\n'.join(lines) + '\n')
-    out = subprocess.run([DAEMON, '-c', str(conf), '-r', os.path.join(PCAPS, pcap), '-n'],
+    out = subprocess.run([DAEMON, '-c', str(conf), '-r', os.path.join(PCAPS, pcap), '-n', *options],
                          capture_output=True, text=True, check=True, timeout=120).stdout
     return out.splitlines()
 
@@ -247,19 +254,71 @@ def test_daemon_unknown(tmp_path):
     rule = 'rule bergfried_dpi_0123456789abcdef any unknown'
     # recognised traffic is never "unknown"
     assert not [x for x in run_pcap(tmp_path, 'wireguard.pcap', ['license lgpl', rule]) if 'pfctl' in x]
-    # TCP packets with random content on an unusual port
+    # a connection with random content on an unusual port
+    pcap = random_pcap(tmp_path, True)
+    lines = run_pcap(tmp_path, pcap, ['license lgpl', rule, 'exclude 192.168.0.0/16'])
+    assert [x for x in lines if ' -T add 203.0.113.9' in x], lines
+    # the same without its beginning (daemon started later): nothing can be said about it
+    lines = run_pcap(tmp_path, random_pcap(tmp_path, False), ['license lgpl', rule, 'exclude 192.168.0.0/16'])
+    assert not [x for x in lines if 'pfctl' in x], lines
+
+
+def random_pcap(tmp_path, syn):
     import random
     import struct
     rnd = random.Random(1)
     data = struct.pack('<IHHiIII', 0xa1b2c3d4, 2, 4, 0, 0, 65535, 101)
-    for i in range(40):
-        out = i % 2 == 0
+    for i in range(-1 if syn else 0, 40):
+        out = i % 2 == 0 or i < 0
         src, dst = (bytes([192, 168, 1, 5]), bytes([203, 0, 113, 9]))[::1 if out else -1]
         ports = (40000, 47811) if out else (47811, 40000)
-        payload = bytes(rnd.randrange(1, 255) for _ in range(300))
-        tcp = struct.pack('>HHIIBBHHH', *ports, 1000 + 300 * (i // 2), 5000, 0x50, 0x18, 1000, 0, 0) + payload
-        ip = struct.pack('>BBHHHBBH4s4s', 0x45, 0, 20 + len(tcp), i, 0, 64, 6, 0, src, dst) + tcp
+        payload = bytes(rnd.randrange(1, 255) for _ in range(300)) if i >= 0 else b''
+        tcp = struct.pack('>HHIIBBHHH', *ports, 1000 + 300 * (i // 2) if i >= 0 else 999, 5000, 0x50,
+                          0x18 if i >= 0 else 0x02, 1000, 0, 0) + payload
+        ip = struct.pack('>BBHHHBBH4s4s', 0x45, 0, 20 + len(tcp), i + 1, 0, 64, 6, 0, src, dst) + tcp
         data += struct.pack('<IIII', 1700000000 + i, 0, len(ip), len(ip)) + ip
-    (tmp_path / 'random.pcap').write_bytes(data)
-    lines = run_pcap(tmp_path, str(tmp_path / 'random.pcap'), ['license lgpl', rule, 'exclude 192.168.0.0/16'])
-    assert [x for x in lines if ' -T add 203.0.113.9' in x], lines
+    name = tmp_path / ('random%d.pcap' % syn)
+    name.write_bytes(data)
+    return str(name)
+
+
+def checksum(data):
+    total = sum(int.from_bytes(data[i:i + 2].ljust(2, b'\0'), 'big') for i in range(0, len(data), 2))
+    while total >> 16:
+        total = (total & 0xffff) + (total >> 16)
+    return total
+
+
+@pytest.mark.skipif(not HAVE_DAEMON or not os.path.isdir(PCAPS), reason='bergfried-dpid or nDPI test captures missing')
+def test_daemon_inline(tmp_path):
+    base = ['license lgpl', 'exclude 192.168.0.0/16', 'exclude 10.0.0.0/8', 'inline 8021']
+    rule = 'rule bergfried_dpi_0123456789abcdef any '
+    # the connection is dropped, no address is blocked
+    out = run_pcap(tmp_path, 'wireguard.pcap', base + [rule + 'wireguard'], '-i')
+    assert not any('pfctl' in x for x in out)
+    assert len([x for x in out if x.startswith('DROP')]) > 1
+    # UDP has no reset
+    assert all(x.strip() == 'DROP' for x in out if x.startswith('DROP'))
+    # reported and steered traffic passes
+    for kind in ('watch', 'pass', 'steer'):
+        out = run_pcap(tmp_path, 'wireguard.pcap', base + [rule.replace('rule', kind, 1) + 'wireguard'], '-i')
+        assert not [x for x in out if x.startswith('DROP')], kind
+    # what is recognised as something else passes
+    assert not [x for x in run_pcap(tmp_path, 'wireguard.pcap', base + [rule + 'bittorrent'], '-i') if 'DROP' in x]
+
+
+@pytest.mark.skipif(not HAVE_DAEMON or not os.path.isdir(PCAPS), reason='bergfried-dpid or nDPI test captures missing')
+def test_daemon_inline_reset(tmp_path):
+    lines = ['license lgpl', 'exclude 192.168.0.0/16', 'inline 8021', 'rule bergfried_dpi_0123456789abcdef any unknown']
+    out = [x.split()[1] for x in run_pcap(tmp_path, random_pcap(tmp_path, True), lines, '-i') if x.startswith('DROP')]
+    # 41 packets, decided at the 32nd
+    assert len(out) == 10
+    for item in map(bytes.fromhex, out):
+        assert len(item) == 40 and item[33] == 0x14
+        assert checksum(item[:20]) == 0xffff
+        assert checksum(item[12:20] + bytes([0, 6, 0, 20]) + item[20:]) == 0xffff
+    # the 32nd packet comes from the client (number 30 with 300 bytes): the answer goes to it
+    first = bytes.fromhex(out[0])
+    assert first[12:16] == bytes([203, 0, 113, 9]) and first[16:20] == bytes([192, 168, 1, 5])
+    assert int.from_bytes(first[24:28], 'big') == 5000
+    assert int.from_bytes(first[28:32], 'big') == 1000 + 300 * 15 + 300
