@@ -309,6 +309,8 @@ func binary(contentType []string) bool {
 	switch kind {
 	case "application/octet-stream", "application/offset+octet-stream", "application/pdf", "application/zip", "application/gzip", "application/x-gzip",
 		"application/x-tar", "application/x-7z-compressed", "application/java-archive",
+		// line breaks are part of the format
+		"text/calendar", "text/vcard",
 		"application/x-git-upload-pack-request", "application/x-git-receive-pack-request":
 		return true
 	}

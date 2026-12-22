@@ -58,6 +58,9 @@ func newEngine(s *Site) (Engine, error) {
 	d.WriteString("'\"\n")
 	// WebDAV and registries store files of any type this way
 	d.WriteString("SecRule REQUEST_METHOD \"@streq PUT\" \"id:99999,phase:1,pass,t:none,nolog,ctl:ruleRemoveById=920420\"\n")
+	// the protocol of Git, a repository in the folder of a web site (/.git/config) stays forbidden
+	d.WriteString("SecRule REQUEST_FILENAME \"@rx ^/.*[^/]\\.git/(?:info/(?:refs|lfs/[a-z/]+)|git-(?:upload|receive)-pack)$\" " +
+		"\"id:99998,phase:1,pass,t:none,nolog,ctl:ruleRemoveById=930130\"\n")
 	for i, x := range s.exceptions {
 		if x.Path != "" {
 			fmt.Fprintf(&d, "SecRule REQUEST_FILENAME \"@beginsWith %s\" \"id:%d,phase:1,pass,t:none,nolog,ctl:ruleRemoveById=%d\"\n", x.Path, 100000+i, x.Rule)

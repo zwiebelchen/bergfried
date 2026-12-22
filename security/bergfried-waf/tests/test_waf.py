@@ -283,6 +283,8 @@ def test_ordinary_requests(start):
         if status != 200:
             wrong.append((name, status, [x['rules'] for x in waf_.events()[-1:]]))
     assert not wrong, json.dumps(wrong, default=str)
+    for path in ('/.git/config', '/shop/.git/info/refs', '/group/project.git/config', '/.env'):
+        assert waf_.ask(path)[0] == 403, path
     # a file does not open the door for everything: address, other types and unclear ones are still checked
     form = b"a=1' UNION SELECT password FROM users-- "
     for path, headers in ((ATTACK, {'Content-Type': 'image/png'}), ('/', {}), ('/', {'Content-Type': 'image/svg+xml'}), ('/', {'Content-Type': 'text/plain'})):
