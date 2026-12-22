@@ -41,6 +41,8 @@ pub struct Config {
     /// rules of the security policies, a file of its own: it changes with every logon
     pub url_rules: String,
     pub url_events: String,
+    /// intrusion prevention for decrypted traffic
+    pub mirror: crate::mirror::Settings,
 }
 
 /// A "replace=" rule: change text in a response. The engine does not know

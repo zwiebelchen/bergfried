@@ -69,6 +69,8 @@ SETS_DIR = '/usr/local/etc/suricata/bergfried'
 # conf.d of the intrusion detection: OPNsense includes every file there
 SOCKET_CONF = '/usr/local/etc/suricata/conf.d/bergfried.yaml'
 SOCKET = '/var/run/bergfried-suricata.socket'
+# the Suricata for decrypted traffic (os-bergfried-htmlfilter) uses the same sets
+INSPECTION_SOCKET = '/var/run/bergfried-inspection.socket'
 CONFIGCTL = '/usr/local/sbin/configctl'
 OPNSENSE_SOURCE = '/usr/local/opnsense/scripts/suricata/metadata/rules/et-open.xml'
 URL = 'https://rules.emergingthreats.net/open/suricata-8.0/emerging.rules.tar.gz'
@@ -679,6 +681,8 @@ def compile_ips(policy, resolver, state_dir, update=False, rules_file=None, memb
         with open(state_file, 'w') as handle:
             json.dump(state, handle)
     remove_sets(sets, sets_dir)
+    if changes and os.path.exists(INSPECTION_SOCKET) and not push(changes, INSPECTION_SOCKET) and os.path.exists(CONFIGCTL):
+        subprocess.run([CONFIGCTL, '-d', 'bergfried_htmlfilter', 'inspect'], capture_output=True)
     if changes and not changed and not push(changes):
         # no socket (yet): a reload reads the files again
         changed = True

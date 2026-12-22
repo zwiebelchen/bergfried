@@ -33,6 +33,7 @@
       dpi     protocols blocked by nDPI      /var/db/bergfried/dpi_events.jsonl
       av      malware found in downloads     /var/log/cicap/latest.log (c-icap)
       url     URL rules in decrypted pages   bergfried-icapd (os-bergfried-htmlfilter)
+      ips     alerts in decrypted traffic    bergfried-icapd (os-bergfried-htmlfilter)
       quarantine                             lib/quarantine.py
 
     "bergfried.py collect" runs every minute: it reads what is new since the
@@ -54,6 +55,7 @@ FILTER_LOG = '/var/log/filter/latest.log'
 EVE_LOG = '/var/log/suricata/eve.json'
 CICAP_LOG = '/var/log/cicap/latest.log'
 URL_EVENTS = '/var/db/bergfried-htmlfilter/stats/url_events.jsonl'
+IPS_EVENTS = '/var/db/bergfried-htmlfilter/stats/ips_events.jsonl'
 SESSIONS_FILE = '/var/db/bergfried/identity/sessions.json'
 SNI_SID_BASE = 3000000000
 MAX_LINES = 200000          # per source and run, the rest follows next minute
@@ -232,7 +234,8 @@ def _syslog_time(line, now):
 
 class Collector:
     def __init__(self, state_dir, policy, label_map, users=None, filter_log=FILTER_LOG, eve_log=EVE_LOG,
-                 cicap_log=CICAP_LOG, dpi_events=None, url_events=URL_EVENTS, now=None):
+                 cicap_log=CICAP_LOG, dpi_events=None, url_events=URL_EVENTS, now=None,
+                 ips_events=IPS_EVENTS):
         self.state_dir = state_dir
         self.policy = policy
         self.label_map = label_map
@@ -241,6 +244,7 @@ class Collector:
         self.eve_log = eve_log
         self.cicap_log = cicap_log
         self.url_events = url_events
+        self.ips_events = ips_events
         self.dpi_events = dpi_events or os.path.join(state_dir, 'dpi_events.jsonl')
         self.now = now or time.time()
         self.state_file = os.path.join(state_dir, 'collect_state.json')
@@ -362,6 +366,22 @@ class Collector:
                                      src=item.get('src'), dst=item.get('host'), detail=item.get('rule')))
         return result
 
+    def decrypted(self):
+        """ intrusion prevention in decrypted traffic, the same copies of the rules """
+        result = []
+        for line in self.tail.lines(self.ips_events, 'decrypted'):
+            try:
+                item = json.loads(line)
+                sid = int(item.get('sid') or 0)
+            except ValueError:
+                continue
+            copy = original_sid(sid)
+            result.append(self.event(time=item.get('time') or self.now, layer='ips', action='block' if item.get('blocked') else 'alert',
+                                     policy=self.ips_policy(sid) if copy else None, src=item.get('src'), dst=item.get('host'),
+                                     dport=443, proto='tcp', severity=item.get('severity'),
+                                     detail='%s (%d), decrypted' % (item.get('signature') or '', copy or sid)))
+        return result
+
     def av(self):
         result = []
         for line in self.tail.lines(self.cicap_log, 'cicap'):
@@ -405,7 +425,7 @@ class Collector:
     def collect(self, include_pass=False):
         events = []
         for name, source in (('pf', lambda: self.pf(include_pass)), ('dns', self.dns), ('eve', self.eve),
-                             ('dpi', self.dpi), ('url', self.url), ('av', self.av)):
+                             ('dpi', self.dpi), ('url', self.url), ('decrypted', self.decrypted), ('av', self.av)):
             try:
                 events.extend(source())
             except Exception as exc:

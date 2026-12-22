@@ -16,6 +16,7 @@ erprobt ist davon nur, was die README nennt.
 | IPS pro Policy | Profile Clients, Servers, DMZ, Virtual patching |
 | IPS für Benutzer und Gruppen | Anmeldungen ohne Neuladen der Regeln |
 | SafeSearch, URL-Regeln | pro Security policy |
+| IPS im entschlüsselten Verkehr | zweite Suricata sieht den Klartext von Squid, bricht Übertragungen ab |
 | YARA | YARA Forge und eigene Regeln über ClamAV |
 | MISP | Adressen, Domains, Datei-Hashes; Sightings |
 | HTML-Filter | Werbung, Cookie-Hinweise, YouTube (experimentell) |
@@ -23,10 +24,16 @@ erprobt ist davon nur, was die README nennt.
 ## Als Nächstes
 
 1. **Praxistest** aller neuen Funktionen, zuerst Security policies und IPS.
-2. **Berichte per Mail** aus dem Ereignis-Log, täglich oder wöchentlich.
-3. **Verhaltensanalyse**: regelmäßige Verbindungen (Beaconing) und DNS-Tunnel aus den
+2. **Application Control im Datenpfad**. Namen sperren DNS und Suricata (IPS-Modus) schon
+   heute vor der Verbindung; Protokolle erkennt nDPI nur an einer Kopie. Weg:
+   `bergfried-dpid` bekommt die ersten Pakete über `divert-to` von pf und hält sie bis zur
+   Entscheidung. Vorher zu klären: Was passiert, wenn der Daemon ausfällt (Verkehr muss
+   weiterlaufen), und was kostet es an Durchsatz? Zuerst ein Prototyp in der FreeBSD-VM.
+3. **Berichte per Mail** aus dem Ereignis-Log, täglich oder wöchentlich.
+4. **Verhaltensanalyse**: regelmäßige Verbindungen (Beaconing) und DNS-Tunnel aus den
    vorhandenen Logs erkennen.
-4. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse.
+5. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse, danach `device:` als
+   Selektor in Policies (Grundlage für NAC).
 
 ## Danach
 
@@ -34,9 +41,11 @@ erprobt ist davon nur, was die README nennt.
 |---|---|---|
 | Sandbox | CAPEv2 auf eigenem Server; ICAP-Dienst reicht unbekannte Dateien weiter. Die Datei wird nicht aufgehalten, der Client kommt nach dem Befund in Quarantäne | groß |
 | Tiefere Verkehrsanalyse | Zeek optional auf einem Spiegelport | mittel |
-| IPS in entschlüsseltem Verkehr | Squid kann den Klartext nicht an Suricata geben. Ersatz: Muster in `bergfried-icapd` | mittel |
+| IPS im entschlüsselten Verkehr, Teil 2 | Anfragen kurz anhalten, bis Suricata geurteilt hat (statt danach abzubrechen) | mittel |
 | Identity | mehrere Domänen, RADIUS-Accounting (deckt 802.1X ab), Entra ID über OIDC am Captive Portal, Terminalserver-Agent | je mittel |
+| DLP | Muster (IBAN, Kreditkarten mit Prüfziffer, Schlüsselwörter, Fingerabdrücke eigener Dokumente) in Uploads, die `bergfried-icapd` schon sieht. Text aus Office und PDF braucht einen eigenen, abgeschotteten Prozess | mittel |
 | Zentrale Verwaltung | Policies und Objekte per API auf mehrere Firewalls verteilen, Stände in Git (Rollback, Audit); für große Umgebungen zusätzlich OPNsense-API und Ansible | groß |
+| ZTNA / NAC | NAC: 802.1X mit FreeRADIUS (os-freeradius), Zuordnung der Adressen über RADIUS-Accounting. ZTNA: Veröffentlichung interner Dienste hinter Anmeldung (OIDC) am Reverse Proxy, Gerätezustand über Zertifikat | groß |
 
 ## Vorhanden, nur anders benannt
 

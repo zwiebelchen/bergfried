@@ -7,6 +7,9 @@
 //!   icap://127.0.0.1:1345/response  links that style sheet in pages, removes
 //!                                   advertisements from YouTube answers
 //!
+//!   icap://127.0.0.1:1345/ips-request   shows both to Suricata (mirror.rs)
+//!   icap://127.0.0.1:1345/ips-response
+//!
 //! URL rules of the security policies answer with a page that says so.
 //!
 //! No script is ever added to a page. Logged are blocked requests: the server
@@ -15,10 +18,12 @@
 mod codec;
 mod html;
 mod icap;
+mod mirror;
 mod rules;
 mod urls;
 
 use icap::{Head, Message};
+use mirror::Mirror;
 use rules::{is_youtube, Config, Rules};
 use urls::{Journal, UrlRules};
 use std::collections::HashMap;
@@ -32,10 +37,12 @@ const MAX_CONNECTIONS: usize = 1000;
 /// answers changed as a whole (YouTube) are held in memory up to this size
 const MAX_WHOLE: usize = 16 * 1024 * 1024;
 const MAX_NAMES: usize = 5000;
+const EMPTY_ANSWER: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
 
 struct Service {
     rules: RwLock<Arc<Rules>>,
     urls: RwLock<Arc<UrlRules>>,
+    mirror: RwLock<Arc<Mirror>>,
     journal: Journal,
     denied: AtomicU64,
     connections: AtomicUsize,
@@ -127,14 +134,17 @@ impl Service {
         let mut writer = BufWriter::with_capacity(32 * 1024, stream);
         while let Some(mut message) = icap::read_message(&mut reader)? {
             let rules = self.current();
+            let inspect = message.icap.start.contains("/ips-");
             match message.method.as_str() {
                 "OPTIONS" => {
-                    let method = if message.icap.start.contains("/request") { "REQMOD" } else { "RESPMOD" };
+                    let method = if message.icap.start.contains("request ") { "REQMOD" } else { "RESPMOD" };
                     write!(writer, "ICAP/1.0 200 OK\r\nMethods: {method}\r\nService: Bergfried HTML filter\r\n\
                         ISTag: \"{}\"\r\nMax-Connections: {MAX_CONNECTIONS}\r\nOptions-TTL: 300\r\nAllow: 204\r\n\
                         Preview: 0\r\nTransfer-Preview: *\r\nEncapsulated: null-body=0\r\n\r\n", rules.version)?;
                     writer.flush()?;
                 }
+                "REQMOD" if inspect => self.inspect_request(&rules, &mut message, &mut reader, &mut writer)?,
+                "RESPMOD" if inspect => self.inspect_response(&rules, &mut message, &mut reader, &mut writer)?,
                 "REQMOD" => self.request(&rules, &mut message, &mut reader, &mut writer)?,
                 "RESPMOD" => self.response(&rules, &mut message, &mut reader, &mut writer)?,
                 _ => {
@@ -363,11 +373,120 @@ impl Service {
         icap::write_end(writer)
     }
 
+    fn inspect_request(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write) -> io::Result<()> {
+        let mirror = self.mirror.read().unwrap().clone();
+        let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
+        let request = message.request.clone();
+        let host = request.as_ref().and_then(request_line).and_then(|(_, x)| split_url(x)).map(|x| x.1);
+        let (Some(client), Some(request), Some(host), true) = (client, request, host, mirror.active()) else {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        };
+        if let Some(rule) = mirror.banned(client, &host) {
+            return self.attack(rules, message, reader, writer, &request, &host, &rule);
+        }
+        let mut connection = mirror.connect(client, &host);
+        let (head, chunked) = mirror::request_head(&request, message.body.present);
+        connection.client(&head);
+        if !message.body.present {
+            // answered at once, so that rules for requests do not wait for the server
+            connection.server(EMPTY_ANSWER);
+            return icap::unchanged(message, reader, writer, &rules.version);
+        }
+        if self.tee(message, reader, writer, &rules.version, "req", &request, &mut connection, chunked)? {
+            return Ok(());
+        }
+        self.attack(rules, message, reader, writer, &request, &host, &mirror.banned(client, &host).unwrap_or_default())
+    }
+
+    fn inspect_response(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write) -> io::Result<()> {
+        let mirror = self.mirror.read().unwrap().clone();
+        let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
+        let request = message.request.clone();
+        let host = request.as_ref().and_then(request_line).and_then(|(_, x)| split_url(x)).map(|x| x.1);
+        let (Some(client), Some(request), Some(response), Some(host), true) =
+            (client, request, message.response.clone(), host, mirror.active()) else {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        };
+        // found out while the server was working on its answer
+        if let Some(rule) = mirror.banned(client, &host) {
+            return self.attack(rules, message, reader, writer, &request, &host, &rule);
+        }
+        let mut connection = mirror.connect(client, &host);
+        connection.client(&mirror::request_head(&request, false).0);
+        connection.server(&mirror::response_head(&response));
+        if !message.body.present {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        }
+        if self.tee(message, reader, writer, &rules.version, "res", &response, &mut connection, false)? {
+            return Ok(());
+        }
+        self.attack(rules, message, reader, writer, &request, &host, &mirror.banned(client, &host).unwrap_or_default())
+    }
+
+    /// Pass the message on and show it to Suricata; an alert of a blocking rule cuts it off.
+    /// false: stopped before anything was sent, the caller has to answer.
+    #[allow(clippy::too_many_arguments)]
+    fn tee(&self, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write, istag: &str, kind: &str, head: &Head,
+           connection: &mut mirror::Connection, chunked: bool) -> io::Result<bool> {
+        let mut seen = 0;
+        let mut started = false;
+        while let Some(data) = message.body.read(reader, writer)? {
+            let part = &data[..data.len().min(mirror::MAX_BODY - seen)];
+            seen += part.len();
+            if !part.is_empty() {
+                if kind == "res" {
+                    connection.server(part);
+                } else if chunked {
+                    connection.client(&[format!("{:x}\r\n", part.len()).as_bytes(), part, b"\r\n"].concat());
+                } else {
+                    connection.client(part);
+                }
+            }
+            if connection.stopped() {
+                if !started {
+                    return Ok(false);
+                }
+                // the transfer stays incomplete, Squid closes the connection of the client
+                return Err(io::Error::other("stopped by a rule"));
+            }
+            if !std::mem::replace(&mut started, true) {
+                icap::write_head(writer, istag, kind, head, true)?;
+            }
+            icap::write_chunk(writer, &data)?;
+            writer.flush()?;
+        }
+        if kind == "req" {
+            if chunked {
+                connection.client(b"0\r\n\r\n");
+            }
+            connection.server(EMPTY_ANSWER);
+        }
+        connection.close();
+        if !started {
+            icap::write_head(writer, istag, kind, head, true)?;
+        }
+        icap::write_end(writer)?;
+        Ok(true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn attack(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write,
+              request: &Head, host: &str, rule: &str) -> io::Result<()> {
+        let page = if is_navigation(request) {
+            urls::attack_page(host, rule, request.get("Accept-Language").unwrap_or(""))
+        } else {
+            String::new()
+        };
+        let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Bergfried", "blocked")];
+        self.answer(rules, message, reader, writer, "403 Forbidden", &fields, page.as_bytes())
+    }
+
     fn write_stats(&self, started: u64) {
         let rules = self.current();
         if rules.config.stats.is_empty() {
             return;
         }
+        let mirror = self.mirror.read().unwrap().clone();
         let mut names: Vec<(String, u64)> = self.names.lock().unwrap().iter().map(|(k, v)| (k.clone(), *v)).collect();
         names.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         names.truncate(20);
@@ -375,6 +494,8 @@ impl Service {
             "started": started, "updated": now(), "hide_rules": rules.hides, "block_rules": rules.blocks,
             "pages": self.pages.load(Relaxed), "blocked": self.blocked.load(Relaxed),
             "youtube": self.videos.load(Relaxed), "url_rules": self.urls.read().unwrap().count(),
+            "inspection": {"active": mirror.active(), "attached": mirror.attached(), "packets": mirror.sent.load(Relaxed),
+                "lost": mirror.lost.load(Relaxed), "alerts": mirror.alerts.load(Relaxed), "blocked": mirror.blocked.load(Relaxed)},
             "url_blocked": self.denied.load(Relaxed), "top_blocked": names,
         });
         let tmp = format!("{}.tmp", rules.config.stats);
@@ -439,6 +560,7 @@ fn main() {
     let listen = config.listen.clone();
     let mut last_urls = file_stamp(&config.url_rules);
     let urls = UrlRules::load(&config.url_rules);
+    let inspect = config.mirror.clone();
     let rules = Rules::load(config);
     println!("{} hide rules, {} block rules, {} URL rules", rules.hides, rules.blocks, urls.count());
     if test {
@@ -451,6 +573,7 @@ fn main() {
     let service = Arc::new(Service {
         rules: RwLock::new(Arc::new(rules)),
         urls: RwLock::new(Arc::new(urls)),
+        mirror: RwLock::new(Mirror::new(inspect)),
         journal: Journal::default(),
         denied: AtomicU64::new(0),
         connections: AtomicUsize::new(0),
@@ -476,6 +599,12 @@ fn main() {
                     let current = stamp(&filename, &config);
                     if current != last {
                         last = current;
+                        if *service.mirror.read().unwrap().settings() != config.mirror {
+                            // the old one has to let go of the device and the socket first
+                            *service.mirror.write().unwrap() = Mirror::new(mirror::Settings::default());
+                            std::thread::sleep(Duration::from_secs(6));
+                            *service.mirror.write().unwrap() = Mirror::new(config.mirror.clone());
+                        }
                         let rules = Rules::load(config);
                         println!("reloaded: {} hide rules, {} block rules", rules.hides, rules.blocks);
                         *service.rules.write().unwrap() = Arc::new(rules);

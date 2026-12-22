@@ -6,6 +6,7 @@ proxy:
 - blocks advertisement requests by address, not only by server name
 - YouTube advertisements in browsers (experimental)
 - URL rules of the security policies, for networks, users and groups
+- intrusion prevention in decrypted traffic with a second, unmodified Suricata
 
 Pages only get a link to a style sheet, scripts are never added. Uses the
 filter engine of the Brave browser (adblock-rust, MPL-2.0), unmodified.

@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.26 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.27 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,14 +208,14 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Einrichtungsassistent & 0.26\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Einrichtungsassistent & 0.27\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.0\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.5\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.7\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln & 0.3\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.4\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.2\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
 os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.4\\
@@ -597,6 +597,27 @@ unter \menu{Intrusion Detection}, sonst kommt jeder Alarm doppelt. In
 verschlüsselten Verbindungen sieht Suricata nur Namen, Zertifikat und Adressen,
 nicht den Inhalt.
 \end{hinweis}
+
+\subsection*{Im entschlüsselten Verkehr}
+Für Geräte, deren Verbindungen die TLS-Inspection entschlüsselt, prüft eine zweite
+Suricata auch den Inhalt, mit denselben Profilen:
+
+\begin{enumerate}
+\item TLS-Inspection einrichten und in einer Security policy ein Profil wählen.
+\item \menu{Firewall\gt Bergfried\gt HTML filter}: \feld{Enable HTML filter} und
+  \feld{Intrusion prevention in decrypted traffic} einschalten, \btn{Apply}. Werbung und
+  Cookie-Hinweise können dabei ausgeschaltet bleiben.
+\end{enumerate}
+
+Schlägt eine sperrende Regel an, bricht Bergfried die Übertragung ab. Dieses Gerät
+erreicht den Server dann zehn Minuten lang nicht. Im Ereignis-Log steht der Treffer unter
+\texttt{ips} mit dem Zusatz \enquote{decrypted}.
+
+\begin{achtung}[Grenzen]
+Der Verkehr wartet nicht auf das Urteil: Eine einzelne kurze Anfrage kann durchgehen.
+Geprüft wird das erste Megabyte jeder Datei, ohne Bilder, Ton und Video. Die zweite
+Suricata braucht etwa 1\,GB Arbeitsspeicher.
+\end{achtung}
 
 \section{SafeSearch pro Policy}
 

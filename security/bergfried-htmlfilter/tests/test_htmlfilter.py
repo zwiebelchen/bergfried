@@ -3,15 +3,18 @@ Tests for os-bergfried-htmlfilter. With BERGFRIED_ICAPD (path of the built
 bergfried-icapd), squid, openssl and curl a real Squid decrypts a page and
 sends it through the filter, alone and behind a second ICAP service.
 """
+import fcntl
 import gzip
 import http.server
 import json
 import os
 import pathlib
 import re
+import resource
 import shutil
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import tempfile
@@ -32,6 +35,7 @@ sys.path.insert(0, os.path.join(SRC, 'scripts', 'bergfried'))
 import lib.backends  # noqa: E402
 lib.backends.__path__.append(os.path.join(SRC, 'scripts', 'bergfried', 'lib', 'backends'))
 from lib import compiler  # noqa: E402
+from lib.backends import inspection  # noqa: E402
 from lib.backends.dns import NetworkResolver  # noqa: E402
 from lib.config import load_policy  # noqa: E402
 from lib.events import Collector  # noqa: E402
@@ -194,6 +198,21 @@ class Origin(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         Origin.seen.append((self.headers.get('Host'), self.path, self.headers.get('Accept-Encoding')))
         kind, body, extra = 'text/html; charset=utf-8', PAGE.encode(), {}
+        if self.path == '/malware':
+            # what Suricata recognises comes first, the rest takes a while
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/plain')
+            self.send_header('Transfer-Encoding', 'chunked')
+            self.end_headers()
+            try:
+                for piece in [b'EVIL-PAYLOAD' + b'.' * 3000] + [b'.' * 3000] * 30 + [b'END']:
+                    self.wfile.write(b'%x\r\n%s\r\n' % (len(piece), piece))
+                    self.wfile.flush()
+                    time.sleep(0.1)
+                self.wfile.write(b'0\r\n\r\n')
+            except OSError:
+                pass
+            return
         if self.path == '/slow':
             # a page that never ends: its start has to arrive at once
             self.send_response(200)
@@ -235,7 +254,7 @@ class Origin(http.server.BaseHTTPRequestHandler):
             return self.do_GET()
         self.send_response(200)
         self.send_header('Content-Type', 'text/plain')
-        body = b'%d' % len(data)
+        body = data if self.path == '/echo' else b'%d' % len(data)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -292,8 +311,32 @@ def _certgen():
     return None
 
 
-@pytest.fixture(params=['alone', 'chained'])
+def _network(name):
+    """ wait for the tap interface of bergfried-icapd and switch it on """
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        for _ in range(50):
+            try:
+                fcntl.ioctl(sock, 0x8914, struct.pack('16sH22x', name.encode(), 1))     # SIOCSIFFLAGS, IFF_UP
+                return
+            except OSError:
+                time.sleep(0.1)
+    raise AssertionError('no interface %s' % name)
+
+
+IPS_RULES = '''
+drop http [127.0.0.0/8] any -> $EXTERNAL_NET any (msg:"Test beacon"; flow:established,to_server; http.uri; content:"/gate.php"; classtype:trojan-activity; sid:1000000101; rev:1;)
+drop http $EXTERNAL_NET any -> [127.0.0.0/8] any (msg:"Test download"; flow:established,from_server; file_data; content:"EVIL-PAYLOAD"; sid:1000000102; rev:1;)
+alert http [127.0.0.0/8] any -> $EXTERNAL_NET any (msg:"Test post"; flow:established,to_server; http.method; content:"POST"; http.request_body; content:"secret=1"; sid:1000000103; rev:1;)
+drop http [192.0.2.0/24] any -> $EXTERNAL_NET any (msg:"Other network"; http.uri; content:"/"; sid:1000000104; rev:1;)
+drop tls [127.0.0.0/8] any -> any any (msg:"Not HTTP"; tls.sni; content:"x"; sid:1000000105; rev:1;)
+'''
+
+
+@pytest.fixture(params=['alone', 'chained', 'inspected'])
 def proxy(request):
+    inspected = request.param == 'inspected'
+    if inspected and (os.geteuid() != 0 or not shutil.which('suricata') or not os.path.exists('/dev/net/tun')):
+        pytest.skip('needs root, Suricata and tap interfaces')
     if not ICAPD or not all(shutil.which(x) for x in ('squid', 'openssl', 'curl')) or not _certgen():
         pytest.skip('bergfried-icapd (BERGFRIED_ICAPD), squid with SSL bump, openssl or curl missing')
     d = pathlib.Path(tempfile.mkdtemp(prefix='bergfried-html-'))
@@ -314,10 +357,14 @@ def proxy(request):
     (d / 'icapd.json').write_text(json.dumps({
         'listen': '127.0.0.1:%d' % icap_port, 'token': 'test', 'youtube': True, 'exempt': ['shop.example'],
         'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True}], 'stats': str(d / 'stats.json'),
-        'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl')}))
+        'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
+        'mirror': {'device': 'tap:bftest0', 'socket': str(d / 'alerts.sock'), 'events': str(d / 'ips_events.jsonl')}
+        if inspected else {}}))
     other = OtherService()
     other.start()
     config = CONFIG if request.param == 'alone' else CONFIG.replace('<enable>0</enable>', '<enable>1</enable>')
+    if inspected:
+        config = config.replace('<youtube>1<', '<ips>1</ips><youtube>1<')
     include = render(config, 'squid.conf').replace('127.0.0.1:1345', '127.0.0.1:%d' % icap_port) \
         .replace('/usr/local/etc/squid/bergfried_src.acl', str(d / 'src.acl'))
     icap = 'icap_enable off' if request.param == 'alone' else \
@@ -359,6 +406,25 @@ coredump_dir {d}
     threading.Thread(target=server.serve_forever, daemon=True).start()
     Origin.seen.clear()
     icapd = subprocess.Popen([ICAPD, '-c', str(d / 'icapd.json')], stdout=subprocess.DEVNULL)
+    suricata = None
+    if inspected:
+        _network('bftest0')
+        base = d / 'inspection'
+        base.mkdir()
+        rules, blocking = inspection.convert(IPS_RULES.strip().split('\n'))
+        assert len(rules) == 4 and blocking == 3
+        (base / 'inspection.rules').write_text('\n'.join(rules) + '\n')
+        (base / 'suricata.yaml').write_text(inspection.Backend(str(base)).config(
+            'bftest0', str(d / 'alerts.sock'), str(d / 'command.sock'), '/etc/suricata'))
+        check = subprocess.run(['suricata', '-T', '-c', str(base / 'suricata.yaml'), '-l', str(base)], capture_output=True, text=True)
+        assert check.returncode == 0, check.stdout + check.stderr
+        suricata = subprocess.Popen(['suricata', '-c', str(base / 'suricata.yaml'), '--pcap=bftest0', '-l', str(base)],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(100):
+            if (d / 'command.sock').exists():
+                break
+            time.sleep(0.2)
+        time.sleep(1)
     squid = subprocess.Popen(['squid', '-N', '-f', str(d / 'squid.conf')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     class Proxy:
@@ -389,7 +455,7 @@ coredump_dir {d}
             time.sleep(0.25)
         yield Proxy
     finally:
-        for process in (squid, icapd):
+        for process in [squid, icapd] + ([suricata] if suricata else []):
             process.terminate()
             try:
                 process.wait(timeout=20)
@@ -416,7 +482,7 @@ def test_pages(proxy):
     # client without compression, content security policy
     headers, body = proxy.get('news.example', '/csp', encoding='identity')
     assert b'/.bergfried-test/' in body and "default-src 'none'; img-src 'self'; style-src-elem https://news.example:" in headers
-    if proxy.mode == 'chained':
+    if proxy.mode != 'alone':
         # the page was scanned before it was changed, other types are scanned too
         assert any(x.endswith(b'/') for x in proxy.scanned)
         proxy.get('news.example', '/file.bin', 'empty')
@@ -543,3 +609,122 @@ def test_url_events(tmp_path):
     events = Collector(str(tmp_path), {'policies': []}, {}, {'192.168.40.7': {'user': 'max'}}, url_events=str(log)).url()
     assert [(x['layer'], x['action'], x['user'], x['dst'], x['detail'], x['policy']) for x in events] == [
         ('url', 'block', 'max', 'example.com', 'example.com/games', 'Azubis')]
+
+
+def _ips_events(folder):
+    name = folder / 'ips_events.jsonl'
+    return [json.loads(x) for x in name.read_text().splitlines()] if name.exists() else []
+
+
+def _wait(condition, seconds=10):
+    for _ in range(seconds * 10):
+        if condition():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+@pytest.mark.parametrize('proxy', ['inspected'], indirect=True)
+def test_intrusion_prevention(proxy):
+    """ Squid decrypts, bergfried-icapd shows it to a real Suricata, its verdict comes back """
+    # only reported, the body of the request arrives unchanged
+    headers, body = proxy.get('news.example', '/echo', 'empty', '--data', 'secret=1&x=' + 'y' * 5000)
+    assert body == b'secret=1&x=' + b'y' * 5000
+    assert _wait(lambda: _ips_events(proxy.folder))
+    event = _ips_events(proxy.folder)[0]
+    assert (event['src'], event['host'], event['sid'], event['blocked']) == ('127.0.0.1', 'news.example', 1000000103, False)
+    assert proxy.get('news.example', '/fragment')[1]
+    # a rule for requests: from now on this client does not reach the server any more
+    proxy.get('ads.example', '/gate.php?id=1', 'empty')
+    assert _wait(lambda: len(_ips_events(proxy.folder)) == 2)
+    headers, body = proxy.get('ads.example', '/')
+    assert '403' in headers.split('\r\n')[0] and b'Test beacon' in body
+    assert proxy.get('news.example', '/fragment')[1]
+    # a rule for answers: the transfer is cut while it is running
+    headers, body = proxy.get('www.shop.example', '/malware', 'empty', timeout='20')
+    assert b'EVIL-PAYLOAD' in body and not body.endswith(b'END')
+    assert [x['signature'] for x in _ips_events(proxy.folder)] == ['Test post', 'Test beacon', 'Test download']
+
+
+def test_rules_for_decrypted_traffic():
+    def one(header, options='msg:"x"; sid:1;'):
+        return inspection.convert(['%s (%s)' % (header, options)])
+    assert one('drop http $HOME_NET any -> any any') == (['alert http $HOME_NET any -> any any (gid:3301; msg:"x"; sid:1;)'], 1)
+    assert one('alert tcp [10.0.0.0/8, 192.168.0.0/16] any -> any [80,8080]')[0]
+    assert one('alert tcp any any -> any 1024:')[0] == one('alert tcp any any -> any 1024:')[0]
+    for header, used in (('any 443 -> any 25', False), ('any 25 -> any [443,8443]', False), ('any 25 -> any 1:100', True),
+                         ('any 25 -> any !80', False), ('any 25 -> any ![25,110]', True), ('any 25 -> any $HTTP_PORTS', True)):
+        assert bool(one('alert tcp ' + header)[0]) == used, header
+    for protocol in ('tls', 'dns', 'udp', 'smb', 'http2'):
+        assert not one('alert %s any any -> any any' % protocol)[0]
+
+
+def test_inspection_backend(tmp_path):
+    rules = tmp_path / 'ips.rules'
+    rules.write_text(IPS_RULES)
+    backend = inspection.Backend(str(tmp_path / 'inspection'), str(rules))
+    policy = {'extensions': {'BergfriedHtmlFilter': {'enabled': '1'}, 'BergfriedTls': {'enabled': '1'}}}
+    backend.compile(policy, {}, None, '')
+    assert not (tmp_path / 'inspection').exists()
+    policy['extensions']['BergfriedHtmlFilter']['ips'] = '1'
+    backend.compile(policy, {}, None, '')
+    state = json.loads((tmp_path / 'inspection' / 'state.json').read_text())
+    assert (state['rules'], state['blocking']) == (4, 3)
+    policy['extensions']['BergfriedTls']['enabled'] = '0'
+    backend.compile(policy, {}, None, '')
+    assert json.loads((tmp_path / 'inspection' / 'state.json').read_text())['rules'] == 0
+
+
+REAL = os.environ.get('BERGFRIED_ET_ARCHIVE_TEST', '')
+
+
+@pytest.mark.skipif(not REAL or not shutil.which('suricata'), reason='BERGFRIED_ET_ARCHIVE_TEST or Suricata missing')
+def test_real_rules_for_decrypted_traffic(tmp_path):
+    """ the complete rules of Emerging Threats, as the profile for clients uses them """
+    from lib import ips
+    with open(REAL, 'rb') as handle:
+        rules = ips.parse_archive(handle.read())
+    chosen, helpers = ips.select(rules, 'clients')
+    lines = []
+    for rule in chosen:
+        lines += ips.render(rule, 0, '[192.168.1.0/24]', 'drop' if ips.blocks(rule, 'clients') else 'alert')
+    for rule in helpers:
+        lines += ips.render(rule, 0, '[192.168.1.0/24]', 'alert', helper=True)
+    used, blocking = inspection.convert(lines)
+    (tmp_path / 'inspection.rules').write_text('\n'.join(used) + '\n')
+    (tmp_path / 'suricata.yaml').write_text(inspection.Backend(str(tmp_path)).config(suricata='/etc/suricata'))
+    before = time.time()
+    result = subprocess.run(['suricata', '-T', '-v', '-c', str(tmp_path / 'suricata.yaml'), '-l', str(tmp_path)],
+                            capture_output=True, text=True)
+    output = result.stdout + result.stderr
+    loaded = re.search(r'(\d+) rules successfully loaded, (\d+) rules failed', output)
+    assert loaded, output[-3000:]
+    memory = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024
+    print('%d of %d rules concern HTTP, %d block; %s; %.0f s, at most %d MB' % (
+        len(used), len(lines), blocking, loaded.group(0), time.time() - before, memory))
+    assert len(used) > 5000 and blocking > 1000
+    assert int(loaded.group(2)) <= len(used) * 0.01, [x for x in output.splitlines() if x.startswith('E:')][:10]
+
+
+def test_events_of_decrypted_traffic(tmp_path):
+    from lib import ips
+    (tmp_path / 'ips.json').write_text(json.dumps({'groups': [{'policies': ['p1']}]}))
+    line = {'time': 1000, 'src': '192.168.1.7', 'host': 'evil.example', 'sid': ips.BASE + 2000002, 'signature': 'ET MALWARE x',
+            'severity': 1, 'blocked': True}
+    events = tmp_path / 'ips.jsonl'
+    events.write_text('')
+    policy = {'policies': [], 'security': [{'uuid': 'p1', 'name': 'Office'}]}
+
+    def collect():
+        collector = Collector(str(tmp_path), policy, {}, filter_log='', eve_log='', cicap_log='', url_events='',
+                              ips_events=str(events), now=2000)
+        result = collector.decrypted()
+        collector.save()
+        return result
+    collect()
+    with open(events, 'a') as handle:
+        handle.write(json.dumps(line) + '\n')
+    event = collect()[0]
+    assert (event['layer'], event['action'], event['policy'], event['dst'], event['severity']) == \
+        ('ips', 'block', 'Office', 'evil.example', 1)
+    assert event['detail'] == 'ET MALWARE x (2000002), decrypted'

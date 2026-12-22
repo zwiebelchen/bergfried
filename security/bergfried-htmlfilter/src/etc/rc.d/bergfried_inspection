@@ -1,0 +1,50 @@
+#!/bin/sh
+#
+# PROVIDE: bergfried_inspection
+# REQUIRE: NETWORKING bergfried_icapd
+# KEYWORD: shutdown
+#
+# Intrusion prevention for decrypted traffic: a second Suricata that listens
+# on a tap interface, see scripts/bergfried/lib/backends/inspection.py
+
+. /etc/rc.subr
+
+name="bergfried_inspection"
+rcvar="bergfried_inspection_enable"
+
+load_rc_config ${name}
+
+: ${bergfried_inspection_enable:="NO"}
+: ${bergfried_inspection_dir:="/var/db/bergfried/inspection"}
+: ${bergfried_inspection_unit:="3301"}
+
+pidfile="/var/run/${name}.pid"
+procname="/usr/local/bin/suricata"
+command="/usr/local/bin/suricata"
+command_args="-D -c ${bergfried_inspection_dir}/suricata.yaml --pcap=tap${bergfried_inspection_unit} --pidfile ${pidfile}"
+required_files="${bergfried_inspection_dir}/suricata.yaml ${bergfried_inspection_dir}/inspection.rules"
+sig_reload="USR2"
+start_precmd="${name}_prestart"
+extra_commands="reload interface"
+interface_cmd="${name}_interface"
+
+# bergfried-icapd runs as nobody and writes to the interface
+bergfried_inspection_interface()
+{
+	kldstat -qm if_tuntap || kldload -n if_tuntap
+	if ! ifconfig tap${bergfried_inspection_unit} > /dev/null 2>&1; then
+		ifconfig tap${bergfried_inspection_unit} create descr "Bergfried inspection" || return 1
+	fi
+	sysctl net.link.tap.user_open=1 net.link.tap.up_on_open=1 > /dev/null
+	chown nobody /dev/tap${bergfried_inspection_unit}
+	chmod 600 /dev/tap${bergfried_inspection_unit}
+	ifconfig tap${bergfried_inspection_unit} up
+}
+
+bergfried_inspection_prestart()
+{
+	rm -f /var/run/bergfried-inspection.socket
+	bergfried_inspection_interface
+}
+
+run_rc_command "$1"

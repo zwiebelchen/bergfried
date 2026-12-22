@@ -61,7 +61,8 @@ def _json(path, default=None):
 
 class SelfTest:
     def __init__(self, policy, state_dir, runner=run, now=None, unbound_dnsbl='/var/unbound/data/dnsbl.json',
-                 suricata_rules='/usr/local/etc/suricata/rules/bergfried.rules', crontab='/var/cron/tabs/root'):
+                 suricata_rules='/usr/local/etc/suricata/rules/bergfried.rules', crontab='/var/cron/tabs/root',
+                 icapd='/usr/local/sbin/bergfried-icapd'):
         self.policy = policy
         self.state_dir = state_dir
         self.run = runner
@@ -69,6 +70,7 @@ class SelfTest:
         self.unbound_dnsbl = unbound_dnsbl
         self.suricata_rules = suricata_rules
         self.crontab = crontab
+        self.icapd = icapd
         self.results = []
 
     def add(self, name, status, detail=''):
@@ -202,9 +204,19 @@ class SelfTest:
         html = self.policy['extensions'].get('BergfriedHtmlFilter')
         if html is not None and str(html.get('enabled')) == '1':
             ok = running('bergfried-icapd', self.run)
-            seen = tls and tls.get('active')
-            self.add('HTML filter', 'fail' if not ok else 'ok' if seen else 'warn', 'bergfried-icapd is not running'
-                     if not ok else 'running' if seen else 'running, but TLS inspection is not active')
+            if not ok and not os.path.exists(self.icapd):
+                # the settings outlive the plugin
+                self.add('HTML filter', 'warn', 'switched on, but the plugin os-bergfried-htmlfilter is not installed')
+            else:
+                seen = tls and tls.get('active')
+                self.add('HTML filter', 'fail' if not ok else 'ok' if seen else 'warn', 'bergfried-icapd is not running'
+                         if not ok else 'running' if seen else 'running, but TLS inspection is not active')
+            if ok and str(html.get('ips')) == '1':
+                rules = self.state(os.path.join('inspection', 'state.json'), {}).get('rules', 0)
+                ok = bool(self.run(['/bin/pgrep', '-F', '/var/run/bergfried_inspection.pid']).strip())
+                self.add('Intrusion prevention in decrypted traffic', 'warn' if not rules else 'ok' if ok else 'fail',
+                         'no rules, choose a profile in a security policy' if not rules else
+                         '%d rules' % rules if ok else 'the second Suricata is not running')
         encdns = self.policy['extensions'].get('BergfriedEncDns')
         if encdns is not None and str(encdns.get('enabled')) == '1':
             active = os.path.isfile('/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf')

@@ -29,6 +29,7 @@
 
         htmlfilter.py apply    write settings, download missing lists
         htmlfilter.py update   refresh the lists (cron, daily)
+        htmlfilter.py inspect  start, reload or stop the second Suricata
         htmlfilter.py status   state for the settings page
 
     Rules for list sources (as in os-bergfried-webfilter): at most one
@@ -56,6 +57,11 @@ CATALOG = os.environ.get('BERGFRIED_HTML_LISTS', '/usr/local/opnsense/data/bergf
 TLS_STATUS = os.environ.get('BERGFRIED_TLS_STATUS', '/var/db/bergfried/tls_status.json')
 SOURCES_ACL = os.environ.get('BERGFRIED_TLS_SOURCES', '/usr/local/etc/squid/bergfried_src.acl')
 PIDFILE = '/var/run/bergfried_icapd.pid'
+# intrusion prevention for decrypted traffic, see lib/backends/inspection.py
+INSPECTION = os.environ.get('BERGFRIED_INSPECTION', '/var/db/bergfried/inspection')
+INSPECTION_PIDFILE = '/var/run/bergfried_inspection.pid'
+INSPECTION_RC = '/usr/local/etc/rc.d/bergfried_inspection'
+DEVICE = '/dev/tap3301'
 LISTEN = '127.0.0.1:1345'
 USER = 'nobody'
 USER_AGENT = 'OPNsense-bergfried-htmlfilter/0.2'
@@ -111,6 +117,7 @@ def load_settings(filename=None):
         'ads_lists': _csv(raw.get('ads_lists')),
         'cookies': raw.get('cookies', '1') == '1',
         'youtube': raw.get('youtube') == '1',
+        'ips': raw.get('ips') == '1',
         'exempt': [x.lower().lstrip('*.').rstrip('.') for x in _csv(raw.get('exempt'))],
         'rules': [x.strip() for x in (raw.get('rules') or '').splitlines() if x.strip()],
     }
@@ -241,6 +248,8 @@ def apply(settings, lists=None):
             os.chown(stats, pwd.getpwnam(USER).pw_uid, -1)
         except KeyError:
             pass
+    if settings['enabled'] and settings['ips'] and os.path.isfile(INSPECTION_RC):
+        subprocess.run([INSPECTION_RC, 'oneinterface'], capture_output=True)
     if settings['enabled']:
         # the Squid include refers to this list of os-bergfried-tls, Squid does not start without it
         if not os.path.exists(SOURCES_ACL) and os.path.isdir(os.path.dirname(SOURCES_ACL)):
@@ -258,14 +267,33 @@ def apply(settings, lists=None):
         'stats': os.path.join(stats, 'stats.json'),
         'url_rules': url_rules_file(),
         'url_events': os.path.join(stats, 'url_events.jsonl'),
+        'mirror': {
+            'device': DEVICE,
+            'socket': os.path.join(stats, 'alerts.sock'),
+            'events': os.path.join(stats, 'ips_events.jsonl'),
+        } if settings['enabled'] and settings['ips'] else {},
     }
     return _write_changed(os.path.join(STATE_DIR, 'icapd.json'), json.dumps(config, indent=2))
 
 
-def running():
+def inspect(settings, run=subprocess.run):
+    """ the rules come from the compiler; without any there is nothing to do for Suricata """
+    def service(command):
+        return run([INSPECTION_RC, command], capture_output=True, text=True).returncode == 0
+    active = settings['enabled'] and settings['ips'] and _read_json(os.path.join(INSPECTION, 'state.json')).get('rules')
+    if not active:
+        if running(INSPECTION_PIDFILE):
+            service('onestop')
+        return 'stopped'
+    if running(INSPECTION_PIDFILE):
+        return 'reloaded' if service('onereload') else 'reload failed'
+    return 'started' if service('start') else 'start failed'
+
+
+def running(pidfile=PIDFILE):
     try:
-        with open(PIDFILE) as handle:
-            return subprocess.run(['/bin/pgrep', '-F', PIDFILE], capture_output=True).returncode == 0 if \
+        with open(pidfile) as handle:
+            return subprocess.run(['/bin/pgrep', '-F', pidfile], capture_output=True).returncode == 0 if \
                 handle.read().strip() else False
     except OSError:
         return False
@@ -285,6 +313,15 @@ def status(settings, lists=None, is_running=None):
             notes.append('%d URL rules of the security policies are active' % urls)
         elif not used_lists(settings) and not settings['rules']:
             notes.append('nothing selected, pages stay as they are')
+    inspection = {}
+    if settings['enabled'] and settings['ips']:
+        inspection = _read_json(os.path.join(INSPECTION, 'state.json'))
+        inspection = {'rules': inspection.get('rules', 0), 'blocking': inspection.get('blocking', 0),
+                      'running': running(INSPECTION_PIDFILE)}
+        if not inspection['rules']:
+            notes.append('intrusion prevention: no rules yet, choose a profile in a security policy')
+        elif not inspection['running']:
+            problems.append('the second Suricata for decrypted traffic does not run')
     items = []
     for key in used_lists(settings):
         meta = lists.meta.get(key, {})
@@ -304,6 +341,7 @@ def status(settings, lists=None, is_running=None):
         'problems': problems,
         'notes': notes,
         'lists': items,
+        'inspection': inspection,
         'stats': _read_json(os.path.join(STATE_DIR, 'stats', 'stats.json')) if settings['enabled'] else {},
     }
 
@@ -314,6 +352,10 @@ def main(argv):
     if command in ('apply', 'update'):
         changed = apply(settings)
         print('OK %s%s' % ('enabled' if settings['enabled'] else 'disabled', ', settings changed' if changed else ''))
+        return 0
+    if command == 'inspect':
+        result = inspect(settings)
+        print('%s %s' % ('ERROR' if 'failed' in result else 'OK', result))
         return 0
     if command == 'status':
         print(json.dumps(status(settings)))

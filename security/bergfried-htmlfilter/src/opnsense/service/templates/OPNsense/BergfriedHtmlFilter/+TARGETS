@@ -1,3 +1,4 @@
 htmlfilter.json:/usr/local/etc/bergfried/htmlfilter.json
 rc.conf.d:/etc/rc.conf.d/bergfried_icapd
 squid.conf:/usr/local/etc/squid/pre-auth/31-bergfried-htmlfilter.conf
+rc.conf.d.inspection:/etc/rc.conf.d/bergfried_inspection

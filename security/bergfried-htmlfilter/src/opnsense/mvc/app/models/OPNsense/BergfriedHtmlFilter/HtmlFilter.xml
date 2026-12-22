@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedHtmlFilter</mount>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
     <description>Bergfried HTML filter for decrypted pages</description>
     <items>
         <enabled type="BooleanField">
@@ -28,6 +28,10 @@
             <Default>0</Default>
             <Required>Y</Required>
         </youtube>
+        <ips type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </ips>
         <exempt type="CSVListField">
             <Mask>/^([a-zA-Z0-9\.\-\*]+,)*([a-zA-Z0-9\.\-\*]+)?$/</Mask>
             <ValidationMessage>Enter domain names separated by commas.</ValidationMessage>

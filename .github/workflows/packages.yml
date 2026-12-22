@@ -77,7 +77,10 @@ jobs:
         run: find security -name '*.php' -o -name '*.inc' | xargs -n1 php -l
       - run: python -m pytest -q -rP -k 'loads_everything' security/bergfried/tests
       - run: python -m pytest -q -rP -k 'real_collection' security/bergfried-yara/tests
+      - run: python -m pytest -q -rP -k 'real_rules' security/bergfried-htmlfilter/tests
       - run: python -m pytest -q security/*/tests
+      - name: Tests that need root (tap interface, permissions), with a real Suricata and Squid
+        run: sudo -E "$(command -v python)" -m pytest -q -rs -k 'intrusion or configd' security/bergfried-htmlfilter/tests security/bergfried-tls/tests
 
   build:
     needs: test
@@ -132,6 +135,10 @@ jobs:
             fi
             # the packages only record their dependencies, the plugins of OPNsense are not needed to build
             BERGFRIED_REGISTER_DEPS=1 OPNSENSE_BRANCH=stable/26.7 BERGFRIED_WORK=$(pwd)/work sh tools/build.sh ${PLUGINS}
+            # intrusion prevention for decrypted traffic with the installed files and a real Suricata
+            pkg install -y suricata
+            tar -xpf work/packages/os-bergfried-htmlfilter-*.pkg -C / --exclude '+*'
+            python3 tools/test-inspection-freebsd.py
             mkdir -p site/repo/All
             cp work/packages/*.pkg site/repo/All/
             cp deps/*.pkg site/repo/All/ 2>/dev/null || true

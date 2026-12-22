@@ -204,17 +204,31 @@ fn escape(text: &str) -> String {
 /// what a person sees instead of the page
 pub fn page(host: &str, policy: &str, language: &str) -> String {
     let german = language.trim_start().to_ascii_lowercase().starts_with("de");
-    let (lang, title, text, note) = if german {
+    render(host, policy, if german {
         ("de", "Seite gesperrt", "Diese Adresse ist in diesem Netz gesperrt.", "Richtlinie")
     } else {
         ("en", "Page blocked", "This address is blocked on this network.", "Policy")
-    };
+    })
+}
+
+/// the intrusion prevention cut the connection to this server
+pub fn attack_page(host: &str, rule: &str, language: &str) -> String {
+    let german = language.trim_start().to_ascii_lowercase().starts_with("de");
+    render(host, rule, if german {
+        ("de", "Verbindung gesperrt", "Die Firewall hat in dieser Verbindung einen Angriff oder Schadsoftware erkannt. \
+          Die Sperre endet nach zehn Minuten.", "Regel")
+    } else {
+        ("en", "Connection blocked", "The firewall found an attack or malware in this connection. The block ends after ten minutes.", "Rule")
+    })
+}
+
+fn render(host: &str, reason: &str, (lang, title, text, note): (&str, &str, &str, &str)) -> String {
     format!(
         "<!DOCTYPE html><html lang=\"{lang}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
          content=\"width=device-width\"><title>{title}</title><style>body{{font:16px/1.5 system-ui,sans-serif;\
          max-width:32em;margin:15vh auto;padding:0 1em;color:#334155}}h1{{font-size:1.6em}}small{{color:#64748b}}</style>\
          </head><body><h1>{title}</h1><p>{text}</p><p><b>{}</b></p><small>{note}: {}</small></body></html>\n",
-        escape(host), escape(policy))
+        escape(host), escape(reason))
 }
 
 #[cfg(test)]

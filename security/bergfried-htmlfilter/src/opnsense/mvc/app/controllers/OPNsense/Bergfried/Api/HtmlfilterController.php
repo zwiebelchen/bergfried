@@ -52,10 +52,13 @@ class HtmlfilterController extends ApiMutableModelControllerBase
         $backend->configdRun('template reload OPNsense/BergfriedHtmlFilter');
         /* downloads missing lists, may take a while */
         $output = trim($backend->configdRun('bergfried_htmlfilter apply', false, 600));
+        /* the compiler selects the rules for decrypted traffic */
+        $backend->configdRun('bergfried compile', false, 300);
         if ((string)$this->getModel()->enabled == '1') {
             /* does nothing when it runs, settings are read again within seconds */
             $backend->configdRun('bergfried_htmlfilter start');
         }
+        $backend->configdRun('bergfried_htmlfilter inspect', false, 120);
         if ($before !== @md5_file(self::SQUID_INCLUDE)) {
             $backend->configdRun('proxy reload');
         }

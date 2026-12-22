@@ -30,6 +30,12 @@
         <help>Browsers only, not the YouTube apps on phones and televisions. YouTube changes often: expect interruptions until the lists catch up. Blocking advertisements violates the terms of service of YouTube.</help>
     </field>
     <field>
+        <id>htmlfilter.ips</id>
+        <label>Intrusion prevention in decrypted traffic</label>
+        <type>checkbox</type>
+        <help>Show decrypted requests and answers to a second Suricata, with the intrusion prevention profiles of the security policies. Traffic does not wait for it: the first request of an attack can pass, then the transfer is cut and the client can not reach this server for ten minutes. Needs about 1 GB of memory and a security policy with an intrusion prevention profile.</help>
+    </field>
+    <field>
         <id>htmlfilter.exempt</id>
         <label>Never filter these sites</label>
         <type>select_multiple</type>

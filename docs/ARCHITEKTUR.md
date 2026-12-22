@@ -15,8 +15,9 @@ Dabei gelten drei Regeln:
 ```
                  GUI: Firewall ▸ Bergfried
         ┌─────────────────────────────────────────────────────┐
-        │ Policies  Applications  Ad blocking  DNS enforcement │
-        │ Objects  Settings                          [Apply]  │
+        │ Setup assistant  Policies  Security policies        │
+        │ Applications  Ad blocking  DNS enforcement          │
+        │ Threat protection  Objects  Settings       [Apply]  │
         └───────────────┬─────────────────────────────────────┘
                         │ config.xml  (//OPNsense/Bergfried, //OPNsense/Bergfried*)
                         ▼
@@ -27,26 +28,42 @@ Dabei gelten drei Regeln:
         │  Quellen: wer ist wo angemeldet?                     │
         │   user:/group:  (os-bergfried-identity)              │
         │  Providers lösen Selektoren auf:                     │
-        │   custom: country: category: ads: bypass: app: dpi:  │
+        │   custom: country: category: ads: bypass: threat:    │
+        │   app: dpi: dpicat: misp:                            │
         │  ⇒ Resolution = Netze + Domains + Protokolle         │
         │                                                      │
         │  Backends übersetzen in die Engines:                 │
         │   pf       Tabellen + Filterregeln                   │
         │   dns      Domains über DNSBL/Unbound                │
         │   sni      TLS/QUIC-Servernamen über Suricata        │
+        │   ips      Regelprofile über Suricata                │
         │   dpi      Protokolle über bergfried-dpid (Plugin)   │
-        │  dazu: DNS-Erzwingung (NAT/Sperren), Zeitpläne       │
+        │   url      Adressen über bergfried-icapd (Plugin)    │
+        │   inspection  IPS im entschlüsselten Verkehr (Plugin)│
+        │  dazu: DNS-Erzwingung, SafeSearch, gelernte          │
+        │  Adressen (Routing), Bedrohungsschutz, Zeitpläne     │
         └──────────────────────────────────────────────────────┘
                         │
                         ▼
       bergfried_firewall() registriert Regeln + Tabellen
-      bei jedem Filter-Reload (pf bleibt die einzige
-      Stelle, die durchsetzt)
+      bei jedem Filter-Reload
 
   daneben, eigene Seiten unter Firewall ▸ Bergfried:
-   Users (identity), Deep packet inspection, TLS inspection
-   (steuert os-squid), Services ▸ Unbound ▸ Encrypted DNS
+   Dashboard, Events, Users (identity), Deep packet inspection,
+   TLS inspection (steuert os-squid), HTML filter, YARA, MISP;
+   Services ▸ Unbound ▸ Encrypted DNS
 ```
+
+### Wer setzt durch, und wann?
+
+| Schicht | Arbeitsweise | Was passiert vor der Entscheidung | Bei Ausfall |
+|---|---|---|---|
+| pf | im Datenpfad | nichts | – |
+| DNS (Unbound) | Antwort auf die Anfrage | nichts, die Verbindung entsteht nicht | kein DNS |
+| TLS/QUIC, IPS (Suricata, netmap) | im Datenpfad (nur IPS-Modus) | Verbindungsaufbau; der Servername steht in den ersten Paketen des Clients | siehe OPNsense, *Intrusion Detection* |
+| DPI (`bergfried-dpid`) | Kopie der Pakete, sperrt über pf-Tabelle | die ersten Pakete (bis zu 32) gehen durch | Verkehr läuft weiter |
+| TLS-Inspection (Squid), Malware, URL-Regeln | Proxy | nichts, Dateien werden erst nach der Prüfung ausgeliefert | Malware: je nach Squid-Plugin; URL-Regeln: offen |
+| IPS im entschlüsselten Verkehr | Kopie des Klartexts, bricht die Übertragung ab | die erste Anfrage kann durchgehen | Verkehr läuft weiter |
 
 ## Das Policy-Modell
 
@@ -61,6 +78,9 @@ Eine Policy beantwortet: **wo, wer, was, welche Richtung → welche Aktion.**
 | `ipprotocol` | `inet`, `inet6`, `inet46` |
 | `network` | lokale Seite: `any`, Netz, Host oder Firewall-Alias |
 | `selectors` | entfernte Seite: Liste von Selektoren (siehe unten) |
+| `users` | nur für angemeldete Benutzer und Gruppen (`user:`, `group:`), braucht os-bergfried-identity |
+| `schedule` | Zeitplan aus *Firewall ▸ Schedules* |
+| `gateway`, `shaper_up`, `shaper_down` | nur `pass`: Weg und Bandbreite |
 | `log` | Treffer im Firewall-Live-Log mit Label „Bergfried: …“ |
 
 **Eigene Netze schützen** (Einstellung *Protect own networks*, Standard an):
@@ -77,18 +97,18 @@ Systemregeln und **vor** den Floating- (200000) und Interface-Regeln (400000).
 Eine `pass`-Policy überspringt also die normalen Regeln. Das ist gewollt, z. B.
 für Ausnahmen wie „Microsoft 365 immer erlauben“.
 
-Später kommen hinzu: Benutzer und Gruppen (Identity-Plugin) und Zeitpläne.
+Für eine Gruppe von Clients mit vielen Anwendungen gibt es *Security policies* (unten):
+eine Aktion pro Anwendung, dazu IPS-Profil, SafeSearch und URL-Regeln.
 
 ## Selektoren
 
 Ein Selektor ist ein String `<prefix>:<key>`:
 
-| Prefix | Herkunft | Status |
+| Prefix | Herkunft | Seit Version |
 |---|---|---|
 | `custom` | Objekte unter *Firewall ▸ Bergfried ▸ Objects* | v0.1 |
 | `country` | os-geoblock (Daten von GeoBlock, kein eigener Download) | v0.2 |
-| `service` | Internet-Service-Katalog (M365, AWS …) | geplant |
-| `app` | os-bergfried-appcontrol: 67 Anwendungen, Daten aus v2fly/domain-list-community (MIT), ohne gemeinsame Infrastruktur (AWS, CDNs, Google-/Microsoft-Basisdomains) | v0.6 |
+| `app` | os-bergfried-appcontrol: 146 Anwendungen, Daten aus v2fly/domain-list-community (MIT), ohne gemeinsame Infrastruktur (AWS, CDNs, Google-/Microsoft-Basisdomains) | v0.6 |
 | `category` | os-bergfried-webfilter: UT1-Kategorien (CC BY-SA 4.0) | v0.4 |
 | `ads` | os-bergfried-webfilter: HaGeZi-Listen (GPL-3.0), `light` … `ultimate`, `popupads`, `fake`, `tif` | v0.4 |
 | `threat` | os-bergfried-webfilter: Bedrohungslisten (`c2`, `drop`, `compromised`, `malware`) | v0.12 |
@@ -96,6 +116,7 @@ Ein Selektor ist ein String `<prefix>:<key>`:
 | `enforce` | Core, intern: Canary-Domains der DNS-Erzwingung | v0.9 |
 | `dpi` | os-bergfried-dpi: Protokolle, die nDPI erkennt (`dpi:bittorrent`, `dpi:wireguard` …) | v0.8 |
 | `dpicat` | os-bergfried-dpi: Protokoll-Kategorien von nDPI (`dpicat:vpn`, `dpicat:download` …) | v0.8 |
+| `misp` | os-bergfried-misp: Indikatoren vom eigenen MISP-Server (`misp:ip`, `misp:all`) | v0.20 |
 
 ### Provider-Vertrag
 
@@ -188,7 +209,7 @@ Regeln:
 |---|---|
 | Clients fragen Unbound direkt | Policies pro Netz/Client |
 | DNS-Forwarder (AdGuard Home, Windows-DNS) fragt Unbound | Unbound sieht nur den Forwarder. Policies für „any“ wirken für alle; für Netze, die den Forwarder nicht enthalten, warnt die Policy-Liste („clients behind DNS forwarder … not covered“). Forwarder unter *Settings ▸ DNS forwarders* eintragen. |
-| Clients nutzen einen fremden DNS | DNS-Schicht wirkungslos; Apps und Objekt-Domains greift die TLS/QUIC-Schicht (Suricata); geplant: „DNS erzwingen“ |
+| Clients nutzen einen fremden DNS | DNS-Schicht wirkungslos; Apps und Objekt-Domains greift die TLS/QUIC-Schicht (Suricata). Abhilfe: „DNS erzwingen“ leitet auf Unbound um |
 
 Große Listen bleiben als Datei auf der Platte (`Resolution.domain_files`)
 und werden erst vom Handler gestreamt. Achtung: Der DNSBL hält alle Domains
@@ -416,6 +437,29 @@ Ergänzung von `style-src` in der CSP. HTML wird im Durchfluss geändert; bis
 zur Einfügestelle bleibt das Original erhalten, Unerwartetes geht unverändert
 durch. Listen und Einstellungen liest der Dienst bei Änderung neu ein.
 
+## IPS im entschlüsselten Verkehr (lib/backends/inspection.py, contrib/src/mirror.rs)
+
+```
+Client -> Squid (SSL-Bump) -ICAP-> bergfried-icapd ---------------> weiter zum Server/Client
+                                        |  Kopie als HTTP-Verbindung      ^ Alarm einer sperrenden
+                                        v  (echte Client-Adresse)         | Regel: abbrechen
+                                     tap3301 -> zweite Suricata -> alerts.sock
+```
+
+* Die zweite Suricata ist dieselbe Software mit eigener Konfiguration, nur lauschend
+  (`--pcap=tap3301`). `inspection.py` übernimmt aus `bergfried-ips.rules` die Regeln, die
+  HTTP betreffen. Netze, Benutzer-Datasets und ausgeschaltete Regeln gelten damit genauso.
+* Anfrage und Antwort werden als zwei Verbindungen geschrieben. Die Client-Adresse ist die
+  echte, die Server-Adresse eine Nummer aus 198.18.0.0/15 bzw. 2001:2::/48 (für Tests
+  reservierte Netze). Regeln, die eine bestimmte Server-Adresse nennen, greifen nicht.
+* Sperrende Regeln bekommen `gid:3301`. Ihr Alarm bricht die Übertragung ab und sperrt
+  diesen Server für diesen Client zehn Minuten lang. Der Verkehr wartet nicht auf
+  Suricata: Eine einzelne kurze Anfrage kann durchgehen, bevor der Alarm da ist.
+* Geprüft wird das erste MB jeder Datei, ohne Bilder, Ton und Video. Die Rahmen tragen eine
+  fremde Ziel-MAC, der Netzwerkstack der Firewall verwirft sie.
+* Test: echter Squid und echte Suricata unter Linux, dazu `tools/test-inspection-freebsd.py`
+  in der FreeBSD-VM der CI (tap, Startskripte, Dienst als `nobody`).
+
 ## MISP (os-bergfried-misp)
 
 Provider `misp`, aktualisiert mit `bergfried update` (stündlich). Ist MISP
@@ -632,8 +676,9 @@ erzeugt und mit dem Paket ausgeliefert (`data/bergfried/apps/<key>.txt`,
 Infrastruktur weg und meldet Domains, die mehrere Apps teilen; ein Test
 stellt sicher, dass keine solche Domain in den Daten landet.
 
-Durchsetzung heute: DNS-Schicht. Geplant: TLS-SNI/QUIC über Suricata, damit
-Apps auch bei fremdem oder verschlüsseltem DNS erkannt werden.
+Durchsetzung: DNS-Schicht und, wenn eingeschaltet, die TLS/QUIC-Schicht (Suricata), die
+Apps auch bei fremdem oder verschlüsseltem DNS am Servernamen erkennt. Telegram
+zusätzlich über seine festen Netze in pf.
 
 ## Listen-Downloads
 
@@ -662,6 +707,17 @@ einer Stunde erneut, mit `If-Modified-Since`. Jede Firewall lädt selbst.
 | `/usr/local/etc/bergfried/tls.json` | gerenderte Einstellungen der TLS-Inspection und von os-squid |
 | `/var/db/bergfried/tls_src.txt`, `tls_rules.json`, `tls_status.json` | Umleitung: Quellnetze, Regeln, Status |
 | `/usr/local/etc/squid/bergfried_nobump.acl` | nie entschlüsselte Sites (Squid-ACL) |
+| `/var/db/bergfried/events.db` | Ereignis-Log (SQLite) |
+| `/var/db/bergfried/ips.json`, `/usr/local/etc/suricata/rules/bergfried-ips.rules` | IPS-Profile: Gruppen, Regeln |
+| `/var/db/bergfried/inspection/` | Regeln und Konfiguration der zweiten Suricata |
+| `/var/db/bergfried/learn.json`, `learned.json` | Namen und gelernte Adressen für Routing und Bandbreite |
+| `/var/db/bergfried/identity/` | Anmeldungen, Gruppen, Agenten |
+| `/var/db/bergfried-htmlfilter/` | Einstellungen, Listen und Statistik von `bergfried-icapd` (läuft als `nobody`) |
+
+configd startet Skripte mit umask 027 und legt fehlende Verzeichnisse mit 0750 an. Was
+ein Dienst ohne root-Rechte lesen soll, braucht deshalb ausdrücklich gesetzte Rechte:
+`tls.py permissions` gibt `/usr/local/etc/squid` der Gruppe `squid` (auch nach der
+Installation), `htmlfilter.py` öffnet sein Verzeichnis für `nobody`.
 
 ## Abläufe
 
@@ -676,6 +732,7 @@ einer Stunde erneut, mit `If-Modified-Since`. Jede Firewall lädt selbst.
 
 - Neue Funktionen hängen sich in bestehende Menüs, nicht in neue Hauptmenüs.
 - Jede Funktion ist über die API erreichbar.
-- Engines im Datenpfad: höchstens **eine** Inline-Engine (Suricata). Der
-  nDPI-Daemon schaut passiv mit und setzt über pf-Tabellen durch.
+- Engines im Paketpfad: höchstens **eine** (Suricata mit netmap). Der
+  nDPI-Daemon schaut passiv mit und setzt über pf-Tabellen durch, die zweite
+  Suricata sieht nur den Klartext von Squid.
 - Lizenz BSD-2-Clause, wie OPNsense.

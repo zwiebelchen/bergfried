@@ -222,6 +222,7 @@
                 $('input[name="as_scope"][value="' + (have.tls.enabled === '1' && !sources.length ? 'all' : 'test') + '"]').prop('checked', true);
                 $("#as_malware").prop('checked', true);
                 $("#as_html").prop('checked', !!have.html).closest('.as_choice').toggle(!!have.html);
+                $("#as_decrypted").prop('checked', !!have.html && have.html.ips === '1').closest('.as_choice').toggle(!!have.html && have.html.ips !== undefined);
                 $("#as_yara").prop('checked', !!have.yara && have.yara.enabled === '1').closest('.as_choice').toggle(!!have.yara);
             }
             fillCurrent();
@@ -486,10 +487,12 @@
                         }
                     })
                 });
-                if (have.html && on('#as_html')) {
+                const hidden = have.html && on('#as_html'), decrypted = have.html && on('#as_decrypted');
+                if (hidden || decrypted) {
                     steps.push({
-                        title: "{{ lang._('HTML filter: advertisements and cookie notices') }}",
-                        run: () => store('/api/bergfried/htmlfilter/set', {htmlfilter: {enabled: '1', ads: '1', cookies: '1'}})
+                        title: [hidden ? "{{ lang._('HTML filter: advertisements and cookie notices') }}" : '',
+                            decrypted ? "{{ lang._('Intrusion prevention in decrypted traffic') }}" : ''].filter(x => x).join(', '),
+                        run: () => store('/api/bergfried/htmlfilter/set', {htmlfilter: {enabled: '1', ads: hidden ? '1' : '0', cookies: hidden ? '1' : '0', ips: decrypted ? '1' : '0'}})
                             .then(() => call('/api/bergfried/htmlfilter/reconfigure', {})).then(function (answer) {
                                 if (answer.status !== 'ok') {
                                     throw new Error(answer.message || answer.status);
@@ -769,6 +772,10 @@
                     </div>
                     <div class="as_choice">
                         <label><input type="checkbox" id="as_html"/> {{ lang._('Remove advertisements and cookie notices from pages') }}</label>
+                    </div>
+                    <div class="as_choice">
+                        <label><input type="checkbox" id="as_decrypted"/> {{ lang._('Look for attacks in decrypted traffic') }}</label>
+                        <p class="as_text">{{ lang._('A second Suricata with the profiles of your group rules. Needs about 1 GB of memory more.') }}</p>
                     </div>
                     <div class="as_choice">
                         <label><input type="checkbox" id="as_legal"/> {{ lang._('I have checked the legal side') }}</label>
