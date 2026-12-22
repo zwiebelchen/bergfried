@@ -435,3 +435,10 @@ def test_redirections_use_the_value_of_opnsense():
                    'bergfried-dnsdist/src/etc/inc/plugins.inc.d/bergfried_dnsdist.inc'):
         text = open(os.path.join(HERE, '..', '..', plugin)).read()
         assert "'pass' => 'pass'" in text and "'pass' => true" not in text
+
+
+def test_proxy_on_a_public_address():
+    settings = {'proxy': {'sslurlonly': False, 'interfaces': ['lan', 'opt1', 'wan']},
+                'interface_config': {'lan': {'ipaddr': '192.168.1.1'}, 'opt1': {'ipaddr': '9.9.9.9'}, 'wan': {'ipaddr': 'dhcp'}}}
+    notes = tls.proxy_notes(settings)
+    assert len(notes) == 1 and '9.9.9.9' in notes[0]

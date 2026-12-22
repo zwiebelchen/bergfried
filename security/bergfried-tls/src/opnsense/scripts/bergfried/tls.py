@@ -186,6 +186,15 @@ def proxy_notes(settings):
     notes = []
     if proxy['sslurlonly']:
         notes.append('"Log SNI information only" is on in the web proxy: connections are only logged, not decrypted')
+    for name in proxy['interfaces']:
+        address = (settings['interface_config'].get(name) or {}).get('ipaddr') or ''
+        try:
+            public = ipaddress.ip_address(address).is_global
+        except ValueError:
+            continue
+        if public:
+            notes.append('the web proxy listens on the public address %s, not needed for TLS inspection: clear "Proxy interfaces" '
+                         '(Services: Squid Web Proxy: Forward Proxy)' % address)
     return notes
 
 
