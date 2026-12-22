@@ -1,6 +1,9 @@
 # Build dnsdist for OPNsense (tools/build-dnsdist.sh) and keep the packages
 # as assets of the release "deps"; the packages workflow puts them into the
-# Bergfried pkg repository. Runs when the pins in tools/dnsdist.conf change.
+# Bergfried pkg repository. Runs when the pins in tools/dnsdist.conf change
+# and once a month, so security fixes of the libraries (quiche, OpenSSL …)
+# reach the firewalls. Firewalls get them as a normal update; pkg reinstalls
+# dnsdist by itself when a library it needs changed.
 
 name: dnsdist
 
@@ -12,6 +15,9 @@ on:
       - tools/build-dnsdist.sh
       - tools/opnsense-keys/**
       - .github/workflows/dnsdist.yml
+  schedule:
+    # 1st of every month, 03:17 UTC
+    - cron: '17 3 1 * *'
   workflow_dispatch:
 
 permissions:
@@ -48,11 +54,11 @@ jobs:
             gh release create deps --title "Bergfried dependencies" --latest=false \
               --notes "Packages built from unmodified OPNsense ports (tools/build-dnsdist.sh), published in the Bergfried pkg repository."
           fi
-          # replace the complete set: old versions must not stay behind
+          # upload first, then remove what is no longer built: the repository never lacks a package
+          gh release upload deps deps/*.pkg --clobber
           for asset in $(gh release view deps --json assets -q '.assets[].name'); do
-            gh release delete-asset deps "$asset" -y
+            [ -f "deps/$asset" ] || gh release delete-asset deps "$asset" -y
           done
-          gh release upload deps deps/*.pkg
       - name: Republish the pkg repository
         env:
           GH_TOKEN: ${{ github.token }}

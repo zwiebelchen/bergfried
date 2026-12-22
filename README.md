@@ -281,8 +281,10 @@ FreeBSD-VM, signiert sie und veröffentlicht sie als pkg-Repository unter
 `https://zwiebelchen.github.io/bergfried/repo`.
 
 dnsdist für `os-bergfried-dnsdist` baut ein eigener Workflow (`dnsdist`,
-`tools/build-dnsdist.sh`) aus dem unveränderten OPNsense-Port, nur wenn sich
-die Version in `tools/dnsdist.conf` ändert (Dauer etwa 25 Minuten). Die Pakete
+`tools/build-dnsdist.sh`) aus dem unveränderten OPNsense-Port, wenn sich
+die Version in `tools/dnsdist.conf` ändert und zusätzlich am 1. jedes Monats,
+damit Sicherheitsupdates der Bibliotheken (quiche, OpenSSL …) ankommen (Dauer
+etwa 25 Minuten). Die Pakete
 liegen am Release `deps` und kommen bei jedem Lauf mit ins Repository.
 
 ## Tests
