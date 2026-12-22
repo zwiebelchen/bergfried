@@ -1,0 +1,9 @@
+<acl>
+    <page-firewall-bergfried-yara>
+        <name>Firewall: Bergfried: YARA</name>
+        <patterns>
+            <pattern>ui/bergfried/yara</pattern>
+            <pattern>api/bergfried/yara/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-yara>
+</acl>

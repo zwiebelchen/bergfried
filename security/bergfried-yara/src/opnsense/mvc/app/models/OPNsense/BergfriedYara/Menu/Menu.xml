@@ -1,0 +1,7 @@
+<menu>
+    <Firewall>
+        <Bergfried>
+            <Yara VisibleName="YARA" order="55" url="/ui/bergfried/yara"/>
+        </Bergfried>
+    </Firewall>
+</menu>

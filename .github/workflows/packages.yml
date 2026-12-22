@@ -50,9 +50,28 @@ jobs:
         run: |
           git clone -q --depth 1 --branch stable/26.7 https://github.com/opnsense/core work/core
           echo "OPNSENSE_CORE=$PWD/work/core" >> "$GITHUB_ENV"
+      - name: Rules of Emerging Threats Open (the complete set for the test of the IPS profiles)
+        run: |
+          mkdir -p work
+          if curl -sSfL -m 120 -o work/et.tar.gz https://rules.emergingthreats.net/open/suricata-7.0.3/emerging.rules.tar.gz; then
+            echo "BERGFRIED_ET_ARCHIVE_TEST=$PWD/work/et.tar.gz" >> "$GITHUB_ENV"
+          else
+            echo '::warning::Emerging Threats not reachable, IPS profiles only tested with samples'
+          fi
+      - name: YARA Forge (the complete collection for the test with ClamAV)
+        run: |
+          mkdir -p work/yf
+          if curl -sSfL -m 120 -o work/yf.zip https://github.com/YARAHQ/yara-forge/releases/latest/download/yara-forge-rules-core.zip; then
+            unzip -q -o -d work/yf work/yf.zip
+            echo "YARA_FORGE=$(find "$PWD/work/yf" -name '*.yar' | head -1)" >> "$GITHUB_ENV"
+          else
+            echo '::warning::YARA Forge not reachable, only tested with samples'
+          fi
       - run: pip install pytest jinja2 duckdb dnspython
       - name: PHP syntax
         run: find security -name '*.php' -o -name '*.inc' | xargs -n1 php -l
+      - run: python -m pytest -q -rP -k 'loads_everything' security/bergfried/tests
+      - run: python -m pytest -q -rP -k 'real_collection' security/bergfried-yara/tests
       - run: python -m pytest -q security/*/tests
 
   build:

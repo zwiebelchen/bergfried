@@ -299,6 +299,8 @@ def main(data_dir, target):
             'prefix': 'app', 'label': 'Application',
             'items': dict(sorted(items.items(), key=lambda x: x[1].lower())),
             'groups': groups,
+            # collections, a single application with the same name goes first in reports
+            'broad': sorted(k for k, v in APPS.items() if v[0].startswith('category-')),
             'source': 'v2fly/domain-list-community (MIT)'
         }, handle, indent=1, ensure_ascii=False)
     for key, url in sorted(NETWORKS.items()):

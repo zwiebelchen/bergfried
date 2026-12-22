@@ -50,6 +50,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from lib import POLICY_FILE, STATE_DIR  # noqa: E402
+from lib.apps import app_report  # noqa: E402
 from lib.compiler import compile_policy  # noqa: E402
 from lib.config import load_policy  # noqa: E402
 from lib.report import dns_report, dpi_report, pf_report  # noqa: E402
@@ -193,6 +194,15 @@ def apply(render=True):
     return status
 
 
+def safe_app_report(hours):
+    """ an unreadable catalog must not take the whole dashboard down """
+    try:
+        return app_report(hours)
+    except Exception as exc:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: application overview failed (%s)' % exc)
+        return {'available': False}
+
+
 def report(hours):
     policy = load_policy(POLICY_FILE)
     try:
@@ -221,6 +231,7 @@ def report(hours):
         'dns_forwarders': policy.get('dns_forwarders', []),
         'policies': policies,
         'dns': dns_report(hours),
+        'apps': safe_app_report(hours),
         'dpi': dpi_report(os.path.join(STATE_DIR, 'dpi_stats.json')),
         'events': events_summary(hours),
     }

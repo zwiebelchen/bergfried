@@ -48,6 +48,8 @@ import sqlite3
 import syslog
 import time
 
+from .ips import original_sid
+
 FILTER_LOG = '/var/log/filter/latest.log'
 EVE_LOG = '/var/log/suricata/eve.json'
 CICAP_LOG = '/var/log/cicap/latest.log'
@@ -246,6 +248,7 @@ class Collector:
         except (OSError, ValueError):
             self.state = {}
         self.tail = Tail(self.state)
+        self.ips_groups = None
         self.inspected = set(x['uuid'] for x in policy['policies'] if x.get('inspect'))
         self.names = {x['uuid']: x['description'] or 'policy %d' % x['sequence'] for x in policy['policies']}
 
@@ -288,6 +291,21 @@ class Collector:
                                      detail=label if not uuid else None))
         return result
 
+    def ips_policy(self, *addresses):
+        """ name of the security policy whose profile reported something """
+        if self.ips_groups is None:
+            try:
+                with open(os.path.join(self.state_dir, 'ips.json')) as handle:
+                    names = {x['uuid']: x['name'] for x in self.policy.get('security', [])}
+                    self.ips_groups = [(x['networks'], ', '.join(names.get(u, '?') for u in x['policies']))
+                                       for x in json.load(handle)['groups']]
+            except (OSError, ValueError, KeyError):
+                self.ips_groups = []
+        for networks, name in self.ips_groups:
+            if any(is_local(x, networks) for x in addresses):
+                return name
+        return None
+
     def eve(self):
         result = []
         for line in self.tail.lines(self.eve_log, 'eve'):
@@ -301,6 +319,7 @@ class Collector:
             if item.get('event_type') != 'alert':
                 continue
             sid = int(alert.get('signature_id') or 0)
+            copy = original_sid(sid)
             bergfried = sid >= SNI_SID_BASE and str(alert.get('signature', '')).startswith('Bergfried')
             sni = (item.get('tls') or {}).get('sni') or (item.get('quic') or {}).get('sni') or ''
             try:
@@ -311,10 +330,11 @@ class Collector:
             action = 'block' if alert.get('action') == 'blocked' else 'alert'
             result.append(self.event(
                 time=when, layer='sni' if bergfried else 'ips', action=action,
-                policy=str(alert.get('signature', ''))[len('Bergfried: '):] if bergfried else None,
+                policy=str(alert.get('signature', ''))[len('Bergfried: '):] if bergfried else
+                self.ips_policy(item.get('src_ip'), item.get('dest_ip')) if copy else None,
                 src=item.get('src_ip'), dst=sni or item.get('dest_ip'), dport=item.get('dest_port'),
                 proto=str(item.get('proto', '')).lower(),
-                detail=None if bergfried else '%s (%d)' % (alert.get('signature', ''), sid),
+                detail=None if bergfried else '%s (%d)' % (alert.get('signature', ''), copy or sid),
                 severity=alert.get('severity')))
         return result
 

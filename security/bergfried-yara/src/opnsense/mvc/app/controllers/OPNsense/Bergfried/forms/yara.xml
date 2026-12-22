@@ -1,0 +1,29 @@
+<form>
+    <field>
+        <id>yara.enabled</id>
+        <label>Use YARA rules</label>
+        <type>checkbox</type>
+        <help>Additional rules for the malware scan with ClamAV. Downloads are scanned when os-c-icap is set up in the web proxy and TLS inspection decrypts them.</help>
+    </field>
+    <field>
+        <id>yara.public</id>
+        <label>Public collection</label>
+        <type>checkbox</type>
+        <help>YARA Forge (core), refreshed daily. Only sources with an open license, only rules that ClamAV understands, without those that match programs of this firewall.</help>
+    </field>
+    <field>
+        <id>yara.off</id>
+        <label>Rules switched off</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Names of rules that report something harmless, as shown in the events: the part between "YARA." and ".UNOFFICIAL".</help>
+    </field>
+    <field>
+        <id>yara.rules</id>
+        <label>Own rules</label>
+        <type>textbox</type>
+        <height>16</height>
+        <help>One or more YARA rules. ClamAV supports no modules (pe, hash, math ...) and no references between rules, every rule needs strings of at least two bytes. Rules it can not use are listed below after Apply.</help>
+    </field>
+</form>

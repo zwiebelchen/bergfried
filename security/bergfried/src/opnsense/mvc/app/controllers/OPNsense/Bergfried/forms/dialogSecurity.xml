@@ -62,4 +62,36 @@
         <label>Log</label>
         <type>checkbox</type>
     </field>
+    <field>
+        <type>header</type>
+        <label>Intrusion prevention</label>
+    </field>
+    <field>
+        <id>security.ips</id>
+        <label>Profile</label>
+        <type>dropdown</type>
+        <help>Rules of Emerging Threats Open for these clients. Clients: malware, phishing, attacks on browsers. Servers: attacks on web, mail and database servers. DMZ: both, blocks earlier. Virtual patching: only rules for known vulnerabilities (CVE). Applies to the network above, not to single users. Needs Suricata in IPS mode on these interfaces.</help>
+    </field>
+    <field>
+        <id>security.ips_mode</id>
+        <label>Action</label>
+        <type>dropdown</type>
+        <help>Start with "Only report" for some days and look at the events before you let it block.</help>
+    </field>
+    <field>
+        <id>security.ips_exclude</id>
+        <label>Do not inspect</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Hosts of the network without this profile, e.g. a vulnerability scanner.</help>
+    </field>
+    <field>
+        <id>security.ips_off</id>
+        <label>Rules switched off</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Rule numbers (SID) from the events that report something harmless.</help>
+    </field>
 </form>

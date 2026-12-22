@@ -142,6 +142,28 @@
                 $("#bf_ev_threats tbody").html(list(ev.threats, "{{ lang._('No threats found.') }}"));
             }
 
+            // applications (os-bergfried-appcontrol) and names without one
+            const apps = data.apps || {};
+            $("#bf_apps_section").toggle(!!apps.available);
+            if (apps.available) {
+                const open = {};
+                $("#bf_apps_section tr.bf-open").each(function () { open[$(this).data('id')] = true; });
+                const who = (id, list, more) => '<tr class="bf-detail" data-of="' + esc(id) + '"' + (open[id] ? '' : ' style="display:none"') +
+                    '><td colspan="4" class="text-muted">' + list.map(c => esc(c.name || c.client) + (c.name ? ' <small>' + esc(c.client) + '</small>' : '') +
+                    ' (' + fmt(c.queries) + ')').join(', ') + (more > 0 ? ' … +' + more : '') + '</td></tr>';
+                const row = (id, cells, item) => '<tr class="bf-row' + (open[id] ? ' bf-open' : '') + '" data-id="' + esc(id) + '" style="cursor: pointer;">' +
+                    cells + '</tr>' + who(id, item.clients || [], item.client_count - (item.clients || []).length);
+                $("#bf_apps_share").text(apps.share + " {{ lang._('% of the DNS queries belong to a known application') }}");
+                $("#bf_apps tbody").html((apps.apps || []).map(a => row('app:' + a.key, '<td>' + esc(a.name) + ' <small class="text-muted">' + esc(a.group) +
+                    '</small></td><td class="text-right">' + fmt(a.client_count) + '</td><td class="text-right">' + fmt(a.queries) + '</td><td class="text-right">' +
+                    (a.blocked ? '<span class="label label-danger">' + fmt(a.blocked) + '</span>' : '') + '</td>', a)).join('') ||
+                    '<tr><td colspan="4"><i>{{ lang._('No data.') }}</i></td></tr>');
+                $("#bf_unknown tbody").html((apps.unknown || []).map(a => row('dom:' + a.domain, '<td colspan="2">' + esc(a.domain) + (a.shared ?
+                    ' <span class="label label-default" title="{{ lang._('Used by many sites, blocking it breaks them') }}">{{ lang._('shared') }}</span>' : '') +
+                    '</td><td class="text-right">' + fmt(a.client_count) + '</td><td class="text-right">' + fmt(a.queries) + '</td>', a)).join('') ||
+                    '<tr><td colspan="4"><i>{{ lang._('No data.') }}</i></td></tr>');
+            }
+
             // deep packet inspection (os-bergfried-dpi)
             const dpi = data.dpi || {};
             $("#bf_dpi_section").toggle(!!dpi.available);
@@ -191,6 +213,9 @@
             load();
         });
         $("#bf_refresh").click(load);
+        $(document).on('click', '.bf-row', function () {
+            $(this).toggleClass('bf-open').next('.bf-detail').toggle($(this).hasClass('bf-open'));
+        });
         $(document).on('click', '.bf-allow', function () {
             const $btn = $(this);
             $btn.prop('disabled', true).find('i').attr('class', 'fa fa-spinner fa-spin');
@@ -272,6 +297,28 @@
             </table>
         </div>
     </div>
+</div>
+
+<div id="bf_apps_section" class="content-box bf-section" style="display: none;">
+    <h3>{{ lang._('Applications') }} <small id="bf_apps_share"></small></h3>
+    <div class="row" style="padding: 0 10px;">
+        <div class="col-md-7">
+            <table id="bf_apps" class="table table-condensed">
+                <thead><tr><th>{{ lang._('Application') }}</th><th class="text-right">{{ lang._('Clients') }}</th><th class="text-right">{{ lang._('DNS queries') }}</th><th class="text-right">{{ lang._('Blocked') }}</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+        <div class="col-md-5">
+            <table id="bf_unknown" class="table table-condensed">
+                <thead><tr><th colspan="2">{{ lang._('Not assigned to an application') }}</th><th class="text-right">{{ lang._('Clients') }}</th><th class="text-right">{{ lang._('DNS queries') }}</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+    <p class="text-muted" style="padding: 0 10px 10px 10px;">
+        {{ lang._('Click a line to see the clients. Counted are DNS queries, not the amount of data. Names without an application can be blocked with an own object:') }}
+        <a href="/ui/bergfried/#objects">{{ lang._('Objects') }}</a>
+    </p>
 </div>
 
 <div class="content-box bf-section">

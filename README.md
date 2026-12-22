@@ -26,14 +26,15 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy | 0.20 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App und IPS-Profil | 0.22 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
-| `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.4 |
-| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`) | 0.4 |
+| `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.5 |
+| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`) | 0.5 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.4 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (nach dem Vorbild von FortiGate FSSO) und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.3 |
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); ICAP-Dienst mit adblock-rust | 0.1 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV) | 0.1 |
+| `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.1 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.6 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ und DoH über HTTP/3 für Clients, ECH-Filter der DNS-Erzwingung; mit dnsdist, das die CI unverändert aus den OPNsense-Ports baut und im Bergfried-Repo mitliefert | 0.1 |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Widget „Access map“; liefert `country:` für Bergfried, läuft auch allein | 1.1 |
@@ -68,12 +69,34 @@ Subdomains werden erkannt; begrenzt nur durch den Speicher (Einstellung
 nicht durchgesetzt werden kann. Eigene Netze und Gateways werden nie
 gesperrt („Protect own networks“).
 
-Weitere Reiter: *Applications* (Kacheln), *Ad blocking*, *DNS enforcement*,
+Weitere Reiter: *Security policies*, *Applications* (Kacheln), *Ad blocking*, *DNS enforcement*,
 *Threat protection*, *Objects*, *Settings* (mit Selbsttest). Das **Dashboard** (*Reporting ▸ Bergfried*) zeigt
-blockierte und erlaubte DNS-Anfragen, Top-Domains und -Clients, Treffer pro
-Policy, erkannte Protokolle und eine Länderkarte.
+blockierte und erlaubte DNS-Anfragen, Anwendungen pro Client, häufige Domains
+ohne Anwendung, Top-Domains und -Clients, Treffer pro Policy, erkannte Protokolle und eine Länderkarte.
 
 ## Funktionen
+
+### Security policies
+
+Eine Policy für eine Gruppe von Clients mit einer Aktion pro Anwendung:
+
+| Mitarbeiter | |
+|---|---|
+| Teams, SharePoint | Allow |
+| Dropbox, AnyDesk, BitTorrent | Block |
+| YouTube | Limit 5 Mbit/s (zusammen oder pro Client) |
+| Unknown | Inspect (läuft weiter, steht im Ereignis-Log) |
+
+Dazu *Reject* und *Route* (Gateway). Die erste passende Zeile gilt. Allow ist
+eine Ausnahme von späteren Sperren, nur für diese Clients. Die Pipes für *Limit*
+legt Bergfried im Traffic Shaper selbst an; bei HA muss der Shaper
+mitsynchronisiert werden.
+
+**IPS pro Policy:** Profile *Clients*, *Servers*, *DMZ* und *Virtual patching*
+(nur CVE-Regeln) aus Emerging Threats Open, beschränkt auf das Netz der Policy,
+sperrend oder nur meldend. Gilt für Netze, nicht für einzelne Benutzer, und
+unabhängig vom Zeitplan. Dieselben Regelsätze nicht zusätzlich unter *Intrusion
+Detection* aktivieren, sonst gibt es doppelte Alarme.
 
 ### Werbefilter und Webfilter
 
@@ -132,6 +155,14 @@ Attributen mit `to_ids` aus veröffentlichten Events. Adressen und Domains
 fließen in den Bedrohungsschutz (samt Quarantäne), Hashes werden
 ClamAV-Signaturen. Warnlisten von MISP werden beachtet, private und sehr große
 Netze verworfen. Ist der Server nicht erreichbar, gilt die letzte Antwort weiter.
+
+### YARA (os-bergfried-yara)
+
+ClamAV liest YARA-Regeln selbst, versteht aber nur einen Teil der Sprache. Das
+Plugin lädt täglich YARA Forge (core), behält Quellen mit offener Lizenz, probiert
+jede Regel mit `clamscan` aus und lässt weg, was ClamAV nicht versteht oder was auf
+Programme der Firewall anspricht (es bleiben etwa 1.900 von 5.000 Regeln). Eigene
+Regeln gehen auch; warum eine nicht geht, steht auf der Seite.
 
 ### Bedrohungsschutz und Quarantäne (Reiter „Threat protection“)
 

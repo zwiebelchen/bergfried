@@ -1,0 +1,3 @@
+{# Settings for scripts/bergfried/yara.py #}
+{{ {'yara': OPNsense.BergfriedYara|default({}),
+    'clamav': ((OPNsense.clamav|default({})).general|default({})).enabled|default('0')}|tojson }}

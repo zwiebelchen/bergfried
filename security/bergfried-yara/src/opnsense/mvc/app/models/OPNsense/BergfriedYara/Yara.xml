@@ -1,0 +1,23 @@
+<model>
+    <mount>//OPNsense/BergfriedYara</mount>
+    <version>0.1.0</version>
+    <description>Bergfried YARA rules for ClamAV</description>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <public type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </public>
+        <off type="CSVListField">
+            <Mask>/^[A-Za-z_][A-Za-z0-9_]{0,200}$/</Mask>
+            <MaskPerItem>Y</MaskPerItem>
+            <ValidationMessage>Enter names of rules.</ValidationMessage>
+        </off>
+        <rules type="TextField">
+            <AllowSpecial>N</AllowSpecial>
+        </rules>
+    </items>
+</model>

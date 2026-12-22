@@ -80,7 +80,7 @@
   boxrule=0pt,leftrule=3pt,arc=0pt,outer arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
   fonttitle=\sffamily\bfseries,coltitle=burgdark,colbacktitle=burg!6,
   title={#1},attach title to upper={\ \ }}
-\newtcolorbox{pruefen}{enhanced,breakable,colback=gruen!5,colframe=gruen,
+\newtcolorbox{pruefen}{enhanced,colback=gruen!5,colframe=gruen,
   boxrule=0pt,leftrule=3pt,arc=0pt,outer arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
   before upper={\raggedright{\sffamily\bfseries\color{gruen!70!black}So prüfen Sie es}\par\smallskip}}
 
@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.19 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.22 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -160,7 +160,9 @@
      \textcolor{burg}{$\blacktriangleright$} Policies mit Ländern, Apps, Kategorien & \textcolor{burg}{$\blacktriangleright$} Bedrohungsschutz und Quarantäne\\
      \textcolor{burg}{$\blacktriangleright$} Werbefilter und DNS-Erzwingung & \textcolor{burg}{$\blacktriangleright$} Deep Packet Inspection (nDPI)\\
      \textcolor{burg}{$\blacktriangleright$} TLS-Inspection mit Virenprüfung & \textcolor{burg}{$\blacktriangleright$} Benutzer und Gruppen aus dem AD\\
-     \textcolor{burg}{$\blacktriangleright$} DoT, DoH, DoQ und DoH3 für Clients & \textcolor{burg}{$\blacktriangleright$} Ereignis-Log, Dashboard, Selbsttest
+     \textcolor{burg}{$\blacktriangleright$} Aktion, Bandbreite, Gateway pro App & \textcolor{burg}{$\blacktriangleright$} Angriffsschutz (IPS) pro Policy\\
+     \textcolor{burg}{$\blacktriangleright$} HTML-Filter, YARA und MISP & \textcolor{burg}{$\blacktriangleright$} Ereignis-Log, Dashboard, Selbsttest\\
+     \textcolor{burg}{$\blacktriangleright$} DoT, DoH, DoQ und DoH3 für Clients &
      \end{tabularx}
      \end{tcolorbox}};
   \node[anchor=south west,text=stein!70,font=\sffamily\footnotesize,text width=16.5cm,align=left]
@@ -180,7 +182,8 @@
 
 Bergfried erweitert OPNsense um Funktionen, die man von kommerziellen
 Next-Generation-Firewalls kennt: Sperren nach Anwendung, Webkategorie und Land,
-Werbefilter, Schutz vor bekannten Angreifern, Deep Packet Inspection,
+Werbefilter, Bandbreite und Gateway pro Anwendung, Schutz vor bekannten
+Angreifern und Angriffen, Deep Packet Inspection,
 TLS-Inspection, Regeln pro Benutzer und Gruppe aus dem Active Directory sowie
 verschlüsseltes DNS für die eigenen Clients.
 
@@ -205,12 +208,15 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest & 0.19\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest & 0.22\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
-os-bergfried-appcontrol & 67 Anwendungen als Kacheln (\texttt{app:}) & 0.3\\
-os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.3\\
+os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
+os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.5\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.4\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten & 0.1\\
+os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.1\\
+os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}) & 0.1\\
 os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.3\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.6\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.1\\
@@ -223,7 +229,7 @@ os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.1\\
 Alles beginnt mit einer \textbf{Policy}. Eine Policy beschreibt
 \emph{wo} (Schnittstellen), \emph{wer} (Netz, Benutzer, Gruppen), \emph{was}
 (Selektoren), \emph{wann} (Zeitplan) und \emph{was passiert} (blockieren,
-ablehnen, erlauben). Bergfried verteilt jede Policy auf die Schichten, die sie
+ablehnen, erlauben, begrenzen, umleiten). Bergfried verteilt jede Policy auf die Schichten, die sie
 durchsetzen können:
 
 \begin{center}
@@ -259,6 +265,7 @@ ads: & os-bergfried-webfilter & \texttt{ads:multi} (Werbung, Stufe \enquote{Norm
 bypass: & os-bergfried-webfilter & \texttt{bypass:doh} (DNS-over-HTTPS-Server)\\
 threat: & os-bergfried-webfilter & \texttt{threat:c2} (Botnetz-Steuerserver)\\
 app: & os-bergfried-appcontrol & \texttt{app:tiktok}\\
+misp: & os-bergfried-misp & \texttt{misp:all}\\
 dpi:, dpicat: & os-bergfried-dpi & \texttt{dpi:bittorrent}, \texttt{dpicat:vpn}\\
 \bottomrule
 \end{tabularx}
@@ -320,7 +327,8 @@ vorher \btn{Check for updates}) oder in der Shell:
 \begin{lstlisting}
 pkg install -y os-bergfried os-geoblock os-bergfried-webfilter \
     os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist \
-    os-bergfried-dpi os-bergfried-tls os-bergfried-identity
+    os-bergfried-dpi os-bergfried-tls os-bergfried-identity \
+    os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara
 \end{lstlisting}
 
 Wählen Sie nur, was Sie brauchen. \pkg{os-bergfried-dnsdist} bringt dnsdist und
@@ -336,7 +344,8 @@ Neue Versionen erscheinen wie bei allen Plugins unter
 \menu{System\gt Firmware\gt Updates}. Entfernen:
 
 \begin{lstlisting}
-pkg delete os-bergfried-dnsdist os-bergfried-encdns os-bergfried-identity \
+pkg delete os-bergfried-yara os-bergfried-misp os-bergfried-htmlfilter \
+    os-bergfried-dnsdist os-bergfried-encdns os-bergfried-identity \
     os-bergfried-tls os-bergfried-dpi os-bergfried-appcontrol \
     os-bergfried-webfilter os-geoblock os-bergfried
 rm /usr/local/etc/pkg/repos/bergfried.conf      # Quelle austragen
@@ -418,6 +427,128 @@ Schnittstelle unter \menu{Services\gt Intrusion Detection} aufnehmen oder die
 Warnung hinnehmen – DNS und pf sperren trotzdem. OpenVPN-Schnittstellen kann
 Suricata im IPS-Modus grundsätzlich nicht prüfen.
 \end{hinweis}
+
+\section{Security policies – eine Policy pro Benutzergruppe}
+
+\steckbrief{os-bergfried, os-bergfried-appcontrol}{\menu{Firewall\gt Bergfried\gt Policies}, Reiter \menu{Security policies}}
+{Clients nutzen Unbound als DNS; für unbekannte Anwendungen os-bergfried-dpi, für Benutzer os-bergfried-identity}
+{\enquote{Mitarbeiter dürfen Teams, aber kein Dropbox, und YouTube nur mit 5\,Mbit/s}}
+
+Eine einzelne Policy hat genau eine Aktion. Eine \emph{Security policy} fasst
+alles zusammen, was für eine Gruppe von Clients gilt: eine Aktion pro Anwendung
+und ein Profil für den Angriffsschutz (nächster Abschnitt). Ein Beispiel:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+\textbf{Mitarbeiter} & \textbf{Aktion} & \textbf{Wirkung}\\
+\midrule
+Microsoft Teams, SharePoint & \textcolor{gruen}{\textbf{Allow}} & Ausnahme von Sperren, die weiter unten folgen – nur für diese Clients\\
+Dropbox, AnyDesk & \textcolor{rot}{\textbf{Block}} & gesperrt im DNS, am Servernamen und mit DPI am Protokoll\\
+YouTube & \textcolor{gelb}{\textbf{Limit}} 5\,Mbit/s & Bandbreite je Richtung, zusammen oder pro Client\\
+BitTorrent & \textcolor{rot}{\textbf{Block}} & Erkennung am Protokoll (DPI)\\
+Unknown & \textbf{Inspect} & läuft weiter, jede Verbindung steht im Ereignis-Log\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{enumerate}
+\item \btn{+}, \feld{Name} vergeben, \feld{Interfaces} und \feld{Network} wählen,
+  bei Bedarf \feld{Users and groups}, zum Beispiel \texttt{group:Mitarbeiter}.
+\item Unter \feld{Applications} Anwendungen hinzufügen und je Zeile die Aktion
+  wählen. Die erste passende Zeile gilt; mit den Pfeilen umsortieren. Unbekannte
+  Anwendungen stehen unter \emph{Protocol (DPI)} als \enquote{Unknown (not recognised)}.
+\item \feld{Log} anlassen, speichern, \btn{Apply}.
+\end{enumerate}
+
+Zusätzlich gibt es \emph{Reject} (ablehnen statt verwerfen) und \emph{Route}
+(über ein bestimmtes Gateway, siehe \ref{sec:routing}). Die Pipes für
+\emph{Limit} legt Bergfried selbst unter \menu{Firewall\gt Shaper} an; ihre
+Beschreibung beginnt mit \enquote{Bergfried:}. Bitte dort nicht umbenennen.
+
+\begin{hinweis}[Grenzen]
+\emph{Limit} und \emph{Route} brauchen die Adressen einer Anwendung. Bergfried
+lernt sie aus dem DNS der Firewall. Die allererste Verbindung zu einer neuen
+Adresse läuft deshalb noch ungebremst. Clients mit fremdem DNS bleiben
+unerkannt; dagegen hilft \menu{DNS enforcement}.
+\end{hinweis}
+
+\begin{pruefen}
+Vom Client: \texttt{nslookup www.dropbox.com} liefert \texttt{0.0.0.0}, ein
+Client außerhalb der Policy bekommt die echte Adresse. Im Ereignis-Log steht als
+Policy \enquote{Mitarbeiter: Dropbox}.
+\end{pruefen}
+
+\section{Angriffsschutz (IPS) pro Policy}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}, Reiter \menu{Security policies}, Abschnitt \feld{Intrusion prevention}}
+{Suricata im IPS-Modus auf den Schnittstellen der Policy}
+{Clients anders schützen als Server}
+
+Suricata kennt nur ein Regelwerk für alles. Bergfried stellt daraus ein Profil
+pro Policy zusammen und beschränkt es auf ihr Netz. Grundlage sind die freien
+Regeln \emph{Emerging Threats Open}, täglich aktualisiert.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{stein}}l L@{}}
+\toprule
+\textsf{Profil} & \textbf{Schützt vor}\\
+\midrule
+Clients & Malware, Phishing, Angriffe auf Browser und Anwendungen\\
+Servers & Angriffe auf Web-, Mail-, Datei- und Datenbankserver\\
+DMZ (strict) & beidem, sperrt schon bei mittlerer Schwere\\
+Virtual patching & nur bekannte Schwachstellen (CVE) – überbrückt die Zeit bis zum Update\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{enumerate}
+\item \menu{Services\gt Intrusion Detection\gt Administration}: \feld{Enabled},
+  IPS-Modus, Schnittstellen, \btn{Apply}.
+\item In der Security policy \feld{Profile} wählen und \feld{Action} zunächst
+  auf \emph{Only report} stellen. \btn{Apply}.
+\item Einige Tage die Ereignisse (Schicht IPS) ansehen. Regeln, die Harmloses
+  melden, mit ihrer Nummer unter \feld{Rules switched off} eintragen; Geräte wie
+  Schwachstellen-Scanner unter \feld{Do not inspect}.
+\item Dann auf \emph{Block attacks} umstellen.
+\end{enumerate}
+
+Die Spalte \feld{Intrusion prevention} zeigt, wie viele Regeln gelten und wie
+viele davon sperren. Alle übrigen melden nur.
+
+\begin{hinweis}[Gut zu wissen]
+Das Profil gilt für das \emph{Netz} der Policy, nicht für einzelne Benutzer, und
+unabhängig vom Zeitplan. Aktivieren Sie dieselben ET-Regelsätze nicht zusätzlich
+unter \menu{Intrusion Detection}, sonst kommt jeder Alarm doppelt. In
+verschlüsselten Verbindungen sieht Suricata nur Namen, Zertifikat und Adressen,
+nicht den Inhalt.
+\end{hinweis}
+
+\section{Routing und Bandbreite}\label{sec:routing}
+
+Eine normale Policy mit der Aktion \emph{Pass} und Traffic \emph{Outbound} kann
+eine Anwendung über ein bestimmtes Gateway schicken oder ihre Bandbreite
+begrenzen, zum Beispiel \enquote{Teams über WAN1, bei Ausfall WAN2}:
+
+\begin{enumerate}
+\item \menu{System\gt Gateways\gt Group}: Gruppe anlegen, WAN1 als Tier 1, WAN2
+  als Tier 2, \feld{Trigger Level} \emph{Packet Loss or High Latency}.
+  Messung, Failover und Lastverteilung erledigt OPNsense.
+\item Policy mit \emph{Pass}, \emph{Outbound}, LAN und der Anwendung anlegen;
+  unter \feld{Routing and bandwidth} die Gruppe als \feld{Gateway} wählen.
+\item Für eigene Pipes oder Queues aus \menu{Firewall\gt Shaper}
+  \feld{Upload limit} und \feld{Download limit} wählen. \btn{Apply}.
+\end{enumerate}
+
+Ein Gateway trägt nur seine IP-Version: Für IPv4 und IPv6 zwei Policies
+anlegen. \emph{Pass} erlaubt den Verkehr und überspringt die normalen Regeln.
+Bestehende Verbindungen ziehen nicht um.
+
+\begin{pruefen}
+\menu{Firewall\gt Diagnostics\gt Aliases} zeigt in der Tabelle
+\texttt{bergfried\_…} die gelernten Adressen, \menu{Firewall\gt
+Diagnostics\gt States} das Gateway jeder Verbindung.
+\end{pruefen}
 
 \section{Objekte und Zeitpläne}
 
@@ -535,6 +666,9 @@ Vom Client: \texttt{nslookup doubleclick.net} liefert \texttt{0.0.0.0}.
 \item \btn{Apply}.
 \end{enumerate}
 
+Für verschiedene Gruppen, Ausnahmen oder begrenzte Bandbreite nehmen Sie statt der
+Kacheln eine \emph{Security policy} (Kapitel 3).
+
 Die Kacheln pflegen eine Policy \enquote{Blocked applications}. Sie gilt für alle
 internen Schnittstellen einschließlich OpenVPN und WireGuard. Gesperrt wird per
 DNS, mit TLS/QUIC-Schicht zusätzlich anhand des Servernamens.
@@ -616,6 +750,26 @@ Bergfried nutzt freie Listen, täglich aktualisiert:
 Ein isolierter Client erreicht nur noch das DNS der Firewall. Er steht unten im
 Reiter und wird nach Ablauf der Zeit oder mit \btn{Release} wieder frei.
 
+% ---------------------------------------------------------------- MISP
+\section{MISP – Bedrohungsdaten vom eigenen Server}
+
+\steckbrief{os-bergfried-misp}{\menu{Firewall\gt Bergfried\gt MISP}}
+{ein eigener MISP-Server; für Datei-Hashes os-clamav}
+{Erkenntnisse aus MISP sofort auf der Firewall durchsetzen}
+
+\begin{enumerate}
+\item In MISP einen Benutzer mit der Rolle \emph{Read Only} und einen Auth key anlegen.
+\item \feld{Use MISP}, \feld{Server}, \feld{API key}, \btn{Apply}. Die Seite zeigt die
+  Zahl der Einträge oder den Fehler. Eine eigene CA gehört unter
+  \menu{System\gt Trust\gt Authorities}.
+\item Den Rest erledigt der Bedrohungsschutz, sobald er eingeschaltet ist. Eigene
+  Policies können \texttt{misp:}-Selektoren wählen.
+\end{enumerate}
+
+Übernommen werden nur Attribute mit \texttt{to\_ids} aus veröffentlichten Events:
+Adressen, Domains und Datei-Hashes. \feld{Not older than} und \feld{Tags} grenzen
+sie ein. Ist MISP nicht erreichbar, gilt die letzte Antwort weiter.
+
 % ---------------------------------------------------------------- DPI
 \section{Deep Packet Inspection}
 
@@ -675,6 +829,93 @@ aktivieren, in Squid unter \menu{Forward Proxy\gt ICAP Settings} ICAP einschalte
 \begin{pruefen}
 Im Browser zeigt das Zertifikat einer normalen Seite die eigene CA als
 Aussteller, eine Bankseite das Original-Zertifikat.
+\end{pruefen}
+
+% ---------------------------------------------------------------- HTML-Filter
+\section{HTML-Filter – Werbung und Cookie-Hinweise}
+
+\steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt HTML filter}}
+{laufende TLS-Inspection}
+{Werbung entfernen, die vom selben Server kommt wie die Seite; Cookie-Hinweise ausblenden}
+
+Der Werbefilter im DNS kennt nur Servernamen. Der HTML-Filter arbeitet in den
+entschlüsselten Seiten: Er sperrt Werbung nach voller Adresse (EasyList,
+uBlock-Listen) und blendet leere Werbeplätze und Cookie-Hinweise aus.
+
+\begin{enumerate}
+\item \feld{Enable HTML filter}, \feld{Advertisements}, \feld{Cookie notices}, \btn{Apply}.
+  Beim ersten Mal werden die Listen geladen.
+\item Funktioniert eine Seite nicht, sie unter \feld{Never filter these sites} eintragen.
+\item Eigene Regeln stehen unter \feld{Own rules}, in der Schreibweise von Adblock Plus, etwa
+  \texttt{example.com\#\#.banner}.
+\item \feld{YouTube advertisements} ist experimentell und wirkt nur im Browser.
+\end{enumerate}
+
+Cookie-Hinweise werden nur \emph{ausgeblendet}. Der Filter erteilt nie eine
+Zustimmung und lehnt auch nichts ab. Fällt der Dienst aus, laden Seiten
+ungefiltert. Besuchte Adressen protokolliert er nicht.
+
+\begin{achtung}[YouTube-App]
+Die YouTube-App auf Handy und Fernseher akzeptiert die eigene CA nicht. Tragen
+Sie \texttt{youtubei.googleapis.com} und \texttt{googlevideo.com} unter
+\menu{TLS inspection}, \feld{Never decrypt domains} ein. Das Sperren von Werbung
+verstößt gegen die Nutzungsbedingungen von YouTube.
+\end{achtung}
+
+% ---------------------------------------------------------------- YARA
+\section{YARA – eigene Muster gegen Malware}
+
+\steckbrief{os-bergfried-yara}{\menu{Firewall\gt Bergfried\gt YARA}}
+{os-clamav; für Downloads zusätzlich os-c-icap und TLS-Inspection}
+{Schadsoftware-Familien erkennen, für die ClamAV keine Signatur hat}
+
+ClamAV kann YARA-Regeln selbst lesen, versteht aber nur einen Teil der Sprache.
+Das Plugin gibt ihm nur Regeln, die es fehlerfrei lädt:
+
+\begin{itemize}
+\item \textbf{Öffentliche Sammlung} \emph{YARA Forge (core)}, täglich geprüft. Es
+  bleiben nur Quellen mit offener Lizenz (unter anderem ESET, Volexity, CAPE,
+  Signature Base). Von rund 5\,000 Regeln sind das etwa 1\,900.
+\item \textbf{Eigene Regeln} im Feld \feld{Own rules}. Kann ClamAV eine nicht
+  verwenden, steht der Grund nach \btn{Apply} auf der Seite.
+\end{itemize}
+
+\begin{enumerate}
+\item \pkg{os-clamav} installieren und einschalten, Virenprüfung wie im
+  Abschnitt \enquote{TLS-Inspection} einrichten.
+\item \feld{Use YARA rules}, \feld{Public collection}, \btn{Apply}. Jede Regel wird
+  einzeln ausprobiert, auch gegen die Programme dieser Firewall. Das dauert beim
+  ersten Mal einige Minuten.
+\item Meldet eine Regel Harmloses, ihren Namen aus dem Ereignis-Log unter
+  \feld{Rules switched off} eintragen: der Teil zwischen \texttt{YARA.} und
+  \texttt{.UNOFFICIAL}.
+\end{enumerate}
+
+Eine eigene Regel sieht so aus:
+\begin{lstlisting}
+rule Test_Bergfried
+{
+    strings:
+        $a = "bergfried-yara-test"
+    condition:
+        $a
+}
+\end{lstlisting}
+
+Nicht möglich sind Module (\texttt{pe}, \texttt{hash}), Verweise
+auf andere Regeln, \texttt{private} und \texttt{global} sowie Regeln ohne Muster.
+
+\begin{achtung}[Quarantäne]
+Ein YARA-Treffer zählt als Malware im Download. Ist dieser Auslöser in der
+Quarantäne gewählt, isoliert auch ein Fehlalarm den Client. Beobachten Sie die
+Treffer erst einige Tage.
+\end{achtung}
+
+\begin{pruefen}
+Die Testregel oben eintragen, \btn{Apply}, dann in der Shell:\\
+\texttt{echo bergfried-yara-test > /tmp/t}\\
+\texttt{clamdscan -{}-fdpass /tmp/t}\\
+meldet \texttt{YARA.Test\_Bergfried.UNOFFICIAL FOUND}.
 \end{pruefen}
 
 % ---------------------------------------------------------------- Identity
@@ -782,6 +1023,17 @@ mit dnsdist zusätzlich \texttt{kdig +quic @firewall.example.com example.com}.
 erkannte Protokolle, Ereignisse und eine Länderkarte. Für die Startseite gibt es
 das Widget \enquote{Bergfried}.
 
+\subsection*{Anwendungen}
+Der Abschnitt \menu{Applications} zeigt, welche Anwendungen wie viele
+DNS-Anfragen stellen und wie viele davon gesperrt wurden. Ein Klick auf eine
+Zeile zeigt die Clients, mit \pkg{os-bergfried-identity} auch den Benutzer.
+Gezählt werden Anfragen, nicht die Datenmenge.
+
+Darunter stehen unter \menu{Not assigned to an application} häufige Domains, die
+zu keiner Anwendung gehören. So finden Sie Dienste, die noch keine Regel
+erfasst; sperren lassen sie sich mit einem eigenen Objekt. Mit \enquote{shared}
+markierte Domains nutzen viele Seiten gemeinsam – bitte nicht sperren.
+
 \section{Ereignis-Log und SIEM}
 
 \menu{Firewall\gt Bergfried\gt Events} sammelt jede Minute alles, was Bergfried
@@ -805,6 +1057,12 @@ Alle Plugins melden sich unter \menu{System\gt High Availability} zur
 Synchronisation an. Nach dem Abgleich wenden die Dienste auf dem
 Backup-Knoten die Einstellungen vollständig an.
 
+\begin{achtung}[Shaper mitnehmen]
+Nutzt eine Policy \emph{Limit} oder eigene Pipes, muss auch der \emph{Traffic
+Shaper} in der Synchronisation gewählt sein. Sonst fehlen die Pipes auf dem
+Backup-Knoten.
+\end{achtung}
+
 \section{Fehlersuche}
 
 \begin{center}\small
@@ -818,6 +1076,8 @@ cat /var/db/bergfried/status.json & Ergebnis des letzten Apply\\
 pfctl -sr | grep -i bergfried & erzeugte Filterregeln\\
 pfctl -sn | grep -i bergfried & Umleitungen (DNS-Erzwingung, DoQ/DoH3)\\
 pfctl -sT | grep bergfried & Tabellen der Policies\\
+configctl bergfried\_yara status & Zustand der YARA-Regeln\\
+ls /usr/local/etc/suricata/rules/ & \textsf{enthält} bergfried-ips.rules\textsf{: Regeln der IPS-Profile}\\
 configctl bergfried\_encdns apply & verschlüsseltes DNS neu anwenden\\
 configctl bergfried\_dnsdist apply & dnsdist neu anwenden\\
 \bottomrule
@@ -849,7 +1109,9 @@ Meldungen stehen unter \menu{Firewall\gt Bergfried\gt Log file} sowie unter
 Bergfried selbst steht unter BSD-2-Clause. Mitgelieferte und geladene Daten
 behalten ihre Lizenz: UT1 (CC BY-SA 4.0), HaGeZi und DoH-IP-blocklists (GPL-3.0),
 v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats (ET Open),
-Spamhaus DROP (frei nutzbar), nDPI (LGPL-3.0), dnsdist (GPL-2.0), quiche
+Spamhaus DROP (frei nutzbar), EasyList und
+uBlock-Listen (GPL-3.0), YARA Forge (je Quelle, die Seite nennt sie; Quellen ohne
+offene Lizenz bleiben außen vor), adblock-rust (MPL-2.0), nDPI (LGPL-3.0), dnsdist (GPL-2.0), quiche
 (BSD-2-Clause), LLVM (Apache-2.0 mit LLVM-Ausnahme).
 
 \end{document}

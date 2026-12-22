@@ -297,5 +297,12 @@
   "zdf": "Streaming",
   "zerotier": "VPN and anonymizers"
  },
- "source": "v2fly/domain-list-community (MIT)"
+ "source": "v2fly/domain-list-community (MIT)",
+ "broad": [
+  "aiservices",
+  "cryptocurrency",
+  "netdisks",
+  "tunnels",
+  "vpnservices"
+ ]
 }

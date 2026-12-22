@@ -4,27 +4,25 @@ Stand: Dezember 2026. Nur Open Source, Originalsoftware unverändert.
 „Fertig“ heißt: gebaut und automatisch getestet. Auf einer echten OPNsense
 erprobt ist davon nur, was die README nennt.
 
-## Fertig in diesem Schritt
+## Fertig
 
 | Thema | Umsetzung |
 |---|---|
 | Application Awareness | 146 Apps, `dpi:unknown`, Beobachten ohne Sperren, Bandbreite pro App |
 | Routing nach App / SD-WAN | Gateway oder Gateway-Gruppe pro Policy, Adressen aus dem DNS gelernt |
+| Security policies | Aktion pro App für eine Gruppe: Allow, Block, Reject, Limit, Route, Inspect |
+| App-Übersicht | Anwendungen pro Client, Domains ohne Anwendung |
+| IPS pro Policy | Profile Clients, Servers, DMZ, Virtual patching |
+| YARA | YARA Forge und eigene Regeln über ClamAV |
 | MISP | Adressen, Domains, Datei-Hashes |
 | HTML-Filter | Werbung, Cookie-Hinweise, YouTube (experimentell) |
 
 ## Als Nächstes
 
-1. **Praxistest** von TLS-Inspection, HTML-Filter, Routing und MISP.
-2. **App-Übersicht**: Dashboard mit Anwendungen pro Client und einer Liste
-   häufiger Namen, die zu keiner App gehören (Kandidaten für den Katalog).
-3. **IPS pro Policy**: Profile (Clients, Server, DMZ) als Suricata-Regeln mit
-   Quell- und Zielnetz; Benutzer, Gruppen und Länder über dieselben Tabellen
-   wie bisher. „Virtual Patching“ ist ein Profil mit den CVE-Regeln von ET Open.
-4. **YARA**: über ClamAV, das YARA-Regeln selbst lädt. Kein neuer Dienst nötig,
-   ClamAV unterstützt aber nicht den ganzen Sprachumfang.
-5. **MISP-Sightings**: Treffer an MISP zurückmelden (abschaltbar).
-6. **URL-Regeln und SafeSearch** über `bergfried-icapd`.
+1. **Praxistest** aller neuen Funktionen, zuerst Security policies und IPS.
+2. **IPS für Benutzer und Gruppen**: Heute gilt ein Profil nur für Netze.
+3. **MISP-Sightings**: Treffer an MISP zurückmelden (abschaltbar).
+4. **URL-Regeln und SafeSearch** über `bergfried-icapd`.
 
 ## Danach
 

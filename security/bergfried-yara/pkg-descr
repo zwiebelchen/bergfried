@@ -1,0 +1,11 @@
+YARA rules for the malware scan of Bergfried. ClamAV can read YARA rules
+itself, this plugin gives it rules that it understands:
+
+- the public collection YARA Forge (core), only sources with an open license
+- own rules, with a clear message when ClamAV can not use one
+- every rule is tried before it is installed; rules that match programs of
+  this firewall are left out
+
+Needs os-clamav; downloads are scanned with os-c-icap and TLS inspection.
+
+WWW: https://github.com/zwiebelchen/bergfried

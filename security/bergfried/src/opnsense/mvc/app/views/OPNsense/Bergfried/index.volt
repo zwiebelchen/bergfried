@@ -134,7 +134,7 @@
                             return '';
                         }
                         return escText(row.ips) + '<br/><small>' + escText(row.ips_mode) + (state.rules ? ', ' + Number(state.rules) +
-                            " {{ lang._('rules') }}" : '') + '</small>' + ((state.warnings || []).length ?
+                            " {{ lang._('rules') }}, " + Number(state.blocking) + " {{ lang._('block') }}" : '') + '</small>' + ((state.warnings || []).length ?
                             ' <i class="fa fa-exclamation-triangle text-warning" data-toggle="tooltip" title="' +
                             escText(state.warnings.join(' / ')).replace(/"/g, '&quot;') + '"></i>' : '');
                     }
@@ -503,7 +503,7 @@
     </div>
     <div id="security" class="tab-pane fade in">
         <p class="text-muted" style="padding: 10px 10px 0 10px;">
-            {{ lang._('One policy for a group of clients: an action per application.') }}
+            {{ lang._('One policy for a group of clients: an action per application and a profile for intrusion prevention.') }}
         </p>
         <table id="grid-security" class="table table-condensed table-hover table-striped table-responsive"
                data-editDialog="DialogSecurity" data-editAlert="bergfriedChangeMessage">
@@ -515,6 +515,7 @@
                 <th data-column-id="name" data-type="string">{{ lang._('Name') }}</th>
                 <th data-column-id="network" data-type="string" data-formatter="who">{{ lang._('Who') }}</th>
                 <th data-column-id="entries" data-type="string" data-formatter="apps" data-sortable="false">{{ lang._('Applications') }}</th>
+                <th data-column-id="ips" data-type="string" data-formatter="ips" data-sortable="false">{{ lang._('Intrusion prevention') }}</th>
                 <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Commands') }}</th>
             </tr>
             </thead>

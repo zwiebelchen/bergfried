@@ -317,6 +317,46 @@ Dienste teilen. Sie gelten nur in lernenden Policies, nie zum Sperren.
 `bergfried-dpid` kennt neben `rule` (sperren) die Zeilen `watch` (nur Ereignis),
 `steer` und `steer-log` (Adresse in die Tabelle, Verbindung bleibt).
 
+## Security policies (lib/apppolicy.py)
+
+`security.policy.entries` ist eine Liste `selektor=aktion`. `expand()` macht aus
+jeder Zeile eine virtuelle Policy mit fester UUID; alle Schichten arbeiten danach
+wie gewohnt. Reihenfolge: `sequence`, dann Zeile.
+
+* `allow` landet als Ausnahme mit Quellnetz in der DNSBL von Unbound und als
+  `pass` in Suricata, aber nur für Namen, die sonst wirklich gesperrt wären:
+  `pass` beendet in Suricata auch die Prüfung durch das IPS.
+* `limit` braucht Pipes. `ShaperPipes.php` legt sie bei Apply im Modell des
+  Traffic Shapers an (`origin` „Bergfried“) und entfernt unbenutzte.
+
+## IPS-Profile (lib/ips.py)
+
+```
+ET Open (Archiv, höchstens 1x/24 h) -> Regeln des Profils
+   -> $HOME_NET = Netze der Policy, SID = 1000000000 + Gruppe * 10000000 + SID
+   -> /usr/local/etc/suricata/rules/bergfried-ips.rules
+```
+
+`drop` wird, was die Autoren als schwer einstufen; der Rest bleibt `alert`.
+Policies mit gleichem Profil teilen sich eine Kopie. Überschneiden sich Netze,
+gilt die erste Policy.
+
+## App-Übersicht (lib/apps.py)
+
+Ordnet das Abfrage-Log von Unbound dem App-Katalog zu. `broad` in
+`catalog/app.json` markiert Namen, die zu viele Dienste umfassen.
+
+## YARA (os-bergfried-yara)
+
+`yara.py` zerlegt die Sammlung nach Quellen, prüft deren Lizenz und zerlegt in
+einzelne Regeln. Module, Verweise auf andere Regeln, `private` und `global`
+fallen heraus. Den Rest lädt `clamscan -d` probeweise; bei einer Meldung wird
+halbiert, bis die störenden Regeln gefunden sind. Nötig, weil eine defekte Regel
+in ClamAV auch die folgende unwirksam machen kann. Danach Probe gegen die
+Programme der Firewall. Ergebnis: `/var/db/clamav/bergfried-yara.yar` und
+`bergfried-yara-own.yar`, dann `clamdscan --reload`. Neu gebaut wird nur bei
+geänderter Sammlung, ClamAV-Version oder Ausnahmeliste.
+
 ## HTML-Filter (os-bergfried-htmlfilter)
 
 ```

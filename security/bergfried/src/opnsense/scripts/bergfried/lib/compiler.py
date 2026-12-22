@@ -44,6 +44,7 @@ from .providers import Resolution, load_providers
 from .backends.pf import PfBackend
 from .backends.dns import DnsBackend, NetworkResolver
 from .backends.sni import SniBackend
+from .ips import compile_ips
 from .learn import prepare as prepare_learning
 from .enforce import compile_enforce
 from .schedule import is_active
@@ -195,6 +196,12 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
     pf_status = backend.compile(policy, resolutions, learned)
     dns_status, dns_changed = DnsBackend(state_dir, resolver).compile(policy, resolutions)
     sni_status, sni_changed = SniBackend().compile(policy, resolutions, resolver)
+    try:
+        ips_status, ips_changed = compile_ips(policy, resolver, state_dir, update_providers)
+    except Exception as exc:  # must not take the other layers down
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: intrusion prevention failed (%s)' % exc)
+        ips_status, ips_changed = {x['uuid']: {'rules': 0, 'blocking': 0, 'warnings': ['failed: %s' % exc]}
+                                   for x in policy.get('security', []) if x['ips']}, False
     extra_status = {}
     changed = []
     for extra in load_extra_backends():
@@ -259,6 +266,7 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
                 entry=item['entry'], uuid=item['uuid']))
     status = {
         'security': security,
+        'ips': ips_status,
         'compiled': time.strftime('%Y-%m-%d %H:%M:%S'),
         'schedule_state': schedule_state,
         'enabled': policy['enabled'],
@@ -268,7 +276,7 @@ def compile_policy(policy_file, state_dir, update_providers=False, dns_resolver=
         'entries': sum(x['entries'] for x in per_policy.values()),
         'providers': sorted(providers),
         'dns_changed': dns_changed,
-        'sni_changed': sni_changed,
+        'sni_changed': sni_changed or ips_changed,      # both are rule files of Suricata
         'changed': changed,
         'enforce': enforce_status,
         'policies': per_policy

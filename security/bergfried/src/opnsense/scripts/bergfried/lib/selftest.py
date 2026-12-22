@@ -154,6 +154,21 @@ class SelfTest:
         count = len([x for x in open(self.suricata_rules) if x.startswith(('drop', 'reject', 'alert'))])
         self.add('TLS/QUIC layer', 'ok', '%d Suricata rules, %d policies' % (count, len([x for x in layers if 'sni' in x])))
 
+    def check_ips(self, status):
+        profiles = status.get('ips') or {}
+        if not profiles:
+            self.add('Intrusion prevention', 'info', 'no security policy uses a profile')
+            return
+        rules = max(x['rules'] for x in profiles.values())
+        warnings = sorted(set(w for x in profiles.values() for w in x['warnings']))
+        if not rules:
+            self.add('Intrusion prevention', 'fail', '; '.join(warnings) or 'no rules')
+        elif not running('suricata', self.run):
+            self.add('Intrusion prevention', 'fail', 'Suricata is not running (Services: Intrusion Detection)')
+        else:
+            self.add('Intrusion prevention', 'warn' if warnings else 'ok', '; '.join(
+                ['%d policies, %d rules' % (len(profiles), rules)] + warnings[:3]))
+
     def check_extensions(self):
         dpi = self.policy['extensions'].get('BergfriedDpi')
         if dpi is not None and str(dpi.get('enabled')) == '1':
@@ -249,7 +264,8 @@ class SelfTest:
     def run_all(self):
         status = self.check_compile()
         if self.policy['enabled']:
-            for check in (self.check_pf, self.check_dns, lambda: self.check_sni(status), self.check_extensions,
+            for check in (self.check_pf, self.check_dns, lambda: self.check_sni(status),
+                          lambda: self.check_ips(status), self.check_extensions,
                           self.check_lists, self.check_events):
                 try:
                     check()

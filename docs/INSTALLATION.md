@@ -131,7 +131,7 @@ Es sollten alle Bergfried-Pakete und `os-geoblock` erscheinen.
 einmal *Check for updates* klicken) – oder in der Shell:
 
 ```sh
-pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist os-bergfried-dpi os-bergfried-tls os-bergfried-identity os-bergfried-htmlfilter os-bergfried-misp
+pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist os-bergfried-dpi os-bergfried-tls os-bergfried-identity os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara
 ```
 
 Nur `os-bergfried` ist Pflicht; die anderen Pakete nach Bedarf.
@@ -330,6 +330,26 @@ Voraussetzung: TLS-Inspection läuft auf dem Test-Client.
    Einträge oder den Fehler. Bei eigener CA diese unter *System ▸ Trust ▸
    Authorities* eintragen.
 3. Der *Bedrohungsschutz* nutzt die Daten von selbst, sobald er aktiv ist.
+
+## Security policies und IPS
+
+1. *Policies*, Reiter *Security policies* ▸ **+**: Name, Interfaces, Netz bzw.
+   *Users and groups*; Anwendungen hinzufügen und je Zeile die Aktion wählen.
+   **Apply**.
+2. IPS: Suricata unter *Services ▸ Intrusion Detection* im IPS-Modus auf diesen
+   Interfaces einschalten. In der Policy *Profile* wählen, *Action* zuerst auf
+   *Only report*. **Apply**.
+3. Einige Tage *Events* ansehen, störende Regeln unter *Rules switched off*
+   eintragen, dann auf *Block attacks* umstellen.
+4. HA: unter *System ▸ High Availability* auch den Traffic Shaper synchronisieren.
+
+## YARA
+
+1. `os-clamav` (für Downloads auch `os-c-icap`, siehe TLS-Inspection) und
+   `os-bergfried-yara` installieren.
+2. *Firewall ▸ Bergfried ▸ YARA*: **Use YARA rules**, **Apply**. Das erste Mal
+   dauert einige Minuten.
+3. Fehlalarme: Namen der Regel aus *Events* unter *Rules switched off* eintragen.
 
 ## Benutzer und Gruppen (Active Directory)
 
