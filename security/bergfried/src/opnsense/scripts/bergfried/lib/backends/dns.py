@@ -88,6 +88,12 @@ class NetworkResolver:
         self.pfctl = pfctl
         self.ifconfig = ifconfig
 
+    def _ifconfig(self, *args):
+        try:
+            return subprocess.run([self.ifconfig] + list(args), capture_output=True, text=True).stdout
+        except OSError:
+            return ''
+
     def _interface(self, name):
         """ interface addresses as ipaddress.ip_interface objects """
         intf = self.interfaces.get(name)
@@ -100,15 +106,14 @@ class NetworkResolver:
             except ValueError:
                 continue
         if not result and intf.get('if'):
-            # dynamic address (e.g. dhcp): ask the running system
-            try:
-                output = subprocess.run([self.ifconfig, intf['if']], capture_output=True, text=True).stdout
-            except OSError:
-                output = ''
-            for match in re.finditer(r'inet (\S+) netmask (0x[0-9a-f]+)', output):
+            # dynamic address (e.g. dhcp) or a group (OpenVPN, WireGuard, IPsec): ask the running system
+            output = self._ifconfig(intf['if'])
+            if not output:
+                output = ''.join(self._ifconfig(x) for x in self._ifconfig('-g', intf['if']).split())
+            for match in re.finditer(r'inet (\S+)(?: --> \S+)? netmask (0x[0-9a-f]+)', output):
                 bits = bin(int(match.group(2), 16)).count('1')
                 result.append(ipaddress.ip_interface('%s/%d' % (match.group(1), bits)))
-            for match in re.finditer(r'inet6 (\S+) prefixlen (\d+)', output):
+            for match in re.finditer(r'inet6 (\S+)(?: --> \S+)? prefixlen (\d+)', output):
                 if not match.group(1).startswith('fe80'):
                     result.append(ipaddress.ip_interface('%s/%s' % (match.group(1).split('%')[0], match.group(2))))
         return result

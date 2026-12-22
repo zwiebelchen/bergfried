@@ -38,6 +38,10 @@
                 let html = '';
                 (data.problems || []).forEach(p => html += '<div class="text-danger"><i class="fa fa-times-circle fa-fw"></i> ' + esc(p) + '</div>');
                 (data.notes || []).forEach(p => html += '<div class="text-warning"><i class="fa fa-exclamation-triangle fa-fw"></i> ' + esc(p) + '</div>');
+                if (data.enabled && (data.problems || []).length) {
+                    html += '<a class="btn btn-success" style="margin: 5px 0;" href="/ui/bergfried/tls#setup"><i class="fa fa-magic fa-fw"></i> ' +
+                        "{{ lang._('Set up the malware scan now') }}</a>";
+                }
                 const pub = data.public || {};
                 if (data.enabled) {
                     html += '<div class="text-muted">' + Number(data.own) + " {{ lang._('own rules') }}" + (pub.rules !== undefined ? ', ' +

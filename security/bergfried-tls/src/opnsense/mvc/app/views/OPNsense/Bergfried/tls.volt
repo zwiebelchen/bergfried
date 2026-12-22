@@ -28,7 +28,10 @@
     $(document).ready(function () {
         const esc = s => $('<div/>').text(s ?? '').html();
 
+        let timer = null;
+
         function updateStatus() {
+            clearTimeout(timer);
             ajaxGet('/api/bergfried/tls/status', {}, function (data) {
                 let label = ['label-default', "{{ lang._('disabled') }}"];
                 if (data.active) {
@@ -47,7 +50,26 @@
                     html += data.malware_scan ? '<div class="text-success"><i class="fa fa-shield fa-fw"></i> ' +
                         "{{ lang._('Downloads are scanned for malware (c-icap, ClamAV).') }}</div>" : '';
                 }
+                const setup = data.setup || {};
+                if (setup.running) {
+                    html += '<div class="text-info"><i class="fa fa-spinner fa-pulse fa-fw"></i> ' + "{{ lang._('Malware scan') }}: " + esc(setup.text) + '</div>';
+                    timer = setTimeout(updateStatus, 4000);
+                } else if (setup.error && !data.malware_scan) {
+                    html += '<div class="text-danger"><i class="fa fa-times-circle fa-fw"></i> ' + "{{ lang._('Malware scan') }}: " + esc(setup.text) + '</div>';
+                }
                 $("#tls_messages").html(html);
+                proxyReady = !!data.proxy_ready && !!data.active;
+                const missing = [];
+                if (!proxyReady) {
+                    missing.push("{{ lang._('Set up TLS inspection now') }}");
+                } else if (!data.malware_scan && !setup.running) {
+                    missing.push("{{ lang._('Set up the malware scan now') }}");
+                }
+                $("#tls_setup").toggle(missing.length > 0).find('span').text(missing[0] || '');
+                if (location.hash === '#setup' && missing.length) {
+                    history.replaceState(null, '', location.pathname);
+                    showSetup();
+                }
             });
             ajaxGet('/api/bergfried/tls/ca_info', {}, function (data) {
                 if (data.available) {
@@ -56,16 +78,82 @@
                         esc(data.valid_to) + '<br/><small class="text-muted">SHA-256 ' + esc(data.sha256) + '</small>');
                 } else {
                     $("#tls_ca").html('<span class="text-danger">' +
-                        "{{ lang._('No CA selected in the web proxy (Services: Squid Web Proxy: Forward Proxy: SSL inspection).') }}</span>");
+                        "{{ lang._('No CA yet, the button above creates one.') }}</span>");
                 }
             });
         }
 
-        mapDataToFormUI({'frm_tls': '/api/bergfried/tls/get'}).done(function () {
+        let proxyReady = false;
+
+        function showSetup() {
+            const box = (id, checked, text) => '<div class="checkbox"><label><input type="checkbox" id="' + id + '"' +
+                (checked ? ' checked' : '') + '> ' + text + '</label></div>';
+            const legal = $('[id="tls.legal_ack"]').prop('checked');
+            const dialog = $('<div/>').html(
+                (proxyReady ? '' : '<p>' + "{{ lang._('This sets up the web proxy (Squid) with everything the inspection needs:') }}" + '</p><ul>' +
+                    '<li>' + "{{ lang._('transparent proxy and SSL inspection on') }}" + '</li>' +
+                    '<li>' + "{{ lang._('an own CA, unless one is selected already') }}" + '</li>' +
+                    '<li>' + "{{ lang._('interfaces as selected on this page (LAN when none is)') }}" + '</li></ul>') +
+                box('setup_malware', true, "{{ lang._('Scan downloads for malware: ClamAV and c-icap. Needs about 2 GB of memory; the signatures are downloaded in the background.') }}") +
+                box('setup_legal', legal, "{{ lang._('I have read the legal notes on this page and checked them for this network.') }}") +
+                (proxyReady ? '' : '<p class="text-warning"><i class="fa fa-exclamation-triangle fa-fw"></i> ' +
+                    "{{ lang._('Clients that do not trust the CA yet will see certificate errors. For a first test enter a single device under Inspected networks.') }}" + '</p>') +
+                '<div id="setup_error" class="text-danger" style="white-space: pre-wrap;"></div>');
+            BootstrapDialog.show({
+                title: proxyReady ? "{{ lang._('Malware scan') }}" : "{{ lang._('Set up TLS inspection') }}",
+                message: dialog,
+                closable: false,
+                buttons: [{
+                    label: "{{ lang._('Set up') }}",
+                    cssClass: 'btn-primary',
+                    autospin: true,
+                    action: function (ref) {
+                        const failed = function (text) {
+                            ref.$modalBody.find('#setup_error').text(text);
+                            ref.enableButtons(true);
+                            ref.getModalFooter().find('.btn-primary i, .btn-primary .icon-spin').remove();
+                        };
+                        if (!ref.$modalBody.find('#setup_legal').prop('checked')) {
+                            return failed("{{ lang._('Confirm the legal notes first.') }}");
+                        }
+                        ref.enableButtons(false);
+                        const malware = ref.$modalBody.find('#setup_malware').prop('checked') ? '1' : '0';
+                        const run = () => $.ajax({
+                            url: '/api/bergfried/tls/setup', type: 'POST', dataType: 'json', timeout: 600000,
+                            data: {legal: '1', proxy: proxyReady ? '0' : '1', malware: malware}
+                        }).done(function (data) {
+                            if (data.status !== 'ok') {
+                                return failed(data.message || "{{ lang._('failed') }}");
+                            }
+                            ref.close();
+                            loadForm();
+                            setTimeout(updateStatus, 1000);
+                        }).fail(() => failed("{{ lang._('no answer from the firewall') }}"));
+                        if (proxyReady) {
+                            return run();
+                        }
+                        /* what was changed on the page counts too */
+                        $('[id="tls.enabled"], [id="tls.legal_ack"]').prop('checked', true);
+                        const interfaces = $('[id="tls.interfaces"]');
+                        if (!(interfaces.val() || []).length) {
+                            interfaces.selectpicker('val', ['lan']);
+                        }
+                        saveFormToEndpoint('/api/bergfried/tls/set', 'frm_tls', run, true,
+                            () => failed("{{ lang._('Check the settings on the page.') }}"));
+                    }
+                }, {
+                    label: "{{ lang._('Cancel') }}",
+                    action: ref => ref.close()
+                }]
+            });
+        }
+        $("#tls_setup").click(showSetup);
+
+        const loadForm = () => mapDataToFormUI({'frm_tls': '/api/bergfried/tls/get'}).done(function () {
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');
         });
-        updateStatus();
+        loadForm().done(updateStatus);
 
         $("#reconfigureAct").SimpleActionButton({
             onPreAction: function () {
@@ -116,6 +204,9 @@
                     type="button"
             ></button>
             &nbsp; {{ lang._('Status') }}: <span id="tls_status" class="label label-default"></span>
+            &nbsp; <button class="btn btn-success" id="tls_setup" type="button" style="display: none;">
+                <i class="fa fa-magic fa-fw"></i> <span></span>
+            </button>
             <div id="tls_messages" style="margin-top: 8px;"></div>
             <br/>
         </div>
@@ -138,6 +229,6 @@
         </tbody>
     </table>
     <p class="text-muted">
-        {{ lang._('Devices without the CA see certificate errors: add them to "Never inspect these hosts". Malware scanning of decrypted downloads: install os-c-icap and os-clamav and enable ICAP in the web proxy.') }}
+        {{ lang._('Devices without the CA see certificate errors: add them to "Never inspect these hosts".') }}
     </p>
 </div>

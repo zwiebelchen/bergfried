@@ -29,6 +29,7 @@
 namespace OPNsense\Bergfried\Api;
 
 use OPNsense\Base\ApiMutableModelControllerBase;
+use OPNsense\BergfriedTls\TlsSetup;
 use OPNsense\Core\Backend;
 use OPNsense\Core\Config;
 
@@ -64,7 +65,33 @@ class TlsController extends ApiMutableModelControllerBase
     public function statusAction()
     {
         $data = json_decode((new Backend())->configdRun('bergfried_tls status'), true);
-        return is_array($data) ? $data : [];
+        $data = is_array($data) ? $data : [];
+        $data['setup'] = TlsSetup::state();
+        return $data;
+    }
+
+    /**
+     * set up the web proxy, and on request the malware scan, with one click
+     */
+    public function setupAction()
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'failed'];
+        }
+        if ((string)$this->request->getPost('legal') !== '1') {
+            return ['status' => 'failed', 'message' => gettext('Confirm the legal notes first.')];
+        }
+        set_time_limit(600);
+        if ((string)$this->request->getPost('proxy', null, '1') === '1') {
+            $problems = TlsSetup::proxy();
+            if (!empty($problems)) {
+                return ['status' => 'failed', 'message' => implode("\n", $problems)];
+            }
+        }
+        if ((string)$this->request->getPost('malware') === '1') {
+            (new Backend())->configdRun('bergfried_tls setup_malware', true);
+        }
+        return ['status' => 'ok'];
     }
 
     /**

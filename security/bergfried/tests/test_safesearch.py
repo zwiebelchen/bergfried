@@ -115,7 +115,7 @@ def test_real_unbound(run, tmp_path):
                               capture_output=True, text=True).stdout.split()
     try:
         for _ in range(40):
-            if ask('127.0.0.4', 'example.org'):
+            if ask('127.0.0.4', 'example.org') == [addresses['example.org']]:
                 break
             time.sleep(0.2)
         for client, filtered, youtube in (('127.0.0.4', False, None), ('127.0.0.5', True, 'restrict.youtube.com'),

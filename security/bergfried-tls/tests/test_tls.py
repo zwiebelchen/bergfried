@@ -124,7 +124,7 @@ def test_proxy_not_ready(env):
     assert not status['active']
     assert any('SSL inspection' in x for x in status['problems'])
     assert any('Transparent' in x for x in status['problems'])
-    assert any('does not listen on lan' in x for x in status['notes'])
+    assert not status['proxy_ready']
     assert json.loads((tmp_path / 'state' / 'tls_rules.json').read_text())['interfaces'] == []
 
 
@@ -285,3 +285,92 @@ def test_file_types_and_malware_scan(env):
     xml = CONFIG[:start] + CONFIG[CONFIG.index('</clamav>') + len('</clamav>'):]
     status = run(xml)
     assert not status['malware_scan'] and any('os-c-icap' in x for x in status['notes'])
+
+
+OPN_CORE = os.environ.get('OPNSENSE_CORE', '')
+OPN_PLUGINS = os.environ.get('OPNSENSE_PLUGINS', '')
+FIRST = """<?xml version="1.0"?>
+<opnsense><system><hostname>firewall</hostname><domain>example.org</domain></system>
+<interfaces><lan><if>vtnet1</if><enable>1</enable><ipaddr>192.168.40.1</ipaddr><subnet>24</subnet></lan>
+<openvpn><if>openvpn</if><enable>1</enable><virtual>1</virtual><type>group</type><descr>OpenVPN</descr></openvpn></interfaces>
+<OPNsense>%s</OPNsense></opnsense>"""
+
+
+@pytest.mark.skipif(not (OPN_CORE and OPN_PLUGINS and shutil.which('php') and os.path.exists('/usr/local/etc/ssl/opnsense.cnf')
+                         and os.access('/var/db/bergfried', os.W_OK)), reason='needs the sources of OPNsense and its plugins')
+class TestSetup:
+    """ one click with the original models of OPNsense, os-squid, os-c-icap and os-clamav """
+
+    @pytest.fixture(scope='class')
+    @classmethod
+    def tree(cls, tmp_path_factory):
+        tree = tmp_path_factory.mktemp('opnsense')
+        for source in (OPN_CORE + '/src/opnsense', OPN_PLUGINS + '/www/squid/src/opnsense', OPN_PLUGINS + '/www/c-icap/src/opnsense',
+                       OPN_PLUGINS + '/security/clamav/src/opnsense', BERGFRIED, TLS):
+            shutil.copytree(os.path.join(source, 'mvc'), tree / 'mvc', dirs_exist_ok=True)
+        return tree
+
+    @pytest.fixture
+    def run(self, tree, tmp_path):
+        def go(command, answers, own='<BergfriedTls version="0.2.0"><interfaces>openvpn</interfaces></BergfriedTls>'):
+            if not (tmp_path / 'config.xml').exists():
+                (tmp_path / 'config.xml').write_text(FIRST % own)
+            result = subprocess.run(['php', os.path.join(HERE, 'setup_harness.php'), str(tree), str(tmp_path), command,
+                                     json.dumps(answers)], capture_output=True, text=True)
+            assert result.returncode == 0, result.stdout + result.stderr
+            return json.loads(result.stdout), ET.parse(tmp_path / 'config.xml').getroot()
+        return go
+
+    def test_everything_missing(self, run):
+        result, config = run('proxy', {'proxy status': 'squid is running as pid 5.'})
+        assert result['result'] == []
+        forward = config.find('OPNsense/proxy/forward')
+        assert [forward.findtext(x) for x in ('transparentMode', 'sslbump', 'sslurlonly')] == ['1', '1', '0']
+        assert config.findtext('OPNsense/proxy/general/enabled') == '1'
+        assert [config.findtext('OPNsense/BergfriedTls/' + x) for x in ('enabled', 'legal_ack', 'interfaces')] == ['1', '1', 'openvpn']
+        ca = config.find('ca')
+        assert ca.findtext('refid') == forward.findtext('sslcertificate') and ca.get('uuid')
+        import base64
+        text = subprocess.run(['openssl', 'x509', '-noout', '-text'], input=base64.b64decode(ca.findtext('crt')),
+                              capture_output=True).stdout.decode()
+        assert 'CA:TRUE' in text and 'firewall.example.org' in text
+        # our lists exist before Squid starts, the redirection comes last
+        log = result['log']
+        assert log.index('bergfried_tls apply') < log.index('proxy start') < log.index('filter reload')
+        # a second click keeps the CA the clients already trust
+        _, again = run('proxy', {'proxy status': 'squid is running as pid 5.'})
+        assert len(again.findall('ca')) == 1 and again.findtext('OPNsense/proxy/forward/sslcertificate') == ca.findtext('refid')
+
+    def test_squid_does_not_start(self, run):
+        result, config = run('proxy', {'proxy status': 'squid is not running.', 'proxy start': 'FATAL: Bungled'}, '')
+        assert 'FATAL: Bungled' in result['result'][0]
+        assert config.findtext('OPNsense/BergfriedTls/enabled') == '0'
+        assert result['log'][-1] == 'filter reload'
+
+    def test_malware(self, run):
+        run('proxy', {'proxy status': 'squid is running as pid 5.'})
+        # a stand-in for clamd on its TCP port
+        server = socket.create_server(('127.0.0.1', 3310), reuse_port=False)
+
+        def answer():
+            while True:
+                try:
+                    client, _ = server.accept()
+                except OSError:
+                    return
+                client.recv(100)
+                client.sendall(b'PONG\n')
+                client.close()
+        import threading
+        threading.Thread(target=answer, daemon=True).start()
+        try:
+            result, config = run('malware', {'proxy status': 'squid is running as pid 5.', 'cicap status': 'c_icap is running as pid 6.',
+                                             'clamav freshclam go': ['starting', 'done']})
+        finally:
+            server.close()
+        assert result['state']['running'] is False and not result['state']['error'], result
+        assert config.findtext('OPNsense/clamav/general/enabled') == '1' and config.findtext('OPNsense/clamav/general/fc_enabled') == '1'
+        assert config.findtext('OPNsense/cicap/general/enabled') == '1' and config.findtext('OPNsense/cicap/antivirus/enable_clamav') == '1'
+        icap = config.find('OPNsense/proxy/forward/icap')
+        assert icap.findtext('enable') == '1' and icap.findtext('ResponseURL') == 'icap://[::1]:1344/avscan'
+        assert result['log'].index('clamav start') < result['log'].index('cicap start') < result['log'].index('proxy start')

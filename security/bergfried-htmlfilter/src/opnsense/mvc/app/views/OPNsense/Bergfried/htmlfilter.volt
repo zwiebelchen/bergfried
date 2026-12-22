@@ -40,6 +40,10 @@
                 let html = '';
                 (data.problems || []).forEach(p => html += '<div class="text-danger"><i class="fa fa-times-circle fa-fw"></i> ' + esc(p) + '</div>');
                 (data.notes || []).forEach(p => html += '<div class="text-warning"><i class="fa fa-exclamation-triangle fa-fw"></i> ' + esc(p) + '</div>');
+                if (data.enabled && data.tls === false) {
+                    html += '<a class="btn btn-success" style="margin-top: 5px;" href="/ui/bergfried/tls#setup"><i class="fa fa-magic fa-fw"></i> ' +
+                        "{{ lang._('Set up TLS inspection now') }}</a>";
+                }
                 const stats = data.stats || {};
                 if (data.active && stats.started) {
                     html += '<div class="text-muted">' + Number(stats.pages) + " {{ lang._('pages filtered') }}, " +

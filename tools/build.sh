@@ -52,6 +52,38 @@ case " ${PLUGINS} " in
 	;;
 esac
 
+# Without the OPNsense repository (CI): empty packages with the right name,
+# version and origin, so that pkg can record the dependency
+register_deps()
+{
+	for DEP in $(make -C "$1" -V PLUGIN_DEPENDS); do
+		if pkg info -e "${DEP}"; then
+			continue
+		fi
+		SOURCE=$(ls -d "${ROOT}"/*/"${DEP#os-}" "${WORK}"/plugins/*/"${DEP#os-}" 2>/dev/null | head -1)
+		if [ -z "${SOURCE}" ]; then
+			echo ">>> Unknown dependency ${DEP}" >&2
+			exit 1
+		fi
+		VERSION=$(sed -n 's/^PLUGIN_VERSION=[[:space:]]*//p' "${SOURCE}/Makefile")
+		REVISION=$(sed -n 's/^PLUGIN_REVISION=[[:space:]]*//p' "${SOURCE}/Makefile")
+		STUB=$(mktemp -d)
+		cat > "${STUB}/+MANIFEST" <<-EOF
+		name: "${DEP}"
+		version: "${VERSION}${REVISION:+_${REVISION}}"
+		origin: "opnsense/${DEP}"
+		comment: "stand-in for the build"
+		desc: "stand-in for the build"
+		maintainer: "nobody@example.org"
+		www: "https://example.org"
+		prefix: "/usr/local"
+		EOF
+		pkg create -M "${STUB}/+MANIFEST" -o "${STUB}"
+		pkg add "${STUB}"/*.pkg
+		rm -rf "${STUB}"
+	done
+}
+
 for PLUGIN in ${PLUGINS}; do
 	if [ ! -f "${ROOT}/${PLUGIN}/Makefile" ]; then
 		echo ">>> Skipping ${PLUGIN}: no Makefile" >&2
@@ -63,6 +95,9 @@ for PLUGIN in ${PLUGINS}; do
 	# copy without tests and local work directories
 	(cd "${ROOT}/${PLUGIN}" && tar --exclude ./tests --exclude ./work --exclude ./contrib/bergfried-dpid --exclude ./contrib/target -cf - .) | \
 	    (cd "${WORK}/plugins/${PLUGIN}" && tar -xf -)
+	if [ -n "${BERGFRIED_REGISTER_DEPS}" ]; then
+		register_deps "${WORK}/plugins/${PLUGIN}"
+	fi
 	make -C "${WORK}/plugins/${PLUGIN}" ${TARGET}
 	if [ "${TARGET}" = "package" ]; then
 		cp "${WORK}/plugins/${PLUGIN}"/work/pkg/*.pkg "${WORK}/packages/"

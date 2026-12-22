@@ -292,6 +292,7 @@ def status(settings, lists=None, is_running=None):
             notes.append('list %s not downloaded yet (%s)' % (items[-1]['name'], meta.get('error') or 'retry later'))
     return {
         'enabled': settings['enabled'],
+        'tls': bool(_read_json(TLS_STATUS).get('active')),
         'active': settings['enabled'] and not problems,
         'problems': problems,
         'notes': notes,

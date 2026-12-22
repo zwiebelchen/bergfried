@@ -15,7 +15,7 @@
         <id>tls.interfaces</id>
         <label>Interfaces</label>
         <type>select_multiple</type>
-        <help>Interfaces on which the clients connect. The web proxy has to listen on them too.</help>
+        <help>Interfaces on which the clients connect, OpenVPN and WireGuard included.</help>
     </field>
     <field>
         <id>tls.sources</id>

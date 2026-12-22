@@ -151,10 +151,6 @@ def proxy_notes(settings):
     notes = []
     if proxy['sslurlonly']:
         notes.append('"Log SNI information only" is on in the web proxy: connections are only logged, not decrypted')
-    missing = [x for x in settings['interfaces'] if x not in proxy['interfaces']]
-    if missing:
-        notes.append('the web proxy does not listen on %s: add it to its interfaces, '
-                     'otherwise Squid refuses these clients' % ', '.join(missing))
     return notes
 
 
@@ -195,7 +191,8 @@ def source_entries(settings, resolver):
     for value in settings['sources'] or settings['interfaces']:
         resolved = resolver.resolve(value)
         if resolved is None:
-            notes.append('source "%s" can not be translated' % value)
+            notes.append('%s has no network at the moment (VPN not running?)' % value if value in settings['interface_config']
+                         else 'source "%s" can not be translated' % value)
             continue
         entries.extend(resolved)
     for value in settings['exclude_sources']:
@@ -312,6 +309,8 @@ def apply(settings, resolver=None, providers=None, update=False):
     if rules_changed:
         _write_atomic(rules_file, rules_content)
     status = {
+        # can the button on the page help?
+        'proxy_ready': not proxy_problems(settings) and not settings['proxy']['sslurlonly'],
         'updated': time.strftime('%Y-%m-%d %H:%M:%S'),
         'enabled': settings['enabled'],
         'active': active,
