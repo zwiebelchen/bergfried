@@ -36,12 +36,14 @@
             options: {
                 formatters: {
                     action: function (column, row) {
+                        /* the grid delivers the key (block) or the label (Block), depending on the version */
                         const icons = {
-                            'Block': 'fa-times text-danger',
-                            'Reject': 'fa-times-circle text-danger',
-                            'Pass': 'fa-play text-success'
+                            'block': 'fa-times text-danger',
+                            'reject': 'fa-times-circle text-danger',
+                            'pass': 'fa-play text-success'
                         };
-                        return '<i class="fa fa-fw ' + (icons[row.action] ?? 'fa-question') + '"></i> ' + row.action;
+                        const icon = icons[String(row.action ?? '').toLowerCase()] ?? 'fa-question';
+                        return '<i class="fa fa-fw ' + icon + '"></i> ' + row.action;
                     },
                     source: function (column, row) {
                         const esc = s => $('<div/>').text(s ?? '').html();

@@ -111,13 +111,8 @@ class ApplicationsController extends ApiMutableModelControllerBase
                 return ['result' => 'saved'];
             }
             $node = $this->getModel()->policies->policy->Add();
-            $interface = 'lan';
-            foreach (Config::getInstance()->object()->interfaces->children() as $key => $intf) {
-                if ($key != 'wan' && !empty($intf->enable)) {
-                    $interface = $key;
-                    break;
-                }
-            }
+            /* all internal interfaces incl. VPN, the pf layer (e.g. Telegram addresses) needs them */
+            $interface = \OPNsense\Bergfried\InternalInterfaces::get();
             $node->setNodes([
                 'sequence' => '900',
                 'action' => 'block',
@@ -129,6 +124,7 @@ class ApplicationsController extends ApiMutableModelControllerBase
                 'origin' => 'apps',
             ]);
         }
+        \OPNsense\Bergfried\InternalInterfaces::repair($node);
         $node->setNodes([
             /* the selection is required, keep the last one when everything is unblocked */
             'enabled' => empty($selected) ? '0' : '1',

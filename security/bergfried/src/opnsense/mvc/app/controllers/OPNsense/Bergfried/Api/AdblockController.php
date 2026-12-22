@@ -163,14 +163,8 @@ class AdblockController extends ApiMutableModelControllerBase
         $node = $this->findPolicy();
         if ($node === null) {
             $node = $mdl->policies->policy->Add();
-            /* DNS policies ignore interfaces, but the field is required: use the first internal one */
-            $interface = 'lan';
-            foreach (Config::getInstance()->object()->interfaces->children() as $key => $intf) {
-                if ($key != 'wan' && !empty($intf->enable)) {
-                    $interface = $key;
-                    break;
-                }
-            }
+            /* all internal interfaces incl. VPN, the pf layer (e.g. Telegram addresses) needs them */
+            $interface = \OPNsense\Bergfried\InternalInterfaces::get();
             $node->setNodes([
                 'sequence' => '1000',
                 'action' => 'block',
@@ -182,6 +176,7 @@ class AdblockController extends ApiMutableModelControllerBase
                 'origin' => 'adblock',
             ]);
         }
+        \OPNsense\Bergfried\InternalInterfaces::repair($node);
         $node->setNodes([
             'enabled' => !empty($post['enabled']) ? '1' : '0',
             'network' => !empty($post['network']) ? $post['network'] : 'any',

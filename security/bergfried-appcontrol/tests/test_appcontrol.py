@@ -73,3 +73,14 @@ def test_apps_in_sni_layer(tmp_path, monkeypatch):
     rules = (tmp_path / 'bergfried.rules').read_text()
     assert 'tls.sni; dotprefix; content:".tiktok.com"; endswith; nocase;' in rules
     assert 'quic.sni; dotprefix; content:".steampowered.com"; endswith; nocase;' in rules
+
+
+def test_telegram_networks(tmp_path, monkeypatch):
+    """ Telegram connects to fixed addresses without DNS: its official networks go to pf as well """
+    monkeypatch.setenv('BERGFRIED_APP_DATA', DATA)
+    xml = POLICY.replace('app:tiktok', 'app:telegram')
+    status, _ = compile_policy(render(tmp_path, xml), str(tmp_path / 'state'), dns_resolver=NetworkResolver({}))
+    item = list(status['policies'].values())[0]
+    assert 'pf' in item['layers'] and 'dns' in item['layers']
+    nets = open(os.path.join(DATA, 'apps', 'telegram.net')).read()
+    assert '149.154.160.0/20' in nets and '2001:67c:4e8::/48' in nets

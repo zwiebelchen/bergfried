@@ -31,6 +31,9 @@ cd /root/bergfried
 sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns security/bergfried-dpi security/bergfried-tls security/bergfried-identity
 ```
 
+`os-bergfried-dnsdist` fehlt hier absichtlich: Es braucht das dnsdist-Paket
+aus dem Bergfried-Repo (Weg B).
+
 Danach die Seite im Browser neu laden; die Menüpunkte erscheinen unter
 *Firewall ▸ GeoBlock* und *Firewall ▸ Bergfried*.
 
@@ -190,6 +193,12 @@ Voraussetzung: `os-bergfried-appcontrol`, Clients nutzen Unbound als DNS.
 2. **Apply**.
 3. Test vom Client: `nslookup www.tiktok.com` → `0.0.0.0`, wenn TikTok
    gesperrt ist.
+
+Die Policy der Kacheln („Blocked applications“) gilt für alle internen
+Schnittstellen einschließlich OpenVPN und WireGuard. Telegram sperrt
+zusätzlich pf über die offizielle Netzliste, weil die App DNS nicht braucht.
+Nach dem Wechsel auf Version 0.15 einmal eine Kachel umschalten und
+**Apply** – alte Policies auf „Loopback“ werden dabei korrigiert.
 
 **Zusätzlich über TLS/QUIC sperren** (wirkt auch, wenn ein Gerät einen anderen
 DNS-Server nutzt):

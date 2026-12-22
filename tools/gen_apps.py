@@ -9,11 +9,13 @@ Generate the Bergfried application catalog from v2fly/domain-list-community
 Writes catalog/app.json (selectors app:<key>) and apps/<key>.txt with one
 entry per line: "*.example.com" = domain and subdomains, "example.com" = exact.
 Domains shared by several applications are reported, they would block more
-than one service.
+than one service. Applications that connect to fixed addresses without DNS get
+apps/<key>.net from the official list of the provider (NETWORKS).
 """
 import json
 import os
 import sys
+import urllib.request
 
 # key: (v2fly list, display name, category)
 APPS = {
@@ -95,6 +97,12 @@ APPS = {
 }
 
 
+# official network lists of applications that do not need DNS to connect
+NETWORKS = {
+    'telegram': 'https://core.telegram.org/resources/cidr.txt',
+}
+
+
 # shared infrastructure: blocking one service through these domains would break
 # many others (AWS, CDNs, Google APIs), they are never part of an application
 SHARED_INFRA = {
@@ -169,6 +177,14 @@ def main(data_dir, target):
             'groups': groups,
             'source': 'v2fly/domain-list-community (MIT)'
         }, handle, indent=1, ensure_ascii=False)
+    for key, url in sorted(NETWORKS.items()):
+        with urllib.request.urlopen(url, timeout=30) as response:
+            nets = [x.strip() for x in response.read().decode().splitlines() if x.strip() and not x.startswith('#')]
+        with open(os.path.join(target, 'apps', '%s.net' % key), 'w') as handle:
+            handle.write('# %s, official list of its networks (%s)\n' % (items[key], url))
+            handle.write('# The apps connect to these addresses directly, without DNS.\n')
+            handle.write(''.join('%s\n' % x for x in nets))
+        print('%-14s %5d networks' % (key, len(nets)))
     shared = {k: v for k, v in owners.items() if len(v) > 1}
     for entry, keys in sorted(shared.items()):
         print('shared: %s -> %s' % (entry, ', '.join(keys)))

@@ -27,8 +27,10 @@
 
     The domain lists ship with the package and are generated from
     v2fly/domain-list-community (MIT) by tools/gen_apps.py, without shared
-    infrastructure such as AWS or CDN domains. Enforced by the DNS layer now,
-    by the TLS/SNI layer (Suricata) later.
+    infrastructure such as AWS or CDN domains. Enforced by the DNS layer and
+    the TLS/QUIC layer (Suricata). Applications that connect to fixed
+    addresses without DNS (Telegram) have an official list of their networks
+    in apps/<key>.net, enforced by pf.
 """
 import json
 import os
@@ -55,7 +57,13 @@ class Provider(BaseProvider):
                 count = sum(1 for line in handle if line.strip())
         except OSError:
             return Resolution(warnings=['application %s: data file missing' % key])
-        return Resolution(domain_files=[{
+        networks = []
+        try:
+            with open(os.path.join(self.data_dir, 'apps', '%s.net' % key)) as handle:
+                networks = [x.split('#')[0].strip() for x in handle if x.split('#')[0].strip()]
+        except OSError:
+            pass
+        return Resolution(networks=networks, domain_files=[{
             'path': path,
             'wildcard': False,        # per line: "*.example.com" includes subdomains
             'count': count,

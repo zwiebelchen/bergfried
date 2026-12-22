@@ -11,8 +11,8 @@ using unmodified upstream software only.*
 > Projekt und nicht mit Deciso verbunden.
 
 > **Stand:** in Entwicklung. Alle Teile haben automatische Tests (CI), auf
-> einer echten OPNsense erprobt sind bisher nur Policies mit Ländern und das
-> Dashboard. Bitte zuerst auf einer Test-Firewall ausprobieren.
+> einer echten OPNsense erprobt sind bisher Policies mit Ländern, App-Sperren,
+> Werbefilter und das Dashboard. Bitte zuerst auf einer Test-Firewall ausprobieren.
 
 ## Grundsätze
 
@@ -26,9 +26,9 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget | 0.14 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget | 0.15 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
-| `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI | 0.2 |
+| `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.3 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`) | 0.3 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.3 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory nach dem Vorbild von FortiGate FSSO | 0.1 |
@@ -82,6 +82,11 @@ höchstens alle 24 Stunden.
 aus den Domainlisten von v2fly, gesperrt per DNS und – mit eingeschalteter
 TLS/QUIC-Schicht – anhand des Servernamens in Suricata, auch wenn ein Gerät
 einen anderen DNS-Server nutzt.
+
+Telegram verbindet sich ohne DNS direkt mit festen Adressen; dafür bringt das
+Paket die offizielle Netzliste von Telegram mit, die pf auf den Schnittstellen
+der Policy sperrt. Die Policy der Kacheln gilt für alle internen Schnittstellen
+einschließlich OpenVPN und WireGuard.
 
 ### Bedrohungsschutz und Quarantäne (Reiter „Threat protection“)
 
@@ -271,6 +276,11 @@ Bei jedem Push auf `main` baut GitHub Actions alle Pakete in einer
 FreeBSD-VM, signiert sie und veröffentlicht sie als pkg-Repository unter
 `https://zwiebelchen.github.io/bergfried/repo`.
 
+dnsdist für `os-bergfried-dnsdist` baut ein eigener Workflow (`dnsdist`,
+`tools/build-dnsdist.sh`) aus dem unveränderten OPNsense-Port, nur wenn sich
+die Version in `tools/dnsdist.conf` ändert (Dauer etwa 25 Minuten). Die Pakete
+liegen am Release `deps` und kommen bei jedem Lauf mit ins Repository.
+
 ## Tests
 
 Alles außer der Oberfläche lässt sich ohne OPNsense testen:
@@ -291,6 +301,9 @@ Die CI tut all das bei jedem Push.
 BSD-2-Clause, siehe [LICENSE](LICENSE). Mitgelieferte Daten und Bibliotheken
 behalten ihre Lizenz: UT1 (CC BY-SA 4.0), HaGeZi und DoH-IP-blocklists
 (GPL-3.0), v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats
-(ET Open), nDPI (LGPL-3.0, Lizenztext im Paket os-bergfried-dpi). Die DROP-Liste
+(ET Open), nDPI (LGPL-3.0, Lizenztext im Paket os-bergfried-dpi), die
+Netzliste von Telegram (offiziell veröffentlicht). Im Repository mitgelieferte
+Pakete behalten ihre Lizenz: dnsdist (GPL-2.0), quiche (BSD-2-Clause),
+LLVM (Apache-2.0 mit LLVM-Ausnahme). Die DROP-Liste
 stammt von The Spamhaus Project und ist frei nutzbar; jede Firewall lädt sie
 selbst und höchstens einmal am Tag.
