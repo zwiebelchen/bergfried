@@ -108,7 +108,10 @@ def test_real_unbound(run, tmp_path):
         common % (ports[1], 'main') + '  local-data: "printer.lan. A 10.8.8.8"\n  include: "%s"\n  include: "%s"\n'
         'forward-zone:\n  name: "."\n  forward-addr: 127.0.0.1@%d\n' % (
             tmp_path / 'state' / 'safesearch.conf', tmp_path / 'z.conf', ports[0]))
-    servers = [subprocess.Popen(['unbound', '-c', str(tmp_path / x)], stderr=subprocess.PIPE) for x in ('up.conf', 'main.conf')]
+    # the AppArmor profile of Ubuntu only lets the installed path read /etc/unbound
+    binary = shutil.copy(shutil.which('unbound'), tmp_path / 'unbound-test')
+    logs = [open(tmp_path / (x + '.log'), 'w+') for x in ('up', 'main')]
+    servers = [subprocess.Popen([str(binary), '-c', str(tmp_path / x)], stderr=log) for x, log in zip(('up.conf', 'main.conf'), logs)]
 
     def ask(client, name):
         return subprocess.run(['dig', '+short', '+time=2', '-b', client, '-p', str(ports[1]), '@127.0.0.1', name],
@@ -118,6 +121,8 @@ def test_real_unbound(run, tmp_path):
             if ask('127.0.0.4', 'example.org') == [addresses['example.org']]:
                 break
             time.sleep(0.2)
+        else:
+            raise AssertionError((tmp_path / 'up.log').read_text() + (tmp_path / 'main.log').read_text())
         for client, filtered, youtube in (('127.0.0.4', False, None), ('127.0.0.5', True, 'restrict.youtube.com'),
                                           ('127.0.0.200', True, 'restrictmoderate.youtube.com')):
             assert ask(client, 'www.google.de')[-1] == addresses['forcesafesearch.google.com' if filtered else 'www.google.de']

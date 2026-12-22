@@ -9,6 +9,23 @@
 {%     do ifaces.update({key: {'if': intf['if']|default(''), 'ipaddr': intf.ipaddr|default(''), 'subnet': intf.subnet|default(''), 'ipaddrv6': intf.ipaddrv6|default(''), 'subnetv6': intf.subnetv6|default('')}}) %}
 {%   endif %}
 {% endfor %}
+{# tunnel networks: the groups OpenVPN and WireGuard have no address of their own #}
+{% set tunnels = {'openvpn': [], 'wireguard': []} %}
+{% set instances = (((OPNsense|default({})).OpenVPN|default({})).Instances|default({})).Instance|default([]) %}
+{% for item in ([instances] if instances is mapping else instances) if item is mapping and item.enabled|default('1') == '1' and item.role|default('server') == 'server' %}
+{%   do tunnels.openvpn.extend([item.server|default(''), item.server_ipv6|default('')]) %}
+{% endfor %}
+{% set servers = (openvpn|default({}))['openvpn-server']|default([]) if openvpn is mapping else [] %}
+{% for item in ([servers] if servers is mapping else servers) if item is mapping and item.disable is not defined %}
+{%   do tunnels.openvpn.extend([item.tunnel_network|default(''), item.tunnel_networkv6|default('')]) %}
+{% endfor %}
+{% set servers = ((((OPNsense|default({})).wireguard|default({})).server|default({})).servers|default({})).server|default([]) %}
+{% for item in ([servers] if servers is mapping else servers) if item is mapping and item.enabled|default('1') == '1' %}
+{%   do tunnels.wireguard.extend((item.tunneladdress|default('')).split(',')) %}
+{% endfor %}
+{% for key in tunnels if key in ifaces %}
+{%   do ifaces[key].update({'networks': tunnels[key]|select|list}) %}
+{% endfor %}
 {% set proxy = OPNsense.proxy|default({}) %}
 {% set forward = proxy.forward|default({}) %}
 {% set icap = forward.icap|default({}) %}

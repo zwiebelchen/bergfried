@@ -274,24 +274,18 @@ Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
 
 ## TLS-Inspection
 
-1. `os-squid` und `os-bergfried-tls` installieren.
-2. *Services ▸ Squid Web Proxy*: Proxy aktivieren, LAN als Schnittstelle,
-   *Transparent HTTP proxy* und *SSL inspection* an, eine CA wählen bzw.
-   unter *System ▸ Trust ▸ Authorities* anlegen.
-3. *Firewall ▸ Bergfried ▸ TLS inspection*: Rechtshinweise lesen und
-   bestätigen, **Enable**, Interfaces, zum Testen unter *Inspected networks*
-   nur einen Test-Client eintragen. **Apply**. Die Seite meldet, was in Squid
-   noch fehlt.
+1. `os-bergfried-tls` installieren (os-squid, os-c-icap und os-clamav kommen mit).
+2. *Firewall ▸ Bergfried ▸ TLS inspection*: Interfaces wählen, zum Testen unter
+   *Inspected networks* nur einen Test-Client eintragen.
+3. **Set up TLS inspection now**: Rechtshinweise bestätigen, Malware-Prüfung nach
+   Wunsch, **Set up**. Squid, SSL-Inspection und CA werden eingerichtet.
 4. CA-Zertifikat herunterladen und auf dem Test-Client als vertrauenswürdige
    Stammzertifizierungsstelle installieren (Anleitung auf der Seite).
 5. Test: Im Browser zeigt das Zertifikat einer normalen Seite die eigene CA
    als Aussteller, eine Bank-Seite das Original-Zertifikat.
 6. Optional: *Block downloads* (z. B. Programme, Skripte, Office-Makros).
-   Malware-Prüfung: `os-c-icap` und `os-clamav` installieren, ClamAV und
-   c-icap aktivieren, im Squid unter *Forward Proxy ▸ ICAP Settings* ICAP
-   einschalten (Response URL `icap://[::1]:1344/avscan`). Die Seite zeigt
-   grün „Downloads are scanned for malware“, wenn alles passt. Test mit der
-   EICAR-Testdatei.
+   Die Seite zeigt grün „Downloads are scanned for malware“, wenn die
+   Malware-Prüfung läuft. Test mit der EICAR-Testdatei.
 
 ## HTML-Filter (Werbung, Cookie-Hinweise)
 
@@ -333,6 +327,12 @@ Voraussetzung: TLS-Inspection läuft auf dem Test-Client.
 4. Optional *Report sightings*: Der MISP-Benutzer braucht eine Rolle mit dem Recht,
    Sightings anzulegen (nicht *Read Only*).
 
+## Assistent
+
+*Firewall ▸ Bergfried ▸ Setup assistant* führt in fünf Schritten durch die
+Einrichtung. Die folgenden und vorigen Abschnitte braucht nur, wer einzelne Teile von
+Hand einrichten will.
+
 ## Security policies und IPS
 
 1. *Policies*, Reiter *Security policies* ▸ **+**: Name, Interfaces, Netz bzw.
@@ -353,8 +353,7 @@ Voraussetzung: TLS-Inspection läuft auf dem Test-Client.
 
 ## YARA
 
-1. `os-clamav` (für Downloads auch `os-c-icap`, siehe TLS-Inspection) und
-   `os-bergfried-yara` installieren.
+1. `os-bergfried-yara` installieren, Malware-Prüfung mit dem Knopf auf der Seite einrichten.
 2. *Firewall ▸ Bergfried ▸ YARA*: **Use YARA rules**, **Apply**. Das erste Mal
    dauert einige Minuten.
 3. Fehlalarme: Namen der Regel aus *Events* unter *Rules switched off* eintragen.

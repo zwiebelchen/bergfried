@@ -5,6 +5,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'bergfried'))
 
 from lib.backends.dns import NetworkResolver  # noqa: E402
@@ -30,3 +31,26 @@ def test_groups_and_dynamic_addresses(tmp_path):
     assert sorted(resolver.resolve('openvpn')) == ['10.8.0.0/24', '10.9.0.0/25', '2001:db8:8::/64']
     assert resolver.resolve('wan') == ['203.0.113.0/29']
     assert resolver.resolve('wireguard') is None        # no tunnel is up
+
+
+VPN = """<opnsense><interfaces><openvpn><if>openvpn</if></openvpn><wireguard><if>wireguard</if></wireguard></interfaces>
+<openvpn>%s</openvpn>
+<OPNsense>
+<OpenVPN><Instances>
+  <Instance uuid="a"><enabled>1</enabled><role>server</role><server>10.8.0.0/24</server><server_ipv6>2001:db8:8::/64</server_ipv6></Instance>
+  <Instance uuid="b"><enabled>0</enabled><role>server</role><server>10.99.0.0/24</server></Instance>
+  <Instance uuid="c"><enabled>1</enabled><role>client</role></Instance>
+</Instances></OpenVPN>
+<wireguard><server><servers><server uuid="d"><enabled>1</enabled><tunneladdress>10.7.0.1/24,2001:db8:7::1/64</tunneladdress></server></servers></server></wireguard>
+<Bergfried><general><enabled>1</enabled></general></Bergfried></OPNsense></opnsense>"""
+
+
+def test_tunnel_networks_of_the_configuration(tmp_path):
+    from lib.config import load_policy
+    from test_compiler import render
+    legacy = '<openvpn-server><vpnid>1</vpnid><tunnel_network>10.6.0.0/24</tunnel_network></openvpn-server>'
+    for old, expected in ((legacy, ['10.6.0.0/24', '10.8.0.0/24', '2001:db8:8::/64']), ('', ['10.8.0.0/24', '2001:db8:8::/64'])):
+        interfaces = load_policy(render(tmp_path, VPN % old))['interfaces']
+        resolver = NetworkResolver(interfaces, ifconfig='/nonexistent', pfctl='/nonexistent')
+        assert sorted(resolver.resolve('openvpn')) == expected
+        assert sorted(resolver.resolve('wireguard')) == ['10.7.0.0/24', '2001:db8:7::/64']

@@ -341,7 +341,7 @@ def test_suricata_loads_everything(env, logons, monkeypatch, real, users):
     loaded = re.search(r'(\d+) rules successfully loaded, (\d+) rules failed', output)
     assert loaded, output[-3000:]
     errors = [x for x in output.splitlines() if x.startswith('E:') or 'error' in x.lower()][:12]
-    print(loaded.group(0))
+    print(loaded.group(0), sorted(set(re.sub(r'\d{4,}', '#', x)[:200] for x in errors))[:6])
     if real:
         assert counts[NAMES['clients']][0] > 5000 and counts[NAMES['clients']][1] > 1000, counts
         # a handful of rules may be too new for the Suricata of the test machine

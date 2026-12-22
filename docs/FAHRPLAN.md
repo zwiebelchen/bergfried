@@ -10,6 +10,7 @@ erprobt ist davon nur, was die README nennt.
 |---|---|
 | Application Awareness | 146 Apps, `dpi:unknown`, Beobachten ohne Sperren, Bandbreite pro App |
 | Routing nach App / SD-WAN | Gateway oder Gateway-Gruppe pro Policy, Adressen aus dem DNS gelernt |
+| Einrichtung | Assistent; TLS-Inspection und Malware-Prüfung mit einem Knopf |
 | Security policies | Aktion pro App für eine Gruppe: Allow, Block, Reject, Limit, Route, Inspect |
 | App-Übersicht | Anwendungen pro Client, Domains ohne Anwendung |
 | IPS pro Policy | Profile Clients, Servers, DMZ, Virtual patching |

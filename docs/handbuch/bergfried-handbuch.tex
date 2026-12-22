@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.23 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.24 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,14 +208,14 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest & 0.23\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Einrichtungsassistent & 0.24\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.5\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.4\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.6\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln & 0.2\\
-os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.1\\
+os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.2\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
 os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.4\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.6\\
@@ -331,12 +331,41 @@ pkg install -y os-bergfried os-geoblock os-bergfried-webfilter \
     os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara
 \end{lstlisting}
 
-Wählen Sie nur, was Sie brauchen. \pkg{os-bergfried-dnsdist} bringt dnsdist und
+Wählen Sie nur, was Sie brauchen. Abhängigkeiten kommen von selbst mit: Zu
+\pkg{os-bergfried-tls} gehören \pkg{os-squid}, \pkg{os-c-icap} und \pkg{os-clamav}. \pkg{os-bergfried-dnsdist} bringt dnsdist und
 die Bibliothek \pkg{quiche} aus der Bergfried-Quelle mit, alle übrigen
 Bibliotheken kommen von OPNsense. Nach der Installation die Seite im Browser
 neu laden: Die Menüpunkte erscheinen unter \menu{Firewall\gt Bergfried},
 \menu{Firewall\gt GeoBlock}, \menu{Reporting\gt Bergfried} und
 \menu{Services\gt Unbound DNS\gt Encrypted DNS}.
+
+\section{Der Einrichtungsassistent}\label{sec:assistent}
+
+\menu{Firewall\gt Bergfried\gt Setup assistant} richtet den Schutz in fünf Schritten
+ein. Bis zum Knopf \btn{Start} ändert sich nichts, und Sie können ihn jederzeit
+erneut ausführen.
+
+\begin{enumerate}
+\item \textbf{Networks:} Wo sind Ihre Geräte (LAN, Gäste, VPN), wo ist das Internet, steht
+  ein anderer DNS-Server dazwischen (Domänencontroller, AdGuard Home)?
+\item \textbf{Basic protection:} bekannte Angreifer, Werbefilter, DNS-Erzwingung, Quarantäne.
+\item \textbf{Attacks:} Angriffsschutz mit Suricata, zunächst am besten \emph{Only report}.
+\item \textbf{Encrypted traffic:} Entschlüsselung, zuerst nur für \emph{ein} Testgerät;
+  dazu Virenprüfung und HTML-Filter.
+\item \textbf{Start:} Der Assistent zeigt, was er einrichtet, erledigt es Schritt für Schritt
+  und führt den Selbsttest aus. Schlägt ein Schritt fehl, steht der Grund
+  daneben; die übrigen laufen weiter.
+\end{enumerate}
+
+Der Assistent stellt um, was sonst auf mehreren Seiten von OPNsense liegt, auch den
+Webproxy samt CA, c-icap, ClamAV und Suricata. Vorhandene Einstellungen
+wie eine schon gewählte CA bleiben. Danach können Sie alles auf den
+einzelnen Seiten ändern.
+
+\begin{achtung}[Zenarmor]
+Der Angriffsschutz braucht netmap. Läuft auf derselben Schnittstelle schon Zenarmor,
+schalten Sie dort nur eines von beiden ein.
+\end{achtung}
 
 \section{Aktualisieren und entfernen}
 
@@ -371,6 +400,9 @@ Git-Repository bauen: \texttt{sh tools/build.sh --install security/bergfried}.
 
 % ================================================================ 3 Policies
 \chapter{Policies – das Herzstück}
+
+Die Grundeinrichtung erledigt der Assistent (Abschnitt \ref{sec:assistent}). Dieses Kapitel
+zeigt, wie Sie eigene Regeln anlegen.
 
 \steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}}{–}
 {alles, was gesperrt oder erlaubt werden soll}
@@ -875,7 +907,7 @@ hebt alle Sperren auf. Der Daemon läuft nur, solange eine Policy DPI-Selektoren
 \section{TLS-Inspection}
 
 \steckbrief{os-bergfried-tls}{\menu{Firewall\gt Bergfried\gt TLS inspection}}
-{os-squid; für Virenprüfung os-c-icap und os-clamav}
+{keine; os-squid, os-c-icap und os-clamav werden mitinstalliert}
 {Inhalte verschlüsselter Verbindungen prüfen, Downloads filtern}
 
 \begin{achtung}[Rechtlich heikel]
@@ -885,12 +917,12 @@ verlangt, dass Sie die Hinweise bestätigen.
 \end{achtung}
 
 \begin{enumerate}
-\item \menu{Services\gt Squid Web Proxy}: Proxy an, LAN, \feld{Transparent HTTP
-  proxy} und \feld{SSL inspection} an, eine CA wählen (anlegen unter
-  \menu{System\gt Trust\gt Authorities}).
-\item Bergfried-Seite: \feld{Legal notes read}, \feld{Enable TLS inspection},
-  Schnittstellen und zum Testen unter \feld{Inspected networks} nur einen
-  Test-Client. \btn{Apply}. Die Seite meldet, was in Squid noch fehlt.
+\item Schnittstellen wählen (auch OpenVPN und WireGuard) und zum Testen unter
+  \feld{Inspected networks} nur ein einzelnes Gerät eintragen.
+\item Grüner Knopf \btn{Set up TLS inspection now}: rechtliche Hinweise bestätigen,
+  \btn{Set up}. Bergfried schaltet im Webproxy den transparenten Modus und die
+  SSL-Inspection ein, legt eine CA an und startet Squid. Startet Squid nicht, wird
+  die Umleitung sofort zurückgenommen.
 \item CA-Zertifikat herunterladen und auf den Clients als vertrauenswürdig
   installieren (Anleitung pro Betriebssystem auf der Seite).
 \item Ausnahmen prüfen: Banken, Finanzen, Software-Updates und Apps mit
@@ -900,10 +932,11 @@ verlangt, dass Sie die Hinweise bestätigen.
   Disk-Images, Archive.
 \end{enumerate}
 
-\textbf{Virenprüfung:} \pkg{os-c-icap} und \pkg{os-clamav} installieren und
-aktivieren, in Squid unter \menu{Forward Proxy\gt ICAP Settings} ICAP einschalten
-(Response URL \texttt{icap://[::1]:1344/avscan}). Die Seite zeigt grün
-\enquote{Downloads are scanned for malware}. Test mit der EICAR-Testdatei.
+\textbf{Virenprüfung:} im selben Dialog anhaken oder später über \btn{Set up the malware
+scan now}. ClamAV lädt seine Signaturen im Hintergrund, die Seite zeigt den
+Fortschritt. Erst wenn ClamAV antwortet, wird es an den Webproxy angeschlossen. Am Ende
+steht dort grün \enquote{Downloads are scanned for malware}. ClamAV braucht etwa 2\,GB
+Arbeitsspeicher. Test mit der EICAR-Testdatei.
 
 \begin{pruefen}
 Im Browser zeigt das Zertifikat einer normalen Seite die eigene CA als
@@ -946,7 +979,7 @@ verstößt gegen die Nutzungsbedingungen von YouTube.
 \section{YARA – eigene Muster gegen Malware}
 
 \steckbrief{os-bergfried-yara}{\menu{Firewall\gt Bergfried\gt YARA}}
-{os-clamav; für Downloads zusätzlich os-c-icap und TLS-Inspection}
+{Virenprüfung und TLS-Inspection}
 {Schadsoftware-Familien erkennen, für die ClamAV keine Signatur hat}
 
 ClamAV kann YARA-Regeln selbst lesen, versteht aber nur einen Teil der Sprache.
@@ -961,8 +994,7 @@ Das Plugin gibt ihm nur Regeln, die es fehlerfrei lädt:
 \end{itemize}
 
 \begin{enumerate}
-\item \pkg{os-clamav} installieren und einschalten, Virenprüfung wie im
-  Abschnitt \enquote{TLS-Inspection} einrichten.
+\item Virenprüfung einrichten: Knopf \btn{Set up the malware scan now} auf der Seite.
 \item \feld{Use YARA rules}, \feld{Public collection}, \btn{Apply}. Jede Regel wird
   einzeln ausprobiert, auch gegen die Programme dieser Firewall. Das dauert beim
   ersten Mal einige Minuten.

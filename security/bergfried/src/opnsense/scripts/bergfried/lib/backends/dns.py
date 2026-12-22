@@ -100,6 +100,14 @@ class NetworkResolver:
         if intf is None:
             return None
         result = []
+        for network in intf.get('networks') or []:
+            # OpenVPN and WireGuard: from the configuration, also while the tunnel is down
+            try:
+                result.append(ipaddress.ip_interface(network))
+            except ValueError:
+                continue
+        if result:
+            return result
         for addr, bits in ((intf.get('ipaddr'), intf.get('subnet')), (intf.get('ipaddrv6'), intf.get('subnetv6'))):
             try:
                 result.append(ipaddress.ip_interface('%s/%s' % (addr, bits)))

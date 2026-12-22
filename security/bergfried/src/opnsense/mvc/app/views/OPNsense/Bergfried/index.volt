@@ -362,6 +362,7 @@
 
         function updateStatus() {
             ajaxGet('/api/bergfried/service/status', {}, function (data) {
+                $("#assistant_hint").toggle(!data.enabled);
                 if (data && data.compiled) {
                     $("#bergfried_status").text(
                         "{{ lang._('Last applied') }}: " + data.compiled + " — " +
@@ -469,6 +470,10 @@
     });
 </script>
 
+<div id="assistant_hint" class="alert alert-info" role="alert" style="display: none;">
+    {{ lang._('New here? The setup assistant asks a few questions and does the rest.') }}
+    &nbsp; <a class="btn btn-primary btn-xs" href="/ui/bergfried/assistant"><i class="fa fa-magic fa-fw"></i> {{ lang._('Setup assistant') }}</a>
+</div>
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#policies">{{ lang._('Policies') }}</a></li>
     <li><a data-toggle="tab" href="#security">{{ lang._('Security policies') }}</a></li>

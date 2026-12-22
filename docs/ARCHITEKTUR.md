@@ -352,6 +352,20 @@ internen Schreibweise von Suricata (vier Byte am Anfang einer IPv6-Adresse,
 `192.168.1.7` → `c0a8:107::`); nur die nehmen Suricata 7 und 8 überall an.
 `conf.d/bergfried.yaml` wird nie gelöscht, weil `suricata.yaml` sie einbindet.
 
+## Einrichtung (Assistent, TlsSetup)
+
+Der Assistent (`assistant.volt`) hat keine eigene Logik auf dem Server: Er ruft
+nacheinander dieselben API-Endpunkte auf wie die einzelnen Seiten, dazu
+`/api/ids` für Suricata. Ein Fehler in einem Schritt hält die übrigen nicht auf.
+
+`TlsSetup::proxy()` schreibt in die Modelle von os-squid (transparent, SSL-Bump, CA),
+`TlsSetup::malware()` läuft im Hintergrund: Signaturen, clamd, c-icap, zuletzt ICAP in
+Squid. Startet Squid nicht, wird die Änderung zurückgenommen. Der Test läuft mit den
+Originalmodellen von OPNsense und den Plugins.
+
+Die Gruppen OpenVPN und WireGuard haben keine eigene Adresse. Ihre Netze stehen in den
+Einstellungen der Tunnel (Template) oder kommen von `ifconfig -g`.
+
 ## SafeSearch (lib/safesearch.py)
 
 `safesearch.json` nennt Suchmaschinen und ihre gefilterten Server. Je Stufe entsteht

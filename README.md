@@ -26,11 +26,11 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil | 0.23 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Einrichtungsassistent | 0.24 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.5 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`) | 0.5 |
-| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.5 |
+| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.6 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (nach dem Vorbild von FortiGate FSSO) und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.4 |
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; ICAP-Dienst mit adblock-rust | 0.2 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.2 |
@@ -39,7 +39,16 @@ using unmodified upstream software only.*
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ und DoH über HTTP/3 für Clients, ECH-Filter der DNS-Erzwingung; mit dnsdist, das die CI unverändert aus den OPNsense-Ports baut und im Bergfried-Repo mitliefert | 0.1 |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Widget „Access map“; liefert `country:` für Bergfried, läuft auch allein | 1.1 |
 
-Nur `os-bergfried` ist Pflicht, alle anderen Pakete sind Erweiterungen.
+Nur `os-bergfried` ist Pflicht, alle anderen Pakete sind Erweiterungen. Benötigte
+Plugins von OPNsense (os-squid, os-c-icap, os-clamav) installieren sie selbst mit.
+
+## Einrichten
+
+*Firewall ▸ Bergfried ▸ Setup assistant* fragt nach den Netzen der Geräte und dem
+gewünschten Schutz und richtet alles ein: Bedrohungsschutz, Werbefilter,
+DNS-Erzwingung, Suricata, TLS-Inspection mit eigener CA, Virenprüfung und HTML-Filter.
+Entschlüsselt wird zuerst nur ein Testgerät. Alles lässt sich danach auf den
+einzelnen Seiten ändern.
 
 ## Policies
 
@@ -265,6 +274,8 @@ seinem SSL-Bump und seiner CA. Bergfried legt fest:
 * **was nie**: Banken, Finanzen, Software-Updates (UT1), Anwendungen mit
   Certificate Pinning, eigene Domains – angehängt an die „SSL no bump sites“
   von os-squid (die CI prüft das mit einem echten Squid);
+* **die Einrichtung**: ein Knopf schaltet Squid, SSL-Inspection, CA und auf Wunsch
+  die Malware-Prüfung ein; startet Squid nicht, wird die Umleitung zurückgenommen;
 * **wie Clients der CA vertrauen**: Download und Anleitung pro System.
 
 Zusätzlich lassen sich Downloads nach Dateityp sperren (Programme, Skripte,
