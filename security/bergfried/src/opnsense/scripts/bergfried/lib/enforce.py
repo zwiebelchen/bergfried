@@ -126,6 +126,9 @@ def compile_enforce(policy, resolver, providers, state_dir):
             target_port = STRIP_PORT
         else:
             warnings.append('dropping HTTPS records (ECH) needs os-bergfried-dnsdist from the Bergfried repository')
+    if active and 'wan' in enforce['interfaces']:
+        warnings.append('WAN selected: DNS enforcement acts on the interfaces the clients come from '
+                        '(LAN, OpenVPN, WireGuard …), not on WAN')
     if active and not enforce['redirect_dns'] and enforce['block_doh'] != 'none':
         warnings.append('without redirecting DNS clients can still use other plain DNS servers')
 

@@ -248,7 +248,7 @@ Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
 `os-bergfried-webfilter`.
 
 1. *Firewall ▸ Bergfried ▸ Policies*, Reiter *DNS enforcement*: **Enforce
-   the own DNS**, Interfaces (z. B. LAN, Gäste), Ausnahmen (z. B. ein interner
+   the own DNS**, Interfaces der Clients (z. B. LAN, Gäste, OpenVPN – nicht WAN), Ausnahmen (z. B. ein interner
    DNS-Server oder Domänencontroller, der selbst nach außen auflöst).
 2. Optionen prüfen (DNS umleiten, DoT sperren, DoH-Server sperren,
    Canary-Domains; QUIC nur bei Bedarf), **Apply**.

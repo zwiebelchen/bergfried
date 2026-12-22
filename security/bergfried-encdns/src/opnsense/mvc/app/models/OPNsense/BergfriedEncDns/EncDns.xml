@@ -8,6 +8,10 @@
             <Required>Y</Required>
         </enabled>
         <interfaces type="InterfaceField">
+            <filters>
+                <if>/^(?!lo[0-9])/</if>
+            </filters>
+            <AllowDynamic>Y</AllowDynamic>
             <Multiple>Y</Multiple>
             <Constraints>
                 <check001>

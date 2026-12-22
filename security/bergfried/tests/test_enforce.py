@@ -151,3 +151,9 @@ def test_builtin_policies_counted_apart(tmp_path):
     """ the status line names DNS enforcement apart from the own policies """
     status = compile_policy(render(tmp_path, CONFIG), str(tmp_path / 'state'))[0]
     assert status['active'] == 0 and status['builtin'] == ['DNS enforcement']
+
+
+def test_wan_warning(tmp_path):
+    xml = CONFIG.replace('<interfaces>lan,opt1</interfaces><exclude>', '<interfaces>wan</interfaces><exclude>')
+    status = compile_policy(render(tmp_path, xml), str(tmp_path / 'state'))[0]
+    assert any('WAN selected' in x for x in status['enforce']['warnings'])

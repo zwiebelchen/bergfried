@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.8.0</version>
+    <version>0.8.1</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -38,6 +38,10 @@
                 <Required>Y</Required>
             </enabled>
             <interfaces type="InterfaceField">
+                <filters>
+                    <if>/^(?!lo[0-9])/</if>
+                </filters>
+                <AllowDynamic>Y</AllowDynamic>
                 <Multiple>Y</Multiple>
                 <Constraints>
                     <check001>
@@ -92,6 +96,10 @@
                 <Multiple>Y</Multiple>
             </inbound_interfaces>
             <outbound_interfaces type="InterfaceField">
+                <filters>
+                    <if>/^(?!lo[0-9])/</if>
+                </filters>
+                <AllowDynamic>Y</AllowDynamic>
                 <Multiple>Y</Multiple>
             </outbound_interfaces>
             <lists type="OptionField">
@@ -111,6 +119,10 @@
                 <Required>Y</Required>
             </enabled>
             <interfaces type="InterfaceField">
+                <filters>
+                    <if>/^(?!lo[0-9])/</if>
+                </filters>
+                <AllowDynamic>Y</AllowDynamic>
                 <Multiple>Y</Multiple>
             </interfaces>
             <triggers type="OptionField">
@@ -215,6 +227,9 @@
                     </OptionValues>
                 </traffic>
                 <interfaces type="InterfaceField">
+                    <filters>
+                        <if>/^(?!lo[0-9])/</if>
+                    </filters>
                     <Required>Y</Required>
                     <Multiple>Y</Multiple>
                     <AllowDynamic>Y</AllowDynamic>

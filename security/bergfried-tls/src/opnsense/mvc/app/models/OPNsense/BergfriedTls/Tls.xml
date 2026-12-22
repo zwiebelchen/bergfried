@@ -12,6 +12,10 @@
             <Required>Y</Required>
         </legal_ack>
         <interfaces type="InterfaceField">
+            <filters>
+                <if>/^(?!lo[0-9])/</if>
+            </filters>
+            <AllowDynamic>Y</AllowDynamic>
             <Multiple>Y</Multiple>
             <Constraints>
                 <check001>
