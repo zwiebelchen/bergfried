@@ -212,7 +212,7 @@ os-bergfried-suite & Complete package: installs all of the following & 1.0\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.3\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
-os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.5\\
+os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.6\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.12\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.10\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.3\\
@@ -985,14 +985,26 @@ first.
 \steckbrief{os-bergfried-dpi}{\menu{Firewall\gt Bergfried\gt Deep packet inspection}}{–}
 {recognising BitTorrent, VPN protocols, remote control – even without DNS}
 
-The DPI daemon reads a copy of the first packets of every connection, recognises the protocol with nDPI
-and blocks the remote address for an adjustable time. It never works inline: if it fails, the traffic
-continues.
+The DPI daemon recognises the protocol of a connection with nDPI from its first packets. It has two modes:
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}XX@{}}
+\toprule
+ & \textbf{on a copy} (default) & \textbf{in the data path}\\
+\midrule
+On a hit & connection cut, remote address blocked for a while & only this connection cut, at once\\
+Other services on the same address & blocked as well & continue\\
+Performance & hardly any influence & about 2.5\,Gbit/s in the test, less on small devices\\
+Daemon fails & traffic continues & traffic continues unchecked after a few seconds\\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \begin{enumerate}
 \item \feld{Enable deep packet inspection}.
 \item \feld{nDPI mode}: \emph{LGPL only} in companies, \emph{Full} only in private use (nDPI permits the
   recognition of TLS, QUIC, DNS and DHCP for non-commercial use only).
+\item \feld{Decide in the data path}: on for the mode in the data path.
 \item \feld{Block remote address for (minutes)}, \btn{Apply}.
 \item Create a policy with a selection such as \emph{Protocol (DPI): BitTorrent} or \emph{Protocol
   category (DPI): VPN}.
@@ -1000,6 +1012,13 @@ continues.
 
 The page shows the recognised protocols per client; \btn{Unblock all addresses} removes all blocks. The
 daemon only runs while a policy uses DPI selectors.
+
+\begin{hinweis}[Limits in the data path]
+Until nDPI is sure, the first packets pass here as well, usually two to five. Bergfried still checks traffic through
+Squid (TLS inspection) and connections which a rule sends to a certain gateway on the copy. Rules of the traffic
+shaper belong on the WAN interface: incoming rules on the LAN do not apply to inspected connections. Traffic between
+own networks does not pass the daemon.
+\end{hinweis}
 
 % ---------------------------------------------------------------- TLS
 \section{TLS inspection}
@@ -1361,8 +1380,8 @@ HTML filter and URL rules & continues & advertisements appear, URL rules have no
 \end{tabularx}
 \end{center}
 
-The behaviour of the other parts is fixed: firewall rules and country lists stay active in pf. DPI only reads along,
-the traffic continues. Without Unbound there is no name resolution. Lists and MISP data remain valid in their last
+The behaviour of the other parts is fixed: firewall rules and country lists stay active in pf. If DPI fails,
+the traffic continues, even when it works in the data path. Without Unbound there is no name resolution. Lists and MISP data remain valid in their last
 version.
 
 \begin{achtung}[Attack detection set to \enquote{blocked}]

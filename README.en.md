@@ -30,7 +30,7 @@ everything feels like a part of OPNsense.
 | `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.0 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.5 |
-| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`) | 0.5 |
+| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`); optionally in the data path | 0.6 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.12 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (modelled on FortiGate FSSO) and local users of OpenVPN, IPsec and captive portal | 0.5 |
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; ICAP service with adblock-rust | 0.10 |
@@ -260,10 +260,15 @@ permits your own DNS on the chosen interfaces (exceptions per host are possible)
 
 ### Deep packet inspection (os-bergfried-dpi)
 
-`bergfried-dpid` reads a copy of the first packets of every connection (libpcap, never inline), recognises
-the protocol with [nDPI](https://github.com/ntop/nDPI) and enters the remote address of a hit into the pf
-table of the policy for an adjustable time; the running connection is cut. Only pf blocks – if the daemon
-fails, the traffic continues.
+`bergfried-dpid` recognises the protocol of a connection with [nDPI](https://github.com/ntop/nDPI) from its first
+packets, in one of two modes:
+
+* **On a copy** (default, libpcap): on a hit the remote address enters the pf table of the policy for an adjustable
+  time and the running connection is cut.
+* **In the data path** (*Decide in the data path*, ipfw divert): only the recognised connection is cut, at once and
+  without blocking other services on the same address. About 2.5 Gbit/s in the test.
+
+In both cases traffic continues when the daemon fails: in the data path a guard then removes the diversion.
 
 * The first packets of a connection pass until nDPI is sure.
 * Only real recognition blocks; guesses from the port only count in the statistics.
@@ -386,11 +391,10 @@ snapshot at *System ▸ Snapshots* is safer. A software bill of materials (SBOM,
 
 Compared with a commercial NGFW (e.g. FortiGate):
 
-1. **Practical experience**: security policies with users, YARA, MISP, DoQ/DoH3, high availability, the monitoring and the
-   IPS in decrypted traffic in its present form have only been tested automatically so far. The DC agent is untested on
+1. **Practical experience**: security policies with users, YARA, MISP, DoQ/DoH3, high availability, the monitoring, nDPI in the
+   data path, reports by mail and the IPS in decrypted traffic in its present form have only been tested automatically so far. The DC agent is untested on
    Windows.
-2. **Application control in the data path**: protocols (nDPI) are recognised in a copy, the first packets pass. DNS and
-   Suricata block names at once.
+2. **WAF** for own web servers.
 3. **Sandbox** (e.g. CAPEv2) for unknown files.
 4. DLP, ZTNA, central management of several firewalls.
 5. Identity: terminal servers, several domains, RADIUS/802.1X, device recognition.

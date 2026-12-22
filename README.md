@@ -30,7 +30,7 @@ dass sich alles wie ein Teil von OPNsense anfühlt.
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.0 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.5 |
-| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`) | 0.5 |
+| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`); auf Wunsch im Datenpfad | 0.6 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.12 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (nach dem Vorbild von FortiGate FSSO) und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.5 |
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; ICAP-Dienst mit adblock-rust | 0.10 |
@@ -281,11 +281,16 @@ eigene DNS zu (Ausnahmen pro Host möglich):
 
 ### Deep Packet Inspection (os-bergfried-dpi)
 
-`bergfried-dpid` liest eine Kopie der ersten Pakete jeder Verbindung (libpcap,
-nie inline), erkennt das Protokoll mit [nDPI](https://github.com/ntop/nDPI)
-und trägt bei einem Treffer die Gegenstelle für eine einstellbare Zeit in die
-pf-Tabelle der Policy ein; die laufende Verbindung wird getrennt. Blockieren
-tut weiterhin nur pf – fällt der Daemon aus, läuft der Verkehr weiter.
+`bergfried-dpid` erkennt das Protokoll einer Verbindung mit [nDPI](https://github.com/ntop/nDPI) an ihren
+ersten Paketen, in einer von zwei Betriebsarten:
+
+* **An einer Kopie** (Voreinstellung, libpcap): Bei einem Treffer kommt die Gegenstelle für eine einstellbare
+  Zeit in die pf-Tabelle der Policy, die laufende Verbindung wird getrennt.
+* **Im Datenpfad** (*Decide in the data path*, ipfw divert): Nur die erkannte Verbindung wird getrennt, sofort und
+  ohne andere Dienste auf derselben Adresse zu sperren. Im Test etwa 2,5 Gbit/s.
+
+In beiden Fällen läuft der Verkehr weiter, wenn der Daemon ausfällt: Im Datenpfad entfernt ein Wächter dann
+die Umleitung.
 
 * Die ersten Pakete einer Verbindung gehen durch, bis nDPI sicher ist.
 * Nur echte Erkennung sperrt; Vermutungen anhand des Ports zählen nur in der
@@ -432,10 +437,9 @@ Stückliste aller Bestandteile (SBOM, CycloneDX) liegt neben der Paketquelle:
 Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
 
 1. **Praxistest**: Security policies mit Benutzern, YARA, MISP, DoQ/DoH3, Hochverfügbarkeit,
-   die Überwachung und das IPS im entschlüsselten Verkehr in seiner heutigen Form sind bisher
+   die Überwachung, nDPI im Datenpfad, Mailberichte und das IPS im entschlüsselten Verkehr in seiner heutigen Form sind bisher
    nur automatisch getestet. Der DC-Agent ist unter Windows ungetestet.
-2. **Application Control im Datenpfad**: Protokolle (nDPI) werden an einer Kopie
-   erkannt, die ersten Pakete gehen durch. Namen sperren DNS und Suricata sofort.
+2. **WAF** für eigene Webserver.
 3. **Sandbox** (z. B. CAPEv2) für unbekannte Dateien.
 4. DLP, ZTNA, zentrale Verwaltung mehrerer Firewalls.
 5. Identity: Terminalserver, mehrere Domänen, RADIUS/802.1X, Geräteerkennung.

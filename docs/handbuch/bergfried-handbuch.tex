@@ -213,7 +213,7 @@ os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.0\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
-os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.5\\
+os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.6\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.12\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.10\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.3\\
@@ -1022,14 +1022,26 @@ nicht. Der Schalter ist zunächst aus.
 \steckbrief{os-bergfried-dpi}{\menu{Firewall\gt Bergfried\gt Deep packet inspection}}{–}
 {BitTorrent, VPN-Protokolle, Fernwartung erkennen – auch ohne DNS}
 
-Der DPI-Daemon liest eine Kopie der ersten Pakete jeder Verbindung, erkennt das
-Protokoll mit nDPI und sperrt die Gegenstelle für eine einstellbare Zeit. Er
-arbeitet nie inline: Fällt er aus, läuft der Verkehr weiter.
+Der DPI-Daemon erkennt das Protokoll einer Verbindung mit nDPI an ihren ersten Paketen. Er kennt zwei Betriebsarten:
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}XX@{}}
+\toprule
+ & \textbf{an einer Kopie} (Voreinstellung) & \textbf{im Datenpfad}\\
+\midrule
+Bei einem Treffer & Verbindung getrennt, Gegenstelle eine Zeit lang gesperrt & nur diese Verbindung getrennt, sofort\\
+Andere Dienste auf derselben Adresse & mitgesperrt & laufen weiter\\
+Leistung & kaum Einfluss & im Test etwa 2,5\,Gbit/s, auf kleinen Geräten weniger\\
+Ausfall des Daemons & Verkehr läuft weiter & Verkehr läuft nach wenigen Sekunden ungeprüft weiter\\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \begin{enumerate}
 \item \feld{Enable deep packet inspection}.
 \item \feld{nDPI mode}: \emph{LGPL only} in Firmen, \emph{Full} nur privat
   (nDPI gibt die Erkennung von TLS, QUIC, DNS und DHCP nur nicht-kommerziell frei).
+\item \feld{Decide in the data path}: an für die Betriebsart im Datenpfad.
 \item \feld{Block remote address for (minutes)}, \btn{Apply}.
 \item Policy anlegen, Selection zum Beispiel \emph{Protocol (DPI): BitTorrent}
   oder \emph{Protocol category (DPI): VPN}.
@@ -1037,6 +1049,13 @@ arbeitet nie inline: Fällt er aus, läuft der Verkehr weiter.
 
 Die Seite zeigt erkannte Protokolle pro Client; \btn{Unblock all addresses}
 hebt alle Sperren auf. Der Daemon läuft nur, solange eine Policy DPI-Selektoren nutzt.
+
+\begin{hinweis}[Grenzen im Datenpfad]
+Bis nDPI sicher ist, gehen auch hier die ersten Pakete durch, meist zwei bis fünf. Verkehr durch Squid
+(TLS-Inspection) und Verbindungen, die eine Regel an ein bestimmtes Gateway schickt, prüft Bergfried weiter an
+der Kopie. Regeln des Traffic Shapers gehören auf die WAN-Schnittstelle: Eingehende Regeln auf dem LAN
+greifen für geprüfte Verbindungen nicht. Verkehr zwischen eigenen Netzen läuft nicht durch den Daemon.
+\end{hinweis}
 
 % ---------------------------------------------------------------- TLS
 \section{TLS-Inspection}
@@ -1424,7 +1443,7 @@ HTML filter and URL rules & läuft weiter & Werbung erscheint, URL-Regeln wirken
 \end{center}
 
 Für die übrigen Teile steht das Verhalten fest: Firewall-Regeln und Länderlisten bleiben in pf
-aktiv. DPI liest nur mit, der Verkehr läuft weiter. Ohne Unbound gibt es keine Namensauflösung.
+aktiv. Fällt DPI aus, läuft der Verkehr weiter, auch wenn sie im Datenpfad arbeitet. Ohne Unbound gibt es keine Namensauflösung.
 Listen und MISP-Daten gelten in ihrer letzten Fassung weiter.
 
 \begin{achtung}[Angriffserkennung auf \enquote{gesperrt}]

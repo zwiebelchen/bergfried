@@ -46,11 +46,9 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
 
 1. **Betrieb** – gebaut: Abgleich bei Hochverfügbarkeit samt Abschalten, frühere Versionen in der
    Paketquelle, Stückliste (SBOM). Offen: Test mit zwei echten Knoten.
-2. **Application Control im Datenpfad.** Namen sperren DNS und Suricata (IPS-Modus) schon
-   heute vor der Verbindung; Protokolle erkennt nDPI nur an einer Kopie. Weg:
-   `bergfried-dpid` bekommt die ersten Pakete über `divert-to` von pf und hält sie bis zur
-   Entscheidung. pf verwirft umgeleitete Pakete, wenn niemand zuhört: Ein Wächter muss die
-   Umleitung dann sofort entfernen.
+2. **Application Control im Datenpfad** – gebaut (`ipfw divert` statt `divert-to` von pf, Gründe in
+   ARCHITEKTUR.md), abschaltbar und zunächst aus. Offen: Praxistest, danach Voreinstellung überdenken; über
+   2,5 Gbit/s entschiedene Verbindungen am Daemon vorbeileiten (Prototyp: `ipfw table type flow`).
 3. **Berichte per Mail** und **Verhaltensanalyse** (Beaconing, DNS-Tunnel, DGA) – gebaut. Offen: Praxistest,
    vor allem die Zahl der Fehlalarme.
 4. **WAF für eigene Webserver** (`os-bergfried-waf`): [Coraza](https://github.com/corazawaf/coraza)

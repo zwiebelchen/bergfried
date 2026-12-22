@@ -62,6 +62,7 @@ Dabei gelten drei Regeln:
 | DNS (Unbound) | Antwort auf die Anfrage | nichts, die Verbindung entsteht nicht | kein DNS |
 | TLS/QUIC, IPS (Suricata, netmap) | im Datenpfad (nur IPS-Modus) | Verbindungsaufbau; der Servername steht in den ersten Paketen des Clients | siehe OPNsense, *Intrusion Detection* |
 | DPI (`bergfried-dpid`) | Kopie der Pakete, sperrt über pf-Tabelle | die ersten Pakete (bis zu 32) gehen durch | Verkehr läuft weiter |
+| DPI im Datenpfad (wählbar) | ipfw divert, verwirft die Verbindung | dieselben Pakete bis zur Erkennung, das erkennende nicht mehr | Verkehr läuft weiter |
 | TLS-Inspection (Squid), Malware, URL-Regeln | Proxy | nichts, Dateien werden erst nach der Prüfung ausgeliefert | Malware: je nach Squid-Plugin; URL-Regeln: offen |
 | IPS im entschlüsselten Verkehr | Klartext läuft durch Suricata, weiter geht nur Freigegebenes | ab dem ersten Paket | wählbar: sperren oder durchlassen |
 
@@ -639,6 +640,29 @@ Nur Ergebnisse mit nDPI-Konfidenz *DPI*, *DPI cache*, *custom rule* oder
 Treffer erscheinen nur in der Statistik (`/var/db/bergfried/dpi_stats.json`,
 Seite *Deep packet inspection* und Dashboard).
 
+### Im Datenpfad (`inline 8021`)
+
+`ipfw` reicht TCP und UDP der Policy-Schnittstellen an einen divert-Socket, weiter geht nur, was der Daemon
+zurückgibt. Eine erkannte Verbindung verwirft er selbst, der Absender bekommt bei TCP ein RST.
+Tabellen und pf-Regeln braucht es dafür nicht.
+
+* **Warum nicht pf:** `divert-to` gibt es nur an Regeln, die erlauben. Bergfried müsste Verkehr also
+  freigeben, bevor die Regeln des Administrators entschieden haben.
+* **Reihenfolge:** OPNsense prüft eingehend erst pf, dann ipfw, ausgehend umgekehrt
+  (`sync_fw_hooks.py`). pf hat also entschieden, bevor der Daemon ein Paket sieht.
+* **Weitergabe als ausgehend:** Ein eingehendes Paket, das der Daemon als eingehend zurückgibt, läuft erneut
+  durch pf. pf löscht dabei die Marke von ipfw, das Paket käme endlos wieder. Der Daemon verringert deshalb
+  die TTL selbst und gibt es als ausgehend weiter.
+* **Regeln:** Set 7. Nummer 2890 überspringt eigene Netze und TTL 1, 2900 leitet um, 65533 erlaubt den Rest. Ein
+  Wächterprozess legt sie an, sobald der Arbeitsprozess sich meldet, entfernt sie bei Absturz sofort und nach
+  acht Sekunden ohne Lebenszeichen, und setzt sie neu, wenn OPNsense `ipfw` neu geladen hat.
+* **Kopie nebenbei:** Was ipfw nicht vom Client her sieht (Squid, Regeln mit Gateway), entscheidet weiter die
+  Kopie. Ihre Urteile warten 1,5 Sekunden und entfallen, wenn der Datenpfad die Verbindung kennt.
+* **Unbekannt** gilt nur für Verbindungen, deren Anfang der Daemon gesehen hat. Sonst träfe es nach jedem
+  Neustart laufende Verbindungen.
+
+Test auf FreeBSD: `tools/test-inline-freebsd.sh`.
+
 Lizenz: nDPI ist LGPL-3.0; der Daemon ist BSD-lizenziert und im Quelltext
 beigelegt, damit ist statisches Linken zulässig. Die Dissektoren für TLS,
 QUIC, DNS und DHCP lädt nDPI nur im Modus `NDPI_LICENSE_NOT_FOR_PROFIT_LGPL`
@@ -820,7 +844,7 @@ Installation), `htmlfilter.py` öffnet sein Verzeichnis für `nobody`.
 
 - Neue Funktionen hängen sich in bestehende Menüs, nicht in neue Hauptmenüs.
 - Jede Funktion ist über die API erreichbar.
-- Engines im Paketpfad: höchstens **eine** (Suricata mit netmap). Der
-  nDPI-Daemon schaut passiv mit und setzt über pf-Tabellen durch, die zweite
+- Engines im Paketpfad: möglichst **eine** (Suricata mit netmap). Der
+  nDPI-Daemon schaut passiv mit und kommt nur auf Wunsch in den Datenpfad, die zweite
   Suricata sieht nur den Klartext von Squid, zwischen zwei eigenen tap-Interfaces.
 - Lizenz BSD-2-Clause, wie OPNsense.
