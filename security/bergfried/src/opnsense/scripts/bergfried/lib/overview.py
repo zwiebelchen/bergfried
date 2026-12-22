@@ -14,6 +14,8 @@ import json
 import os
 import time
 
+from . import devices as inventory
+
 HTML_STATS = '/var/db/bergfried-htmlfilter/stats/stats.json'
 TUNNELS = ('openvpn', 'wireguard', 'enc0')
 KEYS = ['ads', 'apps', 'threat', 'dns', 'decrypt', 'html', 'malware', 'attacks', 'search']
@@ -67,6 +69,7 @@ class Overview:
         self.html = extensions.get('BergfriedHtmlFilter') or {}
         # the service writes its statistics every 30 seconds
         self.html_runs = self.now - float(self.stats.get('updated') or 0) < 180
+        self.known = inventory.by_address(state_dir)
         try:
             with open(os.path.join(state_dir, 'tls_src.txt')) as handle:
                 self.table = handle.read().splitlines()
@@ -191,7 +194,9 @@ class Overview:
             sample = next(iter(network.hosts()), network.network_address) if network.num_addresses > 2 else network.network_address
             rows.append({'interface': name, 'network': str(network), 'protection': self.protection(sample, name)})
         devices = []
-        for text, seen in (self.stats.get('clients') or {}).items():
+        # everything in the network, not only what the filter service has seen
+        clients = {k: {'last': v['last']} for k, v in self.known.items() if self.now - v['last'] < 86400 and v['addresses'][0] == k}
+        for text, seen in dict(clients, **(self.stats.get('clients') or {})).items():
             try:
                 address = ipaddress.ip_address(text)
             except ValueError:
@@ -199,6 +204,7 @@ class Overview:
             fits = [x for x in networks if x[1].version == address.version and address in x[1]]
             interface = max(fits, key=lambda x: x[1].prefixlen)[0] if fits else ''
             devices.append(dict({k: seen.get(k, 0) for k in ('pages', 'blocked', 'denied', 'requests', 'last')}, address=text,
+                                name=self.known.get(text, {}).get('name', ''), maker=self.known.get(text, {}).get('maker', ''),
                                 user=self.name_of(text), interface=interface, protection=self.protection(address, interface)))
         devices.sort(key=lambda x: -x['last'])
         return {'enabled': self.policy['enabled'], 'keys': KEYS, 'networks': rows, 'devices': devices[:200],

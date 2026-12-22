@@ -207,7 +207,7 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.34\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.35\\
 os-bergfried-suite & Complete package: installs all of the following & 1.0\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.3\\
@@ -955,6 +955,22 @@ The search is switched on and only reports, it blocks nothing. Hits are at \menu
 behaviour}. Harmless devices report regularly too, a heating or an alarm system for example; enter their domains at
 \feld{Harmless domains}. Large services such as Microsoft or Apple are already exempt.
 
+% ---------------------------------------------------------------- Devices
+\section{Devices in the network}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}, tab \menu{Threat protection}, section \feld{Devices}}
+{none; more exact with the automatic host discovery of OPNsense}
+{seeing what is connected and noticing new devices}
+
+Every five minutes Bergfried asks OPNsense for the devices in the internal networks: names from the DHCP leases of Dnsmasq and
+Kea, the manufacturer from the MAC address. Bergfried sends nothing into the network for this. The page \menu{Overview}
+shows every device of the last day with its name and its protection.
+
+A device seen for the first time is listed at \menu{Events}, layer \emph{New devices}. The first run only learns what is
+there already. Telephones make up a MAC address of their own for every wireless network; they appear as \emph{private
+address} and once as new in each network. VPN clients have no MAC address and only appear in the overview when their
+traffic is decrypted. After 90 days without a sign of life Bergfried forgets a device.
+
 % ---------------------------------------------------------------- MISP
 \section{MISP – threat data from your own server}
 
@@ -1069,7 +1085,7 @@ installed yourself; Chrome does.
 \label{sec:uebersicht}
 
 \menu{Firewall\gt Bergfried\gt Overview} shows on one page what works where. Every internal network is at
-the top, below it every device whose traffic is decrypted, with its user and the number of filtered pages.
+the top, below it every device of the last day with its name, manufacturer, user and the number of filtered pages.
 The columns are the protections:
 
 \begin{itemize}
@@ -1313,7 +1329,7 @@ used by many sites together – please do not block them.
 \section{Event log and SIEM}
 
 \menu{Firewall\gt Bergfried\gt Events} collects every minute what Bergfried blocks or reports – pf, DNS,
-TLS/QUIC, URL rules, IPS, DPI, malware, quarantine, behaviour, failures – with user and policy. Search, filters and CSV
+TLS/QUIC, URL rules, IPS, DPI, malware, quarantine, behaviour, new devices, failures – with user and policy. Search, filters and CSV
 export included. Set retention and syslog in the tab \menu{Settings}, section \feld{Event log} (30 days by
 default). To forward it to a SIEM: \menu{System\gt Settings\gt Logging\gt Remote}, application
 \enquote{bergfried}.

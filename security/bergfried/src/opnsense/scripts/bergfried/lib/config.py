@@ -192,6 +192,7 @@ def load_policy(filename):
         'quarantine': _quarantine(raw.get('quarantine') or {}),
         'logging': _logging(raw.get('logging') or {}),
         'behavior': _behavior(raw.get('behavior') or {}),
+        'devices': {k: _bool((raw.get('devices') or {}).get(k), True) for k in ('enabled', 'report')},
         'mail': _mail(raw.get('mail') or {}, mailserver),
         'hostname': hostname,
         'schedules': parse_schedules(schedules),

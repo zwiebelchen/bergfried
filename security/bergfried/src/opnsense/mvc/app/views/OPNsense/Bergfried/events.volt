@@ -77,6 +77,7 @@
                 <option value="av">{{ lang._('Malware (ClamAV)') }}</option>
                 <option value="quarantine">{{ lang._('Quarantine') }}</option>
                 <option value="behavior">{{ lang._('Suspicious behaviour') }}</option>
+                <option value="device">{{ lang._('New devices') }}</option>
                 <option value="health">{{ lang._('Failure of a protection') }}</option>
             </select>
         </div>

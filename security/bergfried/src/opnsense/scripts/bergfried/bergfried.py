@@ -384,6 +384,17 @@ def main(argv):
         store_events(policy, events)
         print('OK %d new' % len(events))
         return 0
+    if command == 'devices':
+        from lib import devices
+        from lib.overview import Overview
+        policy = load_policy(POLICY_FILE)
+        if not (policy['enabled'] and policy['devices']['enabled']):
+            print('OK switched off')
+            return 0
+        new = devices.refresh(Overview(policy, NetworkResolver(policy.get('interfaces')), STATE_DIR).networks(), STATE_DIR)
+        store_events(policy, devices.events(new) if policy['devices']['report'] else [])
+        print('OK %d new' % len(new))
+        return 0
     if command == 'mail':
         result = mail_report(load_policy(POLICY_FILE), test=len(argv) > 2 and argv[2] == 'test')
         print(result)

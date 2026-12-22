@@ -47,6 +47,22 @@
     </field>
     <field>
         <type>header</type>
+        <label>Devices</label>
+    </field>
+    <field>
+        <id>bergfried.devices.enabled</id>
+        <label>Recognise devices</label>
+        <type>checkbox</type>
+        <help>Name and manufacturer of the devices in the internal networks for the overview, from the DHCP leases and the neighbours OPNsense knows. Nothing is sent into the network. Devices not seen for 90 days are forgotten.</help>
+    </field>
+    <field>
+        <id>bergfried.devices.report</id>
+        <label>Report new devices</label>
+        <type>checkbox</type>
+        <help>An event for every device seen for the first time (Events, layer New devices). Telephones make up an address of their own for every wireless network and appear once in each.</help>
+    </field>
+    <field>
+        <type>header</type>
         <label>Quarantine</label>
     </field>
     <field>

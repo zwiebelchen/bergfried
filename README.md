@@ -26,7 +26,7 @@ dass sich alles wie ein Teil von OPNsense anfühlt.
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Einrichtungsassistent | 0.34 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Einrichtungsassistent | 0.35 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.0 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.5 |
@@ -237,6 +237,11 @@ Die Firewall selbst und Ausnahmen werden nie isoliert.
 Einmal pro Stunde sucht Bergfried im DNS-Log von Unbound nach Mustern, die keine Liste kennt: regelmäßige
 Kontakte zu einem seltenen Server (Beaconing), DNS-Tunnel und viele nicht existierende Domains (DGA). Es sind
 Hinweise im Ereignis-Log, gesperrt wird nichts.
+
+### Geräte im Netz
+
+Die Übersicht zeigt jedes Gerät der internen Netze mit Name (DHCP), Hersteller (MAC-Adresse) und Schutz. Ein neues
+Gerät wird zum Ereignis. Quelle ist nur, was OPNsense schon weiß; Bergfried sendet nichts ins Netz.
 
 ### Berichte per Mail
 

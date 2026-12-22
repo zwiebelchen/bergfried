@@ -20,7 +20,7 @@ TEXTS = {
         'behavior': 'Suspicious behaviour', 'quarantine': 'Clients in quarantine', 'sources': 'Clients with most events',
         'nothing': 'nothing', 'more': 'Details: Firewall: Bergfried: Events', 'test': 'This is a test.', 'unknown': 'not checked yet',
         'layers': {'pf': 'Firewall rules', 'dns': 'DNS', 'sni': 'Server names (TLS/QUIC)', 'url': 'URL rules', 'ips': 'Attacks (IPS)',
-                   'dpi': 'Protocols (DPI)', 'av': 'Malware', 'quarantine': 'Quarantine', 'health': 'Failures', 'behavior': 'Behaviour'},
+                   'dpi': 'Protocols (DPI)', 'av': 'Malware', 'quarantine': 'Quarantine', 'health': 'Failures', 'behavior': 'Behaviour', 'device': 'New devices'},
         'actions': {'block': 'blocked', 'alert': 'reported', 'pass': 'passed', 'quarantine': 'isolated', 'release': 'released'},
     },
     'de': {
@@ -30,7 +30,7 @@ TEXTS = {
         'behavior': 'Auffälliges Verhalten', 'quarantine': 'Clients in Quarantäne', 'sources': 'Clients mit den meisten Ereignissen',
         'nothing': 'nichts', 'more': 'Einzelheiten: Firewall: Bergfried: Events', 'test': 'Das ist ein Test.', 'unknown': 'noch nicht geprüft',
         'layers': {'pf': 'Firewall-Regeln', 'dns': 'DNS', 'sni': 'Servernamen (TLS/QUIC)', 'url': 'URL-Regeln', 'ips': 'Angriffe (IPS)',
-                   'dpi': 'Protokolle (DPI)', 'av': 'Schadsoftware', 'quarantine': 'Quarantäne', 'health': 'Ausfälle', 'behavior': 'Verhalten'},
+                   'dpi': 'Protokolle (DPI)', 'av': 'Schadsoftware', 'quarantine': 'Quarantäne', 'health': 'Ausfälle', 'behavior': 'Verhalten', 'device': 'Neue Geräte'},
         'actions': {'block': 'gesperrt', 'alert': 'gemeldet', 'pass': 'erlaubt', 'quarantine': 'isoliert', 'release': 'freigegeben'},
     },
 }

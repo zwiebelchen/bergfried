@@ -58,8 +58,8 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
    Reverse-Proxy-Plugins bringt Coraza mit, es braucht also einen eigenen kleinen Dienst.
    Machbarkeit auf FreeBSD geprüft (`tools/prototype-waf`): 5 von 5 Testangriffen gesperrt, 2 von 2 harmlosen
    Anfragen durchgelassen, 25 MB Programm, 50 MB Speicher, etwa 17 ms pro Anfrage (ohne WAF 0,2 ms).
-5. **Geräteerkennung** aus DHCP und Hersteller der MAC-Adresse, danach `device:` als
-   Selektor in Policies (Grundlage für NAC).
+5. **Geräteerkennung** – gebaut: Name, Hersteller, Meldung bei neuen Geräten. Offen: Geräte als Ziel von
+   Policies und Quarantäne für unbekannte Geräte (Grundlage für NAC).
 
 Die frühere Betriebsart des IPS im entschlüsselten Verkehr (nur lauschen) steckt noch in
 `mirror.rs` und entfällt nach dem Praxistest.

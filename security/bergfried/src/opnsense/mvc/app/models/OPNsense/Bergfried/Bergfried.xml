@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.11.0</version>
+    <version>0.12.0</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -182,6 +182,16 @@
                 <FqdnWildcardAllowed>Y</FqdnWildcardAllowed>
             </ignore>
         </behavior>
+        <devices>
+            <enabled type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </enabled>
+            <report type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </report>
+        </devices>
         <mail>
             <enabled type="BooleanField">
                 <Default>0</Default>

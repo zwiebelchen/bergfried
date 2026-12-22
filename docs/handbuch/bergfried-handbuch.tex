@@ -208,7 +208,7 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Einrichtungsassistent & 0.34\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Einrichtungsassistent & 0.35\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.0\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
@@ -990,6 +990,22 @@ Die Suche ist eingeschaltet und meldet nur, sie sperrt nichts. Treffer stehen un
 deren Domains tragen Sie unter \feld{Harmless domains} ein. Große Dienste wie Microsoft oder Apple sind schon
 ausgenommen.
 
+% ---------------------------------------------------------------- Geräte
+\section{Geräte im Netz}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Policies}, Reiter \menu{Threat protection}, Abschnitt \feld{Devices}}
+{keine; genauer mit der automatischen Geräteerkennung von OPNsense}
+{sehen, was im Netz hängt, und neue Geräte bemerken}
+
+Alle fünf Minuten fragt Bergfried OPNsense nach den Geräten der internen Netze: Namen aus den DHCP-Leases von
+Dnsmasq und Kea, Hersteller aus der MAC-Adresse. Ins Netz selbst sendet Bergfried dafür nichts. Die Seite
+\menu{Overview} zeigt jedes Gerät des letzten Tages mit Namen und seinem Schutz.
+
+Taucht ein Gerät zum ersten Mal auf, steht es unter \menu{Events}, Schicht \emph{New devices}. Der erste Lauf lernt nur,
+was schon da ist. Handys denken sich für jedes WLAN eine eigene MAC-Adresse aus; sie erscheinen als
+\emph{private address} und in jedem WLAN einmal als neu. VPN-Clients haben keine MAC-Adresse und tauchen nur
+in der Übersicht auf, wenn ihr Verkehr entschlüsselt wird. Nach 90 Tagen ohne Lebenszeichen vergisst Bergfried ein Gerät.
+
 % ---------------------------------------------------------------- MISP
 \section{MISP – Bedrohungsdaten vom eigenen Server}
 
@@ -1112,7 +1128,7 @@ schon.
 \label{sec:uebersicht}
 
 \menu{Firewall\gt Bergfried\gt Overview} zeigt auf einer Seite, was wo wirkt. Oben steht jedes
-interne Netz, darunter jedes Gerät, dessen Verkehr entschlüsselt wird, mit Benutzer und
+interne Netz, darunter jedes Gerät des letzten Tages mit Name, Hersteller, Benutzer und
 Zahl der gefilterten Seiten. Die Spalten sind die Schutzarten:
 
 \begin{itemize}
@@ -1372,7 +1388,7 @@ markierte Domains nutzen viele Seiten gemeinsam – bitte nicht sperren.
 \section{Ereignis-Log und SIEM}
 
 \menu{Firewall\gt Bergfried\gt Events} sammelt jede Minute alles, was Bergfried
-blockiert oder meldet – pf, DNS, TLS/QUIC, URL-Regeln, IPS, DPI, Malware, Quarantäne, Verhalten, Ausfälle – mit
+blockiert oder meldet – pf, DNS, TLS/QUIC, URL-Regeln, IPS, DPI, Malware, Quarantäne, Verhalten, neue Geräte, Ausfälle – mit
 Benutzer und Policy. Suche, Filter und CSV-Export inklusive. Aufbewahrung und
 Syslog stellen Sie im Reiter \menu{Settings}, Abschnitt \feld{Event log}, ein
 (Standard: 30 Tage). An ein SIEM weiterleiten: \menu{System\gt Settings\gt

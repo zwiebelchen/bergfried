@@ -473,6 +473,13 @@ Was dann mit dem Verkehr geschieht, steht im Feld `fail_closed` der TLS-Inspecti
 OPNsense lässt leere Felder in der Konfiguration weg. Deshalb heißt das Feld „sperren“: fehlt es,
 wurde nichts gewählt. Bestehende Installationen bekommen die Vorgabe durch `M0_2_1.php`.
 
+## Geräte (lib/devices.py)
+
+`bergfried.py devices` (cron, alle fünf Minuten) liest `list_hosts.py` (hostwatch, sonst ARP und NDP) und die Leases
+von Dnsmasq und Kea. Schlüssel ist die MAC-Adresse, Zustand `devices.json`. Eigene, virtuelle (CARP) und
+Multicast-Adressen fallen weg, ebenso alles außerhalb der internen Netze. Hostnamen stammen vom Gerät und
+werden nur mit erlaubten Zeichen übernommen. Ereignisse der Schicht `device`.
+
 ## Verhalten und Mailberichte (lib/behavior.py, lib/mail.py)
 
 `bergfried.py behavior` (cron, Minute 41) liest das Abfrage-Log von Unbound:
