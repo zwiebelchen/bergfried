@@ -278,6 +278,20 @@ def test_both_directions():
     assert len(ips.render(rule, 0, '[10.0.0.0/8]', 'alert')) == 1
 
 
+@pytest.mark.skipif(shutil.which('suricata') is None, reason='suricata not installed')
+def test_decoded_text(tmp_path):
+    """ base64_data has to stay the last buffer of a rule """
+    rule = ips.Rule('alert tcp $HOME_NET any -> $EXTERNAL_NET any (msg:"a\\; b"; flow:established; content:"x="; '
+                    'base64_decode:bytes 20, offset 0, relative; base64_data; content:"evil"; sid:7;)', 'malware')
+    ips.write_sets({'m': ['10.0.0.1']}, str(tmp_path))
+    lines = ips.render(rule, 0, '[10.0.0.0/8]', 'alert', members='m', sets_dir=str(tmp_path))
+    (tmp_path / 'r').write_text('\n'.join(lines) + '\n')
+    (tmp_path / 'suricata.yaml').write_text(SURICATA % ('', tmp_path, '    http:\n      enabled: yes'))
+    result = subprocess.run(['suricata', '-T', '-v', '-S', str(tmp_path / 'r'), '-c', str(tmp_path / 'suricata.yaml'), '-l', str(tmp_path)],
+                            capture_output=True, text=True)
+    assert '1 rules successfully loaded, 0 rules failed' in result.stdout + result.stderr, result.stdout + result.stderr
+
+
 def test_header_with_spaces():
     assert ips.split_header('alert tcp [$HOME_NET, 10.0.0.0/8] any -> any [80, 443] (msg:"a (b)"; sid:1;)')[:7] == \
         ['alert', 'tcp', '[$HOME_NET, 10.0.0.0/8]', 'any', '->', 'any', '[80, 443]']

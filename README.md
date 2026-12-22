@@ -26,7 +26,8 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Einrichtungsassistent | 0.24 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Einrichtungsassistent | 0.25 |
+| `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.0 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.5 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`) | 0.5 |
@@ -42,13 +43,29 @@ using unmodified upstream software only.*
 Nur `os-bergfried` ist Pflicht, alle anderen Pakete sind Erweiterungen. Benötigte
 Plugins von OPNsense (os-squid, os-c-icap, os-clamav) installieren sie selbst mit.
 
-## Einrichten
+## Installieren und einrichten
 
-*Firewall ▸ Bergfried ▸ Setup assistant* fragt nach den Netzen der Geräte und dem
-gewünschten Schutz und richtet alles ein: Bedrohungsschutz, Werbefilter,
-DNS-Erzwingung, Suricata, TLS-Inspection mit eigener CA, Virenprüfung und HTML-Filter.
-Entschlüsselt wird zuerst nur ein Testgerät. Alles lässt sich danach auf den
-einzelnen Seiten ändern.
+Paketquelle eintragen ([docs/INSTALLATION.md](docs/INSTALLATION.md)), dann:
+
+```sh
+pkg install os-bergfried-suite
+```
+
+Das Gesamtpaket installiert alle Plugins und die nötigen von OPNsense. Danach führt ein
+Hinweis in der Oberfläche zum Assistenten (*Firewall ▸ Bergfried ▸ Setup assistant*).
+Er lässt sich jederzeit wieder öffnen und kennt sechs Themen:
+
+| Thema | Inhalt |
+|---|---|
+| Basic protection | Bedrohungen, Werbung, DNS, Suricata, TLS-Inspection mit Virenprüfung; Empfehlungen für *Home*, *Company*, *Strict* |
+| Rules for a group | Mitarbeiter, Kinder, Gäste, Server: Anwendungen, Bandbreite, SafeSearch, IPS |
+| Recognise users | Active Directory, VPN, Captive Portal |
+| Block countries | Länder, die eigene Dienste nicht erreichen sollen |
+| Encrypted DNS | DoT und DoH für die eigenen Geräte |
+| Threat data from MISP | eigener MISP-Server |
+
+Vor dem Start zeigt er, was er ändert. Alles lässt sich danach auf den einzelnen Seiten
+anpassen.
 
 ## Policies
 

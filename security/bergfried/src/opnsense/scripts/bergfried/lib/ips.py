@@ -313,12 +313,16 @@ def render(rule, group, home, action, helper=False, members=None, others=None, s
             pairs.append((dst, dport, src, sport, 'dst' if side == 'src' else 'src'))
     for i, (src, sport, dst, dport, side) in enumerate(pairs):
         sid = BASE + (group * 2 + i) * SPAN + rule.sid
-        extra = ''
+        extra, body = '', options
         if members or others:
             name = members or others
             extra = ' ip.%s; dataset:%s,%s,%s;' % (side, 'isset' if members else 'isnotset', set_name(name),
                                                     lookup(name, sets_dir))
-        text = '%s %s %s %s %s %s %s (%s%s)' % (action, head[1], src, sport, arrow, dst, dport, options, extra)
+            if 'base64_data' in options:
+                # nothing may follow the decoded text: look the client up first, then back to the packet
+                body = re.sub(r'(msg\s*:\s*"(?:[^"\\]|\\.)*"\s*;)', lambda x: x.group(1) + extra + ' pkt_data;', options, count=1)
+                extra = ''
+        text = '%s %s %s %s %s %s %s (%s%s)' % (action, head[1], src, sport, arrow, dst, dport, body, extra)
         result.append(text.replace('sid:%d;', 'sid:%d;' % sid, 1))
     return result
 

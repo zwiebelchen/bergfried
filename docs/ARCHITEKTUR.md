@@ -356,7 +356,10 @@ internen Schreibweise von Suricata (vier Byte am Anfang einer IPv6-Adresse,
 
 Der Assistent (`assistant.volt`) hat keine eigene Logik auf dem Server: Er ruft
 nacheinander dieselben API-Endpunkte auf wie die einzelnen Seiten, dazu
-`/api/ids` für Suricata. Ein Fehler in einem Schritt hält die übrigen nicht auf.
+`/api/ids` für Suricata. `topics` nennt die Seiten je Thema, `plans` die Schritte,
+`profiles` und `kinds` die Empfehlungen. `BergfriedSetupStatus` zeigt den Hinweis in
+OPNsense, solange Bergfried ausgeschaltet ist. `os-bergfried-suite` hat nur
+Abhängigkeiten. Ein Fehler in einem Schritt hält die übrigen nicht auf.
 
 `TlsSetup::proxy()` schreibt in die Modelle von os-squid (transparent, SSL-Bump, CA),
 `TlsSetup::malware()` läuft im Hintergrund: Signaturen, clamd, c-icap, zuletzt ICAP in

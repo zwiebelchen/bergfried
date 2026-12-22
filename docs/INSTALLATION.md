@@ -131,6 +131,12 @@ Es sollten alle Bergfried-Pakete und `os-geoblock` erscheinen.
 einmal *Check for updates* klicken) – oder in der Shell:
 
 ```sh
+pkg install -y os-bergfried-suite
+```
+
+Das Gesamtpaket installiert alle Plugins. Einzeln geht es auch:
+
+```sh
 pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist os-bergfried-dpi os-bergfried-tls os-bergfried-identity os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara
 ```
 
@@ -329,8 +335,9 @@ Voraussetzung: TLS-Inspection läuft auf dem Test-Client.
 
 ## Assistent
 
-*Firewall ▸ Bergfried ▸ Setup assistant* führt in fünf Schritten durch die
-Einrichtung. Die folgenden und vorigen Abschnitte braucht nur, wer einzelne Teile von
+*Firewall ▸ Bergfried ▸ Setup assistant* führt durch die Einrichtung und lässt
+sich jederzeit wieder öffnen (Grundschutz, Regeln für Gruppen, Benutzer, Länder,
+verschlüsseltes DNS, MISP). Die folgenden und vorigen Abschnitte braucht nur, wer einzelne Teile von
 Hand einrichten will.
 
 ## Security policies und IPS

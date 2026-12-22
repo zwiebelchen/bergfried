@@ -1,0 +1,8 @@
+Everything of Bergfried with one installation: this package holds no files of
+its own, it only depends on all Bergfried plugins and thereby on the plugins of
+OPNsense they need (web proxy, c-icap, ClamAV).
+
+Nothing is active after the installation. Open the setup assistant (Firewall:
+Bergfried: Setup assistant), it asks what to protect and recommends settings.
+
+WWW: https://github.com/zwiebelchen/bergfried

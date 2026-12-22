@@ -128,7 +128,7 @@ jobs:
             if ls deps/dnsdist-*.pkg >/dev/null 2>&1; then
               pkg add -M -I deps/dnsdist-*.pkg
             else
-              PLUGINS=$(ls -d security/* | grep -v bergfried-dnsdist)
+              PLUGINS=$(ls -d security/* | grep -v -e bergfried-dnsdist -e bergfried-suite)
             fi
             # the packages only record their dependencies, the plugins of OPNsense are not needed to build
             BERGFRIED_REGISTER_DEPS=1 OPNSENSE_BRANCH=stable/26.7 BERGFRIED_WORK=$(pwd)/work sh tools/build.sh ${PLUGINS}

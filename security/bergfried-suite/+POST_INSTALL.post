@@ -1,0 +1,5 @@
+
+echo
+echo "Bergfried is installed, nothing is active yet."
+echo "Next step in the web interface: Firewall: Bergfried: Setup assistant (/ui/bergfried/assistant)"
+echo
