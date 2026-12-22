@@ -26,7 +26,7 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Einrichtungsassistent | 0.27 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Einrichtungsassistent | 0.28 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.0 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.5 |
@@ -328,8 +328,8 @@ Namen und Zertifikate. Mit *Intrusion prevention in decrypted traffic* zeigt der
 Klartext einer zweiten, unveränderten Suricata, mit denselben Profilen, Netzen und
 Benutzern wie in den Security policies. Schlägt eine sperrende Regel an, bricht er die
 Übertragung ab und sperrt den Server für diesen Client zehn Minuten. Der Verkehr wartet
-nicht auf das Urteil, die erste Anfrage kann also durchgehen. Braucht etwa 1 GB
-Arbeitsspeicher zusätzlich.
+nicht auf das Urteil, es kommt nach etwa einer halben Sekunde; die erste Anfrage kann
+also durchgehen. Dafür 0,5 bis 1 GB Arbeitsspeicher zusätzlich einplanen.
 
 ### Benutzer und Gruppen (os-bergfried-identity)
 

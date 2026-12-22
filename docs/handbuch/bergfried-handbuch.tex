@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.27 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.28 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,7 +208,7 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Einrichtungsassistent & 0.27\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Einrichtungsassistent & 0.28\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.0\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
@@ -615,9 +615,9 @@ erreicht den Server dann zehn Minuten lang nicht. Im Ereignis-Log steht der Tref
 \texttt{ips} mit dem Zusatz \enquote{decrypted}.
 
 \begin{achtung}[Grenzen]
-Der Verkehr wartet nicht auf das Urteil: Eine einzelne kurze Anfrage kann durchgehen.
+Der Verkehr wartet nicht auf das Urteil, es kommt nach etwa einer halben Sekunde: Eine einzelne kurze Anfrage kann durchgehen.
 Geprüft wird das erste Megabyte jeder Datei, ohne Bilder, Ton und Video. Die zweite
-Suricata braucht etwa 1\,GB Arbeitsspeicher.
+Suricata braucht 0,5 bis 1\,GB Arbeitsspeicher.
 \end{achtung}
 
 \section{SafeSearch pro Policy}

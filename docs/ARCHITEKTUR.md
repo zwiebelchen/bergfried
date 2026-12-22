@@ -454,7 +454,10 @@ Client -> Squid (SSL-Bump) -ICAP-> bergfried-icapd ---------------> weiter zum S
   reservierte Netze). Regeln, die eine bestimmte Server-Adresse nennen, greifen nicht.
 * Sperrende Regeln bekommen `gid:3301`. Ihr Alarm bricht die Übertragung ab und sperrt
   diesen Server für diesen Client zehn Minuten lang. Der Verkehr wartet nicht auf
-  Suricata: Eine einzelne kurze Anfrage kann durchgehen, bevor der Alarm da ist.
+  Suricata: Eine einzelne kurze Anfrage kann durchgehen, bevor der Alarm da ist (gemessen
+  in der FreeBSD-VM: rund 0,5 Sekunden, vermutlich die Wartezeit von libpcap/BPF).
+* Profil *Clients* mit allen Regeln von ET Open (Dezember 2026): 12.576 von 29.571 Regeln
+  betreffen HTTP, das Laden braucht rund 330 MB; im Betrieb kommen Puffer dazu.
 * Geprüft wird das erste MB jeder Datei, ohne Bilder, Ton und Video. Die Rahmen tragen eine
   fremde Ziel-MAC, der Netzwerkstack der Firewall verwirft sie.
 * Test: echter Squid und echte Suricata unter Linux, dazu `tools/test-inspection-freebsd.py`
