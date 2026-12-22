@@ -32,7 +32,7 @@ jobs:
                 cp security/bergfried-dpi/contrib/bergfried-dpid /usr/local/sbin/ &&
                 timeout 600 sh tools/test-inline-freebsd.sh
             elif [ "${{ inputs.what }}" = waf ]; then
-              cd tools/prototype-waf && go version && go mod tidy && CGO_ENABLED=0 go build -o /tmp/waf . && ls -l /tmp/waf && /tmp/waf
+              cd tools/prototype-waf && go version && go mod tidy && CGO_ENABLED=0 go build -buildvcs=false -o /tmp/waf . && ls -l /tmp/waf && /tmp/waf
             else
               timeout 600 python3 tools/prototype-inline.py
             fi
