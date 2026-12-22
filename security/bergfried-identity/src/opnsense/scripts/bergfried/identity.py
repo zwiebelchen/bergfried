@@ -77,7 +77,9 @@ def policy_entries(policy_file=POLICY_FILE):
         return []
     if not policy['enabled']:
         return []
-    return [tuple(sorted(x['users'])) for x in policy['policies'] if x['enabled'] and x.get('users')]
+    # security policies with nothing but intrusion prevention are not among the policies
+    items = policy['policies'] + [x for x in policy.get('security', []) if x.get('ips')]
+    return [tuple(sorted(x['users'])) for x in items if x['enabled'] and x.get('users')]
 
 
 def apply_policies():

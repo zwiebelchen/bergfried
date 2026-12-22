@@ -4,6 +4,8 @@ Needs the Bergfried core from the same repository (security/bergfried).
 """
 import json
 import os
+import shutil
+import subprocess
 import sys
 import time
 
@@ -315,3 +317,16 @@ def test_policy_users_field_is_a_list():
     """ the tokenizer of the policy dialog needs a list field (a text field broke the dialog) """
     xml = open(os.path.join(BERGFRIED, 'mvc', 'app', 'models', 'OPNsense', 'Bergfried', 'Bergfried.xml')).read()
     assert '<users type="CSVListField">' in xml and '<MaskPerItem>Y</MaskPerItem>' in xml
+
+
+@pytest.mark.skipif(shutil.which('php') is None, reason='php not installed')
+def test_groups_of_security_policies_are_synchronised():
+    """ groups in the tab "Security policies" are read from the directory too """
+    source = open(os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'bergfried', 'identity_groups.php')).read()
+    function = source[source.index('function used_groups'):source.index('$mode = $argv[1]')]
+    xml = ('<opnsense><OPNsense><Bergfried><policies><policy><enabled>1</enabled><users>group:Marketing,user:max</users></policy>'
+           '<policy><enabled>0</enabled><users>group:Off</users></policy></policies>'
+           '<security><policy><enabled>1</enabled><users>group:Mitarbeiter</users></policy></security></Bergfried></OPNsense></opnsense>')
+    result = subprocess.run(['php', '-r', function + " echo json_encode(used_groups(simplexml_load_string('%s')));" % xml],
+                            capture_output=True, text=True)
+    assert json.loads(result.stdout) == {'marketing': 'Marketing', 'mitarbeiter': 'Mitarbeiter'}, result.stdout + result.stderr

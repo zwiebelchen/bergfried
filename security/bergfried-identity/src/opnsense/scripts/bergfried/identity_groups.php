@@ -149,16 +149,19 @@ function group_members($link, $server, $name)
 function used_groups($cnf)
 {
     $result = [];
-    if (!isset($cnf->OPNsense->Bergfried->policies)) {
-        return $result;
-    }
-    foreach ($cnf->OPNsense->Bergfried->policies->children() as $policy) {
-        if ((string)$policy->enabled != '1') {
+    /* single policies and security policies */
+    foreach (['policies', 'security'] as $section) {
+        if (!isset($cnf->OPNsense->Bergfried->$section)) {
             continue;
         }
-        foreach (explode(',', (string)$policy->users) as $entry) {
-            if (strpos($entry, 'group:') === 0 && trim(substr($entry, 6)) !== '') {
-                $result[strtolower(trim(substr($entry, 6)))] = trim(substr($entry, 6));
+        foreach ($cnf->OPNsense->Bergfried->$section->children() as $policy) {
+            if ((string)$policy->enabled != '1') {
+                continue;
+            }
+            foreach (explode(',', (string)$policy->users) as $entry) {
+                if (strpos($entry, 'group:') === 0 && trim(substr($entry, 6)) !== '') {
+                    $result[strtolower(trim(substr($entry, 6)))] = trim(substr($entry, 6));
+                }
             }
         }
     }
