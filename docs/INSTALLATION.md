@@ -20,8 +20,8 @@ Voraussetzung für beide Wege: OPNsense 26.7 und SSH-Zugang als root
 ## A – Direkt aus dem Git-Repo bauen
 
 ```sh
-# 1. Werkzeuge installieren (einmalig; autoconf … gmake nur für os-bergfried-dpi)
-pkg install -y git autoconf automake libtool pkgconf gmake
+# 1. Werkzeuge installieren (einmalig; autoconf … gmake nur für os-bergfried-dpi, rust für os-bergfried-htmlfilter)
+pkg install -y git autoconf automake libtool pkgconf gmake rust
 
 # 2. Repo holen
 git clone https://github.com/zwiebelchen/bergfried /root/bergfried
@@ -131,7 +131,7 @@ Es sollten alle Bergfried-Pakete und `os-geoblock` erscheinen.
 einmal *Check for updates* klicken) – oder in der Shell:
 
 ```sh
-pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist os-bergfried-dpi os-bergfried-tls os-bergfried-identity
+pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist os-bergfried-dpi os-bergfried-tls os-bergfried-identity os-bergfried-htmlfilter os-bergfried-misp
 ```
 
 Nur `os-bergfried` ist Pflicht; die anderen Pakete nach Bedarf.
@@ -292,6 +292,44 @@ Voraussetzung: Unbound ist der DNS-Server der Firewall; für DoH-Listen
    einschalten (Response URL `icap://[::1]:1344/avscan`). Die Seite zeigt
    grün „Downloads are scanned for malware“, wenn alles passt. Test mit der
    EICAR-Testdatei.
+
+## HTML-Filter (Werbung, Cookie-Hinweise)
+
+Voraussetzung: TLS-Inspection läuft auf dem Test-Client.
+
+1. `os-bergfried-htmlfilter` installieren.
+2. *Firewall ▸ Bergfried ▸ HTML filter*: **Enable**, **Apply**. Das erste Mal
+   dauert länger, die Listen werden geladen. Status und Listen stehen unten.
+3. Test: `https://www.heise.de` öffnen. Im Quelltext der Seite steht im Kopf ein
+   `<link>` mit `/.bergfried-…`, der Cookie-Hinweis fehlt.
+4. Funktioniert eine Seite nicht, sie unter *Never filter these sites* eintragen.
+5. *YouTube advertisements* erst einschalten, wenn der Rest läuft. Die
+   YouTube-App auf Handy und Fernseher akzeptiert die eigene CA nicht. Für diese
+   Geräte unter *TLS inspection ▸ Never decrypt domains* `youtubei.googleapis.com`
+   und `googlevideo.com` eintragen oder das Gerät ganz ausnehmen.
+
+## Routing und Bandbreite pro Anwendung
+
+1. *System ▸ Gateways ▸ Group*: Gruppe anlegen, z. B. WAN1 Tier 1, WAN2 Tier 2,
+   *Trigger Level* „Packet Loss or High Latency“.
+2. Für Bandbreite *Firewall ▸ Shaper ▸ Pipes*: z. B. „YouTube“ mit 5 Mbit/s,
+   *Mask* leer (alle zusammen) oder „destination“ (pro Client beim Download).
+   Die Beschreibung ist Pflicht, sonst erscheint die Pipe nicht zur Auswahl.
+3. *Policies ▸ +*: Aktion *Pass*, *Outbound*, LAN, Auswahl z. B. Microsoft Teams,
+   unter *Routing and bandwidth* das Gateway bzw. die Pipes wählen. **Apply**.
+4. Test: Anwendung auf einem Client öffnen. Nach einigen Sekunden steigt die
+   Zahl der Einträge nach dem nächsten Apply; live zeigt sie
+   *Firewall ▸ Diagnostics ▸ Aliases* in der Tabelle `bergfried_…`, das Gateway
+   *Firewall ▸ Diagnostics ▸ States*.
+
+## MISP
+
+1. In MISP einen Benutzer mit der Rolle *Read Only* und einen Auth key anlegen.
+2. `os-bergfried-misp` installieren; *Firewall ▸ Bergfried ▸ MISP*: Adresse und
+   Schlüssel eintragen, **Enable**, **Apply**. Die Seite zeigt die Anzahl der
+   Einträge oder den Fehler. Bei eigener CA diese unter *System ▸ Trust ▸
+   Authorities* eintragen.
+3. Der *Bedrohungsschutz* nutzt die Daten von selbst, sobald er aktiv ist.
 
 ## Benutzer und Gruppen (Active Directory)
 

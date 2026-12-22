@@ -1,0 +1,51 @@
+<form>
+    <field>
+        <id>misp.enabled</id>
+        <label>Use MISP</label>
+        <type>checkbox</type>
+        <help>Block what your MISP server marks for detection (to_ids) in published events. The threat protection (Firewall: Bergfried, tab Threat protection) uses it automatically, own policies can select it under MISP.</help>
+    </field>
+    <field>
+        <id>misp.url</id>
+        <label>Server</label>
+        <type>text</type>
+        <hint>https://misp.example.com</hint>
+    </field>
+    <field>
+        <id>misp.api_key</id>
+        <label>API key</label>
+        <type>password</type>
+        <help>Create a MISP user with the role "Read Only" and an automation key for this firewall (MISP: My Profile, Auth keys). A stored key is not shown again.</help>
+    </field>
+    <field>
+        <id>misp.verify</id>
+        <label>Check certificate</label>
+        <type>checkbox</type>
+        <help>Add an own CA under System: Trust: Authorities instead of switching this off: without the check anyone in between can read the key and change the lists.</help>
+    </field>
+    <field>
+        <id>misp.types</id>
+        <label>Use</label>
+        <type>select_multiple</type>
+        <help>File hashes become signatures of ClamAV and are found in decrypted downloads (os-c-icap, os-clamav, TLS inspection).</help>
+    </field>
+    <field>
+        <id>misp.days</id>
+        <label>Not older than (days)</label>
+        <type>text</type>
+        <help>Only events published within this time. Addresses change hands, old entries block the wrong ones.</help>
+    </field>
+    <field>
+        <id>misp.tags</id>
+        <label>Tags</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Only attributes with one of these tags, with ! in front: without this tag. Example: tlp:white, !false-positive. Empty: all.</help>
+    </field>
+    <field>
+        <id>misp.hours</id>
+        <label>Query every (hours)</label>
+        <type>text</type>
+    </field>
+</form>

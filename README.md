@@ -26,12 +26,14 @@ using unmodified upstream software only.*
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget | 0.19 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy | 0.20 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
-| `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 67 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.3 |
-| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`) | 0.3 |
+| `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.4 |
+| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`) | 0.4 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.4 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (nach dem Vorbild von FortiGate FSSO) und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.3 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); ICAP-Dienst mit adblock-rust | 0.1 |
+| `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV) | 0.1 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.6 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ und DoH über HTTP/3 für Clients, ECH-Filter der DNS-Erzwingung; mit dnsdist, das die CI unverändert aus den OPNsense-Ports baut und im Bergfried-Repo mitliefert | 0.1 |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Widget „Access map“; liefert `country:` für Bergfried, läuft auch allein | 1.1 |
@@ -52,6 +54,7 @@ Selektoren haben die Form `<prefix>:<key>` und lassen sich frei mischen:
 | `country:` | os-geoblock | `country:CN` |
 | `category:`, `ads:`, `bypass:`, `threat:` | os-bergfried-webfilter | `category:gambling`, `ads:multi`, `bypass:doh`, `threat:c2` |
 | `app:` | os-bergfried-appcontrol | `app:tiktok` |
+| `misp:` | os-bergfried-misp | `misp:all` |
 | `dpi:`, `dpicat:` | os-bergfried-dpi | `dpi:bittorrent`, `dpicat:vpn` |
 
 Der Compiler verteilt jede Policy auf die passenden Schichten: Adressen
@@ -83,7 +86,7 @@ höchstens alle 24 Stunden.
 
 ### Application Control
 
-67 Apps (Social Media, Streaming, Messenger, Spiele, KI, Fernwartung, VPN …)
+146 Apps (Social Media, Streaming, Messenger, Spiele, KI, Fernwartung, VPN …)
 aus den Domainlisten von v2fly, gesperrt per DNS und – mit eingeschalteter
 TLS/QUIC-Schicht – anhand des Servernamens in Suricata, auch wenn ein Gerät
 einen anderen DNS-Server nutzt.
@@ -92,6 +95,43 @@ Telegram verbindet sich ohne DNS direkt mit festen Adressen; dafür bringt das
 Paket die offizielle Netzliste von Telegram mit, die pf auf den Schnittstellen
 der Policy sperrt. Die Policy der Kacheln gilt für alle internen Schnittstellen
 einschließlich OpenVPN und WireGuard.
+
+### Routing und Bandbreite pro Anwendung
+
+Eine Policy mit der Aktion *Pass* kann ein **Gateway** und **Pipes oder Queues**
+des Traffic Shapers wählen, z. B. „Teams über WAN1, bei Ausfall WAN2“ oder
+„YouTube höchstens 5 Mbit/s“. Failover, Lastverteilung und die Messung von
+Latenz und Paketverlust übernimmt OPNsense selbst mit seinen Gateway-Gruppen
+(*System ▸ Gateways ▸ Group*).
+
+pf muss beim ersten Paket entscheiden und kennt dann nur die Adresse. Bergfried
+liest deshalb alle 10 Sekunden den Cache von Unbound und trägt die Adressen,
+die Clients für die Namen einer Anwendung bekommen haben, in die pf-Tabelle der
+Policy ein (24 Stunden gültig). Für Teams, SharePoint und Exchange liegen die
+von Microsoft veröffentlichten Netze bei.
+
+Grenzen:
+
+* Die erste Verbindung zu einer noch nie gesehenen Adresse nimmt den normalen
+  Weg, bestehende Verbindungen werden nicht umgezogen.
+* Die Clients müssen Unbound der Firewall fragen (siehe „DNS erzwingen“).
+* Anwendungen auf gemeinsamen Servern (CDN) teilen sich Adressen. Gesperrt wird
+  darum nie anhand gelernter Adressen.
+* *Pass* erlaubt den Verkehr und überspringt die normalen Regeln.
+* Ein Gateway gilt nur für seine IP-Version. Für IPv4 und IPv6 braucht es zwei
+  Policies.
+
+Protokoll-Selektoren (`dpi:`) in Pass-Policies sperren nicht: Sie melden das
+Protokoll im Ereignis-Log und lenken ab der nächsten Verbindung. `dpi:unknown`
+meint Verkehr, den nDPI weder erkennt noch am Port errät.
+
+### MISP (os-bergfried-misp)
+
+Fragt stündlich den eigenen [MISP](https://www.misp-project.org)-Server nach
+Attributen mit `to_ids` aus veröffentlichten Events. Adressen und Domains
+fließen in den Bedrohungsschutz (samt Quarantäne), Hashes werden
+ClamAV-Signaturen. Warnlisten von MISP werden beachtet, private und sehr große
+Netze verworfen. Ist der Server nicht erreichbar, gilt die letzte Antwort weiter.
 
 ### Bedrohungsschutz und Quarantäne (Reiter „Threat protection“)
 
@@ -192,6 +232,23 @@ Entschlüsseln ist rechtlich heikel (Fernmeldegeheimnis bei erlaubter
 Privatnutzung, Mitbestimmung des Betriebsrats, DSGVO). Die Hinweise stehen
 auf der Einstellungsseite und müssen bestätigt werden.
 
+### HTML-Filter (os-bergfried-htmlfilter)
+
+Arbeitet in den Seiten, die die TLS-Inspection entschlüsselt. Squid reicht
+Anfragen und HTML-Antworten per ICAP an `bergfried-icapd`:
+
+* Werbe-Anfragen werden nach voller Adresse gesperrt (EasyList, uBlock-Listen),
+  nicht nur nach Servername;
+* Seiten bekommen eine Zeile mit einem Stylesheet, das Werbeplätze und
+  Cookie-Hinweise ausblendet. Skripte werden nie eingefügt, eine
+  Zustimmung wird nie erteilt;
+* YouTube-Werbung (experimentell, nur im Browser): Der Werbeplan wird aus den
+  Antworten von YouTube entfernt.
+
+Fällt der Dienst aus, laden die Seiten ungefiltert. Ist im Squid-Plugin schon
+ICAP eingerichtet (Malware-Prüfung), läuft diese zuerst. Adressen besuchter
+Seiten werden nicht protokolliert, nur die Zahl gesperrter Anfragen pro Server.
+
 ### Benutzer und Gruppen (os-bergfried-identity)
 
 Nach dem Vorbild von FortiGate FSSO im „DC Agent Mode“:
@@ -251,11 +308,12 @@ Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
 1. **Test auf echter Hardware**: Ab TLS-Inspection ist nichts auf einer
    echten OPNsense gelaufen; der Selbsttest hilft dabei. Der DC-Agent ist
    unter Windows ungetestet.
-2. **IPS-Profil pro Policy**, **Routing nach App** (SD-WAN), Traffic-Shaping
-   pro App und Benutzer.
-3. **Berichte per Mail** (täglich, wöchentlich) und gespeicherte Suchen.
-4. Identity: Terminalserver, Prüfung der Arbeitsstation, Agentless-Modus.
-5. Sandbox für unbekannte Dateien (z. B. CAPEv2), Geräteerkennung.
+2. **IPS-Profil pro Policy**, IPS in entschlüsseltem Verkehr.
+3. **YARA und Sandbox** (z. B. CAPEv2) für unbekannte Dateien.
+4. **Berichte per Mail**, zentrale Verwaltung mehrerer Firewalls.
+5. Identity: Terminalserver, mehrere Domänen, RADIUS/802.1X, Geräteerkennung.
+
+Reihenfolge und Lösungsweg: [docs/FAHRPLAN.md](docs/FAHRPLAN.md).
 
 Grenzen, die bleiben: Qualität und Aktualität der Signaturen (Community-Listen
 statt gepflegter Herstellerdaten) und Leistung ohne Spezial-Hardware.
@@ -320,7 +378,8 @@ BSD-2-Clause, siehe [LICENSE](LICENSE). Mitgelieferte Daten und Bibliotheken
 behalten ihre Lizenz: UT1 (CC BY-SA 4.0), HaGeZi und DoH-IP-blocklists
 (GPL-3.0), v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats
 (ET Open), nDPI (LGPL-3.0, Lizenztext im Paket os-bergfried-dpi), die
-Netzliste von Telegram (offiziell veröffentlicht). Im Repository mitgelieferte
+Netzliste von Telegram (offiziell veröffentlicht), EasyList (GPL-3.0/CC BY-SA 3.0),
+uBlock-Listen (GPL-3.0), adblock-rust (MPL-2.0, in bergfried-icapd). Im Repository mitgelieferte
 Pakete behalten ihre Lizenz: dnsdist (GPL-2.0), quiche (BSD-2-Clause),
 LLVM (Apache-2.0 mit LLVM-Ausnahme). Die DROP-Liste
 stammt von The Spamhaus Project und ist frei nutzbar; jede Firewall lädt sie

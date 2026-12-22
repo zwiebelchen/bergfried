@@ -55,6 +55,8 @@ loop.meet.example.	10	IN	CNAME	loop.meet.example.
 END_RRSET_CACHE
 START_MSG_CACHE
 msg www.meet.example. IN A 33152 1 291 3 1 0 0
+www.meet.example. IN CNAME 0
+edge.cdn.example. IN A 0
 END_MSG_CACHE
 EOF""".split('\n')
 
@@ -114,3 +116,47 @@ def test_block_policies_do_not_learn(tmp_path):
     learn(str(state), CACHE)
     item, rules, state = compile_and_rules(tmp_path, xml)
     assert '8.8.4.10' not in (state / 'tables' / ('%s.txt' % rules[0]['table'])).read_text()
+
+
+def test_real_unbound(tmp_path):
+    """ the cache of a real Unbound, answers come from a second one """
+    import shutil
+    import socket
+    import subprocess
+    import time
+    import pytest
+    if not all(shutil.which(x) for x in ('unbound', 'unbound-control', 'dig')):
+        pytest.skip('unbound or dig not installed')
+    import lib.learn
+    ports = []
+    socks = [socket.socket() for _ in range(3)]
+    for sock in socks:
+        sock.bind(('127.0.0.1', 0))
+        ports.append(sock.getsockname()[1])
+    for sock in socks:
+        sock.close()
+    base = 'server:\n  interface: 127.0.0.1\n  port: %d\n  chroot: ""\n  username: ""\n  directory: "' + str(tmp_path) + \
+        '"\n  pidfile: ""\n  use-syslog: no\n  do-daemonize: no\n  do-not-query-localhost: no\n  module-config: "iterator"\n'
+    (tmp_path / 'up.conf').write_text(base % ports[0] + '  local-zone: "example." static\n'
+                                      '  local-data: "www.meet.example. 300 IN CNAME edge.cdn.example."\n'
+                                      '  local-data: "edge.cdn.example. 300 IN A 8.8.4.10"\n'
+                                      '  local-data: "edge.cdn.example. 300 IN AAAA 2001:4860::10"\n')
+    (tmp_path / 'main.conf').write_text(base % ports[1] + 'remote-control:\n  control-enable: yes\n  control-use-cert: no\n'
+                                        '  control-interface: 127.0.0.1\n  control-port: %d\n'
+                                        'forward-zone:\n  name: "."\n  forward-addr: 127.0.0.1@%d\n' % (ports[2], ports[0]))
+    binary = str(tmp_path / 'unbound')      # copy: AppArmor on the CI runner
+    shutil.copy(shutil.which('unbound'), binary)
+    servers = [subprocess.Popen([binary, '-c', str(tmp_path / x)], stderr=subprocess.DEVNULL) for x in ('up.conf', 'main.conf')]
+    try:
+        time.sleep(1)
+        for kind in ('A', 'AAAA'):
+            subprocess.run(['dig', '@127.0.0.1', '-p', str(ports[1]), 'www.meet.example', kind], capture_output=True)
+        control = ['unbound-control', '-c', str(tmp_path / 'main.conf'), 'dump_cache']
+        lib.learn.UNBOUND_CONTROL, saved = control, lib.learn.UNBOUND_CONTROL
+        lines = lib.learn.dump_cache()
+        lib.learn.UNBOUND_CONTROL = saved
+        assert match(['*.meet.example'], *parse_cache(lines)) == {'8.8.4.10', '2001:4860::10'}, lines
+    finally:
+        for server in servers:
+            server.terminate()
+            server.wait()

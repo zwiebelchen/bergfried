@@ -203,7 +203,8 @@ def load_policy(filename):
     virtual = virtual_policy(result['enforce'])
     if virtual is not None:
         result['policies'].append(virtual)
-    result['policies'].extend(virtual_policies(result['threat']))
+    result['policies'].extend(virtual_policies(
+        result['threat'], str((result['extensions'].get('BergfriedMisp') or {}).get('enabled')) == '1'))
     # stable order: sequence, then uuid
     result['policies'].sort(key=lambda x: (x['sequence'], x['uuid']))
     return result

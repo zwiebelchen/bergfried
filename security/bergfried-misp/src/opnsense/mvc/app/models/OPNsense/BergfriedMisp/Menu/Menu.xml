@@ -1,0 +1,7 @@
+<menu>
+    <Firewall>
+        <Bergfried>
+            <Misp VisibleName="MISP" order="50" url="/ui/bergfried/misp"/>
+        </Bergfried>
+    </Firewall>
+</menu>

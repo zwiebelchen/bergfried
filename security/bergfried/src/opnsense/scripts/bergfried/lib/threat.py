@@ -32,6 +32,8 @@
       bergfried-threat-out  block clients from reaching botnet servers,
                             criminal networks and malware domains
 
+    With os-bergfried-misp the indicators of the own MISP server join both.
+
     Hits of the outbound policy mean an infected client: the quarantine
     (lib/quarantine.py) can isolate it.
 """
@@ -61,13 +63,17 @@ def _policy(uuid, sequence, traffic, interfaces, selectors, description):
     }
 
 
-def virtual_policies(threat):
+def virtual_policies(threat, misp=False):
+    """ :param misp: a MISP server is set up (os-bergfried-misp) """
     result = []
     if not threat['enabled']:
         return result
     lists = threat['lists']
     inbound = ['threat:%s' % x for x in INBOUND_LISTS if x in lists]
     outbound = ['threat:%s' % x for x in OUTBOUND_LISTS if x in lists]
+    if misp:
+        inbound.append('misp:ip')
+        outbound.append('misp:all')
     if threat['inbound_interfaces'] and inbound:
         result.append(_policy(UUID_IN, 2, 'inbound', threat['inbound_interfaces'], inbound,
                               'Threat protection: known attackers'))

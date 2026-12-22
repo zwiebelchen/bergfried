@@ -51,7 +51,7 @@ KEEP = 24 * 3600
 # lists with more names (categories, advertising) are not meant for routing
 MAX_NAMES = 5000
 MAX_ADDRESSES = 20000
-RECORD = re.compile(r'^(\S+)\s+(?:\d+\s+)?IN\s+(A|AAAA|CNAME)\s+(\S+)$')
+RECORD = re.compile(r'^(\S+)\s+\d+\s+IN\s+(A|AAAA|CNAME)\s+(\S+)$')
 
 
 def _read(filename):
@@ -128,6 +128,8 @@ def parse_cache(lines):
     addresses = {}
     aliases = {}
     for line in lines:
+        if line.startswith('END_RRSET_CACHE'):
+            break       # the message cache only refers to the records ("name IN CNAME 0")
         match = RECORD.match(line.strip())
         if match is None:
             continue

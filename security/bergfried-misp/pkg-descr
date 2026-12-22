@@ -1,0 +1,12 @@
+Threat intelligence from your own MISP server (https://www.misp-project.org)
+for Bergfried:
+
+- addresses, networks and domains marked for detection (to_ids) are blocked
+  by the threat protection, or by own policies (selectors misp:...)
+- file hashes become ClamAV signatures, so the malware scan of decrypted
+  downloads (os-c-icap, os-clamav) finds these files
+- filter by age and tags, MISP warning lists are respected
+
+Reads only, nothing is sent to MISP except the query.
+
+WWW: https://github.com/zwiebelchen/bergfried

@@ -1,0 +1,9 @@
+<acl>
+    <page-firewall-bergfried-misp>
+        <name>Firewall: Bergfried: MISP</name>
+        <patterns>
+            <pattern>ui/bergfried/misp</pattern>
+            <pattern>api/bergfried/misp/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-misp>
+</acl>

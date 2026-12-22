@@ -1,0 +1,9 @@
+{
+ "prefix": "misp",
+ "label": "MISP",
+ "items": {
+  "all": "Addresses and domains from MISP",
+  "ip": "Addresses and networks from MISP",
+  "domain": "Domains from MISP"
+ }
+}

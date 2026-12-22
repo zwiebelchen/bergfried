@@ -1,0 +1,49 @@
+<model>
+    <mount>//OPNsense/BergfriedMisp</mount>
+    <version>0.1.0</version>
+    <description>Bergfried threat intelligence from MISP</description>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <url type="TextField">
+            <Mask>/^https?:\/\/[A-Za-z0-9.\-\[\]:]+(\/[A-Za-z0-9._~\/\-]*)?$/</Mask>
+            <ValidationMessage>Enter the address of the MISP server, e.g. https://misp.example.com</ValidationMessage>
+        </url>
+        <api_key type="UpdateOnlyTextField">
+            <Mask>/^[A-Za-z0-9]{0,128}$/</Mask>
+            <ValidationMessage>The key consists of letters and digits.</ValidationMessage>
+        </api_key>
+        <verify type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </verify>
+        <types type="OptionField">
+            <Multiple>Y</Multiple>
+            <Required>Y</Required>
+            <Default>ip,domain,hash</Default>
+            <OptionValues>
+                <ip>Addresses and networks</ip>
+                <domain>Domains and host names</domain>
+                <hash>File hashes (ClamAV)</hash>
+            </OptionValues>
+        </types>
+        <days type="IntegerField">
+            <Default>30</Default>
+            <Required>Y</Required>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>3650</MaximumValue>
+        </days>
+        <hours type="IntegerField">
+            <Default>1</Default>
+            <Required>Y</Required>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>24</MaximumValue>
+        </hours>
+        <tags type="CSVListField">
+            <Mask>/^!?[^,]{1,255}$/u</Mask>
+            <MaskPerItem>Y</MaskPerItem>
+        </tags>
+    </items>
+</model>

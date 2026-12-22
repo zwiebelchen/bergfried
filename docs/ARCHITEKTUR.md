@@ -210,8 +210,7 @@ OPNsense installiert die Datei wie jeden lokalen Regelsatz
 (`configctl ids reload`, Suricata lädt per USR2 neu); die Regeln erscheinen
 dort und können wie andere Regeln angesehen werden.
 
-- Nur Outbound-Policies mit Domains aus Objekten und Anwendungen (Listen mit
-  `sni`-Kennung); Werbe- und Kategorielisten bleiben bei der DNS-Schicht.
+- Nur Outbound-Policies mit Domains. Große Listen werden Suricata-Datasets.
 - `block` → `drop`, `reject` → `reject`; Quellnetz wie bei der DNS-Schicht.
 - Erlaubte Domains und Pass-Policies werden zu `pass`-Regeln.
 - `*.example.com` → `tls.sni; dotprefix; content:".example.com"; endswith;`
@@ -296,6 +295,48 @@ Agent (DC) --HTTPS--> /api/bergfried/identity/ingest --> spool/*.json
       -> groups.json (Mitglieder inkl. verschachtelter Gruppen über
          LDAP_MATCHING_RULE_IN_CHAIN; andere Verzeichnisse: direkte Mitglieder)
 ```
+
+## Gateway, Bandbreite und gelernte Adressen (lib/learn.py)
+
+Policy-Felder `gateway`, `shaper_up`, `shaper_down` (nur Pass, Outbound) werden
+zu `gateway`, `shaper1`, `shaper2` der pf-Regel; route-to und dummynet erzeugt
+OPNsense. `lib/config.steering()` ist die einzige Stelle für diese Zuordnung,
+auch für das DPI-Backend.
+
+```
+Compiler -> learn.json {policy: [namen]}          nur Pass-Policies
+cron jede Minute: configctl bergfried learn (alle 10 s ein Durchlauf)
+   unbound-control dump_cache -> A/AAAA/CNAME bis END_RRSET_CACHE
+   -> learned.json {policy: {adresse: zuletzt gesehen}}, 24 h
+   -> tables/<tabelle>.txt = .static + gelernte -> pfctl -T replace
+```
+
+`Resolution.steer` (Datei `apps/<key>.steer`) hält Netze, die sich mehrere
+Dienste teilen. Sie gelten nur in lernenden Policies, nie zum Sperren.
+
+`bergfried-dpid` kennt neben `rule` (sperren) die Zeilen `watch` (nur Ereignis),
+`steer` und `steer-log` (Adresse in die Tabelle, Verbindung bleibt).
+
+## HTML-Filter (os-bergfried-htmlfilter)
+
+```
+Client -> Squid (SSL-Bump) -REQMOD-> bergfried-icapd: Werbung? 403
+                                     /.bergfried-<token>/<version>.css? Stylesheet
+          Squid <- Server  -RESPMOD-> [c-icap/ClamAV] -> bergfried-icapd: <link> einfügen
+```
+
+`pre-auth/31-bergfried-htmlfilter.conf` ergänzt Squid; sind im Squid-Plugin
+ICAP-Dienste eingetragen, bildet sie Ketten (`adaptation_service_chain`).
+Das Stylesheet liegt unter dem Namen der Seite selbst, deshalb genügt eine
+Ergänzung von `style-src` in der CSP. HTML wird im Durchfluss geändert; bis
+zur Einfügestelle bleibt das Original erhalten, Unerwartetes geht unverändert
+durch. Listen und Einstellungen liest der Dienst bei Änderung neu ein.
+
+## MISP (os-bergfried-misp)
+
+Provider `misp`, aktualisiert mit `bergfried update` (stündlich). Ist MISP
+eingerichtet, ergänzt `lib/threat.py` die Selektoren `misp:ip` und `misp:all`.
+Der API-Schlüssel steht in `policy.json`, die Datei ist nur für root lesbar.
 
 ## Zeitpläne (lib/schedule.py)
 
