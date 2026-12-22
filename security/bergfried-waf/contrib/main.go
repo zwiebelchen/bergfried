@@ -292,6 +292,29 @@ func (s *Server) siteFor(host string) *Site {
 	return best
 }
 
+// binary: files in which text rules only find accidents. Web applications do
+// not take such a body for a form. Exactly one header, otherwise it is unclear
+// which one the server behind believes.
+func binary(contentType []string) bool {
+	if len(contentType) != 1 {
+		return false
+	}
+	kind, _, _ := strings.Cut(strings.ToLower(contentType[0]), ";")
+	kind = strings.TrimSpace(kind)
+	for _, x := range []string{"image/", "video/", "audio/", "font/"} {
+		if strings.HasPrefix(kind, x) && kind != "image/svg+xml" {
+			return true
+		}
+	}
+	switch kind {
+	case "application/octet-stream", "application/offset+octet-stream", "application/pdf", "application/zip", "application/gzip", "application/x-gzip",
+		"application/x-tar", "application/x-7z-compressed", "application/java-archive",
+		"application/x-git-upload-pack-request", "application/x-git-receive-pack-request":
+		return true
+	}
+	return false
+}
+
 func (s *Server) count(site *Site, change func(*siteStats)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

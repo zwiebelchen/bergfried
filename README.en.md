@@ -26,8 +26,8 @@ everything feels like a part of OPNsense.
 
 | Directory | Package | Content | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant | 0.35 |
-| `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.0 |
+| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant | 0.36 |
+| `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.1 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.5 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`); optionally in the data path | 0.6 |
@@ -36,6 +36,7 @@ everything feels like a part of OPNsense.
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; ICAP service with adblock-rust | 0.10 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.2 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.3 |
+| `security/bergfried-waf` | `os-bergfried-waf` | Web application firewall in front of own web servers: Coraza with the OWASP Core Rule Set, first report, then block | 0.1 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT and DoH for clients, answered by the Unbound of the firewall itself | 0.7 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ and DoH over HTTP/3 for clients, ECH filter of the DNS enforcement; with dnsdist, which the CI builds unchanged from the OPNsense ports and ships in the Bergfried repository | 0.2 |
 | `security/geoblock` | `os-geoblock` | Country aliases, country map, widget "Access map"; provides `country:` for Bergfried, also works alone | 1.2 |
@@ -196,6 +197,14 @@ ClamAV reads YARA rules itself, but only understands a part of the language. The
 Forge (core) daily, keeps sources with an open licence, tries every rule with `clamscan` and leaves out
 what ClamAV does not understand or what matches programs of the firewall (about 1,900 of 5,000 rules
 remain). Your own rules work too; the page says why one does not.
+
+### Web application firewall (os-bergfried-waf)
+
+Protects own web servers from the internet, for example Nextcloud, GitLab or an Nginx Proxy Manager. `bergfried-wafd` decrypts
+with the certificates of OPNsense, checks every request with [Coraza](https://github.com/corazawaf/coraza) and the
+[OWASP Core Rule Set](https://github.com/coreruleset/coreruleset) and hands it on. Every site starts with *Only report*; one
+click switches a false alarm off, if possible only for a path. An existing port forward can stay and applies again as soon as
+the check is off. Answers of the web servers are not inspected.
 
 ### Threat protection and quarantine (tab "Threat protection")
 
@@ -382,7 +391,7 @@ minutes; all layers are only reloaded when a schedule begins or ends.
 ### High availability (CARP/HA)
 
 All plugins register for synchronisation at *System ▸ High Availability*. On the backup node the services "Bergfried
-policies", "Bergfried TLS inspection", "HTML filter", "Encrypted DNS", YARA, users, GeoBlock and dnsdist then apply the
+policies", "Bergfried TLS inspection", "HTML filter", "Encrypted DNS", WAF, YARA, users, GeoBlock and dnsdist then apply the
 settings, also when something was switched off. A test checks that every setting is synchronised and every template is
 written there again. This has not been tried with two real nodes yet.
 
@@ -399,7 +408,6 @@ Compared with a commercial NGFW (e.g. FortiGate):
 1. **Practical experience**: security policies with users, YARA, MISP, DoQ/DoH3, high availability, the monitoring, nDPI in the
    data path, reports by mail and the IPS in decrypted traffic in its present form have only been tested automatically so far. The DC agent is untested on
    Windows.
-2. **WAF** for own web servers.
 3. **Sandbox** (e.g. CAPEv2) for unknown files.
 4. DLP, ZTNA, central management of several firewalls.
 5. Identity: terminal servers, several domains, RADIUS/802.1X, device recognition.
@@ -462,6 +470,6 @@ real Squid with SSL bump), HTML filter, URL rules, IPS and behaviour in case of 
 BSD-2-Clause, see [LICENSE](LICENSE). Included data and libraries keep their licence: UT1 (CC BY-SA 4.0), HaGeZi and
 DoH-IP-blocklists (GPL-3.0), v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats (ET Open), nDPI (LGPL-3.0, text of
 the licence in the package os-bergfried-dpi), the list of networks of Telegram (officially published), EasyList (GPL-3.0/CC
-BY-SA 3.0), uBlock lists (GPL-3.0), adblock-rust (MPL-2.0, in bergfried-icapd). Packages shipped in the repository keep their
+BY-SA 3.0), uBlock lists (GPL-3.0), adblock-rust (MPL-2.0, in bergfried-icapd), Coraza (Apache-2.0, in bergfried-wafd). Packages shipped in the repository keep their
 licence: dnsdist (GPL-2.0), quiche (BSD-2-Clause), LLVM (Apache-2.0 with LLVM exception). The DROP list is provided by The
 Spamhaus Project and is free to use; every firewall downloads it itself and at most once a day.

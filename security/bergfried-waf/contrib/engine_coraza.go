@@ -109,7 +109,7 @@ func (e *corazaEngine) Check(r *http.Request, client string, port int) (Verdict,
 	if it := tx.ProcessRequestHeaders(); it != nil {
 		return stop(it)
 	}
-	if tx.IsRequestBodyAccessible() && r.Body != nil && r.Body != http.NoBody {
+	if tx.IsRequestBodyAccessible() && !binary(r.Header.Values("Content-Type")) && r.Body != nil && r.Body != http.NoBody {
 		it, _, err := tx.ReadRequestBodyFrom(r.Body)
 		if err != nil {
 			return v, err

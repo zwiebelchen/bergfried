@@ -51,13 +51,9 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
    2,5 Gbit/s entschiedene Verbindungen am Daemon vorbeileiten (Prototyp: `ipfw table type flow`).
 3. **Berichte per Mail** und **Verhaltensanalyse** (Beaconing, DNS-Tunnel, DGA) – gebaut. Offen: Praxistest,
    vor allem die Zahl der Fehlalarme.
-4. **WAF für eigene Webserver** (`os-bergfried-waf`): [Coraza](https://github.com/corazawaf/coraza)
-   (Apache-2.0) mit dem OWASP Core Rule Set hinter dem Reverse Proxy der Firewall. Zuerst nur melden,
-   dann sperren; Ausnahmen mit einem Klick aus dem Ereignis-Log. OPNsense hat bisher OPNWAF
-   (nur Business Edition) und NAXSI im nginx-Plugin (ohne mitgelieferte Regeln). Keines der
-   Reverse-Proxy-Plugins bringt Coraza mit, es braucht also einen eigenen kleinen Dienst.
-   Machbarkeit auf FreeBSD geprüft : 5 von 5 Testangriffen gesperrt, 2 von 2 harmlosen
-   Anfragen durchgelassen, 25 MB Programm, 50 MB Speicher, etwa 17 ms pro Anfrage (ohne WAF 0,2 ms).
+4. **WAF für eigene Webserver** (`os-bergfried-waf`) – gebaut: [Coraza](https://github.com/corazawaf/coraza) mit dem OWASP
+   Core Rule Set vor dem Reverse Proxy, Ausnahmen mit einem Klick. Offen: Praxistest, Prüfung der Antworten,
+   Anmeldung vor der Seite (Grundlage für ZTNA).
 5. **Geräteerkennung** – gebaut: Name, Hersteller, Meldung bei neuen Geräten. Offen: Geräte als Ziel von
    Policies und Quarantäne für unbekannte Geräte (Grundlage für NAC).
 
@@ -92,7 +88,7 @@ Stand Dezember 2026, nach der Funktionsliste von Sophos und dem Handbuch von For
 | Virtual patching | – | ja | ja (IPS-Profil) |
 | Fremde Bedrohungsdaten | ja | ja | MISP und freie Listen |
 | Erkennung von DGA und auffälligem Verhalten | NDR in der Cloud | – | ja, aus dem DNS-Log |
-| WAF | ja | einfach, sonst FortiWeb | geplant |
+| WAF | ja | einfach, sonst FortiWeb | ja |
 | Sandbox | ja, Cloud | ja, FortiSandbox | später (CAPEv2) |
 | DLP | in E-Mails | ja | später |
 | ZTNA | ja | ja | später |

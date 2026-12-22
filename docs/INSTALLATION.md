@@ -20,8 +20,8 @@ Voraussetzung für beide Wege: OPNsense 26.7 und SSH-Zugang als root
 ## A – Direkt aus dem Git-Repo bauen
 
 ```sh
-# 1. Werkzeuge installieren (einmalig; autoconf … gmake nur für os-bergfried-dpi, rust für os-bergfried-htmlfilter)
-pkg install -y git autoconf automake libtool pkgconf gmake rust
+# 1. Werkzeuge installieren (einmalig; autoconf … gmake nur für os-bergfried-dpi, rust für os-bergfried-htmlfilter, go für os-bergfried-waf)
+pkg install -y git autoconf automake libtool pkgconf gmake rust go
 pkg install -y os-squid os-c-icap os-clamav   # für os-bergfried-tls, -htmlfilter und -yara
 
 # 2. Repo holen
@@ -29,7 +29,7 @@ git clone https://github.com/zwiebelchen/bergfried /root/bergfried
 cd /root/bergfried
 
 # 3. Bauen und installieren (holt einmalig opnsense/plugins + core nach work/)
-sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns security/bergfried-dpi security/bergfried-tls security/bergfried-identity security/bergfried-htmlfilter security/bergfried-misp security/bergfried-yara
+sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns security/bergfried-dpi security/bergfried-tls security/bergfried-identity security/bergfried-htmlfilter security/bergfried-misp security/bergfried-yara security/bergfried-waf
 ```
 
 `os-bergfried-dnsdist` fehlt hier absichtlich: Es braucht das dnsdist-Paket
@@ -42,10 +42,10 @@ Danach die Seite im Browser neu laden; die Menüpunkte erscheinen unter
 
 ```sh
 cd /root/bergfried && git pull
-sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns security/bergfried-dpi security/bergfried-tls security/bergfried-identity security/bergfried-htmlfilter security/bergfried-misp security/bergfried-yara
+sh tools/build.sh --install security/bergfried security/geoblock security/bergfried-webfilter security/bergfried-appcontrol security/bergfried-encdns security/bergfried-dpi security/bergfried-tls security/bergfried-identity security/bergfried-htmlfilter security/bergfried-misp security/bergfried-yara security/bergfried-waf
 ```
 
-**Entfernen:** `pkg delete os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist os-bergfried-dpi os-bergfried-tls os-bergfried-identity os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara`
+**Entfernen:** `pkg delete os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist os-bergfried-dpi os-bergfried-tls os-bergfried-identity os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara os-bergfried-waf`
 
 ---
 
@@ -138,7 +138,7 @@ pkg install -y os-bergfried-suite
 Das Gesamtpaket installiert alle Plugins. Einzeln geht es auch:
 
 ```sh
-pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist os-bergfried-dpi os-bergfried-tls os-bergfried-identity os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara
+pkg install -y os-bergfried os-geoblock os-bergfried-webfilter os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist os-bergfried-dpi os-bergfried-tls os-bergfried-identity os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara os-bergfried-waf
 ```
 
 Nur `os-bergfried` ist Pflicht; die anderen Pakete nach Bedarf.

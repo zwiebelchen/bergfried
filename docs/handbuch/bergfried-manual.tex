@@ -207,8 +207,8 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.35\\
-os-bergfried-suite & Complete package: installs all of the following & 1.0\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.36\\
+os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.3\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
@@ -216,6 +216,7 @@ os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.6\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.12\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.10\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.3\\
+os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.1\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.2\\
 os-bergfried-identity & Users and groups from AD and local VPN users & 0.5\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.7\\
@@ -368,7 +369,8 @@ If you want less, choose single packages:
 pkg install -y os-bergfried os-geoblock os-bergfried-webfilter \
     os-bergfried-appcontrol os-bergfried-encdns os-bergfried-dnsdist \
     os-bergfried-dpi os-bergfried-tls os-bergfried-identity \
-    os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara
+    os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara \
+    os-bergfried-waf
 \end{lstlisting}
 
 Dependencies are installed automatically: \pkg{os-bergfried-tls} comes with \pkg{os-squid},
@@ -429,7 +431,8 @@ New versions appear at \menu{System\gt Firmware\gt Updates} as for all plugins. 
 everything:
 
 \begin{lstlisting}
-pkg delete os-bergfried-suite os-bergfried-yara os-bergfried-misp \
+pkg delete os-bergfried-suite os-bergfried-waf \
+    os-bergfried-yara os-bergfried-misp \
     os-bergfried-htmlfilter \
     os-bergfried-dnsdist os-bergfried-encdns os-bergfried-identity \
     os-bergfried-tls os-bergfried-dpi os-bergfried-appcontrol \
@@ -1271,6 +1274,60 @@ With high availability give the agent both firewalls. The log of the agent is at
 \texttt{C:\textbackslash ProgramData\textbackslash Bergfried\textbackslash agent.log}.
 
 % ---------------------------------------------------------------- encdns
+\section{Web application firewall – protecting own web servers}\label{sec:waf}
+
+\steckbrief{os-bergfried-waf}{\menu{Firewall\gt Bergfried\gt Web application firewall}}
+{certificate for the names of the web sites at \menu{System\gt Trust\gt Certificates}}
+{Nextcloud, GitLab, webmail and other sites that can be reached from the internet}
+
+Everything else in Bergfried protects devices while they surf. The web application firewall works the other way round: it
+protects \emph{your} web servers from the internet. It decrypts every request, checks it with the rules of the OWASP Core Rule
+Set for attacks such as SQL injection or cross-site scripting and hands it to the web server or reverse proxy behind it.
+
+\subsection*{In front of a reverse proxy, for example Nginx Proxy Manager}
+
+\begin{enumerate}
+\item Get a certificate: the firewall needs one of its own for all names. The plugin os-acme-client gets it free of charge,
+  most easily as a wildcard (\texttt{*.example.com}) with the DNS challenge.
+\item \feld{Public interfaces}: the interface with the public address, usually WAN.
+\item Create a site at \feld{Web sites}. \feld{Host names}: all names or \texttt{*.example.com}. \feld{Web server}: the
+  proxy, for example \texttt{https://192.168.1.10}. One entry is enough for all sites behind the proxy, it gets the
+  original name.
+\item Leave \feld{Action} at \emph{Only report}, \feld{Enable}, \btn{Apply}.
+\item Look at the table \feld{Hits} for some days. Switch harmless hits off with \btn{False alarm}, then \btn{Apply}. If
+  all hits are below one path, the exception only applies there.
+\item Set \feld{Action} to \emph{Block}, \btn{Apply}.
+\end{enumerate}
+
+Your existing port forward for 80 and 443 can stay: as long as the web application firewall is on, it takes precedence. When
+you switch it off, the port forward applies again. Firewall rules that block traffic, with GeoBlock for example, also work
+in front of the web application firewall. They need \texttt{any} as destination, because the address is already rewritten
+at that point.
+
+\begin{pruefen}
+Open \texttt{https://www.example.com/?q=<script>alert(1)</script>} from outside. The hit is in the table after a few seconds;
+with \emph{Block} a page \emph{Forbidden} appears.
+\end{pruefen}
+
+\subsection*{Good to know}
+
+\begin{itemize}
+\item \textbf{Address of the visitor}: the web server sees the firewall as sender. The real address is in \texttt{X-Real-IP}
+  and \texttt{X-Forwarded-For}; it has to trust the firewall for that. Check this in its access log, otherwise fail2ban for
+  example locks the firewall out.
+\item \textbf{HTTP} (port 80) redirects to HTTPS. Only the certificate check of Let's Encrypt passes to port 80 of the web
+  server, so the proxy can still renew its certificates itself.
+\item \textbf{Files} such as pictures, archives, Git packs and container images are not searched, only their address and
+  headers. \textbf{Large uploads} pass. They are inspected up to the limit at \feld{Inspect uploads up to}.
+\item \textbf{Answers} of the web servers are not inspected. There is no HTTP/3, browsers then use HTTP/2.
+\item \textbf{From your own network} requests are only checked when the network is listed at \feld{Also from these networks}
+  and the names point to the public address.
+\item \textbf{Failure}: without the service the sites can not be reached. With \feld{Pass unchecked on failure} your port
+  forward applies again after about two minutes, without protection.
+\item A web application firewall does not replace updates of the web applications.
+\end{itemize}
+
+% ---------------------------------------------------------------- encrypted DNS
 \section{Encrypted DNS for clients}
 
 \steckbrief{os-bergfried-encdns, os-bergfried-dnsdist}{\menu{Services\gt Unbound DNS\gt Encrypted DNS}}
@@ -1329,7 +1386,7 @@ used by many sites together – please do not block them.
 \section{Event log and SIEM}
 
 \menu{Firewall\gt Bergfried\gt Events} collects every minute what Bergfried blocks or reports – pf, DNS,
-TLS/QUIC, URL rules, IPS, DPI, malware, quarantine, behaviour, new devices, failures – with user and policy. Search, filters and CSV
+TLS/QUIC, URL rules, IPS, DPI, malware, quarantine, behaviour, new devices, attacks on web servers, failures – with user and policy. Search, filters and CSV
 export included. Set retention and syslog in the tab \menu{Settings}, section \feld{Event log} (30 days by
 default). To forward it to a SIEM: \menu{System\gt Settings\gt Logging\gt Remote}, application
 \enquote{bergfried}.
@@ -1455,6 +1512,7 @@ Messages are at \menu{Firewall\gt Bergfried\gt Log file} and \menu{System\gt Log
 127.0.0.1:5354 & local & Unbound for dnsdist (PROXY protocol)\\
 127.0.0.1:5357 & local & ECH filter (dnsdist)\\
 127.0.0.1:5358, :5359 & local & DoQ, DoH3 (dnsdist)\\
+127.0.0.1:18443, :18080 & local & web application firewall\\
 \verb|[::1]:1344| & local & ICAP to c-icap (malware scan)\\
 \bottomrule
 \end{tabularx}
@@ -1465,7 +1523,7 @@ Messages are at \menu{Firewall\gt Bergfried\gt Log file} and \menu{System\gt Log
 Bergfried itself is licensed under BSD-2-Clause. Data that are included or downloaded keep their licence: UT1
 (CC BY-SA 4.0), HaGeZi and DoH-IP-blocklists (GPL-3.0), v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats
 (ET Open), Spamhaus DROP (free to use), EasyList and uBlock lists (GPL-3.0), YARA Forge (per source, the page names
-it; sources without an open licence are left out), adblock-rust (MPL-2.0), nDPI (LGPL-3.0), dnsdist (GPL-2.0), quiche
+it; sources without an open licence are left out), adblock-rust (MPL-2.0), nDPI (LGPL-3.0), Coraza and OWASP Core Rule Set (Apache-2.0), dnsdist (GPL-2.0), quiche
 (BSD-2-Clause), LLVM (Apache-2.0 with LLVM exception).
 
 \end{document}

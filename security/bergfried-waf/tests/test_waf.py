@@ -281,8 +281,12 @@ def test_ordinary_requests(start):
         except OSError as exc:
             status = exc
         if status != 200:
-            wrong.append((name, status, waf_.events()[-1:]))
-    assert not wrong, wrong
+            wrong.append((name, status, [x['rules'] for x in waf_.events()[-1:]]))
+    assert not wrong, json.dumps(wrong, default=str)
+    # a file does not open the door for everything: address, other types and unclear ones are still checked
+    form = b"a=1' UNION SELECT password FROM users-- "
+    for path, headers in ((ATTACK, {'Content-Type': 'image/png'}), ('/', {}), ('/', {'Content-Type': 'image/svg+xml'}), ('/', {'Content-Type': 'text/plain'})):
+        assert waf_.ask(path, method='POST', body=form, headers=headers)[0] == 403, headers
 
 
 def test_speed(start):

@@ -20,7 +20,7 @@ func newEngine(s *Site) (Engine, error) { return &stub{s}, nil }
 func (e *stub) Check(r *http.Request, client string, port int) (Verdict, error) {
 	v := Verdict{done: func() {}}
 	text, _ := url.QueryUnescape(r.RequestURI)
-	if r.Body != nil && r.Body != http.NoBody {
+	if !binary(r.Header.Values("Content-Type")) && r.Body != nil && r.Body != http.NoBody {
 		seen, err := io.ReadAll(io.LimitReader(r.Body, e.site.InspectBytes))
 		if err != nil {
 			return v, err

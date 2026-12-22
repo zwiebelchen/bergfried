@@ -64,6 +64,7 @@ Dabei gelten drei Regeln:
 | DPI (`bergfried-dpid`) | Kopie der Pakete, sperrt über pf-Tabelle | die ersten Pakete (bis zu 32) gehen durch | Verkehr läuft weiter |
 | DPI im Datenpfad (wählbar) | ipfw divert, verwirft die Verbindung | dieselben Pakete bis zur Erkennung, das erkennende nicht mehr | Verkehr läuft weiter |
 | TLS-Inspection (Squid), Malware, URL-Regeln | Proxy | nichts, Dateien werden erst nach der Prüfung ausgeliefert | Malware: je nach Squid-Plugin; URL-Regeln: offen |
+| Web Application Firewall | Proxy vor eigenen Webservern | ab der ersten Anfrage; Uploads nur bis zur Grenze, Antworten nicht | wählbar: nicht erreichbar oder ungeprüft |
 | IPS im entschlüsselten Verkehr | Klartext läuft durch Suricata, weiter geht nur Freigegebenes | ab dem ersten Paket | wählbar: sperren oder durchlassen |
 
 ## Das Policy-Modell
@@ -412,6 +413,27 @@ vereinheitlicht (`%61`, `//`, Groß-/Kleinschreibung). Sperren gehen nach
 Ordnet das Abfrage-Log von Unbound dem App-Katalog zu. `broad` in
 `catalog/app.json` markiert Namen, die zu viele Dienste umfassen.
 
+## Web Application Firewall (os-bergfried-waf)
+
+    Internet ─ pf (rdr) ─ bergfried-wafd ─ Reverse Proxy oder Webserver
+                            └ Coraza + OWASP Core Rule Set
+
+* **Umleitung:** `rdr` von 443 und 80 der öffentlichen Adresse nach 127.0.0.1:18443 und 18080, Priorität 250. Portweiterleitungen
+  des Administrators stehen bei 600 und greifen wieder, sobald die Umleitung fehlt. Die Regel, die den Verkehr
+  erlaubt, steht hinter allen Regeln des Administrators (500000): Was er sperrt, bleibt gesperrt.
+* **Schlüssel:** `waf.py` liest sie aus `config.xml` und schreibt `/var/db/bergfried-waf/wafd.json` (nur root). Der Dienst liest die
+  Datei als root und wird dann `nobody`. Neue Einstellungen bedeuten deshalb einen Neustart; vorher
+  probiert `-check`, ob sie laden. Erneuerte Zertifikate findet stündlich `waf.py renew`.
+* **Weitergabe:** Verbunden wird immer mit dem eingetragenen Server, gefragt wird nach dem Namen, den der Client nannte (auch
+  im SNI). `X-Forwarded-For`, `X-Real-IP` und Verwandte setzt der Dienst neu, Angaben des Clients fallen weg.
+* **Regeln:** Schwellen des Core Rule Set, dazu die Methoden von WebDAV und Inhaltstypen, die gängige Anwendungen
+  senden (Dateien, Git, Container-Images). `test_ordinary_requests` hält das fest.
+* **Ereignisse:** `events.jsonl`, Schicht `waf`, ohne Query-String, weil darin Kennwörter stehen können.
+* **Überwachung:** Jede Minute muss jede Seite einen Testangriff erkennen (`bergfried-check.invalid`, nur von 127.0.0.1).
+
+Tests: `tests/test_waf.py` mit dem echten Dienst, `tools/test-waf-freebsd.sh` auf FreeBSD mit pf. Ohne Coraza baut
+`go build -tags nowaf` einen Ersatz, mit dem sich alles rundherum testen lässt.
+
 ## YARA (os-bergfried-yara)
 
 `yara.py` zerlegt die Sammlung nach Quellen, prüft deren Lizenz und zerlegt in
@@ -584,6 +606,7 @@ Cron (nur wenn eine aktive Policy einen Zeitplan hat): Minute 1, 16, 31, 46
 | os-bergfried-tls | `OPNsense.BergfriedTls` | `bergfried_tls` → Template, `tls.py apply`, Proxy- und Filter-Reload |
 | os-bergfried-encdns | `OPNsense.BergfriedEncDns` | `bergfried_encdns` → `encdns_apply.php` (Zertifikat exportieren, Optionen, Unbound-Neustart mit Rücknahme) |
 | os-bergfried-htmlfilter | `OPNsense.BergfriedHtmlFilter` | `bergfried_icapd` → Templates, `htmlfilter.py apply`, Neustart, `inspect`, Proxy-Reload |
+| os-bergfried-waf | `OPNsense.BergfriedWaf` | `bergfried_wafd` → Template, `waf.py apply` |
 | os-bergfried-yara | `OPNsense.BergfriedYara` | `bergfried_yara` → `yara.py apply` |
 | os-bergfried-identity | `OPNsense.BergfriedIdentity` | `bergfried_identity` → Template, `bergfried apply` |
 | os-bergfried-misp | `OPNsense.BergfriedMisp` | `bergfried` |
