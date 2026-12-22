@@ -33,7 +33,7 @@ using unmodified upstream software only.*
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`) | 0.5 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV) | 0.8 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (nach dem Vorbild von FortiGate FSSO) und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.4 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; ICAP-Dienst mit adblock-rust | 0.4 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; ICAP-Dienst mit adblock-rust | 0.5 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.2 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.2 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.6 |

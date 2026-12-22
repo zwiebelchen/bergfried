@@ -118,7 +118,15 @@ def test_readable_for_the_service(env):
         htmlfilter.apply(settings())
     finally:
         os.umask(old)
+    # an earlier version left them closed, and no list is due
+    for name in ('', 'lists', 'stats'):
+        os.chmod(tmp_path / 'state' / name, 0o750)
+    fetched.clear()
+    htmlfilter.apply(settings())
+    assert not fetched
     for base, dirs, files in os.walk(tmp_path / 'state'):
+        if os.path.basename(base) == 'raw':
+            continue    # copies of the downloads, only for the script itself
         assert os.stat(base).st_mode & 0o005 == 0o005, base
         for name in files:
             assert os.stat(os.path.join(base, name)).st_mode & 0o004, name
@@ -155,6 +163,15 @@ def test_youtube_only(env):
     htmlfilter.apply(settings(xml))
     config = json.loads((tmp_path / 'state' / 'icapd.json').read_text())
     assert [(os.path.basename(x['path']), x['hide'], x['block']) for x in config['lists']] == [('ublock.txt', False, False)]
+
+
+def test_status_without_rules(env):
+    settings, fetched, tmp_path = env
+    htmlfilter.apply(settings())
+    (tmp_path / 'tls_status.json').write_text('{"active": true}')
+    for count, active in ((0, False), (7, True)):
+        (tmp_path / 'state' / 'stats' / 'stats.json').write_text(json.dumps({'hide_rules': count, 'block_rules': 0}))
+        assert htmlfilter.status(settings(), is_running=True)['active'] == active
 
 
 def test_status(env):

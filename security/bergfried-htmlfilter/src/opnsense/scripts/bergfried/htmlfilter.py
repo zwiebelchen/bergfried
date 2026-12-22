@@ -243,6 +243,8 @@ def apply(settings, lists=None):
     _public_directory(STATE_DIR)
     stats = os.path.join(STATE_DIR, 'stats')
     _public_directory(stats)
+    # also folders of earlier versions, nothing may be due for a download now
+    _public_directory(lists.base)
     if os.geteuid() == 0:
         try:
             os.chown(stats, pwd.getpwnam(USER).pw_uid, -1)
@@ -334,6 +336,10 @@ def status(settings, lists=None, is_running=None):
         })
         if settings['enabled'] and not lists.available(key):
             notes.append('list %s not downloaded yet (%s)' % (items[-1]['name'], meta.get('error') or 'retry later'))
+    stats = _read_json(os.path.join(STATE_DIR, 'stats', 'stats.json')) if settings['enabled'] else {}
+    if not problems and stats and any(lists.available(x) for x in used_lists(settings)) and \
+            not stats.get('hide_rules') and not stats.get('block_rules'):
+        problems.append('the filter service has no rules, it can not read the lists: press Apply')
     return {
         'enabled': settings['enabled'],
         'tls': bool(_read_json(TLS_STATUS).get('active')),
@@ -342,7 +348,7 @@ def status(settings, lists=None, is_running=None):
         'notes': notes,
         'lists': items,
         'inspection': inspection,
-        'stats': _read_json(os.path.join(STATE_DIR, 'stats', 'stats.json')) if settings['enabled'] else {},
+        'stats': stats,
     }
 
 
