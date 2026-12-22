@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.33 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.34 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,18 +208,18 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Einrichtungsassistent & 0.33\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Einrichtungsassistent & 0.34\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.0\\
-os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.1\\
+os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.5\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.11\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.9\\
-os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.2\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.12\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.10\\
+os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.3\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
-os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.4\\
-os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.6\\
+os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.5\\
+os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.7\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.2\\
 \bottomrule
 \end{tabularx}
@@ -409,6 +409,26 @@ pkg delete os-bergfried-suite os-bergfried-yara os-bergfried-misp \
     os-bergfried-webfilter os-geoblock os-bergfried
 rm /usr/local/etc/pkg/repos/bergfried.conf      # Quelle austragen
 \end{lstlisting}
+
+\section{Zurück zur vorigen Version}\label{sec:zurueck}
+
+\textbf{Am sichersten: ein Snapshot.} Auf Firewalls mit ZFS legen Sie vor jeder Aktualisierung unter
+\menu{System\gt Snapshots} einen an. Er enthält Programme und Konfiguration. Zum Zurückkehren
+aktivieren Sie ihn dort und starten neu.
+
+\textbf{Nur ein Plugin zurücknehmen:} Die Paketquelle hält zu jedem Plugin bis zu drei frühere Versionen bereit.
+
+\begin{lstlisting}
+pkg rquery -a -r bergfried '%n-%v' | grep os-bergfried   # was es gibt
+pkg install -f os-bergfried-htmlfilter-0.9               # eine davon
+pkg lock os-bergfried-htmlfilter                         # so lassen
+pkg unlock os-bergfried-htmlfilter                       # wieder aktualisieren
+\end{lstlisting}
+
+Die Konfiguration bleibt dabei erhalten; Einstellungen, die die ältere Version nicht kennt, gehen beim
+nächsten Speichern verloren. Ältere Stände stehen unter \menu{System\gt Configuration\gt History}.
+Nehmen Sie zusammengehörige Plugins gemeinsam zurück: \pkg{os-bergfried}, \pkg{os-bergfried-tls} und
+\pkg{os-bergfried-htmlfilter} vom selben Tag.
 
 \section{Für Entwickler: eigene Paketquelle}
 
@@ -1346,8 +1366,9 @@ Benutzer die Seite \enquote{Schutz ausgefallen}.
 \section{Hochverfügbarkeit}
 
 Alle Plugins melden sich unter \menu{System\gt High Availability} zur
-Synchronisation an. Nach dem Abgleich wenden die Dienste auf dem
-Backup-Knoten die Einstellungen vollständig an.
+Synchronisation an. Wählen Sie dort alle Einträge von Bergfried und GeoBlock aus. Nach dem Abgleich wenden
+die Dienste auf dem Backup-Knoten die Einstellungen an: \menu{System\gt High Availability\gt Status},
+Knopf zum Abgleichen und Neustarten aller Dienste. Das gilt auch für alles, was Sie abschalten.
 
 \begin{achtung}[Shaper mitnehmen]
 Nutzt eine Policy \emph{Limit} oder eigene Pipes, muss auch der \emph{Traffic

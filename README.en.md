@@ -26,19 +26,19 @@ everything feels like a part of OPNsense.
 
 | Directory | Package | Content | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant | 0.33 |
+| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant | 0.34 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.0 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.5 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`) | 0.5 |
-| `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.11 |
-| `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (modelled on FortiGate FSSO) and local users of OpenVPN, IPsec and captive portal | 0.4 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; ICAP service with adblock-rust | 0.9 |
+| `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.12 |
+| `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (modelled on FortiGate FSSO) and local users of OpenVPN, IPsec and captive portal | 0.5 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; ICAP service with adblock-rust | 0.10 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.2 |
-| `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.2 |
-| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT and DoH for clients, answered by the Unbound of the firewall itself | 0.6 |
+| `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.3 |
+| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT and DoH for clients, answered by the Unbound of the firewall itself | 0.7 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ and DoH over HTTP/3 for clients, ECH filter of the DNS enforcement; with dnsdist, which the CI builds unchanged from the OPNsense ports and ships in the Bergfried repository | 0.2 |
-| `security/geoblock` | `os-geoblock` | Country aliases, country map, widget "Access map"; provides `country:` for Bergfried, also works alone | 1.1 |
+| `security/geoblock` | `os-geoblock` | Country aliases, country map, widget "Access map"; provides `country:` for Bergfried, also works alone | 1.2 |
 
 Only `os-bergfried` is required, all other packages are extensions. They install the
 plugins of OPNsense they need (os-squid, os-c-icap, os-clamav) themselves.
@@ -358,7 +358,15 @@ minutes; all layers are only reloaded when a schedule begins or ends.
 ### High availability (CARP/HA)
 
 All plugins register for synchronisation at *System ▸ High Availability*. On the backup node the services "Bergfried
-policies", "Bergfried TLS inspection", "Encrypted DNS" and dnsdist then apply the complete settings.
+policies", "Bergfried TLS inspection", "HTML filter", "Encrypted DNS", YARA, users, GeoBlock and dnsdist then apply the
+settings, also when something was switched off. A test checks that every setting is synchronised and every template is
+written there again. This has not been tried with two real nodes yet.
+
+### Going back to the previous version
+
+The package repository keeps up to three earlier versions of each plugin (`pkg install -f os-bergfried-htmlfilter-0.9`); a
+snapshot at *System ▸ Snapshots* is safer. A software bill of materials (SBOM, CycloneDX) is next to the repository:
+`https://zwiebelchen.github.io/bergfried/sbom.json`.
 
 ## What is still missing
 

@@ -4,7 +4,7 @@ Länderbasierte Firewall-Aliase **ohne Account, ohne Lizenzschlüssel**, mit gra
 Länderauswahl (klickbare Weltkarte) und einem Dashboard-Widget, das zeigt, aus welchen
 Ländern Zugriffe kamen und wie viele davon geblockt wurden.
 
-> Status: 1.1, Teil des Projekts [Bergfried](../../README.md). Läuft eigenständig;
+> Status: 1.2, Teil des Projekts [Bergfried](../../README.md). Läuft eigenständig;
 > mit `os-bergfried` stehen Länder zusätzlich als `country:`-Selektoren in den
 > Bergfried-Policies zur Verfügung (die Daten lädt weiterhin nur GeoBlock).
 

@@ -120,6 +120,8 @@ jobs:
           mkdir -p deps
           gh release download deps -D deps -p '*.pkg' || echo "::warning::no dnsdist packages yet, run the dnsdist workflow"
           ls -l deps
+      - name: Earlier versions for the repository
+        run: python3 tools/keep-previous.py "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}" previous
       - name: Build on FreeBSD
         uses: vmactions/freebsd-vm@v1
         with:
@@ -143,9 +145,13 @@ jobs:
             pkg install -y suricata
             tar -xpf work/packages/os-bergfried-htmlfilter-*.pkg -C / --exclude '+*'
             python3 tools/test-inspection-freebsd.py
+            sh tools/test-rollback-freebsd.sh
             mkdir -p site/repo/All
             cp work/packages/*.pkg site/repo/All/
             cp deps/*.pkg site/repo/All/ 2>/dev/null || true
+            python3 tools/sbom.py site/repo/All > site/sbom.json
+            # earlier versions, to go back to
+            cp -n previous/*.pkg site/repo/All/ 2>/dev/null || true
             if [ -f signing.key ]; then
               pkg repo site/repo signing.key
               rm -f signing.key
@@ -158,7 +164,7 @@ jobs:
         run: |
           {
             echo '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bergfried packages</title></head><body>'
-            echo '<h1>Bergfried pkg repository</h1><p>See <a href="https://github.com/${{ github.repository }}/blob/main/docs/INSTALLATION.md">docs/INSTALLATION.md</a>.</p><ul>'
+            echo '<h1>Bergfried pkg repository</h1><p>See <a href="https://github.com/${{ github.repository }}/blob/main/docs/INSTALLATION.md">docs/INSTALLATION.md</a>. <a href="sbom.json">Software bill of materials (CycloneDX)</a></p><ul>'
             for f in site/repo/All/*.pkg; do echo "<li>$(basename "$f")</li>"; done
             echo '</ul></body></html>'
           } > site/index.html

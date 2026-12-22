@@ -43,7 +43,9 @@ function bergfried_yara_services()
 {
     $services = [];
     $cnf = \OPNsense\Core\Config::getInstance()->object();
-    if (isset($cnf->OPNsense->BergfriedYara) && (string)$cnf->OPNsense->BergfriedYara->enabled == '1') {
+    /* switched off on the other node of a cluster, but still active here: must be applied once more */
+    $active = !empty(glob('/var/db/clamav/bergfried-yara*.yar'));
+    if ($active || (string)($cnf->OPNsense->BergfriedYara->enabled ?? '') == '1') {
         $services[] = [
             'description' => gettext('Bergfried YARA rules'),
             'configd' => ['restart' => ['bergfried_yara apply'], 'start' => ['bergfried_yara apply']],

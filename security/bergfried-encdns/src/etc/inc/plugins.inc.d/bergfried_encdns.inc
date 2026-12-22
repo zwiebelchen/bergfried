@@ -45,7 +45,8 @@ function bergfried_encdns_model()
 function bergfried_encdns_services()
 {
     $services = [];
-    if (bergfried_encdns_model() === null) {
+    /* switched off on the other node of a cluster, but still active here: must be applied once more */
+    if (bergfried_encdns_model() === null && !is_file('/usr/local/etc/unbound.opnsense.d/bergfried_encdns.conf')) {
         return $services;
     }
     $services[] = [

@@ -55,6 +55,24 @@ function bergfried_identity_cron()
 /**
  * HA: settings only. The agents report to both nodes, so each one knows the logged on users.
  */
+function bergfried_identity_services()
+{
+    $services = [];
+    $cnf = \OPNsense\Core\Config::getInstance()->object();
+    /* switched off on the other node of a cluster, but still active here: must be applied once more */
+    $state = json_decode((string)@file_get_contents('/usr/local/etc/bergfried/identity.json'), true);
+    if ((string)($cnf->OPNsense->BergfriedIdentity->enabled ?? '') == '1' || strpos(json_encode($state), '"enabled":"1"') !== false) {
+        $commands = ['template reload OPNsense/BergfriedIdentity', 'bergfried apply'];
+        $services[] = [
+            'description' => gettext('Bergfried users and groups'),
+            'configd' => ['restart' => $commands, 'start' => $commands],
+            'nocheck' => true,
+            'name' => 'bergfried_identity',
+        ];
+    }
+    return $services;
+}
+
 function bergfried_identity_xmlrpc_sync()
 {
     $result = [];
@@ -62,7 +80,7 @@ function bergfried_identity_xmlrpc_sync()
         'description' => gettext('Bergfried users (Active Directory)'),
         'section' => 'OPNsense.BergfriedIdentity',
         'id' => 'bergfried_identity',
-        'services' => ['bergfried'],
+        'services' => ['bergfried_identity'],
     ];
     return $result;
 }

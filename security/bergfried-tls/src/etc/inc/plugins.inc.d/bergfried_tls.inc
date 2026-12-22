@@ -123,7 +123,8 @@ function bergfried_tls_services()
 {
     $services = [];
     $cnf = \OPNsense\Core\Config::getInstance()->object();
-    if (isset($cnf->OPNsense->BergfriedTls) && (string)$cnf->OPNsense->BergfriedTls->enabled == '1') {
+    /* switched off on the other node of a cluster, but still active here: must be applied once more */
+    if ((string)($cnf->OPNsense->BergfriedTls->enabled ?? '') == '1' || bergfried_tls_rules() !== null) {
         $services[] = [
             'description' => gettext('Bergfried TLS inspection'),
             'configd' => [

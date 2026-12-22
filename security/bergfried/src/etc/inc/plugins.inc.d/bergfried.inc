@@ -300,7 +300,9 @@ function bergfried_services()
 {
     $services = [];
     $cnf = \OPNsense\Core\Config::getInstance()->object();
-    if (isset($cnf->OPNsense->Bergfried->general) && (string)$cnf->OPNsense->Bergfried->general->enabled == '1') {
+    $status = json_decode((string)@file_get_contents('/var/db/bergfried/status.json'), true);
+    /* switched off on the other node of a cluster, but still active here: must be applied once more */
+    if ((string)($cnf->OPNsense->Bergfried->general->enabled ?? '') == '1' || !empty($status['enabled'])) {
         $services[] = [
             'description' => gettext('Bergfried policies'),
             'configd' => [

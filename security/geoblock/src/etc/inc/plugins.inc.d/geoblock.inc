@@ -37,11 +37,31 @@ function geoblock_cron()
     return $jobs;
 }
 
+/**
+ * as a service, so the HA sync loads the country lists on the backup node
+ */
+function geoblock_services()
+{
+    $services = [];
+    if (isset(\OPNsense\Core\Config::getInstance()->object()->OPNsense->GeoBlock)) {
+        /* same steps as Apply in the GUI */
+        $commands = ['template reload OPNsense/GeoBlock', 'filter reload', 'geoblock reconfigure'];
+        $services[] = [
+            'description' => gettext('GeoBlock country lists'),
+            'configd' => ['restart' => $commands, 'start' => $commands],
+            'nocheck' => true,
+            'name' => 'geoblock',
+        ];
+    }
+    return $services;
+}
+
 function geoblock_xmlrpc_sync()
 {
     return [[
         'description' => gettext('GeoBlock'),
         'section' => 'OPNsense.GeoBlock',
         'id' => 'geoblock',
+        'services' => ['geoblock'],
     ]];
 }

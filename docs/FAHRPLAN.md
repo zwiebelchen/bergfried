@@ -43,8 +43,8 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
 
 ### Reihenfolge
 
-1. **Betrieb**: Verhalten bei Hochverfügbarkeit, Rückkehr zur vorigen Version, Stückliste der
-   Software (SBOM).
+1. **Betrieb** – gebaut: Abgleich bei Hochverfügbarkeit samt Abschalten, frühere Versionen in der
+   Paketquelle, Stückliste (SBOM). Offen: Test mit zwei echten Knoten.
 2. **Application Control im Datenpfad.** Namen sperren DNS und Suricata (IPS-Modus) schon
    heute vor der Verbindung; Protokolle erkennt nDPI nur an einer Kopie. Weg:
    `bergfried-dpid` bekommt die ersten Pakete über `divert-to` von pf und hält sie bis zur

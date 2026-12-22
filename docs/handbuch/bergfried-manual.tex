@@ -149,7 +149,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.33 and extensions\\
+      Packages & \texttt{os-bergfried} 0.34 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -207,18 +207,18 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.33\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.34\\
 os-bergfried-suite & Complete package: installs all of the following & 1.0\\
-os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.1\\
+os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.3\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.5\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.11\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.9\\
-os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.2\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.12\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.10\\
+os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.3\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.2\\
-os-bergfried-identity & Users and groups from AD and local VPN users & 0.4\\
-os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.6\\
+os-bergfried-identity & Users and groups from AD and local VPN users & 0.5\\
+os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.7\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.2\\
 \bottomrule
 \end{tabularx}
@@ -404,6 +404,24 @@ pkg delete os-bergfried-suite os-bergfried-yara os-bergfried-misp \
     os-bergfried-webfilter os-geoblock os-bergfried
 rm /usr/local/etc/pkg/repos/bergfried.conf      # remove the repository
 \end{lstlisting}
+
+\section{Going back to the previous version}\label{sec:zurueck}
+
+\textbf{The safest way: a snapshot.} On firewalls with ZFS create one at \menu{System\gt Snapshots} before
+every update. It contains programs and configuration. To go back, activate it there and restart.
+
+\textbf{Taking back a single plugin:} the package repository keeps up to three earlier versions of each plugin.
+
+\begin{lstlisting}
+pkg rquery -a -r bergfried '%n-%v' | grep os-bergfried   # what there is
+pkg install -f os-bergfried-htmlfilter-0.9               # one of them
+pkg lock os-bergfried-htmlfilter                         # leave it so
+pkg unlock os-bergfried-htmlfilter                       # update again
+\end{lstlisting}
+
+The configuration is kept; settings unknown to the older version are lost when you save the next time. Earlier
+states are at \menu{System\gt Configuration\gt History}. Take back plugins that belong together at the same time:
+\pkg{os-bergfried}, \pkg{os-bergfried-tls} and \pkg{os-bergfried-htmlfilter} of the same day.
 
 \section{For developers: your own repository}
 
@@ -1288,8 +1306,10 @@ Suricata loads its rules after every start, which takes up to a minute. During t
 
 \section{High availability}
 
-All plugins register for synchronisation at \menu{System\gt High Availability}. After the synchronisation the services
-apply the complete settings on the backup node.
+All plugins register for synchronisation at \menu{System\gt High Availability}. Select all entries of Bergfried and
+GeoBlock there. After the synchronisation the services apply the settings on the backup node:
+\menu{System\gt High Availability\gt Status}, button to synchronise and restart all services. This also applies to
+everything you switch off.
 
 \begin{achtung}[Include the shaper]
 If a policy uses \emph{Limit} or pipes of your own, the \emph{Traffic Shaper} has to be selected for the synchronisation

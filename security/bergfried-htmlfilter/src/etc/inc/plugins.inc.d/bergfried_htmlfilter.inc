@@ -41,7 +41,9 @@ function bergfried_htmlfilter_services()
     $services = [];
     $cnf = \OPNsense\Core\Config::getInstance()->object();
     $html = $cnf->OPNsense->BergfriedHtmlFilter ?? null;
-    if ($html !== null && ((string)$html->enabled == '1' || (string)$html->ips == '1')) {
+    /* switched off on the other node of a cluster, but still active here: must be applied once more */
+    $active = strpos((string)@file_get_contents('/etc/rc.conf.d/bergfried_icapd'), 'YES') !== false;
+    if ($active || ($html !== null && ((string)$html->enabled == '1' || (string)$html->ips == '1'))) {
         $services[] = [
             'description' => gettext('Bergfried HTML filter'),
             'configd' => [

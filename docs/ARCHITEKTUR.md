@@ -558,7 +558,15 @@ Cron (nur wenn eine aktive Policy einen Zeitplan hat): Minute 1, 16, 31, 46
 | os-bergfried-dpi | `OPNsense.BergfriedDpi` | `bergfried` (der Compiler startet `bergfried-dpid`) |
 | os-bergfried-tls | `OPNsense.BergfriedTls` | `bergfried_tls` → Template, `tls.py apply`, Proxy- und Filter-Reload |
 | os-bergfried-encdns | `OPNsense.BergfriedEncDns` | `bergfried_encdns` → `encdns_apply.php` (Zertifikat exportieren, Optionen, Unbound-Neustart mit Rücknahme) |
-| os-geoblock | `OPNsense.GeoBlock` | eigener Dienst |
+| os-bergfried-htmlfilter | `OPNsense.BergfriedHtmlFilter` | `bergfried_icapd` → Templates, `htmlfilter.py apply`, Neustart, `inspect`, Proxy-Reload |
+| os-bergfried-yara | `OPNsense.BergfriedYara` | `bergfried_yara` → `yara.py apply` |
+| os-bergfried-identity | `OPNsense.BergfriedIdentity` | `bergfried_identity` → Template, `bergfried apply` |
+| os-bergfried-misp | `OPNsense.BergfriedMisp` | `bergfried` |
+| os-geoblock | `OPNsense.GeoBlock` | `geoblock` → Template, Filter-Reload, `geoblock reconfigure` |
+
+OPNsense startet auf dem Backup-Knoten nur Dienste neu, die dort in der Liste stehen. Jeder
+`_services()`-Eintrag erscheint deshalb auch, wenn die Einstellung schon aus, die Wirkung aber noch
+da ist; sonst bliebe Abgeschaltetes auf dem Backup-Knoten aktiv. `tests/test_ha.py` prüft das.
 
 Zertifikate, Zeitpläne und Aliase synchronisiert OPNsense selbst
 (Abschnitte *Certificates*, *Schedules*, *Aliases*). Die Pseudo-Dienste
