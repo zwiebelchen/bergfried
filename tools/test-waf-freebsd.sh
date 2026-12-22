@@ -20,13 +20,15 @@ check() { # what, expected (pattern), result
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=www.example.com -addext subjectAltName=DNS:www.example.com \
     -keyout "$W/key" -out "$W/crt" 2> /dev/null
 cat > "$W/server.py" <<'P'
-import http.server
+import http.server, socketserver
+class S(socketserver.ThreadingTCPServer): # HTTPServer asks for its own name first, there is no DNS here
+    allow_reuse_address = True
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200); self.end_headers()
         self.wfile.write(('from %s for %s\n' % (self.headers['X-Real-IP'], self.headers['Host'])).encode())
     def log_message(self, *a): pass
-http.server.ThreadingHTTPServer(('10.2.0.2', 8080), H).serve_forever()
+S(('10.2.0.2', 8080), H).serve_forever()
 P
 (jexec server python3 "$W/server.py" > /dev/null 2>&1 &)
 B64() { openssl base64 -A -in "$1"; }

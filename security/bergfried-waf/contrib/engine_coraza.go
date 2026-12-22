@@ -20,6 +20,14 @@ func bookkeeping(id int) bool {
 	return id < 910000 || id >= 949000 && id < 950000 || id >= 959000 && id < 960000 || id >= 980000
 }
 
+var contentTypes = []string{
+	"application/x-www-form-urlencoded", "multipart/form-data", "multipart/related", "text/xml", "application/xml", "application/soap+xml",
+	"application/json", "application/cloudevents+json", "application/cloudevents-batch+json", "application/merge-patch+json",
+	"application/json-patch+json", "application/ld+json", "application/graphql", "application/octet-stream", "application/csp-report",
+	"application/reports+json", "text/plain", "text/calendar", "text/vcard", "application/offset+octet-stream",
+	"application/x-git-upload-pack-request", "application/x-git-receive-pack-request", "application/vnd.git-lfs+json",
+}
+
 type corazaEngine struct {
 	waf coraza.WAF
 }
@@ -39,6 +47,17 @@ func newEngine(s *Site) (Engine, error) {
 	// applications need more than GET and POST
 	d.WriteString("SecAction \"id:900200,phase:1,pass,t:none,nolog,setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE" +
 		" PROPFIND PROPPATCH MKCOL COPY MOVE LOCK UNLOCK REPORT SEARCH CHECKOUT MKACTIVITY MERGE'\"\n")
+	// and send more than forms: files, Git, container images. What the server behind takes for a form stays checked.
+	d.WriteString("SecAction \"id:900220,phase:1,pass,t:none,nolog,setvar:'tx.allowed_request_content_type=")
+	for i, x := range contentTypes {
+		if i > 0 {
+			d.WriteString(" ")
+		}
+		d.WriteString("|" + x + "|")
+	}
+	d.WriteString("'\"\n")
+	// WebDAV and registries store files of any type this way
+	d.WriteString("SecRule REQUEST_METHOD \"@streq PUT\" \"id:99999,phase:1,pass,t:none,nolog,ctl:ruleRemoveById=920420\"\n")
 	for i, x := range s.exceptions {
 		if x.Path != "" {
 			fmt.Fprintf(&d, "SecRule REQUEST_FILENAME \"@beginsWith %s\" \"id:%d,phase:1,pass,t:none,nolog,ctl:ruleRemoveById=%d\"\n", x.Path, 100000+i, x.Rule)

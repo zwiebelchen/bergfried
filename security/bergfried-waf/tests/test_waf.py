@@ -98,7 +98,7 @@ class Web(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(answer)
 
-    do_POST = do_PUT = do_GET
+    do_POST = do_PUT = do_PATCH = do_DELETE = do_PROPFIND = do_GET
 
 
 def free():
@@ -247,6 +247,42 @@ def test_uploads(start):
     # without a length
     assert waf_.ask('/upload', method='POST', body=iter([b'y' * 100_000] * 5), headers={'Content-Type': 'application/octet-stream'})[0] == 200
     assert requests()[-1][3] == 500_000
+
+
+ORDINARY = [
+    ('Nextcloud, list', 'PROPFIND', '/remote.php/dav/files/anna/', 'application/xml; charset=utf-8',
+     b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getlastmodified/><d:getetag/></d:prop></d:propfind>'),
+    ('Nextcloud, upload', 'PUT', '/remote.php/dav/files/anna/Bilder/Urlaub%202026.jpg', 'image/jpeg', bytes(range(256)) * 50),
+    ('Nextcloud, login', 'POST', '/index.php/login', 'application/x-www-form-urlencoded', b'user=anna&password=Xy7%21abc&timezone=Europe%2FBerlin&requesttoken=ab%2Bcd%3D%3D'),
+    ('calendar', 'PUT', '/remote.php/dav/calendars/anna/personal/1.ics', 'text/calendar', b'BEGIN:VCALENDAR\r\nSUMMARY:Zahnarzt\r\nEND:VCALENDAR\r\n'),
+    ('Git, fetch', 'GET', '/group/project.git/info/refs?service=git-upload-pack', None, None),
+    ('Git, push', 'POST', '/group/project.git/git-receive-pack', 'application/x-git-receive-pack-request', b'00a8' + bytes(range(256)) * 20),
+    ('container image', 'PATCH', '/v2/app/blobs/uploads/5f2c?_state=abc', 'application/octet-stream', bytes(range(256)) * 200),
+    ('container manifest', 'PUT', '/v2/app/manifests/latest', 'application/vnd.oci.image.manifest.v1+json', b'{"schemaVersion":2,"layers":[]}'),
+    ('REST', 'POST', '/api/v4/projects/7/issues', 'application/json', '{"title":"Öffnungszeiten ändern","description":"Bitte bis Freitag, danke!","labels":["web"]}'.encode()),
+    ('REST, delete', 'DELETE', '/api/v4/projects/7/issues/3', None, None),
+    ('wiki page', 'POST', '/bin/save/Main/Start', 'application/x-www-form-urlencoded', b'title=Start&content=Willkommen+im+Wiki.+Hier+steht+alles+zur+Firma.&action_save=Speichern'),
+    ('search', 'GET', '/suche?q=Stra%C3%9Fe+und+Hausnummer&seite=2&sort=name-asc', None, None),
+    ('page with cookies', 'GET', '/dashboard', None, None),
+]
+
+
+@pytest.mark.skipif(not REAL, reason='needs the real engine')
+def test_ordinary_requests(start):
+    """ no false alarm for what common applications send """
+    waf_ = start(SITE)
+    wrong = []
+    for name, method, path, kind, body in ORDINARY:
+        headers = {'Content-Type': kind} if kind else {}
+        if name == 'page with cookies':
+            headers['Cookie'] = 'session=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc-DEF_123; theme=dark; consent=%7B%22ads%22%3Afalse%7D'
+        try:
+            status = waf_.ask(path, method=method, body=body, headers=headers)[0]
+        except OSError as exc:
+            status = exc
+        if status != 200:
+            wrong.append((name, status, waf_.events()[-1:]))
+    assert not wrong, wrong
 
 
 def test_speed(start):
