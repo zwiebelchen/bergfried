@@ -17,7 +17,7 @@
  "Cookie notices": "Cookie-Hinweise",
  "Documents": "Dokumente",
  "Documents to recognise, whole or in parts. Only a fingerprint is kept: the text can not be read from it, and no document stays on the firewall.": "Dokumente, die ganz oder in Teilen erkannt werden sollen. Behalten wird nur ein Fingerabdruck: Der Text lässt sich daraus nicht lesen, und kein Dokument bleibt auf der Firewall.",
- "Domains whose pages stay unchanged, subdomains included.": "Domains, deren Seiten unverändert bleiben, mit Unterdomains.",
+ "Domains whose pages stay unchanged, subdomains included. Also for sites that only let visitors in who see their advertisements.": "Domains, deren Seiten unverändert bleiben, einschließlich Subdomains. Auch für Seiten, die nur Besucher hineinlassen, die ihre Werbung sehen.",
  "EasyList, EasyList Germany and uBlock are a good start. AdGuard Mobile Ads helps on phones, EasyPrivacy against tracking. More lists find more, and break a page more often. Downloaded by this firewall itself, at most once a day.": "EasyList, EasyList Germany und uBlock sind ein guter Anfang. AdGuard Mobile Ads hilft auf Handys, EasyPrivacy gegen Tracking. Mehr Listen finden mehr und stören öfter eine Seite. Diese Firewall lädt sie selbst, höchstens einmal am Tag.",
  "Enable": "Einschalten",
  "Enable HTML filter": "HTML-Filter einschalten",

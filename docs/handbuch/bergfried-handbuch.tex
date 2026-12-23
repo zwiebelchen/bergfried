@@ -1339,6 +1339,19 @@ sie alles und erlaubt damit auch Tracking. Schalten Sie es nur für Ihre eigenen
 Für andere Personen kann eine Firewall keine Einwilligung erteilen.
 \end{achtung}
 
+\subsection*{Eine Seite sperrt Besucher mit Werbeblocker aus}
+
+Manche Seiten, etwa bild.de, prüfen einige Sekunden nach dem Laden, ob ihre Werbung angekommen ist. Fehlt sie, erscheint
+statt des Artikels ein Hinweis mit der Wahl zwischen Werbung und Abo. Bergfried umgeht solche Sperren nicht.
+Wollen Sie die Seite mit Werbung lesen:
+
+\begin{enumerate}
+\item Die Domain unter \feld{Never filter these sites} eintragen, z.\,B. \texttt{bild.de}, \btn{Apply}.
+\item Erscheint der Hinweis weiter, sperrt der Werbefilter der Policies die Werbeserver schon im DNS. Er kennt nur Namen von
+  Servern, nicht die Seite, die sie aufruft. Unter \feld{Events} stehen die gesperrten Namen; die nötigen kommen beim
+  Werbefilter unter \feld{Allowed domains}. Das gilt dann auf allen Seiten.
+\end{enumerate}
+
 Fällt der Dienst aus, laden Seiten
 ungefiltert, wenn Sie nichts anderes wählen (Abschnitt \ref{sec:ausfall}). Besuchte Adressen protokolliert er nicht (nur gesperrte Seiten der
 URL-Regeln stehen mit Servername im Ereignis-Log).

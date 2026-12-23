@@ -78,7 +78,7 @@
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>Domains whose pages stay unchanged, subdomains included.</help>
+        <help>Domains whose pages stay unchanged, subdomains included. Also for sites that only let visitors in who see their advertisements.</help>
     </field>
     <field>
         <id>htmlfilter.rules</id>

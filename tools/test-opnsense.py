@@ -299,6 +299,18 @@ def protection(fw, ca, certificate, key):
         style = re.search(r'<link[^>]*href="?([^" >]*bergfried[^" >]*)', text)
         return text + (curl(browser + "'%s' | grep -o -m3 -e '[.#]ad_banner[^,{]*' -e '#onetrust-consent-sdk'" % style.group(1))[1] if style else '')
     result('HTML filter: page without advertisement', *until(lambda: (lambda x: ('Welcome' in x and 'bergfried' in x and ('Buy now' not in x or 'ad_banner' in x.split('</html>')[-1]), x[-900:]))(page()), 180))
+    # for whom: chosen from the list on the page, somebody who is not there is not everybody
+    fw.run('/usr/local/opnsense/scripts/bergfried/bergfried.py devices now')
+    known = fw.get('/api/bergfried/devices/choices').json()
+    mine = [x['value'] for x in known.get('devices') or [] if x.get('address') == '192.168.1.50']
+    result('selection list: network and device', '192.168.1.0/24' in str(known.get('networks')) and mine and mine[0].startswith('device:'), str(known)[:600])
+    filtered = lambda: (lambda x: 'Welcome' in x and 'bergfried' in x)(curl(browser + 'https://shop.example.test/page')[1])  # noqa: E731
+    for who, good in (('user:nobody', False), (mine[0] if mine else '', True)):
+        fw.post('/api/bergfried/htmlfilter/set', {'htmlfilter': {'clients': who}})
+        fw.post('/api/bergfried/htmlfilter/reconfigure')
+        result('HTML filter only for %s' % (who.split(':')[0] + (': nobody' if not good else '')), *until(lambda: (filtered() == good, filtered())))
+    fw.post('/api/bergfried/htmlfilter/set', {'htmlfilter': {'clients': ''}})
+    fw.post('/api/bergfried/htmlfilter/reconfigure')
     print('        HTML filter:', fw.get('/api/bergfried/htmlfilter/status').text[:2500], fw.run('tail -5 /var/log/squid/access.log; tail -5 /var/log/bergfried*/*.log 2>/dev/null')[1][-1500:], flush=True)
     # programs get an empty 403, browsers a page that explains it
     result('URL rule', *until(lambda: (lambda x: ('hello' not in x and x.endswith('403'), x[-200:]))(curl(browser + "-w '%{http_code}' https://shop.example.test/secret")[1])))

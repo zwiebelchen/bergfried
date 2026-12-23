@@ -1298,6 +1298,19 @@ thereby allows tracking. Switch it on for your own devices only: a firewall can 
 people.
 \end{achtung}
 
+\subsection*{A site locks out visitors with an ad blocker}
+
+Some sites, bild.de for example, check a few seconds after loading whether their advertisements have arrived. If not, a notice
+replaces the article and offers advertisements or a subscription. Bergfried does not get around such barriers.
+To read the site with advertisements:
+
+\begin{enumerate}
+\item Enter the domain at \feld{Never filter these sites}, e.g. \texttt{bild.de}, \btn{Apply}.
+\item If the notice still appears, the ad blocker of the policies already blocks the ad servers in the DNS. It only knows names of
+  servers, not the site that calls them. The blocked names are on the page \feld{Events}; the ones needed go to
+  \feld{Allowed domains} of the ad blocker. This then applies to all sites.
+\end{enumerate}
+
 If the service fails, pages load unfiltered unless you choose otherwise (section \ref{sec:ausfall}). It does
 not log the addresses visited (only sites blocked by URL rules are in the event log, with their server name).
 
