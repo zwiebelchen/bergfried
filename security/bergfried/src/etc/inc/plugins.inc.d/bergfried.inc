@@ -280,7 +280,21 @@ function bergfried_quota_firewall($fw)
 {
     $cnf = \OPNsense\Core\Config::getInstance()->object();
     if ((string)($cnf->OPNsense->Bergfried->general->enabled ?? '') == '1' && (string)($cnf->OPNsense->BergfriedQuota->enabled ?? '') == '1') {
-        $fw->registerAnchor('bergfried_quota', 'rdr', 0, 'head');
+        /* who has no volume left sees a page that says why, before anything goes to the web proxy */
+        foreach (['over', 'near'] as $name) {
+            $file = "/var/db/bergfried/quota_{$name}.txt";
+            if (!is_file($file)) {
+                @touch($file);
+            }
+            $fw->registerTable("bergfried_{$name}", true, $file);
+        }
+        foreach (['inet' => '127.0.0.1', 'inet6' => 'fd62:6572:6766::1'] as $family => $target) {
+            $fw->registerDestinationNatRule(1, [
+                'pass' => 'pass', 'ipprotocol' => $family, 'protocol' => 'tcp', 'from' => '<bergfried_over>', 'to' => '<bergfried_near>', 'to_not' => true,
+                'to_port' => '80', 'target' => $target, 'localport' => '8099', 'natreflection' => 'disable', 'descr' => 'Bergfried data volume: notice',
+                '#ref' => 'ui/bergfried/quota',
+            ]);
+        }
         $fw->registerAnchor('bergfried_quota', 'fw', 0, 'head');
     }
 }
@@ -355,12 +369,21 @@ function bergfried_newaddress()
 }
 
 /**
+ * a minute of its own for every firewall, otherwise all of them ask the servers of the lists at the same moment
+ * @param int $number of the job, so that several jobs do not start together
+ */
+function bergfried_minute($number)
+{
+    return (string)((crc32((string)@file_get_contents('/etc/hostid')) + $number) % 60);
+}
+
+/**
  * refresh provider data and tables hourly, compilation itself happens on apply
  */
 function bergfried_cron()
 {
     $jobs = [];
-    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried update', '17'];
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried update', bergfried_minute(17)];
     /* suspicious behaviour in the DNS log, reports by mail */
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried behavior', '41'];
     /* devices in the internal networks */

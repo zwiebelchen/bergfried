@@ -40,16 +40,13 @@ PRIVATE = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', '16
 # where the proxies of this firewall wait: what is redirected to them goes to the internet
 PROXIES = ['127.0.0.1/32', 'fd62:6572:6766::1/128']
 # who is over it and why, for notice.py
-NOTICE, NOTICE_PID, NOTICE_PORT = '/var/run/bergfried_notice.json', '/var/run/bergfried_notice.pid', 8099
-# "rdr pass" does not reach through the anchor on FreeBSD 15.1, so the notice has a rule of its own
+NOTICE, NOTICE_PID = '/var/run/bergfried_notice.json', '/var/run/bergfried_notice.pid'
+# the redirection to the notice is not here but in the main rules (bergfried.inc): on FreeBSD 15.1 a redirection to a proxy that comes later wins over the one of an anchor
 RULES = """table <usage> persist counters
 table <over> persist
 table <inside> persist { %(inside)s }
 table <near> persist { %(near)s }
-rdr inet proto tcp from <over> to ! <near> port 80 -> 127.0.0.1 port %(notice)d
-rdr inet6 proto tcp from <over> to ! <near> port 80 -> fd62:6572:6766::1 port %(notice)d
 match in from <usage> to ! <inside> label "bergfried_usage"
-pass in quick proto tcp from <over> to { %(proxies)s } port %(notice)d
 block return in quick proto { tcp, udp } from <over> to { %(proxies)s } port != 53 label "bergfried_quota"
 block return in quick from <over> to ! <near> label "bergfried_quota"
 """
@@ -116,7 +113,7 @@ class Pf:
     @staticmethod
     def rules(inside, speeds, times=()):
         """ every speed has a table and four pipes, up and down for IPv4 and IPv6: a mask knows only one of them """
-        text = RULES % {'inside': ', '.join(['! ' + x for x in PROXIES] + inside), 'near': ', '.join(inside + ['127.0.0.0/8', PROXIES[1]]), 'proxies': ', '.join(PROXIES), 'notice': NOTICE_PORT}
+        text = RULES % {'inside': ', '.join(['! ' + x for x in PROXIES] + inside), 'near': ', '.join(inside + ['127.0.0.0/8', PROXIES[1]]), 'proxies': ', '.join(PROXIES)}
         tables, slow = '', ''
         for i, speed in enumerate(speeds):
             tables += 'table <slow%d> persist\n' % speed
@@ -155,6 +152,14 @@ class Pf:
 
     def replace(self, table, addresses):
         self.run('-q', '-t', table, '-T', 'replace', '-f', '-', text=''.join('%s\n' % x for x in sorted(addresses)))
+
+    def main(self, state_dir, name, addresses):
+        """ a table of the main rules, the file is for the next time OPNsense loads them """
+        filename, text = os.path.join(state_dir, 'quota_%s.txt' % name), ''.join('%s\n' % x for x in sorted(addresses))
+        with open(filename + '.tmp', 'w') as handle:
+            handle.write(text)
+        os.replace(filename + '.tmp', filename)
+        subprocess.run([self.pfctl, '-q', '-t', 'bergfried_' + name, '-T', 'replace', '-f', filename], capture_output=True)
 
     def read(self):
         return counters(self.run('-t', 'usage', '-T', 'show', '-v').stdout)
@@ -340,6 +345,7 @@ class Quota:
         if os.path.exists(self.marker):
             self.pf.flush()
             self.pf.notice({})
+            self.pf.main(self.state_dir, 'over', [])
             os.unlink(self.marker)
             self.late({})
 
@@ -412,6 +418,8 @@ class Quota:
         before = {x: self.pf.table(x) for x in ['over'] + ['slow%d' % y for y in speeds]}
         self.pf.replace('usage', counted)
         self.pf.replace('over', blocked)
+        self.pf.main(self.state_dir, 'near', set(PRIVATE) | set(self.own) | {'127.0.0.0/8', PROXIES[1]})
+        self.pf.main(self.state_dir, 'over', blocked)
         self.pf.notice(people)
         cut = blocked - before['over']
         for speed in speeds:

@@ -28,11 +28,16 @@
     Rules for every list source (fair use, same spirit as os-geoblock):
       - a list is downloaded at most once per 24 hours, also when forced;
         lists of threats every 4 hours, most phishing is new today
-      - after a failure the next attempt follows at the earliest after 1 hour
+      - after a failure the next attempt follows at the earliest after 1 hour,
+        then after 2, 4, ... at most 24 hours; the last good list stays
+      - a list that has suddenly lost half of its entries is not taken for
+        three days: most likely something is broken there
+      - nothing is loaded again when a new file has the same entries
       - If-Modified-Since or If-None-Match is sent, unchanged lists are not transferred again
       - only lists used by an enabled policy are downloaded at all
 """
 import gzip
+import hashlib
 import io
 import ipaddress
 import json
@@ -48,6 +53,9 @@ VERSION = '0.1'
 USER_AGENT = 'OPNsense-bergfried-webfilter/%s' % VERSION
 MIN_INTERVAL = 24 * 3600
 THREAT_INTERVAL = 4 * 3600
+DAY = 24 * 3600
+# fewer entries than this may come and go
+SMALL, PATIENCE = 1000, 3 * DAY
 RETRY_AFTER_FAILURE = 3600
 TIMEOUT = 60
 DOMAIN = re.compile(r'^(\*\.)?([a-z0-9_]([a-z0-9_-]{0,62}\.)+[a-z0-9-]{2,63})$')
@@ -120,7 +128,8 @@ class ListStore:
         """ may this list be downloaded now? """
         now = now or time.time()
         meta = self.meta(key)
-        if now - meta.get('last_attempt', 0) < RETRY_AFTER_FAILURE and meta.get('error'):
+        pause = min(DAY, RETRY_AFTER_FAILURE * 2 ** min(5, max(0, meta.get('failures', 1) - 1)))
+        if now - meta.get('last_attempt', 0) < pause and meta.get('error'):
             return False
         # the job runs once an hour, some seconds earlier or later
         return now - meta.get('last_success', 0) >= self.interval - 300
@@ -139,7 +148,7 @@ class ListStore:
         try:
             status, payload, last_modified = fetch(url, meta.get('last_modified') if self.available(key) else None)
             if status == 304:
-                meta.update(last_success=time.time(), error=None)
+                meta.update(last_success=time.time(), error=None, failures=0)
                 self._save_meta(key, meta)
                 return False
             domains = set()
@@ -156,17 +165,26 @@ class ListStore:
                     domains.add(entry[2:] if entry.startswith('*.') else entry)
             if not domains:
                 raise ValueError('list is empty')
-            tmp = self.path(key) + '.tmp'
-            with open(tmp, 'w') as handle:
-                handle.write(''.join('%s\n' % x for x in sorted(domains)))
-            os.replace(tmp, self.path(key))
-            meta.update(last_success=time.time(), last_modified=last_modified, error=None, count=len(domains))
+            before = meta.get('count', 0)
+            if before > SMALL and len(domains) < before / 2 and time.time() - meta.get('last_success', 0) < PATIENCE:
+                raise ValueError('only %d of %d entries are left, the last list stays' % (len(domains), before))
+            text = ''.join('%s\n' % x for x in sorted(domains))
+            digest = hashlib.sha256(text.encode()).hexdigest()
+            same = self.available(key) and digest == meta.get('digest')
+            if not same:
+                tmp = self.path(key) + '.tmp'
+                with open(tmp, 'w') as handle:
+                    handle.write(text)
+                os.replace(tmp, self.path(key))
+            meta.update(last_success=time.time(), last_modified=last_modified, error=None, failures=0, count=len(domains), digest=digest)
             self._save_meta(key, meta)
+            if same:
+                return False
             syslog.syslog(syslog.LOG_NOTICE, 'bergfried: list %s:%s updated (%d domains)' % (
                 self.prefix, key, len(domains)))
             return True
         except Exception as exc:
-            meta['error'] = str(exc)
+            meta.update(error=str(exc), failures=meta.get('failures', 0) + 1)
             self._save_meta(key, meta)
             syslog.syslog(syslog.LOG_ERR, 'bergfried: list %s:%s download failed (%s)' % (self.prefix, key, exc))
             return False
@@ -182,7 +200,7 @@ class ListStore:
             'count': meta.get('count', 0),
             'name': '%s:%s' % (self.prefix, key),
             # part of the compiled DNS policies, so a changed list reloads the DNSBL
-            'version': meta.get('last_modified') or int(os.path.getmtime(self.path(key)))
+            'version': meta.get('digest') or meta.get('last_modified') or int(os.path.getmtime(self.path(key)))
         }
 
 

@@ -217,6 +217,38 @@ def test_threat_lists(tmp_path, monkeypatch):
     assert not webfilter_lists.ListStore(str(tmp_path), 'threat').due('c2', now + 20 * 3600)
 
 
+def test_broken_lists(tmp_path, monkeypatch):
+    """ half of a list, an error page, the same again: the last good one stays, and nothing is loaded for nothing """
+    answer = {}
+
+    def fetch(url, last_modified=None):
+        if isinstance(answer['data'], Exception):
+            raise answer['data']
+        return 200, answer['data'], None
+    monkeypatch.setattr(webfilter_lists, 'fetch', fetch)
+    store = webfilter_lists.ListStore(str(tmp_path), 'threat', 0)
+    full = ''.join('host%d.example\n' % i for i in range(3000)).encode()
+    answer['data'] = full
+    assert store.refresh('x', 'u') is True
+    version = store.domain_file('x')['version']
+    answer['data'] = b'# another date\n' + full
+    assert store.refresh('x', 'u') is False and store.domain_file('x')['version'] == version
+    answer['data'] = full[:20000]
+    assert store.refresh('x', 'u') is False and store.domain_file('x')['count'] == 3000 and 'entries are left' in store.meta('x')['error']
+    # longer and longer pauses
+    now, answer['data'] = time.time(), OSError('429')
+    assert not store.due('x', now + 3000) and store.due('x', now + 3700)
+    for _ in range(3):
+        meta = store.meta('x')
+        store._save_meta('x', dict(meta, last_attempt=0))
+        store.refresh('x', 'u')
+    assert not store.due('x', now + 7 * 3600) and store.due('x', now + 8.1 * 3600)
+    # after three days it seems to be meant that way
+    answer['data'] = full[:20000]
+    store._save_meta('x', dict(store.meta('x'), last_attempt=0, last_success=now - 4 * 86400))
+    assert store.refresh('x', 'u') is True and store.meta('x')['failures'] == 0
+
+
 def test_unchanged_lists(monkeypatch):
     """ GitHub knows no time of the last change, only an ETag: 15 MB are not loaded again for nothing """
     import http.server

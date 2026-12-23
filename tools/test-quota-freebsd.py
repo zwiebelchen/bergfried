@@ -59,7 +59,11 @@ time.sleep(3)
 
 def main_rules():
     # "quick" like the rules of OPNsense: the anchor in front has to see the traffic all the same
-    rules = 'rdr-anchor "bergfried_quota"\nrdr on %sa inet proto tcp from any to any port { 80, 81 } -> 127.0.0.1 port 3128\nanchor "bergfried_quota"\npass in quick on %sa all flags any\npass all\n' % (one, one)
+    rules = ('table <bergfried_over> persist file "%s/quota_over.txt"\ntable <bergfried_near> persist file "%s/quota_near.txt"\n'
+             'rdr pass inet proto tcp from <bergfried_over> to ! <bergfried_near> port 80 -> 127.0.0.1 port 8099\n'
+             'rdr on %sa inet proto tcp from any to any port { 80, 81 } -> 127.0.0.1 port 3128\nanchor "bergfried_quota"\npass in quick on %sa all flags any\npass all\n' % (folder, folder, one, one))
+    for name in ('over', 'near'):
+        open('%s/quota_%s.txt' % (folder, name), 'a').close()
     done = subprocess.run(['pfctl', '-q', '-f', '-'], input=rules, capture_output=True, text=True)
     if done.returncode:
         sys.exit(done.stderr)
@@ -114,27 +118,6 @@ PAGE = "jexec qclient timeout 15 fetch -T 5 -q -o - 'http://198.51.100.2/generat
 seen = sh(PAGE)
 good = 'Data volume used up' in seen and 'children, 20 MB per day' in seen
 result('a page says why', good, seen)
-if not good:
-    def attempt(name, rules, main):
-        """ which rule sees the packets, and as what """
-        with open('/tmp/anchor', 'w') as handle:
-            handle.write('table <over> persist { 10.7.0.2 }\ntable <near> persist { 10.0.0.0/8, 127.0.0.0/8 }\n' + rules)
-        with open('/tmp/main', 'w') as handle:
-            handle.write(main)
-        print('\n---- %s\n%s' % (name, sh('pfctl -q -F states; pfctl -q -a bergfried_quota -F all; pfctl -f /tmp/main 2>&1 | grep -v ALTQ; pfctl -a bergfried_quota -f /tmp/anchor 2>&1 | grep -v ALTQ; pfctl -sn; '
-                                                '(timeout 7 tcpdump -nn -e -i pflog0 2>/dev/null & sleep 1; %s | grep -c "Data volume"; wait); pfctl -a bergfried_quota -vsr | grep -E "^[a-z]|Evalu"' % PAGE)), flush=True)
-    sh('kldload -n pflog; ifconfig pflog0 create; ifconfig pflog0 up')
-    rdr = 'rdr inet proto tcp from <over> to %s port 80 -> 127.0.0.1 port 8099\n'
-    tail = 'pass in log quick inet proto tcp from <over> to 127.0.0.1 port 8099\nblock return in log quick from <over> to ! <near>\nblock return in log quick proto tcp from <over> to 127.0.0.1\n'
-    with_proxy = 'rdr-anchor "bergfried_quota"\nrdr on %sa inet proto tcp from any to any port { 80, 81 } -> 127.0.0.1 port 3128\nanchor "bergfried_quota"\npass in log quick on %sa all flags any\npass all\n' % (one, one)
-    alone = 'rdr-anchor "bergfried_quota"\nanchor "bergfried_quota"\npass in log quick on %sa all flags any\npass all\n' % one
-    attempt('as it is', rdr % '! <near>' + tail, with_proxy)
-    attempt('to any', rdr % 'any' + tail, with_proxy)
-    attempt('without the proxy', rdr % '! <near>' + tail, alone)
-    attempt('with the interface', (rdr % '! <near>').replace('rdr inet', 'rdr on %sa inet' % one) + tail, with_proxy)
-    attempt('rdr pass', (rdr % '! <near>').replace('rdr', 'rdr pass') + tail, with_proxy)
-    attempt('rdr pass, alone', (rdr % '! <near>').replace('rdr', 'rdr pass') + tail, alone)
-    sys.exit(1)
 result('own network still works', get('http://10.7.0.1:8082/page') == 5)
 run(20, 'report')
 result('only report: works again', get('http://198.51.100.2:8081/page') == 5)

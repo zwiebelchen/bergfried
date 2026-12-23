@@ -65,6 +65,14 @@ namespace {
             return ['lan' => ['ifconfig' => ['ipv4' => [['ipaddr' => '192.168.40.1', 'subnetbits' => 24]],
                 'ipv6' => [['ipaddr' => '2001:db8:40::1', 'subnetbits' => 64]]]]];
         }
+        public function registerAnchor($name, $type, $priority, $placement)
+        {
+            echo "anchor {$type} {$name} {$placement}\n";
+        }
+        public function registerDestinationNatRule($priority, $conf)
+        {
+            echo $priority . ' ' . trim(new \OPNsense\Firewall\ForwardRule($this->map, $conf)) . "\n";
+        }
         public function registerFilterRule($priority, $conf)
         {
             echo $priority . ' ' . trim(new \OPNsense\Firewall\FilterRule($this->map, $this->gateways, $conf)) . "\n";

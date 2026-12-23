@@ -5,6 +5,8 @@ import datetime
 import ipaddress
 import os
 import re
+import shutil
+import subprocess
 import sys
 
 import pytest
@@ -49,6 +51,9 @@ class Pf:
 
     def table(self, name):
         return self.tables[name]
+
+    def main(self, state_dir, name, addresses):
+        self.shown = dict(getattr(self, 'shown', {}), **{name: set(addresses)})
 
     def read(self):
         return {x: self.bytes.get(x, (0, 0)) for x in self.tables['usage']}
@@ -233,7 +238,7 @@ def test_two_firewalls(world, tmp_path):
     pf, make = world
     quotas = [one(users=['user:max'])]
     make(quotas).run()
-    pf.move('10.0.0.5', 0, 60 * MB)
+    pf.move('10.0.0.5', 0, 60)
     assert make(quotas).run() == []
     other_pf, folder = Pf(), tmp_path / 'other'
     folder.mkdir()
@@ -250,7 +255,7 @@ def test_two_firewalls(world, tmp_path):
     exchange()
     # after a failover the other one goes on with 60 MB
     assert other().status()['days'][-1][2] == 60 * MB and other().run() == [] and not other_pf.tables['over']
-    other_pf.move('10.0.0.5', 0, 50 * MB)
+    other_pf.move('10.0.0.5', 0, 50)
     assert [x['detail'] for x in other().run()] == ['max has used 110 MB, quota "q"'] and other_pf.tables['over']
     for _ in range(3):
         exchange()
@@ -281,6 +286,24 @@ def test_settings():
     assert found == {'enabled': True, 'quotas': [{'uuid': 'a', 'name': 'x', 'users': ['user:a', 'device:b'], 'networks': ['10.0.0.0/8'], 'exempt': [], 'limit': 5 * MB, 'period': 'week', 'action': 'block', 'speed': 1000}], 'times': []}
     for empty in ({}, {'BergfriedQuota': {'enabled': '1', 'quotas': ''}}, {'BergfriedQuota': None}):
         assert quota.settings({'enabled': True, 'extensions': empty})['quotas'] == []
+
+
+@pytest.mark.skipif(not shutil.which('php') or not os.environ.get('OPNSENSE_CORE') or not os.access('/var/db', os.W_OK), reason='PHP or OPNSENSE_CORE missing')
+def test_rules_of_the_notice(tmp_path):
+    os.makedirs('/var/db/bergfried', exist_ok=True)
+    here = os.path.dirname(os.path.abspath(__file__))
+
+    def rules(enabled):
+        (tmp_path / 'config.xml').write_text('<opnsense><OPNsense><Bergfried><general><enabled>1</enabled></general></Bergfried><BergfriedQuota><enabled>%s</enabled></BergfriedQuota></OPNsense></opnsense>' % enabled)
+        done = subprocess.run(['php', os.path.join(here, 'rules_harness.php'), os.environ['OPNSENSE_CORE'], os.path.join(here, '..', 'src/etc/inc/plugins.inc.d/bergfried.inc'),
+                               'bergfried_quota_firewall', str(tmp_path / 'config.xml')], capture_output=True, text=True)
+        assert not done.stderr, done.stderr
+        return ' '.join(done.stdout.split())
+    assert rules(0) == ''
+    text = rules(1)
+    assert 'table bergfried_over table bergfried_near' in text and 'anchor fw bergfried_quota head' in text
+    for family, target in (('inet', '127.0.0.1'), ('inet6', 'fd62:6572:6766::1')):
+        assert '1 rdr pass %s proto tcp from {<bergfried_over>} to {!<bergfried_near>} port {80} -> %s port 8099' % (family, target) in text, text
 
 
 def test_notice(tmp_path):
