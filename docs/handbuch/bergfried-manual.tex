@@ -1190,7 +1190,7 @@ guests, children or a connection with a limited volume. Traffic between your own
 \item With \emph{Block the internet} telephones and computers usually show a page by themselves that explains why nothing works any more and when it works again. In a
   browser it only appears for addresses without encryption (\texttt{http://}).
 \item The firewall looks once a minute. A fast download can therefore go beyond the limit.
-\item In a high availability cluster every firewall counts on its own. After a switch the other one begins with its own numbers.
+\item In a high availability cluster both firewalls tell each other every five minutes. After a switch the other one goes on counting with hardly a gap.
 \end{itemize}
 
 \subsection*{Time for applications: an hour of YouTube a day}
@@ -2416,6 +2416,24 @@ All plugins register for synchronisation at \menu{System\gt High Availability}. 
 GeoBlock there. After the synchronisation the services apply the settings on the backup node:
 \menu{System\gt High Availability\gt Status}, \feld{Synchronize and reconfigure all}. This also applies to
 everything you switch off. If policies were only synchronised and not applied, the backup node says so at \menu{Overview}.
+
+\subsection*{What happens at a switch}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{5.2cm} L@{}}
+\toprule
+\textbf{What} & \textbf{After the switch}\\
+\midrule
+Settings, policies & still count, as soon as they are synchronised \emph{and} applied\\
+Open connections & go on when \menu{High Availability\gt Settings} synchronises the states (pfsync) as well\\
+Decrypted connections & are cut and set up again; a proxy can not hand over its sessions. Downloads begin again\\
+Quarantine & stays, at most a minute late; a release counts on both as well\\
+Users who are logged on (Active Directory) & stay, at most a minute late. Users of the VPN and the logon page log on again\\
+Data volume, time per application & stay, at most five minutes are missing\\
+Events, incidents, versions & are on the firewall that has seen them\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Nothing has to be set up for the exchange of what was learned: it uses the account with which OPNsense synchronises the settings.
 
 \subsection*{Updating a cluster}
 \begin{enumerate}

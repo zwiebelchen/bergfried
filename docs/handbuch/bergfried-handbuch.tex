@@ -1228,7 +1228,7 @@ Gäste, Kinder oder einen Anschluss mit begrenztem Volumen. Verkehr zwischen den
 \item Telefone und Computer zeigen bei \emph{Block the internet} meist von selbst eine Seite, die erklärt, warum nichts mehr geht und ab wann es weitergeht. Im Browser
   erscheint sie nur bei unverschlüsselten Adressen (\texttt{http://}).
 \item Die Firewall sieht einmal pro Minute nach. Ein schneller Download kann deshalb über die Grenze hinausgehen.
-\item Im Hochverfügbarkeitsverbund zählt jede Firewall für sich. Nach einem Wechsel beginnt die andere mit ihrem eigenen Stand.
+\item Im Hochverfügbarkeitsverbund gleichen sich beide Firewalls alle fünf Minuten ab. Nach einem Wechsel zählt die andere fast ohne Lücke weiter.
 \end{itemize}
 
 \subsection*{Zeit für Anwendungen: eine Stunde YouTube am Tag}
@@ -2489,6 +2489,24 @@ Synchronisation an. Wählen Sie dort alle Einträge von Bergfried und GeoBlock a
 die Dienste auf dem Backup-Knoten die Einstellungen an: \menu{System\gt High Availability\gt Status},
 \feld{Synchronize and reconfigure all}. Das gilt auch für alles, was Sie abschalten. Wurden Policies nur abgeglichen und nicht angewendet, steht das
 auf dem Backup-Knoten unter \menu{Overview}.
+
+\subsection*{Was bei einem Wechsel geschieht}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{5.2cm} L@{}}
+\toprule
+\textbf{Was} & \textbf{Nach dem Wechsel}\\
+\midrule
+Einstellungen, Policies & gelten weiter, sobald sie abgeglichen \emph{und} angewendet sind\\
+Offene Verbindungen & laufen weiter, wenn unter \menu{High Availability\gt Settings} auch die Zustände (pfsync) abgeglichen werden\\
+Entschlüsselte Verbindungen & brechen ab und werden neu aufgebaut; ein Proxy kann seine Sitzungen nicht übergeben. Downloads beginnen neu\\
+Quarantäne & bleibt, höchstens eine Minute Verzug; auch eine Freigabe gilt auf beiden\\
+Angemeldete Benutzer (Active Directory) & bleiben, höchstens eine Minute Verzug. Benutzer des VPN und der Anmeldeseite melden sich neu an\\
+Datenvolumen, Zeit pro Anwendung & bleibt, höchstens fünf Minuten fehlen\\
+Ereignisse, Vorfälle, Versionen & liegen auf der Firewall, die sie gesehen hat\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Für den Austausch der gelernten Daten ist nichts einzurichten: Er nutzt die Anmeldung, mit der OPNsense die Einstellungen abgleicht.
 
 \subsection*{Aktualisieren im Verbund}
 \begin{enumerate}

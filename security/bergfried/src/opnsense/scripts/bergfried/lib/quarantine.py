@@ -75,6 +75,36 @@ class Quarantine:
                 self.hosts = json.load(handle)
         except (OSError, ValueError):
             self.hosts = {}
+        # released by hand, so that the other firewall of a pair does not isolate them again
+        self.released, self.changed, self.fresh = {}, False, []
+        try:
+            with open(os.path.join(state_dir, 'quarantine_released.json')) as handle:
+                self.released = {k: v for k, v in json.load(handle).items() if v > time.time() - 8 * 86400}
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def learn(self, data, now=None):
+        """ high availability: who is isolated on the other firewall, and who was released there """
+        now = now or time.time()
+        if not data:
+            return
+        for address, when in (data.get('released') or {}).items():
+            if isinstance(when, (int, float)) and when > self.released.get(address, 0):
+                self.released[address] = when
+                if self.hosts.get(address, {}).get('since', when) < when:
+                    del self.hosts[address]
+                    self.changed = True
+        for address, host in (data.get('quarantine') or {}).items():
+            if not (isinstance(host, dict) and all(isinstance(host.get(x), (int, float)) for x in ('since', 'until'))) or not self.settings.get('enabled') or not self.allowed(address):
+                continue
+            if host['until'] <= now or host['since'] <= self.released.get(address, 0):
+                continue
+            if address not in self.hosts:
+                self.hosts[address] = {'since': host['since'], 'until': host['until'], 'reason': str(host.get('reason') or '')[:500], 'user': host.get('user')}
+                self.fresh.append(address)
+                self.changed = True
+            elif host['until'] > self.hosts[address]['until']:
+                self.hosts[address]['until'] = host['until']
 
     def trigger(self, event):
         """ the client an event incriminates, None when it is no trigger """
@@ -113,7 +143,7 @@ class Quarantine:
         """ :return: new events (quarantine, release) """
         now = now or time.time()
         result = []
-        new = []
+        new = self.fresh
         if self.settings.get('enabled'):
             for event in events:
                 found = self.trigger(event)
@@ -134,13 +164,14 @@ class Quarantine:
                            'user': self.hosts[address].get('user'), 'detail': 'time over'})
             del self.hosts[address]
         self.save()
-        if result:
+        if result or self.changed:
             self.apply(new)
         return result
 
     def release(self, address, now=None):
         if self.hosts.pop(address, None) is None:
             return None
+        self.released[address] = now or time.time()
         self.save()
         self.apply([])
         return {'time': now or time.time(), 'layer': 'quarantine', 'action': 'release', 'src': address,
@@ -151,6 +182,9 @@ class Quarantine:
         with open(tmp, 'w') as handle:
             json.dump(self.hosts, handle)
         os.replace(tmp, self.file)
+        with open(os.path.join(self.state_dir, 'quarantine_released.json.tmp'), 'w') as handle:
+            json.dump(self.released, handle)
+        os.replace(os.path.join(self.state_dir, 'quarantine_released.json.tmp'), os.path.join(self.state_dir, 'quarantine_released.json'))
         with open(self.table_file + '.tmp', 'w') as handle:
             handle.write(''.join('%s\n' % x for x in sorted(self.hosts)))
         os.replace(self.table_file + '.tmp', self.table_file)

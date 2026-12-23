@@ -55,7 +55,6 @@ import subprocess
 import sys
 import syslog
 import time
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -70,6 +69,7 @@ from lib.events import Collector, EventStore, label_map, load_users, to_syslog  
 from lib.backends.pf import PfBackend  # noqa: E402
 from lib.learn import asked_names, dump_cache, learn, look_up, missing_names  # noqa: E402
 from lib.quarantine import Quarantine  # noqa: E402
+from lib.peer import inbox  # noqa: E402
 from lib.backends.dns import NetworkResolver  # noqa: E402
 from lib.vulnerabilities import Vulnerabilities  # noqa: E402
 from lib.history import History  # noqa: E402
@@ -184,21 +184,12 @@ def make_quota(policy):
     return quota.Quota(quota.settings(policy), STATE_DIR, devices.by_address(STATE_DIR), {x: view.name_of(x) for x in users if view.name_of(x)}, make_lookup(STATE_DIR), resolver.resolve, networks)
 
 
-def exchange_volume(item):
-    """ high availability: both firewalls know what was used on the other one """
-    try:
-        to = ET.parse(os.environ.get('BERGFRIED_CONFIG', '/conf/config.xml')).getroot().findtext('./hasync/synchronizetoip')
-    except (OSError, ET.ParseError):
-        to = None
-    if not to:
-        return
-    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'quota_peer.php')
-    try:
-        done = subprocess.run([script], input=json.dumps(item.exchange()), capture_output=True, text=True, timeout=30)
-        item.exchange(json.loads(done.stdout))
-    except (ValueError, OSError, subprocess.TimeoutExpired):
-        # switched off or older: everybody counts alone, page High Availability tells about the connection
-        pass
+def exchange_state(policy):
+    """ high availability: the other firewall knows it after a failover, too """
+    from lib import peer
+    if policy['enabled'] and peer.wanted():
+        quota = make_quota(policy) if int(time.time() / 60) % 5 == 0 else None
+        peer.talk(STATE_DIR, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'peer.php'), quota if quota and quota.wanted['enabled'] else None)
 
 
 def count_volume(policy):
@@ -206,8 +197,6 @@ def count_volume(policy):
     try:
         item = make_quota(policy)
         events = item.run()
-        if item.wanted['enabled'] and int(time.time() / 60) % 5 == 0:
-            exchange_volume(item)
         if item.changed:
             # the policies follow who has no time left
             apply_identity()
@@ -332,7 +321,9 @@ def check_health(policy):
 def collect(policy, write_syslog=True):
     collector = Collector(STATE_DIR, policy, label_map(STATE_DIR), load_users())
     events = collector.collect(include_pass=policy['logging']['pass'])
-    events.extend(make_quarantine(policy).process(events))
+    quarantine = make_quarantine(policy)
+    quarantine.learn(inbox(STATE_DIR))
+    events.extend(quarantine.process(events))
     events.extend(count_volume(policy))
     failed = check_health(policy)
     events.extend(failed)
@@ -351,6 +342,7 @@ def collect(policy, write_syslog=True):
         store.add(found)
         store.close()
         events.extend(found)
+    exchange_state(policy)
     mail_failures(policy, failed)
     mail_incidents(policy, found)
     if write_syslog and policy['logging']['syslog'] and events:
@@ -607,13 +599,18 @@ def main(argv):
                 policy = load_policy(POLICY_FILE)
         print('OK %d new' % count)
         return 0
-    if command == 'quotapeer' and len(argv) > 2 and argv[2].startswith('bergfried_usage_') and '/' not in argv[2]:
+    if command == 'peer' and len(argv) > 2:
+        from lib import peer
+        if not peer.NAME.match(argv[2]):
+            return 1
         filename = os.path.join('/tmp', argv[2])
         with open(filename) as handle:
             data = json.load(handle)
         os.unlink(filename)
-        item = make_quota(load_policy(POLICY_FILE))
-        print(json.dumps(item.exchange(data)) if item.wanted['enabled'] else '')
+        policy = load_policy(POLICY_FILE)
+        quota = make_quota(policy) if data.get('usage') is not None else None
+        answer = peer.own(STATE_DIR, quota)
+        print(json.dumps(answer) if policy['enabled'] and peer.accept(STATE_DIR, data, quota) else '')
         return 0
     if command == 'quota':
         # list, or forgive one: what was used up to now does not count any more

@@ -511,6 +511,13 @@ def install(fw, login=True):
     print(versions, flush=True)
 
 
+def host_run(command):
+    done = subprocess.run(command, shell=True, capture_output=True, text=True)
+    if done.returncode:
+        print('        %s: %s' % (command[:80], done.stderr.strip()[:300]), flush=True)
+    return done.stdout
+
+
 def pair(image):
     """ central management and high availability """
     network()
@@ -588,6 +595,62 @@ def pair(image):
         result('and blocks', *until(lambda: (blocked(second.address), second.run('configctl bergfried status | cut -c1-300')[1]), 240))
         through = lambda: client("curl -s -m 3 -o /dev/null -w '%{http_code}' --resolve shop.example.test:80:11.11.11.1 http://shop.example.test/x")[1]  # noqa: E731
         result('internet through the virtual address', *until(lambda: (through() == '200', through())))
+
+        section('what one firewall has learned')
+        for fw in both:
+            fw.post('/api/bergfried/settings/set', {'bergfried': {'quarantine': {'enabled': '1', 'interfaces': 'lan', 'triggers': 'av', 'minutes': '600'}}})
+            fw.post('/api/bergfried/service/reconfigure')
+        isolated = lambda fw: fw.run('pfctl -t bergfried_quarantine -T show')[1].split()  # noqa: E731
+        # as if a virus had been found at a device that does not exist
+        first.run("python3 -c \"import json,time; t=time.time(); json.dump({'192.168.1.77': {'since': t, 'until': t+36000, 'reason': 'test', 'user': None}}, open('/var/db/bergfried/quarantine.json','w'))\"")
+        result('isolated on both firewalls', *until(lambda: ('192.168.1.77' in isolated(first) and '192.168.1.77' in isolated(second), (isolated(first), isolated(second), first.run(
+            'echo {} | /usr/local/opnsense/scripts/bergfried/peer.php; ls -l /var/db/bergfried/peer*')[1][-600:])), 240))
+        second.post('/api/bergfried/events/release', {'address': '192.168.1.77'}, form=True, check=False)
+        result('released on both firewalls', *until(lambda: ('192.168.1.77' not in isolated(first) + isolated(second), (isolated(first), isolated(second))), 240))
+
+        def interruption(action, seconds):
+            """ the longest time without the internet while something happens """
+            times, end = [], [False]
+
+            def ask():
+                while not end[0]:
+                    times.append((time.time(), through() == '200'))
+                    time.sleep(0.5)
+            asking = threading.Thread(target=ask, daemon=True)
+            asking.start()
+            action()
+            time.sleep(seconds)
+            end[0] = True
+            asking.join(10)
+            gap = longest = 0
+            for (t0, _), (t1, good) in zip(times, times[1:]):
+                gap = 0 if good else gap + t1 - t0
+                longest = max(longest, gap)
+            return longest
+
+        section('to and fro')
+
+        def flap():
+            for _ in range(3):
+                first.run('sysctl net.inet.carp.demotion=240')
+                time.sleep(8)
+                first.run('sysctl net.inet.carp.demotion=-240')
+                time.sleep(8)
+        longest = interruption(flap, 15)
+        result('three failovers and back within a minute', longest < 15, 'longest interruption %.0f s' % longest)
+        result('one is the master again', *until(lambda: ('MASTER' in state(first) and 'BACKUP' in state(second), state(first) + ' / ' + state(second))))
+
+        section('split brain')
+        # both firewalls live, but do not hear each other any more
+        host_run('nft add table bridge split; nft "add chain bridge split forward { type filter hook forward priority 0; }"; nft add rule bridge split forward ether type ip ip protocol 112 drop')
+        result('both think they are the master', *until(lambda: ('MASTER' in state(first) and 'MASTER' in state(second), state(first) + ' / ' + state(second)), 60))
+        print('        internet meanwhile: %s' % ', '.join(through() for _ in range(5)), flush=True)
+        result('the block goes on, whoever answers', blocked('192.168.1.254'))
+        longest = interruption(lambda: host_run('nft delete table bridge split'), 30)
+        result('they agree again', *until(lambda: ('MASTER' in state(first) and 'BACKUP' in state(second), state(first) + ' / ' + state(second)), 60))
+        result('internet after the split brain', *until(lambda: (through() == '200', 'longest interruption %.0f s' % longest)))
+
+        section('failure of the first firewall')
         first.console.terminate(True)
         failure = time.time()
         good, answer = until(lambda: (through() == '200', ''), 60)
