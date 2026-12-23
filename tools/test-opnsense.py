@@ -1205,15 +1205,12 @@ def more(image, only_dns=False):
             print(fw.run('grep -e cert -e DOQ /tmp/e.conf; tail -5 /tmp/e.log')[1][-1500:], flush=True)
             print('frames: %s' % client('/opt/quic/bin/python %s 192.168.1.1 6358 shop.example.test /tmp/internet.crt' % os.path.join(HERE, 'quic-trace.py'), 60)[1])
             fw.run('(timeout 60 /usr/local/sbin/dnsdist --supervised -C /tmp/d.conf > /tmp/d.log 2>&1 &); sleep 2; (timeout 20 truss -H -p $(pgrep -f "supervised -C /tmp/d.conf" | tail -1) -o /tmp/truss.log > /dev/null 2>&1 &); sleep 1')
-            # the server forgets the connection at once: which setting changes that?
-            kinds = {6561: '', 6562: ', {idleTimeout=600}', 6563: ', {congestionControlAlgo="cubic"}', 6564: ', {congestionControlAlgo="bbr"}', 6565: ', {idleTimeout=600, congestionControlAlgo="cubic", maxInFlight=100}'}
-            fw.run("grep -v -e addDO -e setLocal /tmp/e.conf > /tmp/f.conf; echo 'setLocal(\"192.168.1.1:6560\")' >> /tmp/f.conf")
-            for port, more_options in kinds.items():
-                fw.run("echo 'addDOQLocal(\"192.168.1.1:%d\", cert, key%s)' >> /tmp/f.conf" % (port, more_options))
-            fw.run('(timeout 90 /usr/local/sbin/dnsdist --supervised -C /tmp/f.conf > /tmp/f.log 2>&1 < /dev/null &); sleep 3; tail -3 /tmp/f.log')
-            for port, more_options in kinds.items():
-                print('DoQ with%s: %s' % (more_options or ' nothing', client('/opt/quic/bin/python %s 192.168.1.1 shop.example.test /tmp/internet.crt shop.example.test %d' % (os.path.join(HERE, 'encdns-query.py'), port), 60)[1].split()[-8:]), flush=True)
-            print(fw.run('grep -i -e error -e doq /tmp/f.log | tail -12')[1][-2500:], flush=True)
+            # the answer is there, but never sent: what does quiche say when it is asked for packets?
+            fw.run('(timeout 60 /usr/local/sbin/dnsdist --supervised -C /tmp/e.conf > /tmp/e.log 2>&1 < /dev/null &); sleep 3')
+            fw.run('echo "breakpoint set -n quiche_conn_send" > /tmp/l.txt; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do printf "continue\\nregister read rdx\\nthread step-out\\nregister read rax\\n" >> /tmp/l.txt; done; tail -4 /tmp/l.txt')
+            fw.run('(timeout 45 lldb --batch -s /tmp/l.txt -p $(pgrep -f "supervised -C /tmp/e.conf" | tail -1) > /tmp/lldb.log 2>&1 < /dev/null &); sleep 15')
+            print('under the debugger: %s' % client('/opt/quic/bin/python %s 192.168.1.1 shop.example.test /tmp/internet.crt shop.example.test 6458' % os.path.join(HERE, 'encdns-query.py'), 60)[1])
+            print(fw.run('sleep 12; grep -e "rax =" -e "rdx =" -e error /tmp/lldb.log | head -60; tail -4 /tmp/lldb.log')[1][-5000:], flush=True)
             print('traced: %s' % client('/opt/quic/bin/python %s 192.168.1.1 shop.example.test /tmp/internet.crt shop.example.test 6358' % os.path.join(HERE, 'encdns-query.py'), 60)[1])
             print(fw.run('grep -v -e clock_gettime -e "= 0 (0x0)$" /tmp/truss.log | cut -c1-230 | head -90; wc -l /tmp/truss.log', 60)[1][-14000:], flush=True)
             for command in ('id _dnsdist; ps aux | grep "[d]nsdist"', 'service dnsdist onestop; sleep 1; (timeout 5 su -m _dnsdist -c "/usr/local/sbin/dnsdist --supervised -C /usr/local/etc/dnsdist/dnsdist.conf") 2>&1 | tail -20; service dnsdist onestart',
