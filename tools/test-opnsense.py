@@ -1199,8 +1199,12 @@ def more(image, only_dns=False):
             for command in ('ldd /usr/local/sbin/dnsdist', 'ls -l /usr/local/lib/libquiche*; nm -D /usr/local/lib/libquiche.so | grep -c " T SSL_"; nm -D /usr/local/lib/libquiche.so | grep " T " | grep -v quiche_ | head -5',
                             'pgrep -f /tmp/d.conf; P=$(pgrep -f "supervised -C /tmp/d.conf" | head -1); procstat -t $P; procstat -kk $P; which lldb gdb truss'):
                 print('-- %s\n%s' % (command, fw.run(command, 60)[1][-6000:]), flush=True)
-            fw.run('kldload dtraceall; P=$(pgrep -f "supervised -C /tmp/d.conf" | tail -1); (timeout 20 dtrace -q -p $P -n "pid\\$target::quiche_conn_send:return,pid\\$target::quiche_conn_recv:return,pid\\$target::quiche_conn_is_closed:return,pid\\$target::quiche_conn_is_established:return,'
-                   'pid\\$target::quiche_conn_timeout_as_millis:return,pid\\$target::quiche_accept:return{printf(\\"%s %d\\n\\", probefunc, (int)arg1);}" > /tmp/dtrace.log 2>&1 &); sleep 8')
+            script = base64.b64encode(b"".join(b'pid$target::%s:return { printf("%s %%d\\n", (int)arg1); }\n' % (x, x) for x in (
+                b'quiche_conn_send', b'quiche_conn_recv', b'quiche_conn_is_closed', b'quiche_conn_is_established', b'quiche_conn_timeout_as_millis'))).decode()
+            for i in range(0, len(script), 400):
+                fw.run("printf '%%s' '%s' >> /tmp/q.b64" % script[i:i + 400])
+            fw.run('openssl base64 -d -A -in /tmp/q.b64 -out /tmp/q.d; kldload dtraceall')
+            fw.run('(timeout 25 dtrace -q -s /tmp/q.d -p $(pgrep -f "supervised -C /tmp/d.conf" | tail -1) > /tmp/dtrace.log 2>&1 < /dev/null &); sleep 9')
             print('frames: %s' % client('/opt/quic/bin/python %s 192.168.1.1 6358 shop.example.test /tmp/internet.crt' % os.path.join(HERE, 'quic-trace.py'), 60)[1])
             fw.run('(timeout 60 /usr/local/sbin/dnsdist --supervised -C /tmp/d.conf > /tmp/d.log 2>&1 &); sleep 2; (timeout 20 truss -H -p $(pgrep -f "supervised -C /tmp/d.conf" | tail -1) -o /tmp/truss.log > /dev/null 2>&1 &); sleep 1')
             print('traced: %s' % client('/opt/quic/bin/python %s 192.168.1.1 shop.example.test /tmp/internet.crt shop.example.test 6358' % os.path.join(HERE, 'encdns-query.py'), 60)[1])
