@@ -163,6 +163,7 @@ def load_settings(filename=None):
         'answer_clients': _addresses(raw.get('answer_clients')),
         # only with the confirmation of the administrator, and never for whole networks
         'age': raw.get('age_answers') == '1' and raw.get('age_ack') == '1' and bool(_csv(raw.get('age_clients'))),
+        'age_limit': int(raw['age_limit']) if raw.get('age_limit') in ('16', '18', '21') else 18,
         'age_clients': [x for x in _addresses(raw.get('age_clients')) if '/' not in x],
         'followed': [k for k in ('clients', 'answer_clients') if len(_csv(raw.get(k))) > len(_addresses(raw.get(k)))],
         'own_lists': [x for x in (raw.get('own_lists') or '').split() if re.match(r'^https://[^\s"\'<>]+$', x)],
@@ -437,6 +438,7 @@ def apply(settings, lists=None):
         'answer_clients': settings['answer_clients'],
         'followed': settings['followed'],
         'age': settings['age'],
+        'age_limit': settings['age_limit'],
         'age_clients': settings['age_clients'],
         'ips_required': _ips_required(settings),
         'stats': os.path.join(stats, 'stats.json'),

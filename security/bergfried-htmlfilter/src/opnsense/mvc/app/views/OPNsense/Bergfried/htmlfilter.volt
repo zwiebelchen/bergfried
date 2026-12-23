@@ -80,11 +80,11 @@
         mapDataToFormUI({'frm_htmlfilter': '/api/bergfried/htmlfilter/get'}).done(function () {
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');
-            /* the confirmation is for the devices that were chosen when it was given */
-            const devices = $('[id="htmlfilter.age_clients"]');
-            const sorted = () => (devices.val() || []).slice().sort().join(',');
+            /* the confirmation is for the age and the devices that were chosen when it was given */
+            const devices = $('[id="htmlfilter.age_clients"]'), limit = $('[id="htmlfilter.age_limit"]');
+            const sorted = () => limit.val() + ':' + (devices.val() || []).slice().sort().join(',');
             let confirmed = sorted();
-            devices.on('change', function () {
+            devices.add(limit).on('change', function () {
                 if (sorted() !== confirmed) {
                     confirmed = sorted();
                     $('[id="htmlfilter.age_ack"]').prop('checked', false);

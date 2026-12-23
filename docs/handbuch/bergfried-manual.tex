@@ -215,7 +215,7 @@ os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.17\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.15\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.16\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.4\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.5\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
@@ -1300,14 +1300,16 @@ people.
 
 \subsection*{Confirming \enquote{Are you 18 or older?} automatically}
 
-Sites for adults ask every new browser about the age. \feld{Confirm the age of 18 automatically} answers this question
+Sites for adults and for alcoholic drinks ask every new browser about the age. \feld{Confirm the age automatically} answers this question
 with yes, it is off by default. The conditions are strict:
 
 \begin{itemize}
-\item It only applies to single devices or users at \feld{Devices used only by adults}. Networks and groups are not
+\item It only applies to single devices or users at \feld{Devices used only by people of this age}. Networks and groups are not
   possible, an empty list means: for nobody.
-\item As administrator you confirm explicitly that only adults use these devices. It can not be switched on without
-  this confirmation. When you change the list, it is needed again.
+\item \feld{Questions about which age} sets the step: 16, 18 or 21. Each one includes the lower ones. When a site asks for more,
+  the question stays.
+\item As administrator you confirm explicitly that all users of these devices have reached the chosen age. It can not be switched on
+  without this confirmation. When you change the list or the age, it is needed again.
 \item Only the simple question with two buttons is answered. A real check of the age with an identity card, an account or a
   date of birth is left to the user.
 \end{itemize}

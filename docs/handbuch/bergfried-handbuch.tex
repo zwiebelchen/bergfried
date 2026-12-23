@@ -216,7 +216,7 @@ os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.17\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.15\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.16\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.4\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.5\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
@@ -1341,14 +1341,16 @@ Für andere Personen kann eine Firewall keine Einwilligung erteilen.
 
 \subsection*{\enquote{Sind Sie 18 oder älter?} automatisch bestätigen}
 
-Seiten für Erwachsene fragen bei jedem neuen Browser nach dem Alter. \feld{Confirm the age of 18 automatically}
+Seiten für Erwachsene und für alkoholische Getränke fragen bei jedem neuen Browser nach dem Alter. \feld{Confirm the age automatically}
 beantwortet diese Frage mit Ja, normalerweise ist es ausgeschaltet. Es gelten strenge Bedingungen:
 
 \begin{itemize}
-\item Es gilt nur für einzelne Geräte oder Benutzer unter \feld{Devices used only by adults}. Netze und Gruppen
+\item Es gilt nur für einzelne Geräte oder Benutzer unter \feld{Devices used only by people of this age}. Netze und Gruppen
   sind nicht möglich, eine leere Liste heißt: für niemanden.
-\item Als Administrator bestätigen Sie ausdrücklich, dass nur Erwachsene diese Geräte benutzen. Ohne diese
-  Bestätigung lässt es sich nicht einschalten. Ändern Sie die Liste, ist sie neu nötig.
+\item \feld{Questions about which age} legt die Stufe fest: 16, 18 oder 21. Jede enthält die niedrigeren. Fragt eine Seite nach
+  mehr, bleibt die Frage stehen.
+\item Als Administrator bestätigen Sie ausdrücklich, dass alle Benutzer dieser Geräte das gewählte Alter erreicht haben. Ohne diese
+  Bestätigung lässt es sich nicht einschalten. Ändern Sie Liste oder Alter, ist sie neu nötig.
 \item Beantwortet wird nur die einfache Frage mit zwei Schaltflächen. Eine echte Altersprüfung mit
   Ausweis, Konto oder Geburtsdatum bleibt Sache des Benutzers.
 \end{itemize}

@@ -55,23 +55,29 @@
     </field>
     <field>
         <id>htmlfilter.age_answers</id>
-        <label>Confirm the age of 18 automatically</label>
+        <label>Confirm the age automatically</label>
         <type>checkbox</type>
-        <help>Answers "I am 18 or older" on sites that ask nothing but this question. A real check of the age, with an identity card, an account or a date of birth, is not touched. Only for the devices below.</help>
+        <help>Answers "I am 18 or older" and "Are you over 16?" on sites that ask nothing but this question. A real check of the age, with an identity card, an account or a date of birth, is not touched. Only for the devices below.</help>
+    </field>
+    <field>
+        <id>htmlfilter.age_limit</id>
+        <label>Questions about which age</label>
+        <type>dropdown</type>
+        <help>Every step includes the lower ones: 18 also answers questions about 16. Asked for more than this, or only for "adults" while 16 is chosen, the question stays for the user.</help>
     </field>
     <field>
         <id>htmlfilter.age_clients</id>
-        <label>Devices used only by adults</label>
+        <label>Devices used only by people of this age</label>
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>Single devices or users, no networks and no groups: device:name, user:name or an address. Empty: nobody. After every change of this list the confirmation below has to be given again.</help>
+        <help>Single devices or users, no networks and no groups: device:name, user:name or an address. Empty: nobody. After every change of this list or of the age the confirmation below has to be given again.</help>
     </field>
     <field>
         <id>htmlfilter.age_ack</id>
-        <label>I confirm: only adults (18 or older) use these devices</label>
+        <label>I confirm: everybody who uses these devices has reached this age</label>
         <type>checkbox</type>
-        <help>As administrator of this firewall you declare that no minor uses the devices chosen above, also not now and then. Switch it off before you pass one of them on. The history of the configuration records who confirmed it and when.</help>
+        <help>As administrator of this firewall you declare that nobody below the age chosen above uses these devices, also not now and then. Switch it off before you pass one of them on. The history of the configuration records who confirmed it and when.</help>
     </field>
     <field>
         <id>htmlfilter.annoyances</id>

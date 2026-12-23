@@ -45,7 +45,7 @@ class HtmlFilter extends BaseModel
                 $messages->appendMessage(new Message(gettext('Choose the devices or users. This is never done for everybody.'), 'age_clients'));
             }
             if ((string)$this->age_ack != '1') {
-                $messages->appendMessage(new Message(gettext('Confirm that only adults use these devices.'), 'age_ack'));
+                $messages->appendMessage(new Message(gettext('Confirm that everybody who uses these devices has reached the chosen age.'), 'age_ack'));
             }
         }
         return $messages;

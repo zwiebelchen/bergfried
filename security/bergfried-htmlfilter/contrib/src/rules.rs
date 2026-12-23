@@ -49,6 +49,8 @@ pub struct Config {
     /// devices whose user is of age, the administrator has confirmed it: questions about the age are answered. Empty: none
     pub age_clients: Vec<String>,
     pub age: bool,
+    /// they have reached this age, questions about a higher one stay
+    pub age_limit: u8,
     /// of clients and answer_clients: users, groups or devices are among the chosen, their addresses are in dlp_users
     pub followed: Vec<String>,
     pub stats: String,

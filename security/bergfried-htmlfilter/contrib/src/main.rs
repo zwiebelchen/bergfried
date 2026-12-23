@@ -263,7 +263,7 @@ impl Service {
                         script.clear();
                     }
                     if rules.adult(client, &self.who.read().unwrap()) {
-                        script.push_str(AGE);
+                        script.push_str(&format!("{}({});\n", AGE.trim_end(), rules.config.age_limit));
                     }
                 }
                 let fields = [("Content-Type", "text/javascript; charset=utf-8"), ("Cache-Control", "private, max-age=86400"),

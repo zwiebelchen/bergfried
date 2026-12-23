@@ -159,7 +159,7 @@ def test_model(tmp_path):
         result = subprocess.run(['php', harness, str(tree), str(tmp_path), '', 'OPNsense\\BergfriedHtmlFilter\\HtmlFilter'], capture_output=True, text=True)
         assert json.loads(result.stdout)['stored'] == ([] if good else ['answer_clients']), (text, result.stderr)
     # the question about the age: somebody has to be chosen, single devices only, and it has to be confirmed
-    for text, wrong in (('<age_clients>device:phone,user:lars,10.10.12.2</age_clients><age_ack>1</age_ack>', []), ('<age_clients>device:phone</age_clients>', ['age_ack']), ('<age_ack>1</age_ack>', ['age_clients']),
+    for text, wrong in (('<age_clients>device:phone,user:lars,10.10.12.2</age_clients><age_ack>1</age_ack>', []), ('<age_clients>device:phone</age_clients>', ['age_ack']), ('<age_ack>1</age_ack>', ['age_clients']), ('<age_limit>21</age_limit><age_clients>device:phone</age_clients><age_ack>1</age_ack>', []), ('<age_limit>99</age_limit><age_clients>device:phone</age_clients><age_ack>1</age_ack>', ['age_limit']),
                         ('<age_clients>10.10.12.0/24</age_clients><age_ack>1</age_ack>', ['age_clients']), ('<age_clients>group:Staff</age_clients><age_ack>1</age_ack>', ['age_clients'])):
         (tmp_path / 'config.xml').write_text('<opnsense><OPNsense><BergfriedHtmlFilter><age_answers>1</age_answers>%s</BergfriedHtmlFilter></OPNsense></opnsense>' % text)
         result = subprocess.run(['php', harness, str(tree), str(tmp_path), '', 'OPNsense\\BergfriedHtmlFilter\\HtmlFilter'], capture_output=True, text=True)
