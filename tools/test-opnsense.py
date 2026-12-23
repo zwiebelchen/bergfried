@@ -358,6 +358,16 @@ def protection(fw, ca, certificate, key):
     client("""python3 -c "import socket, ssl; ssl.create_default_context().wrap_socket(socket.create_connection(('shop.example.test', 443), 9), server_hostname='shop.example.test')" """)
     refused = fw.get('/api/bergfried/tls/refused').json()
     result('a program that refuses the certificate is listed', any(x['host'] == 'shop.example.test' and x['sure'] for x in refused.get('hosts') or []), refused)
+    if 'exceptions' in fw.get('/api/bergfried/tls/get').json().get('tls', {}):
+        # only for this device: straight to the server with its own certificate
+        who = next((x['who'][0]['value'] for x in refused.get('hosts') or [] if x['host'] == 'shop.example.test' and x.get('who')), '')
+        inspected = issuer('shop.example.test')
+        fw.post('/api/bergfried/tls/except', {'pairs': 'shop.example.test=' + who}, form=True)
+        fw.post('/api/bergfried/tls/reconfigure')
+        result('not decrypted for one device', *until(lambda: (issuer('shop.example.test') not in ('', inspected), (who, issuer('shop.example.test'), fw.run('pfctl -sn | grep "no rdr"; cat /var/db/bergfried/tls_exceptions*.json')[1][-900:])), 150))
+        fw.post('/api/bergfried/tls/except', {'pairs': 'shop.example.test=' + who, 'remove': '1'}, form=True)
+        fw.post('/api/bergfried/tls/reconfigure')
+        result('decrypted again', *until(lambda: (issuer('shop.example.test') == inspected, issuer('shop.example.test')), 150))
     fw.post('/api/bergfried/htmlfilter/set', {'htmlfilter': {'enabled': '1', 'ads': '1', 'cookies': '1', 'ips': '1'}})
     fw.post('/api/bergfried/htmlfilter/reconfigure')
     # only what a browser opens is changed

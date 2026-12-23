@@ -207,16 +207,19 @@
 
         function updateRefused() {
             quiet('/api/bergfried/tls/refused').done(function (data) {
-                const hosts = data.hosts || [];
+                const hosts = refusedRows = data.hosts || [];
                 $("#refused_none").toggle(!hosts.length);
-                $("#refused_table, #refused_all").toggle(hosts.length > 0);
+                $("#refused_table, #refused_all, #refused_some").toggle(hosts.length > 0);
                 $("#refused_table tbody").html(hosts.map(x => '<tr><td>' + (/[a-z]/i.test(x.host) && !x.host.includes(':') ? '<input type="checkbox" class="refused_pick" value="' + esc(x.host) + '"/>' : '') + '</td><td><b>' + esc(x.host) +
-                    '</b></td><td>' + esc(x.clients.join(', ')) + '</td><td class="text-right">' + Number(x.count) + '</td><td>' + esc(new Date(x.last * 1000).toLocaleString()) +
+                    '</b></td><td>' + esc((x.who || []).map(w => w.label).filter((w, i, all) => all.indexOf(w) === i).join(', ')) + '</td><td class="text-right">' + Number(x.count) + '</td><td>' + esc(new Date(x.last * 1000).toLocaleString()) +
                     '</td><td>' + (x.sure ? "{{ lang._('does not accept the certificate') }}" : "{{ lang._('hung up when it saw the certificate') }}") + '</td></tr>').join(''));
             });
         }
-        $("#refused_all").click(function () {
+        let refusedRows = [];
+        $("#refused_all, #refused_some").click(function () {
             const hosts = $(".refused_pick:checked").map(function () { return $(this).val(); }).get();
+            const some = this.id === 'refused_some';
+            const pairs = refusedRows.filter(x => hosts.includes(x.host)).flatMap(x => (x.who || []).map(w => x.host + '=' + w.value));
             const note = text => $("#refused_error").text(text);
             note(hosts.length ? '' : "{{ lang._('Tick the servers first.') }}");
             if (!hosts.length) {
@@ -224,7 +227,7 @@
             }
             const button = $(this).prop('disabled', true);
             button.find('i').attr('class', 'fa fa-spinner fa-pulse fa-fw');
-            $.ajax({url: '/api/bergfried/tls/exempt', type: 'POST', dataType: 'json', global: false, data: {hosts: hosts.join(',')}}).then(function (data) {
+            $.ajax({url: '/api/bergfried/tls/' + (some ? 'except' : 'exempt'), type: 'POST', dataType: 'json', global: false, data: some ? {pairs: pairs.join(',')} : {hosts: hosts.join(',')}}).then(function (data) {
                 if (data.result !== 'saved') {
                     return $.Deferred().reject({statusText: Object.values(data.validations || {}).join(' ') || 'not saved'});
                 }
@@ -318,7 +321,8 @@
             <tbody></tbody>
         </table>
     </div>
-    <button type="button" class="btn btn-primary btn-sm" id="refused_all" style="display: none;"><i class="fa fa-unlock-alt fa-fw"></i> {{ lang._('Do not decrypt the ticked servers any more') }}</button>
+    <button type="button" class="btn btn-primary btn-sm" id="refused_some" style="display: none;"><i class="fa fa-unlock-alt fa-fw"></i> {{ lang._('Do not decrypt them for these users and devices') }}</button>
+    <button type="button" class="btn btn-default btn-sm" id="refused_all" style="display: none;"><i class="fa fa-unlock-alt fa-fw"></i> {{ lang._('Do not decrypt them for anybody') }}</button>
     <span id="refused_error" class="text-danger"></span>
     <p class="text-muted" style="margin-top: 8px;">{{ lang._('Is nearly everything of one device in the list? Then the CA certificate is missing on it, see below.') }}</p>
 </div>

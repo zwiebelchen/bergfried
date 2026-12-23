@@ -21,7 +21,7 @@ def test_latency(proxy):  # noqa: F811
     origin = proxy.get.__closure__ and [c.cell_contents for c in proxy.get.__closure__ if isinstance(c.cell_contents, int)]
     origin = [x for x in origin if str(x) != port][0]
     for path in ('/fragment', '/page', '/page plain'):
-        for label, more in (('direct', ['--resolve', 'news.example:%d:127.0.0.1' % origin]), ('proxy', ['-x', 'http://127.0.0.1:%s' % port])):
+        for label, more in (('direct', ['--noproxy', '*', '--resolve', 'news.example:%d:127.0.0.1' % origin]), ('proxy', ['-x', 'http://127.0.0.1:%s' % port])):
             hello, answer = [], []
             for _ in range(COUNT):
                 dest = [] if 'plain' in path else ['-H', 'Sec-Fetch-Dest: document']

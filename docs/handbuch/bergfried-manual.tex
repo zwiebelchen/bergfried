@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.53 and extensions\\
+      Packages & \texttt{os-bergfried} 0.54 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,18 +208,18 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.53\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.54\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.5\\
 os-bergfried-appcontrol & 217 applications (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.8\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.19\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.20\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.20\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.5\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
-os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.15\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.16\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.3\\
 \bottomrule
@@ -1347,12 +1347,18 @@ Many apps, on Android nearly all, do not accept a CA that you installed yourself
 them. Which servers are affected is listed at \menu{TLS inspection}, section \feld{Programs that refuse the certificate}:
 \begin{enumerate}
 \item Open the app, so that it tries. Then press the button at the top right of the section.
-\item Tick the servers of the app and press \btn{Do not decrypt the ticked servers any more}. They go to \feld{Never decrypt domains}.
+\item Tick the servers of the app and press \btn{Do not decrypt them for these users and devices}. Everybody else is still inspected there. If it should count for all,
+  press \btn{Do not decrypt them for anybody}; then the servers are at \feld{Never decrypt domains}.
 \item Close the app completely and open it again. Often more servers appear; repeat this until the app works.
 \end{enumerate}
 Only exempt the servers shown, not the whole domain. The app of Reddit for example uses some servers of its own; Bergfried goes on
-filtering the others in the browser. If app and browser use the same server, only one of the two is possible. If nearly all addresses of a
+filtering the others in the browser. If app and browser of the same device use the same server, such as
+Chrome and the Google app with \texttt{www.google.com}, the exception counts for both: the firewall does not see which program asks. If nearly all addresses of a
 device are listed, the CA certificate is missing on it.
+
+An exception for a user counts on every device where he is logged on, one for a device follows its MAC address. They are at \feld{Never decrypt for single users or devices} and can
+be deleted there. The firewall has to know the address of the server: the first time it may fail once, the next try works after some seconds. Big services use the same address for
+several names; these are not decrypted for the device either.
 
 % ---------------------------------------------------------------- Overview page
 \section{Overview – which protection applies to which device?}

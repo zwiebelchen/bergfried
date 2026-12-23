@@ -414,34 +414,13 @@ function bergfried_cron()
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried mail scheduled', '7', '6'];
     /* event log and quarantine */
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried collect', '*'];
-    if ((string)(\OPNsense\Core\Config::getInstance()->object()->OPNsense->BergfriedCentral->events ?? '') == '1') {
-        /* one event log for all firewalls */
-        $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried centralfetch', '*'];
-    }
+    /* always: OPNsense writes its jobs again after a start or an update, not when a setting changes. Without work they end at once */
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried centralfetch', '*'];
     /* addresses of applications (gateway and bandwidth per application) */
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried learn', '*'];
-    if (bergfried_has_schedule()) {
-        /* same times as OPNsense uses for scheduled firewall rules */
-        $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried schedule', '1,16,31,46'];
-    }
+    /* same times as OPNsense uses for scheduled firewall rules */
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried schedule', '1,16,31,46'];
     return $jobs;
-}
-
-/**
- * @return bool an enabled policy uses a schedule
- */
-function bergfried_has_schedule()
-{
-    $cnf = \OPNsense\Core\Config::getInstance()->object();
-    if (!isset($cnf->OPNsense->Bergfried->policies)) {
-        return false;
-    }
-    foreach ($cnf->OPNsense->Bergfried->policies->children() as $policy) {
-        if ((string)$policy->enabled == '1' && (string)$policy->schedule !== '') {
-            return true;
-        }
-    }
-    return false;
 }
 
 /**

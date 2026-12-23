@@ -265,6 +265,8 @@ SPECIAL = {
 
 class Origin(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
+    # header and page are two packets, waiting for each other for 40 ms would be the test and not the filter
+    disable_nagle_algorithm = True
     seen = []
 
     def log_message(self, *args):

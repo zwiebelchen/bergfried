@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 23. Dezember 2026, `os-bergfried` 0.53; auf der echten OPNsense zuletzt 0.50 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 23. Dezember 2026, `os-bergfried` 0.54; auf der echten OPNsense zuletzt 0.50 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -87,6 +87,22 @@ Nicht gemessen ist die Erkennung von Dateien: Die bekannten Listen neuer Schadpr
 Zertifikat geprüft, Schlüssel verschlüsselt abgelegt und nur für SYSTEM und Administratoren lesbar, echte Anmeldungen über das Netz aus dem Sicherheitsprotokoll, Umlaute, keine Wiederholungen,
 Lebenszeichen, Nachliefern nach Ausfall der Firewall und Neustart des Agenten, Entfernen. Nachgebaut sind nur die Kerberos-Ereignisse 4768 und 4769, denn dort gibt es keine Domäne.
 
+### Latenz der Prüfkette
+
+`BERGFRIED_LATENCY=1 pytest security/bergfried-htmlfilter/tests/test_latency.py`: echter Squid, Filter und Suricata auf einem Rechner mit zwei Kernen, Median einer kleinen Anfrage
+nach dem Aufbau der Verbindung. Der Aufbau selbst dauert überall 3 bis 4 ms.
+
+| Strecke | Seite |
+|---|---:|
+| direkt zum Webserver | 0,5 ms |
+| Webproxy mit HTML-Filter | 1,4 ms |
+| dazu eine zweite Prüfung wie der Virenscanner | 1,7 ms |
+| dazu IPS, das mitliest | 2,0 ms |
+| dazu IPS, das jede Antwort zurückhält | 2,5 ms |
+
+Unsere Teile kosten also zusammen rund 1 ms, unnötiges Warten steckt nicht darin. Der größere Teil des Unterschieds auf der OPNsense (14,7 statt 7,2 ms) kommt vermutlich vom zweiten
+TLS-Aufbau zwischen Webproxy und Server und von der Rechenzeit der verschachtelten Test-VM.
+
 ## 3. Automatisch geprüft
 
 ### Gesamtlauf unter Linux
@@ -167,6 +183,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * Policies nur mit URL-Regeln bekamen An- und Abmeldungen nicht mit.
 * **TLS-Inspection, bis 0.52:** Die Umleitung zum Webproxy ging am Filter von pf vorbei. In entschlüsselten Netzen griffen Quarantäne, Freigabe neuer Geräte, Policies nach Adresse oder Land und das Datenvolumen bei Webverkehr nicht. Aufgefallen, weil das Datenvolumen auf der echten OPNsense nichts zählte. Seit 0.53 behoben, der Test auf der echten OPNsense prüft es bei eingeschalteter Entschlüsselung.
 * Datenvolumen, bis 0.52: Grenzen für Benutzer und Geräte hingen an einem zweiten Eintrag mit der Adresse `10.0.0.5/32` statt an der Person und griffen nie. Der nachgebaute Test lieferte die Adressen in einer anderen Schreibweise als das echte Programm. Außerdem wurde nicht gezählt, was vor dem Einschalten schon lief.
+* Zeitpläne, gemeinsames Ereignis-Log, Wazuh und Google Workspace, bis 0.53: Die regelmäßigen Aufgaben dafür begannen erst nach dem nächsten Neustart oder Update der Firewall, weil OPNsense seine Aufgabenliste nur dann neu schreibt. Behoben in 0.54.
 * Listen mit Adressen: Ein Eintrag `0.0.0.0/0` wäre angenommen worden und hätte alles gesperrt. Zu große Netze werden jetzt übergangen.
 * DLP: Die Speichergrenze galt nicht fürs Entpacken, und ein Gerät konnte sie allein ausschöpfen.
 * Die Überwachung hielt die Suricata von OPNsense für lebendig, solange nur die zweite lief.

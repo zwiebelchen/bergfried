@@ -45,6 +45,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tls_exceptions import Exceptions, parse as parse_exceptions  # noqa: E402
 from lib.backends.dns import NetworkResolver  # noqa: E402
 
 SETTINGS = os.environ.get('BERGFRIED_TLS_SETTINGS', '/usr/local/etc/bergfried/tls.json')
@@ -153,6 +154,7 @@ def load_settings(filename=SETTINGS):
         'exclude_sources': _csv(tls.get('exclude_sources')),
         'bypass_categories': _csv(tls.get('bypass_categories')),
         'bypass_pinned': tls.get('bypass_pinned', '1') == '1',
+        'exceptions': parse_exceptions(tls.get('exceptions')),
         'bypass_domains': [x.lower().lstrip('*.').rstrip('.') for x in _csv(tls.get('bypass_domains'))],
         # sign-in pages that have to be decrypted, so that Squid can say which organisations are permitted
         'signin': (MICROSOFT if _csv(tls.get('ms_tenants')) and tls.get('ms_context') else []) + (PRIVATE if tls.get('ms_private') == '1' else []) +
@@ -413,6 +415,9 @@ def apply(settings, resolver=None, providers=None, update=False):
         if _read(filename) != content:
             _write_atomic(filename, content)
             status['acl_changed'] = True
+    # not only the tables: the rules name them
+    if Exceptions(settings['exceptions'] if active else {}, STATE_DIR).prepare():
+        status['rules_changed'] = True
     squid_permissions()
     scan_active, scan_notes = malware_scan(settings) if settings['enabled'] else (False, [])
     status['malware_scan'] = scan_active
@@ -422,7 +427,7 @@ def apply(settings, resolver=None, providers=None, update=False):
     return status
 
 
-def collect_refused(now=None):
+def collect_refused(now=None, new=None):
     """
     Android and many programs with an own list of authorities break the connection off when they see the certificate of the
     firewall. Squid writes a line for each (squid.conf), here they are added up for each server and removed from the log.
@@ -434,6 +439,7 @@ def collect_refused(now=None):
     except ValueError:
         data = {}
     hosts = {x['host']: x for x in data.get('hosts') or [] if now - x['last'] < REFUSED_DAYS * 86400}
+    recent = []
     try:
         with open(REFUSED_LOG, 'r+b') as handle:
             size = handle.seek(0, os.SEEK_END)
@@ -450,6 +456,7 @@ def collect_refused(now=None):
         host = (parts[2] if parts[2] != '-' else parts[3]).lower().strip('[]').rstrip('.')
         if not re.fullmatch(r'[a-z0-9:._-]{1,253}', host):
             continue
+        recent.append((parts[1], host, parts[3]))
         item = hosts.setdefault(host, {'host': host, 'count': 0, 'clients': [], 'last': 0, 'sure': False})
         item['count'] += 1
         item['last'] = max(item['last'], min(int(parts[0]), int(now)))
@@ -460,18 +467,60 @@ def collect_refused(now=None):
     result = sorted(hosts.values(), key=lambda x: -x['last'])[:500]
     if result != data.get('hosts'):
         _write_atomic(filename, json.dumps({'hosts': result}))
+    if new is not None:
+        new.extend(recent)
     return result
+
+
+def exceptions(seconds=50, pause=5):
+    """ servers that are not decrypted for single users and devices, once a minute until the next run """
+    from lib.compiler import make_lookup
+    from lib.learn import dump_cache
+    settings = load_settings()
+    if not settings['enabled'] or not settings['exceptions']:
+        return 0
+    end = time.time() + seconds
+    while True:
+        refused_now = []
+        collect_refused(new=refused_now)
+        # the lookup keeps what it has read, who is logged on may change
+        Exceptions(settings['exceptions'], STATE_DIR, make_lookup(STATE_DIR)).update(dump_cache(), refused_now)
+        if time.time() + pause > end:
+            return len(settings['exceptions'])
+        time.sleep(pause)
 
 
 def refused():
     """ without the servers that are no longer decrypted """
     exempt = {x.strip().lstrip('.') for x in (_read(ACL_FILE) or '').splitlines() if x.startswith('.')}
-    rows = []
+    rows, known = [], people()
     for item in collect_refused():
         parts = item['host'].split('.')
         if not any('.'.join(parts[i:]) in exempt for i in range(len(parts))):
-            rows.append(item)
+            rows.append(dict(item, who=[person(x, *known) for x in item['clients']]))
     return rows
+
+
+def people():
+    """ :return: ({address: session}, {address: device}) """
+    try:
+        with open(os.path.join(STATE_DIR, 'identity', 'sessions.json')) as handle:
+            sessions = json.load(handle)
+    except (OSError, ValueError):
+        sessions = {}
+    from lib.devices import by_address
+    return sessions, by_address(STATE_DIR)
+
+
+def person(address, sessions, devices):
+    """ the best name for an exception: an address may belong to somebody else tomorrow """
+    user = (sessions.get(address) or {}).get('user')
+    if user and re.fullmatch(r'[^\s,=]{1,115}', user):
+        return {'value': 'user:' + user, 'label': user}
+    device = devices.get(address)
+    if device:
+        return {'value': 'device:' + device['mac'], 'label': device.get('name') or address}
+    return {'value': address, 'label': address}
 
 
 def main(argv):
@@ -484,6 +533,9 @@ def main(argv):
             ', acl changed' if status['acl_changed'] else '', ', rules changed' if status['rules_changed'] else ''))
         for line in status['problems'] + status['notes']:
             print('NOTE %s' % line)
+        return 0
+    if command == 'exceptions':
+        print('OK %d' % exceptions())
         return 0
     if command == 'permissions':
         print('OK %d corrected' % squid_permissions())

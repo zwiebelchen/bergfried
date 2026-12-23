@@ -358,6 +358,7 @@ TLS inspection: who is redirected to the Squid web proxy (os-squid) and what is 
 | `set` | POST | change settings |
 | `reconfigure` | POST | use the settings that were saved |
 | `refused` | GET | servers whose programs do not accept the certificate of the firewall |
+| `except` | POST | no longer decrypt these servers for single users and devices: "www.google.com=user:lars,...", remove=1 takes them back; fields: `pairs`, `remove` |
 | `exempt` | POST | no longer decrypt these servers, the caller applies the settings afterwards; fields: `hosts` |
 | `status` | GET | state of this part, with problems and what they mean |
 | `setup` | POST | set up the web proxy, and on request the malware scan, with one click; fields: `legal`, `malware`, `proxy` |

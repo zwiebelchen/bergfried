@@ -70,6 +70,8 @@ class TlsController extends ApiMutableModelControllerBase
             $backend->configdRun('proxy reload');
         }
         $backend->configdRun('filter reload');
+        /* who is excepted is known at once, not with the next minute */
+        $backend->configdRun('bergfried_tls exceptions', true);
         return ['status' => strpos($output, 'OK') === 0 ? 'ok' : 'failed', 'message' => $output];
     }
 
@@ -80,6 +82,22 @@ class TlsController extends ApiMutableModelControllerBase
     {
         $data = json_decode((new Backend())->configdRun('bergfried_tls refused'), true);
         return is_array($data) ? $data : ['hosts' => []];
+    }
+
+    /**
+     * no longer decrypt these servers for single users and devices: "www.google.com=user:lars,...", remove=1 takes them back
+     */
+    public function exceptAction()
+    {
+        $pairs = array_filter(explode(',', (string)$this->request->getPost('pairs')), fn($x) => strlen($x) < 400 && strpos($x, '=') !== false);
+        if (!$this->request->isPost() || empty($pairs)) {
+            return ['result' => 'failed'];
+        }
+        Config::getInstance()->lock();
+        $model = $this->getModel();
+        $known = array_filter(explode(',', (string)$model->exceptions));
+        $model->exceptions = implode(',', (string)$this->request->getPost('remove') === '1' ? array_diff($known, $pairs) : array_unique(array_merge($known, $pairs)));
+        return $this->save();
     }
 
     /**

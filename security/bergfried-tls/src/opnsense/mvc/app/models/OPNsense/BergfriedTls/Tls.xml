@@ -55,6 +55,11 @@
             <Mask>/^([a-zA-Z0-9\.\-\*]+,)*([a-zA-Z0-9\.\-\*]+)?$/</Mask>
             <ValidationMessage>Enter domain names separated by commas.</ValidationMessage>
         </bypass_domains>
+        <exceptions type="CSVListField">
+            <Mask>/^[a-z0-9][a-z0-9.\-]*\.[a-z0-9\-]+=((user|group|device):[^\s,=]{1,120}|[0-9a-fA-F.:\/]+)$/u</Mask>
+            <MaskPerItem>Y</MaskPerItem>
+            <ValidationMessage>Enter pairs like www.google.com=user:lars or www.google.com=192.168.1.20.</ValidationMessage>
+        </exceptions>
         <block_filetypes type="OptionField">
             <Multiple>Y</Multiple>
             <OptionValues>

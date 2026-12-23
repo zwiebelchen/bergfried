@@ -53,6 +53,8 @@ class IdentityController extends ApiMutableModelControllerBase
         }
         $backend = new Backend();
         $backend->configdRun('template reload OPNsense/BergfriedIdentity');
+        /* which jobs there are depends on the settings, OPNsense only looks when it starts */
+        $backend->configdRun('cron restart', true);
         $output = trim($backend->configdRun('bergfried_identity groups'));
         $status = 'ok';
         foreach (explode("\n", $output) as $line) {

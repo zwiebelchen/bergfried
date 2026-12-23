@@ -179,12 +179,46 @@ def test_accounts_of_others(env):
     assert [x for x in status['notes'] if 'accounts.google.com is never decrypted because of the exception google.com' in x]
 
 
+def test_exceptions_for_single_devices(tmp_path):
+    import tls_exceptions
+    wanted = tls_exceptions.parse('www.google.com=user:lars,mail.example=user:lars,www.google.com=192.168.1.20,evil=x,a.b=user:x y,www.x.de=$(id)')
+    assert wanted == {'user:lars': {'www.google.com', 'mail.example'}, '192.168.1.20/32': {'www.google.com'}}
+    pfctl, log = tmp_path / 'pfctl', tmp_path / 'pf.log'
+    pfctl.write_text('#!/bin/sh\necho "$@" >> %s\n' % log)
+    pfctl.chmod(0o755)
+    people = {'user:lars': {'10.10.12.2/32'}}
+
+    def make(now=1e9, wanted=wanted):
+        return tls_exceptions.Exceptions(wanted, str(tmp_path), lambda x: (set().union(*[people.get(y, set()) for y in x]), []), str(pfctl), now)
+
+    def tables(who, item):
+        return [set((tmp_path / (x + '.txt')).read_text().split()) for x in item.tables(who)]
+    item = make()
+    # the rules change once, afterwards only tables
+    assert item.prepare() and not item.prepare()
+    cache = ['www.google.com. 300 IN A 142.250.1.1', 'www.google.com. 300 IN AAAA 2a00:1450::5', 'mail.google.com. 300 IN A 142.250.1.9', 'mail.example. 60 IN CNAME cdn.example.net.', 'cdn.example.net. 60 IN A 9.9.9.1']
+    item.update(cache)
+    assert tables('user:lars', item) == [{'10.10.12.2/32'}, {'142.250.1.1', '2a00:1450::5', '9.9.9.1'}]
+    assert tables('192.168.1.20/32', item) == [{'192.168.1.20/32'}, {'142.250.1.1', '2a00:1450::5'}]
+    assert len(log.read_text().splitlines()) == 4 and all('-T replace -f' in x for x in log.read_text().splitlines())
+    # somebody else has the address of the VPN now. A server nobody asked the DNS for: known since the program refused the certificate
+    people['user:lars'] = {'10.10.12.3/32'}
+    make(1e9 + 60).update([], [('10.10.12.3', 'www.google.com', '142.250.7.7'), ('10.10.12.9', 'www.google.com', '142.250.8.8'), ('10.10.12.3', 'www.other.com', '142.250.9.9'), ('10.10.12.3', 'www.google.com', '10.0.0.1')])
+    assert tables('user:lars', item) == [{'10.10.12.3/32'}, {'142.250.1.1', '2a00:1450::5', '9.9.9.1', '142.250.7.7'}]
+    # old addresses go, logged off means no exception
+    people.clear()
+    make(1e9 + 4 * 86400).update(cache[:1])
+    assert tables('user:lars', item) == [set(), {'142.250.1.1'}]
+    assert make(wanted={}).prepare() and not list(tmp_path.glob('bergfried_tls_*'))
+
+
 def test_refused_certificates(env, monkeypatch):
     run, tmp_path = env
     log = tmp_path / 'refused.log'
     monkeypatch.setattr(tls, 'REFUSED_LOG', str(log))
     assert tls.refused() == []
     run()
+    monkeypatch.setattr(tls, 'people', lambda: ({'10.10.12.2': {'user': 'lars'}}, {'10.10.12.3': {'mac': 'aa:00:00:00:00:03', 'name': 'tablet'}}))
     now = int(time.time())
     unsure, sure = 'ERR_SECURE_ACCEPT_FAIL SQUID_TLS_ERR_ACCEPT+TLS_IO_ERR=5', 'ERR_SECURE_ACCEPT_FAIL SQUID_TLS_ERR_ACCEPT+TLS_LIB_ERR=A000416+TLS_IO_ERR=1'
     log.write_bytes(b'\0' * 50 + ('%d 10.10.12.2 gql-fed.reddit.com 1.2.3.4 %s\n%d 10.10.12.3 gql-fed.reddit.com 1.2.3.4 %s\n%d 10.10.12.2 - 5.6.7.8 %s\n'
@@ -192,8 +226,9 @@ def test_refused_certificates(env, monkeypatch):
                                        now - 60, unsure, now - 30, sure, now - 40, unsure, now, sure, now)).encode())
     rows = tls.refused()
     # what is not decrypted anyway needs no attention any more
-    assert rows == [{'host': 'gql-fed.reddit.com', 'count': 2, 'clients': ['10.10.12.2', '10.10.12.3'], 'last': now - 30, 'sure': True},
-                    {'host': '5.6.7.8', 'count': 1, 'clients': ['10.10.12.2'], 'last': now - 40, 'sure': False}]
+    assert rows == [{'host': 'gql-fed.reddit.com', 'count': 2, 'clients': ['10.10.12.2', '10.10.12.3'], 'last': now - 30, 'sure': True,
+                     'who': [{'value': 'user:lars', 'label': 'lars'}, {'value': 'device:aa:00:00:00:00:03', 'label': 'tablet'}]},
+                    {'host': '5.6.7.8', 'count': 1, 'clients': ['10.10.12.2'], 'last': now - 40, 'sure': False, 'who': [{'value': 'user:lars', 'label': 'lars'}]}]
     assert log.read_bytes() == b'' and tls.refused() == rows
     run(CONFIG.replace('example-health.de,', 'gql-fed.reddit.com,example-health.de,', 1))
     assert [x['host'] for x in tls.refused()] == ['5.6.7.8']
@@ -567,3 +602,19 @@ def test_proxy_on_a_public_address():
                 'interface_config': {'lan': {'ipaddr': '192.168.1.1'}, 'opt1': {'ipaddr': '9.9.9.9'}, 'wan': {'ipaddr': 'dhcp'}}}
     notes = tls.proxy_notes(settings)
     assert len(notes) == 1 and '9.9.9.9' in notes[0]
+
+
+@pytest.mark.skipif(not shutil.which('php') or not os.environ.get('OPNSENSE_CORE') or not os.access('/var/db/bergfried', os.W_OK),
+                    reason='PHP, OPNSENSE_CORE or /var/db/bergfried missing')
+def test_exceptions_are_not_redirected(tmp_path):
+    """ before the redirection to the web proxy, and with a rule of their own for strict rule sets """
+    (tmp_path / 'tls_rules.json').write_text(json.dumps({'active': True, 'interfaces': ['openvpn'], 'table': 'bergfried_tls_src', 'table_file': '/x', 'https_port': '3129', 'http': False}))
+    (tmp_path / 'tls_exceptions.json').write_text(json.dumps({'rules': [{'who': 'bergfried_tls_w' + 'a' * 12, 'server': 'bergfried_tls_s' + 'a' * 12}, {'who': 'x; rm', 'server': 'y'}]}))
+    plugin = tmp_path / 'tls.inc'
+    plugin.write_text(open(os.path.join(HERE, '..', 'src/etc/inc/plugins.inc.d/bergfried_tls.inc')).read().replace('/var/db/bergfried', str(tmp_path)))
+    done = subprocess.run(['php', os.path.join(HERE, 'nat_harness.php'), os.environ['OPNSENSE_CORE'], str(plugin), 'bergfried_tls_firewall'], capture_output=True, text=True)
+    lines = [x.strip() for x in done.stdout.splitlines() if x.strip()]
+    direct = [x for x in lines if x.startswith('no rdr')]
+    assert not done.stderr and len(direct) == 2 and lines.index(direct[1]) < min(i for i, x in enumerate(lines) if x.startswith('rdr')), done.stdout + done.stderr
+    assert direct[0].startswith('no rdr on openvpn inet proto tcp from {<bergfried_tls_w%s>} to {<bergfried_tls_s%s>} port {443}' % ('a' * 12, 'a' * 12))
+    assert [x for x in lines if 'pass in quick on openvpn' in x and '<bergfried_tls_s' in x] and 'rm' not in done.stdout.replace('Bergfried', '')

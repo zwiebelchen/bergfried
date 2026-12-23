@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.53 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.54 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -209,18 +209,18 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.53\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.54\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.5\\
 os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.8\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.19\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.20\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.20\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.5\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
-os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.15\\
+os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.16\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.3\\
 \bottomrule
@@ -1393,12 +1393,18 @@ Viele Apps, unter Android fast alle, nehmen eine selbst installierte CA nicht an
 Welche Server das betrifft, steht unter \menu{TLS inspection}, Abschnitt \feld{Programs that refuse the certificate}:
 \begin{enumerate}
 \item App öffnen, damit sie es versucht. Dann im Abschnitt den Knopf oben rechts drücken.
-\item Die Server der App anhaken und \btn{Do not decrypt the ticked servers any more} drücken. Sie landen unter \feld{Never decrypt domains}.
+\item Die Server der App anhaken und \btn{Do not decrypt them for these users and devices} drücken. Alle anderen werden dort weiter geprüft. Soll es für alle gelten,
+  \btn{Do not decrypt them for anybody}; dann stehen die Server unter \feld{Never decrypt domains}.
 \item App ganz schließen und neu öffnen. Oft kommen weitere Server dazu; wiederholen, bis die App läuft.
 \end{enumerate}
 Nehmen Sie nur die gezeigten Server aus, nicht die ganze Domain. Bei Reddit etwa benutzt die App zum Teil eigene Server; die übrigen
-filtert Bergfried im Browser weiter. Benutzen App und Browser denselben Server, geht nur eines von beiden. Stehen fast alle Adressen eines
+filtert Bergfried im Browser weiter. Benutzen App und Browser auf demselben Gerät denselben Server, etwa
+Chrome und die Google-App \texttt{www.google.com}, gilt die Ausnahme für beide: Die Firewall sieht nicht, welches Programm fragt. Stehen fast alle Adressen eines
 Geräts in der Liste, fehlt auf ihm das CA-Zertifikat.
+
+Eine Ausnahme für einen Benutzer gilt an jedem Gerät, an dem er angemeldet ist, eine für ein Gerät folgt dessen MAC-Adresse. Sie stehen unter \feld{Never decrypt for single users
+or devices} und lassen sich dort löschen. Die Firewall muss die Adresse des Servers kennen: Beim ersten Öffnen kann es einmal scheitern, der nächste Versuch gelingt nach wenigen Sekunden.
+Große Dienste nutzen dieselbe Adresse für mehrere Namen; auch diese werden für das Gerät dann nicht entschlüsselt.
 
 % ---------------------------------------------------------------- HTML-Filter
 \section{Übersicht – welcher Schutz gilt für welches Gerät?}

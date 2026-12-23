@@ -54,6 +54,14 @@
         <help>Own domains, health insurers, doctors, works council and other confidential services. Subdomains are included.</help>
     </field>
     <field>
+        <id>tls.exceptions</id>
+        <label>Never decrypt for single users or devices</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Server and who, for example www.google.com=user:lars, www.google.com=group:phones or www.google.com=192.168.1.20. Easier with the list below. Everybody else is still inspected there. Big services use the same address for several names, these are not decrypted for this device either.</help>
+    </field>
+    <field>
         <id>tls.block_filetypes</id>
         <label>Block downloads</label>
         <type>select_multiple</type>

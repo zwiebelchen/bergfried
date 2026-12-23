@@ -63,6 +63,30 @@ function bergfried_tls_firewall($fw)
     if (!empty($rules['http'])) {
         $ports[] = ['80', (string)$rules['http_port'], 'HTTP'];
     }
+    /* servers that are not decrypted for single users and devices (tls_exceptions.py): not to the web proxy */
+    $exceptions = json_decode((string)@file_get_contents('/var/db/bergfried/tls_exceptions.json'), true);
+    foreach (is_array($exceptions) ? ($exceptions['rules'] ?? []) : [] as $item) {
+        foreach (['who', 'server'] as $name) {
+            if (!preg_match('/^bergfried_tls_[ws][0-9a-f]{12}$/', $item[$name] ?? '')) {
+                continue 2;
+            }
+        }
+        foreach ($item as $name) {
+            $fw->registerTable($name, true, "/var/db/bergfried/{$name}.txt");
+        }
+        foreach ($rules['interfaces'] as $intf) {
+            $fw->registerDestinationNatRule(235, [
+                'interface' => $intf, 'nordr' => true, 'ipprotocol' => 'inet46', 'protocol' => 'tcp', 'from' => "<{$item['who']}>", 'to' => "<{$item['server']}>",
+                'to_port' => '443', 'natreflection' => 'disable', 'descr' => 'Bergfried TLS inspection: not decrypted for this user or device', '#ref' => 'ui/bergfried/tls',
+            ]);
+            /* after the policies: what they block stays blocked, and a strict rule set needs no rule of its own as with the web proxy */
+            $fw->registerFilterRule(150100, [
+                'type' => 'pass', 'interface' => $intf, 'ipprotocol' => 'inet46', 'protocol' => 'tcp', 'direction' => 'in', 'quick' => true, 'from' => "<{$item['who']}>",
+                'to' => "<{$item['server']}>", 'to_port' => '443', 'statetype' => 'keep', 'descr' => 'Bergfried TLS inspection: not decrypted for this user or device',
+                'label' => 'bergfried_tls_exception', '#ref' => 'ui/bergfried/tls',
+            ], null, 'bergfried');
+        }
+    }
     foreach ($rules['interfaces'] as $intf) {
         foreach ($ports as $port) {
             if (!ctype_digit($port[1])) {
@@ -131,6 +155,8 @@ function bergfried_tls_cron()
 {
     $jobs = [];
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_tls update', '23', '4'];
+    /* without exceptions it ends at once */
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_tls exceptions', '*'];
     return $jobs;
 }
 
