@@ -23,6 +23,7 @@
 const AGE: &str = include_str!("age.js");
 
 mod answers;
+mod channels;
 mod budget;
 mod codec;
 mod cloud;
@@ -309,10 +310,12 @@ impl Service {
             let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Bergfried", "blocked")];
             return self.answer(rules, message, reader, writer, "403 Forbidden", &fields, page.as_bytes());
         }
-        if rules.exempt(&host) || !rules.filters(client, &self.who.read().unwrap()) {
+        let channels = is_youtube(&host) && !rules.exempt(&host) && rules.channels_for(client, &self.who.read().unwrap());
+        let filtered = !rules.exempt(&host) && rules.filters(client, &self.who.read().unwrap());
+        if !filtered && !channels {
             return icap::unchanged(message, reader, writer, &rules.version);
         }
-        if rules.blocks_requests() {
+        if filtered && rules.blocks_requests() {
             // without a known page rules can not be judged, such requests pass
             let source = request.get("Referer").or(request.get("Origin")).unwrap_or("").to_string();
             if let (Some(kind), Some((_, page, _))) = (request.get("Sec-Fetch-Dest").and_then(kind_of), split_url(&source)) {
@@ -330,7 +333,7 @@ impl Service {
             }
         }
         // ask only for encodings that the response filter understands
-        let wanted = ((rules.hides_elements() || rules.answers.count() > 0 || rules.config.age) && is_navigation(&request)) || (rules.config.youtube && is_youtube(&host));
+        let wanted = ((rules.hides_elements() || rules.answers.count() > 0 || rules.config.age) && is_navigation(&request)) || (rules.config.youtube && is_youtube(&host)) || channels;
         if wanted {
             if let Some(value) = request.get("Accept-Encoding").map(str::to_string) {
                 let known: Vec<&str> = value.split(',').map(str::trim)
@@ -357,15 +360,17 @@ impl Service {
             return icap::unchanged(message, reader, writer, &rules.version);
         };
         let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
+        let filtered = rules.filters(client, &self.who.read().unwrap());
+        let channels = is_youtube(&host) && rules.channels_for(client, &self.who.read().unwrap());
         if !message.body.present || status < 200 || matches!(status, 204 | 205 | 206 | 304) || rules.exempt(&host)
-            || !rules.filters(client, &self.who.read().unwrap()) || method == "HEAD" || response.get("Content-Range").is_some()
+            || !filtered && !channels || method == "HEAD" || response.get("Content-Range").is_some()
         {
             return icap::unchanged(message, reader, writer, &rules.version);
         }
         let kind = media_type(&response);
-        let video = rules.config.youtube && is_youtube(&host);
+        let video = filtered && rules.config.youtube && is_youtube(&host);
         let charset = response.get("Content-Type").unwrap_or("").to_ascii_lowercase();
-        let page = kind == "text/html" && is_navigation(&request) && !charset.contains("utf-16") && !charset.contains("utf-32")
+        let page = filtered && kind == "text/html" && is_navigation(&request) && !charset.contains("utf-16") && !charset.contains("utf-32")
             && !response.get("Content-Disposition").is_some_and(|x| x.trim().to_ascii_lowercase().starts_with("attachment"));
         let answers = page && rules.answers.count() > 0 && rules.answers_for(client, &self.who.read().unwrap()) && rules.answers.script(&host).is_some();
         let adult = page && rules.adult(client, &self.who.read().unwrap());
@@ -383,7 +388,8 @@ impl Service {
             (text, folder)
         });
         let whole = video && (page || (kind == "application/json" && rules.replaces(&plain_url(url))));
-        if link.is_none() && !whole {
+        let guard = (channels && (kind == "text/html" || kind == "application/json")).then_some(client).flatten();
+        if link.is_none() && !whole && guard.is_none() {
             return icap::unchanged(message, reader, writer, &rules.version);
         }
         if page {
@@ -411,8 +417,9 @@ impl Service {
         }
         let link = link.map(|x| x.0);
         let changed = Changed { head, original: response, gzip, decoder };
-        if whole {
-            self.whole(rules, message, reader, writer, changed, url, page, link)
+        if whole || guard.is_some() {
+            let task = Task { url, host: &host, page, video: whole, html: kind == "text/html", language: request.get("Accept-Language").unwrap_or(""), guard };
+            self.whole(rules, message, reader, writer, changed, task, link)
         } else {
             self.stream(rules, message, reader, writer, changed, &link.unwrap_or_default())
         }
@@ -461,7 +468,7 @@ impl Service {
     /// Change an answer that has to be known completely (YouTube).
     #[allow(clippy::too_many_arguments)]
     fn whole(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write,
-             mut changed: Changed, url: &str, page: bool, link: Option<String>) -> io::Result<()> {
+             mut changed: Changed, task: Task, link: Option<String>) -> io::Result<()> {
         let (mut raw, mut text) = (Vec::new(), Vec::new());
         let mut usable = true;
         while let Some(data) = message.body.read(reader, writer)? {
@@ -475,11 +482,29 @@ impl Service {
                 break;
             }
         }
+        if let Some(client) = task.guard {
+            let verdict = if usable { rules.channels.judge(&text) } else { channels::Video::Stop("?".into()) };
+            if let channels::Video::Stop(name) = verdict {
+                self.count(Some(client), |x| x.denied += 1);
+                self.denied.fetch_add(1, Relaxed);
+                let rule = format!("YouTube: {name}");
+                self.journal.write(&rules.config.url_events, now(), client, task.host, &urls::Verdict { policy: "YouTube channels", rule: &rule, log: true });
+                let (status, kind, body) = if task.html {
+                    ("403 Forbidden", "text/html; charset=utf-8", urls::channel_page(task.host, &name, task.language))
+                } else {
+                    ("200 OK", "application/json; charset=utf-8", channels::player_answer(task.language))
+                };
+                let fields = [("Content-Type", kind), ("Cache-Control", "no-store"), ("X-Bergfried", "blocked")];
+                return self.answer(rules, message, reader, writer, status, &fields, body.as_bytes());
+            }
+        }
         if !usable {
             return original(message, reader, writer, &rules.version, &changed.original, raw);
         }
-        let mut text = rules.youtube(&plain_url(url), page, text);
-        self.videos.fetch_add(1, Relaxed);
+        let mut text = if task.video { rules.youtube(&plain_url(task.url), task.page, text) } else { text };
+        if task.video {
+            self.videos.fetch_add(1, Relaxed);
+        }
         if let (Some(link), html::Place::At(pos)) = (link, html::find_place(&text[..text.len().min(200_000)], true)) {
             text.splice(pos..pos, link.bytes());
             self.pages.fetch_add(1, Relaxed);
@@ -991,6 +1016,19 @@ impl Service {
             eprintln!("statistics: {e}");
         }
     }
+}
+
+/// an answer of YouTube that has to be known completely
+struct Task<'a> {
+    url: &'a str,
+    host: &'a str,
+    page: bool,
+    /// take the advertisements out
+    video: bool,
+    html: bool,
+    language: &'a str,
+    /// look at the channel for this client
+    guard: Option<IpAddr>,
 }
 
 struct Changed {

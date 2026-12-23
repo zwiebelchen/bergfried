@@ -64,6 +64,7 @@ jobs:
               go version && make -C security/bergfried-waf/contrib install && cp -R security/bergfried-waf/src/ /usr/local/ &&
                 timeout 300 sh tools/test-waf-freebsd.sh
             elif [ "${{ inputs.what }}" = quota ]; then
+              pkg install -y py$(python3 -c "import sys; print('%d%d' % sys.version_info[:2])")-sqlite3
               timeout 300 python3 tools/test-quota-freebsd.py
             elif [ "${{ inputs.what }}" = rollback ]; then
               sh tools/test-rollback-freebsd.sh

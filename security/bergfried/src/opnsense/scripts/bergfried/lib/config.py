@@ -281,7 +281,7 @@ def load_policy(filename):
     html = result['extensions'].get('BergfriedHtmlFilter') or {}
     result['followed'] = result['dlp'] + [
         {'uuid': 'html:%s' % key, 'users': [x for x in _csv(html.get(key)) if x.startswith(('user:', 'group:', 'device:'))], 'users_exempt': []}
-        for key in ('clients', 'clients_exempt', 'answer_clients', 'age_clients')
+        for key in ('clients', 'clients_exempt', 'answer_clients', 'channel_clients', 'age_clients')
         if _bool(html.get('enabled')) and (key != 'age_clients' or _bool(html.get('age_answers')) and _bool(html.get('age_ack')))]
     cloud = result['extensions'].get('BergfriedCloud') or {}
     result['followed'] += [

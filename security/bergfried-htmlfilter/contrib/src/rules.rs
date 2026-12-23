@@ -41,6 +41,11 @@ pub struct Config {
     /// sites that are never changed, subdomains included
     pub exempt: Vec<String>,
     pub youtube: bool,
+    /// YouTube by channel: "allow" only these, "block" these
+    pub channels_mode: String,
+    pub channels: Vec<String>,
+    /// for these networks, empty: all
+    pub channel_clients: Vec<String>,
     /// networks for which questions about cookies are answered, empty: all
     pub answer_clients: Vec<String>,
     /// networks and addresses whose pages are filtered, empty: all
@@ -122,6 +127,7 @@ pub struct Rules {
     generic: Vec<(String, String)>,
     replace: Vec<Replace>,
     pub answers: Answers,
+    pub channels: crate::channels::Channels,
     css: Mutex<HashMap<String, Arc<Css>>>,
     pub hides: usize,
     pub blocks: usize,
@@ -289,7 +295,7 @@ impl Rules {
         let mut seen = HashSet::new();
         generic.retain(|x| !unhide.contains(&x.0) && clean(&x.0, &x.1) && seen.insert(x.clone()));
         Rules {
-            version: format!("{:016x}", hasher.finish()),
+channels: crate::channels::Channels::new(&config.channels_mode, &config.channels), version: format!("{:016x}", hasher.finish()),
             engine: engine_of(&used),
             generic,
             replace,
@@ -313,6 +319,10 @@ impl Rules {
     /// does this client want its questions about cookies answered?
     pub fn answers_for(&self, client: Option<IpAddr>, who: &Who) -> bool {
         self.chosen("answer_clients", &self.config.answer_clients, client, who)
+    }
+
+    pub fn channels_for(&self, client: Option<IpAddr>, who: &Who) -> bool {
+        self.channels.active && self.chosen("channel_clients", &self.config.channel_clients, client, who)
     }
 
     /// is the question about the age answered for this client? Never for everybody.

@@ -331,6 +331,10 @@ class Origin(http.server.BaseHTTPRequestHandler):
             extra['Cache-Control'] = 'public, max-age=600'
         elif self.path.startswith('/youtubei/v1/player'):
             kind, body = 'application/json; charset=UTF-8', b'{"adPlacements":[1],"videoDetails":{"title":"adPlacements"}}'
+            if 'video=' in self.path:
+                body = json.dumps({'streamingData': {'url': 'secret'}, 'videoDetails': {'videoId': 'x', 'channelId': 'UC' + self.path[-1] * 22, 'author': 'Someone'}}).encode()
+        elif self.path.startswith('/watch'):
+            body = b'<!DOCTYPE html><html><head><title>x</title></head><body><script>var ytInitialPlayerResponse = {"streamingData":{},"videoDetails":{"videoId":"x","channelId":"UC%s"}};</script></body></html>' % (self.path[-1].encode() * 22)
         if 'gzip' in (self.headers.get('Accept-Encoding') or '') and self.path != '/broken' and kind != 'application/octet-stream':
             body = gzip.compress(body)
             extra['Content-Encoding'] = 'gzip'
@@ -470,7 +474,7 @@ def proxy(request):
                                 '||www.youtube.com/youtubei/v1/player?$xhr,1p,replace=/"adPlacements"/"no_ads"/\n!#endif\n')
     port, icap_port, origin_port = _free_port(), _free_port(), _free_port()
     (d / 'icapd.json').write_text(json.dumps({
-        'listen': '127.0.0.1:%d' % icap_port, 'token': 'test', 'youtube': True, 'exempt': ['shop.example'],
+        'listen': '127.0.0.1:%d' % icap_port, 'token': 'test', 'youtube': True, 'channels_mode': 'allow', 'channels': ['https://www.youtube.com/channel/UC' + 'a' * 22], 'channel_clients': ['127.0.0.0/8'] if request.param == 'chained' else ['192.0.2.1'], 'exempt': ['shop.example'],
         'answer_clients': ['127.0.0.0/8'] if request.param == 'chained' else ['192.0.2.1'],
         'age': True, 'age_limit': 16, 'age_clients': ['127.0.0.1'] if request.param == 'alone' else ['192.0.2.1'],
         'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True, 'answer': True}], 'stats': str(d / 'stats.json'),
@@ -670,6 +674,17 @@ def test_blocking(proxy):
 def test_youtube(proxy):
     body = proxy.get('www.youtube.com', '/youtubei/v1/player?prettyPrint=false', 'empty', '-d', '{"videoId":"x"}')[1]
     assert 'no_ads' in json.loads(body) and 'adPlacements' not in json.loads(body)
+
+
+def test_youtube_channels(proxy):
+    chosen = proxy.mode == 'chained'
+    for channel, good in (('a', True), ('b', not chosen)):
+        data = json.loads(proxy.get('www.youtube.com', '/youtubei/v1/player?video=%s' % channel, 'empty', '-d', '{}')[1])
+        assert ('streamingData' in data) == good and (good or data['playabilityStatus']['status'] == 'ERROR')
+        headers, body = proxy.get('www.youtube.com', '/watch?v=%s' % channel)
+        assert (' 200' if good else ' 403') in headers.split('\r\n')[0] and (b'ytInitial' in body) == good
+    if chosen:
+        assert 'YouTube: Someone (UC' + 'b' * 22 in (proxy.folder / 'url_events.jsonl').read_text()
 
 
 def test_cache(proxy):

@@ -241,7 +241,7 @@ function used_groups($cnf)
         }
     }
     /* HTML filter and cloud services */
-    foreach (['clients', 'clients_exempt', 'answer_clients'] as $field) {
+    foreach (['clients', 'clients_exempt', 'answer_clients', 'channel_clients'] as $field) {
         $lists[] = (string)($cnf->OPNsense->BergfriedHtmlFilter->$field ?? '');
     }
     if (isset($cnf->OPNsense->BergfriedCloud->rules)) {

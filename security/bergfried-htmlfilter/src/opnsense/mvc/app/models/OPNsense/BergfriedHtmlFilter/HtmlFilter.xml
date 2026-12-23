@@ -92,6 +92,24 @@
             <Default>0</Default>
             <Required>Y</Required>
         </youtube>
+        <channels_mode type="OptionField">
+            <Required>Y</Required>
+            <Default>off</Default>
+            <OptionValues>
+                <off>All channels</off>
+                <allow>Only these channels</allow>
+                <block>All but these channels</block>
+            </OptionValues>
+        </channels_mode>
+        <channels type="TextField">
+            <Mask>/^\s*(((https:\/\/)?(www\.|m\.)?youtube\.com\/(channel\/UC[A-Za-z0-9_-]{22}|@[^\s"'&lt;&gt;\/?#]{1,100})[^\s"'&lt;&gt;]*|UC[A-Za-z0-9_-]{22}|@[^\s"'&lt;&gt;\/?#]{1,100})(\s+|$))*$/u</Mask>
+            <ValidationMessage>Enter one channel per line: its address, its name with @ or its ID beginning with UC.</ValidationMessage>
+        </channels>
+        <channel_clients type="CSVListField">
+            <Mask>/^((user|group|device):[^,:]{1,128}|[0-9]{1,3}(\.[0-9]{1,3}){3}(\/[0-9]{1,2})?|[0-9a-fA-F]*:[0-9a-fA-F:.]*(\/[0-9]{1,3})?)$/u</Mask>
+            <MaskPerItem>Y</MaskPerItem>
+            <ValidationMessage>Addresses, networks, user:name, group:name or device:name.</ValidationMessage>
+        </channel_clients>
         <ips type="BooleanField">
             <Default>0</Default>
             <Required>Y</Required>

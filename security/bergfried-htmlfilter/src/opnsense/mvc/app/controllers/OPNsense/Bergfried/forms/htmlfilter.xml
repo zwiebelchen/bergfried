@@ -99,6 +99,27 @@
         <help>Browsers only, not the YouTube apps on phones and televisions. YouTube changes often: expect interruptions until the lists catch up. Blocking advertisements violates the terms of service of YouTube.</help>
     </field>
     <field>
+        <id>htmlfilter.channels_mode</id>
+        <label>YouTube channels</label>
+        <type>dropdown</type>
+        <help>Permit only some channels, for example those of a school, or block some. Searching and the start page stay as they are, a video of another channel does not play.</help>
+    </field>
+    <field>
+        <id>htmlfilter.channels</id>
+        <label>Channels</label>
+        <type>textbox</type>
+        <height>70</height>
+        <help>One per line: the address of the channel, its name with @ or its ID beginning with UC. The ID is the best choice, a channel can change its name.</help>
+    </field>
+    <field>
+        <id>htmlfilter.channel_clients</id>
+        <label>Channels: only for</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Networks, devices, users or groups. Empty: everybody. Works in browsers whose traffic is decrypted. The YouTube app does not let itself be decrypted, block YouTube for devices with the app.</help>
+    </field>
+    <field>
         <id>htmlfilter.exempt</id>
         <label>Never filter these sites</label>
         <type>select_multiple</type>

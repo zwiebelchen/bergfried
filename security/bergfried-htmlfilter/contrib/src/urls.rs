@@ -237,6 +237,15 @@ pub fn attack_page(host: &str, rule: &str, language: &str) -> String {
     })
 }
 
+/// a video of a channel that is not wanted here
+pub fn channel_page(host: &str, channel: &str, language: &str) -> String {
+    render(host, channel, if crate::channels::german(language) {
+        ("de", "Kanal gesperrt", "Dieser YouTube-Kanal ist in diesem Netz nicht erlaubt.", "Kanal")
+    } else {
+        ("en", "Channel blocked", "This YouTube channel is not allowed in this network.", "Channel")
+    })
+}
+
 /// a cloud service that is not wanted here, or an upload to it
 pub fn cloud_page(host: &str, rule: &str, upload: bool, language: &str) -> String {
     let german = language.trim_start().to_ascii_lowercase().starts_with("de");

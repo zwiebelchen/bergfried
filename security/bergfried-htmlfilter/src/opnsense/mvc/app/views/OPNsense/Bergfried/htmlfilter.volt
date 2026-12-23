@@ -95,6 +95,7 @@
             'htmlfilter.clients': ['networks', 'devices', 'users', 'groups'],
             'htmlfilter.clients_exempt': ['networks', 'devices', 'users', 'groups'],
             'htmlfilter.answer_clients': ['networks', 'devices', 'users', 'groups'],
+            'htmlfilter.channel_clients': ['networks', 'devices', 'users', 'groups'],
             'htmlfilter.age_clients': ['devices', 'addresses', 'users']
         });
         updateStatus();
