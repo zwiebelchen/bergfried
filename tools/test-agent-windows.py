@@ -18,6 +18,8 @@ import time
 
 AGENT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'security', 'bergfried-identity', 'src', 'opnsense', 'data', 'bergfried', 'identity', 'bergfried-agent.ps1'))
 FAILED, GOT, UP = [], [], [True]
+# the shell of the runner is PowerShell 7, its modules do not work in Windows PowerShell
+os.environ.pop('PSModulePath', None)
 
 
 def result(what, good, detail=''):
@@ -74,7 +76,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
     probe.connect(('192.0.2.1', 9))
     ADDRESS = probe.getsockname()[0]
-PASSWORD = 'Aa1!' + os.urandom(9).hex()
+PASSWORD = 'Aa1!' + os.urandom(5).hex()
 print(shell("net user jürgen.müller '%s' /add; net user lisa '%s' /add; auditpol /set /subcategory:'{0CCE9215-69AE-11D9-BED3-505054503030}' /success:enable" % (PASSWORD, PASSWORD)).strip())
 
 
