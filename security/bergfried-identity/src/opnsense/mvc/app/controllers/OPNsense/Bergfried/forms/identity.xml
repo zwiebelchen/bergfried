@@ -51,6 +51,18 @@
         <help>The value of the secret, not its ID. It expires after the time chosen in the Entra admin center. Empty: unchanged.</help>
     </field>
     <field>
+        <id>identity.m365_enabled</id>
+        <label>Look for shared files in Microsoft 365</label>
+        <type>checkbox</type>
+        <help>Finds files in SharePoint, Teams and OneDrive that everybody with a link or people from outside can open, and programs with access to mail and files. Page Microsoft 365. Uses the application above, the groups may stay off. It needs more permissions, all of them only to read: Files.Read.All and Sites.Read.All, for the programs Application.Read.All and DelegatedPermissionGrant.Read.All.</help>
+    </field>
+    <field>
+        <id>identity.m365_personal</id>
+        <label>Also the OneDrive of the users</label>
+        <type>checkbox</type>
+        <help>Off: only SharePoint and Teams. Ask your works council and data protection officer before you switch it on: names of files of single persons become visible to administrators.</help>
+    </field>
+    <field>
         <type>header</type>
         <label>Logons</label>
     </field>

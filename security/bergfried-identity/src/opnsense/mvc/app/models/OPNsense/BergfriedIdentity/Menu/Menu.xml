@@ -1,6 +1,7 @@
 <menu>
     <Firewall>
         <Bergfried>
+            <M365 VisibleName="Microsoft 365" order="57" url="/ui/bergfried/m365"/>
             <Users VisibleName="Users" order="25" url="/ui/bergfried/identity"/>
         </Bergfried>
     </Firewall>

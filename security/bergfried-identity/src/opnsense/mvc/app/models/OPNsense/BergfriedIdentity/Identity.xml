@@ -26,6 +26,14 @@
             <ValidationMessage>Enter the application (client) ID.</ValidationMessage>
         </entra_client>
         <entra_secret type="UpdateOnlyTextField"/>
+        <m365_enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </m365_enabled>
+        <m365_personal type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </m365_personal>
         <local_users type="BooleanField">
             <Default>1</Default>
             <Required>Y</Required>

@@ -68,13 +68,16 @@ class Entra:
         if not url.startswith(GRAPH + '/'):
             # next pages are named by the answer, the token does not go anywhere else
             raise EntraError('unexpected address in an answer of Microsoft Graph')
+        self.logon()
+        # filters with "count" are only answered with this header
+        return self.fetch(urllib.request.Request(url, headers={'Authorization': 'Bearer ' + self.token, 'ConsistencyLevel': 'eventual'}))
+
+    def logon(self):
         if self.token is None:
             body = urllib.parse.urlencode({'grant_type': 'client_credentials', 'client_id': self.config['client'],
                                            'client_secret': self.config['secret'], 'scope': 'https://graph.microsoft.com/.default'})
             address = '%s/%s/oauth2/v2.0/token' % (LOGIN, urllib.parse.quote(self.config['tenant'], safe=''))
             self.token = self.fetch(urllib.request.Request(address, body.encode()))['access_token']
-        # filters with "count" are only answered with this header
-        return self.fetch(urllib.request.Request(url, headers={'Authorization': 'Bearer ' + self.token, 'ConsistencyLevel': 'eventual'}))
 
     def all(self, path, **query):
         url = '%s/%s?%s' % (GRAPH, path, urllib.parse.urlencode({'$' + k: v for k, v in query.items()}, safe='$,'))

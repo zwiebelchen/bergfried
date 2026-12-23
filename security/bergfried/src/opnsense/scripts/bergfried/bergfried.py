@@ -39,6 +39,7 @@
       quarantine        list quarantined hosts (JSON)
       release <address> end a quarantine
       central <status|check|push|diff|certificate>  other firewalls that get the policies of this one
+      compliance <days> facts for an audit
       history [diff <version> <version|now>]  versions of the settings
       centrallog [fetch]  events of all firewalls in one log
       eventsafter <id>  events behind this number, for a central firewall
@@ -438,6 +439,11 @@ def main(argv):
                     pass
             print(json.dumps(log.status()))
             log.close()
+        return 0
+    if command == 'compliance':
+        from lib.compliance import Compliance
+        from lib.health import load
+        print(json.dumps(Compliance(load_policy(POLICY_FILE), STATE_DIR, load(STATE_DIR), argv[2] if len(argv) > 2 else 30).build()))
         return 0
     if command == 'history':
         history = History(STATE_DIR)

@@ -1,4 +1,11 @@
 <acl>
+    <page-firewall-bergfried-m365>
+        <name>Firewall: Bergfried: Microsoft 365</name>
+        <patterns>
+            <pattern>ui/bergfried/m365</pattern>
+            <pattern>api/bergfried/m365/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-m365>
     <page-firewall-bergfried-identity>
         <name>Firewall: Bergfried: Users</name>
         <patterns>
