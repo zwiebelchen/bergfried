@@ -920,7 +920,8 @@ def test_hardening(proxy):
         time.sleep(1.5)
         proxy.stop_suricata()
         code, body, error = transfer.result()
-    assert error and len(body) < 600000
+    # cut off; whether the browser hears of it depends on whether the length was known
+    assert code == 200 and len(body) < 600000, (code, len(body), error)
     start = time.time()
     assert [proxy.fetch('/page')[0] for _ in range(5)] == [503] * 5
     assert time.time() - start < 4
