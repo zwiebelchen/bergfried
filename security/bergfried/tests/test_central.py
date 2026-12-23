@@ -58,7 +58,7 @@ class Remote:
     """ another firewall """
     def __init__(self, tree, folder, text):
         folder.mkdir()
-        self.tree, self.folder, self.cut, self.calls = tree, folder, False, []
+        self.tree, self.folder, self.cut, self.calls, self.events = tree, folder, False, [], None
         (folder / 'config.xml').write_text(text)
         subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'k.pem', '-out', 'c.pem', '-days', '2', '-subj', '/CN=x'], cwd=folder, check=True, capture_output=True)
         remote = self
@@ -107,6 +107,8 @@ class Remote:
             return handler.reply(401, {})
         if command == 'status':
             return handler.reply(200, {'hostname': 'x', 'checks': {'failed': [{'name': 'DNS'}]}, 'summary': {'block': 5}, 'distribution': self.php('state')})
+        if command == 'events':
+            return handler.reply(200, self.events(int(form['after']))) if self.events else handler.reply(500, {})
         if command == 'confirm':
             if self.cut:
                 return handler.reply(500, {})
@@ -266,3 +268,60 @@ def test_both_sides_know_the_same_parts():
     model = ET.parse(os.path.join(SRC, 'mvc/app/models/OPNsense/Bergfried/Central.xml'))
     assert [x.tag for x in model.find('.//parts/OptionValues')] == list(central.PARTS)
     assert all("        '%s' => [" % x in text for x in central.PARTS)
+
+
+def test_one_log(world, tmp_path):
+    """ the events of all firewalls together, nothing twice, nothing lost when one was away """
+    from lib.centrallog import CentralLog, remove
+    from lib.events import EventStore, FIELDS
+    main, (a, b) = world('', config(), config())
+    now = 1.8e9
+    stores = {}
+
+    def put(name, *details, age=100):
+        stores.setdefault(name, EventStore(str(tmp_path / (name + '.db')))).add([dict({x: None for x in FIELDS}, time=now - age, layer='dns', action='block', src='192.0.2.1', detail=x) for x in details])
+    put('own', 'o1')
+    put('a', 'a1', 'a2')
+    put('b', 'b1', 'old', age=100)
+
+    def answer(name, *limit):
+        def events(after):
+            store = EventStore(str(tmp_path / (name + '.db')))
+            try:
+                return store.after(after, *limit)
+            finally:
+                store.close()
+        return events
+    a.events, b.events = answer('a', 1), answer('b')
+    (tmp_path / 'state').mkdir()
+    log = CentralLog(str(tmp_path / 'state'))
+
+    def seen():
+        return sorted(log.db.execute('SELECT firewall, detail FROM events').fetchall())
+    log.fetch(main, str(tmp_path / 'own.db'), 30, now=now)
+    everything = [('Branch 0', 'a1'), ('Branch 0', 'a2'), ('Branch 1', 'b1'), ('Branch 1', 'old'), ('fw.example.com', 'o1')]
+    assert seen() == everything and [(x['name'], x['problem']) for x in log.status()] == [('fw.example.com', ''), ('Branch 0', ''), ('Branch 1', '')]
+    log.fetch(main, str(tmp_path / 'own.db'), 30, now=now)
+    assert seen() == everything
+    # one is away for a while
+    b.events = None
+    put('a', 'a3')
+    put('b', 'b2')
+    log.fetch(main, str(tmp_path / 'own.db'), 30, now=now)
+    assert ('Branch 0', 'a3') in seen() and ('Branch 1', 'b2') not in seen() and [bool(x['problem']) for x in log.status()] == [False, False, True]
+    b.events = answer('b')
+    log.fetch(main, str(tmp_path / 'own.db'), 30, now=now)
+    assert ('Branch 1', 'b2') in seen() and not any(x['problem'] for x in log.status())
+    # installed again: its numbers begin at 1
+    stores.pop('b').close()
+    (tmp_path / 'b.db').unlink()
+    put('b', 'fresh')
+    log.fetch(main, str(tmp_path / 'own.db'), 30, now=now)
+    log.fetch(main, str(tmp_path / 'own.db'), 30, now=now)
+    assert ('Branch 1', 'fresh') in seen() and len(seen()) == 8
+    # no longer than the own events
+    log.fetch(main, str(tmp_path / 'own.db'), 30, now=now + 31 * 86400)
+    assert seen() == []
+    log.close()
+    remove(str(tmp_path / 'state'))
+    assert not list((tmp_path / 'state').glob('central_events*'))

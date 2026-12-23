@@ -39,6 +39,9 @@
       quarantine        list quarantined hosts (JSON)
       release <address> end a quarantine
       central <status|check|push|diff|certificate>  other firewalls that get the policies of this one
+      history [diff <version> <version|now>]  versions of the settings
+      centrallog [fetch]  events of all firewalls in one log
+      eventsafter <id>  events behind this number, for a central firewall
       summary           events of a day in numbers, for a central firewall
       selftest          check that everything generated is active (JSON)
 """
@@ -65,6 +68,7 @@ from lib.learn import asked_names, dump_cache, learn, look_up, missing_names  # 
 from lib.quarantine import Quarantine  # noqa: E402
 from lib.backends.dns import NetworkResolver  # noqa: E402
 from lib.vulnerabilities import Vulnerabilities  # noqa: E402
+from lib.history import History  # noqa: E402
 
 DNSDIST_ACTIONS = '/usr/local/opnsense/service/conf/actions.d/actions_bergfried_dnsdist.conf'
 
@@ -402,8 +406,45 @@ def main(argv):
         if os.path.exists(pending):
             # settings of a central firewall that was never heard of again, even after a restart
             subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), 'remote_apply.php'), 'check'], capture_output=True)
+        try:
+            History(STATE_DIR).update()
+        except (OSError, ValueError, SyntaxError) as exc:
+            # being saved right now, or the disk is full: the events are more important
+            syslog.syslog(syslog.LOG_WARNING, 'bergfried: no new version of the settings (%s)' % exc)
         events = collect(load_policy(POLICY_FILE))
         print('OK %d events' % len(events))
+        return 0
+    if command == 'eventsafter' and len(argv) > 2:
+        store = EventStore(EVENTS_DB)
+        print(json.dumps(store.after(int(argv[2]))))
+        store.close()
+        return 0
+    if command == 'centrallog':
+        from lib import centrallog
+        from lib.central import Central
+        central = Central(STATE_DIR)
+        if not centrallog.wanted(central.root):
+            centrallog.remove(STATE_DIR)
+            print(json.dumps([]))
+            return 0
+        with open(os.path.join(STATE_DIR, 'centrallog.lock'), 'w') as lock:
+            log = centrallog.CentralLog(STATE_DIR)
+            if len(argv) > 2:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    log.fetch(central, EVENTS_DB, load_policy(POLICY_FILE)['logging']['retention'])
+                except BlockingIOError:
+                    # the one before is still busy
+                    pass
+            print(json.dumps(log.status()))
+            log.close()
+        return 0
+    if command == 'history':
+        history = History(STATE_DIR)
+        try:
+            print(json.dumps(history.diff(*argv[3:5]) if len(argv) > 3 and argv[2] == 'diff' else history.list()))
+        except ValueError as exc:
+            print(json.dumps({'error': str(exc)}))
         return 0
     if command == 'quarantine':
         print(json.dumps(make_quarantine(load_policy(POLICY_FILE), pfctl=None).hosts))

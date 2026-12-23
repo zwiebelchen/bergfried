@@ -27,10 +27,11 @@ namespace {
     $config->update('application.tempDir', $folder);
     $config->update('application.cacheDir', $folder);
     $distribution = new OPNsense\Bergfried\Distribution("{$folder}/central");
-    $data = in_array($command, ['check', 'import']) ? json_decode(file_get_contents($argv[4]), true) : ($argv[4] ?? '');
+    $data = in_array($command, ['check', 'import', 'restore']) ? json_decode(file_get_contents($argv[4]), true) : ($argv[4] ?? '');
     echo json_encode(match ($command) {
         'check' => $distribution->import($data, true),
         'import' => $distribution->import($data),
+        'restore' => OPNsense\Bergfried\Version::restore($data, 'admin'),
         'state' => $distribution->state(),
         'applied' => $distribution->applied($distribution->state()['time']),
         'confirm' => $distribution->confirm($data),

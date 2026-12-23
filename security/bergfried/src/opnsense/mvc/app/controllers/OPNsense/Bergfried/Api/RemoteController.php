@@ -35,7 +35,7 @@ use OPNsense\Core\Backend;
 use OPNsense\Core\Config;
 
 /**
- * Called by a central firewall, with an API key of a user that only has the privilege for these four functions.
+ * Called by a central firewall, with an API key of a user that only has the privilege for these functions.
  * @package OPNsense\Bergfried\Api
  */
 class RemoteController extends ApiControllerBase
@@ -57,6 +57,18 @@ class RemoteController extends ApiControllerBase
             'summary' => json_decode($backend->configdRun('bergfried summary'), true) ?: [],
             'distribution' => (new Distribution())->state()
         ];
+    }
+
+    /**
+     * the event log, from a number on
+     */
+    public function eventsAction()
+    {
+        $after = (string)$this->request->getPost('after');
+        if (!$this->request->isPost() || !preg_match('/^[0-9]{1,15}$/', $after)) {
+            return ['status' => 'failed'];
+        }
+        return json_decode((new Backend())->configdpRun('bergfried eventsafter', [$after]), true) ?: ['status' => 'failed'];
     }
 
     public function checkAction()

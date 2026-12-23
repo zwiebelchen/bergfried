@@ -114,6 +114,13 @@ class EventStore:
             self.db.commit()
         return len(rows)
 
+    def after(self, number, limit=5000):
+        """ for a central firewall: the next events behind this one, and the last number there is """
+        cursor = self.db.execute('SELECT id, %s FROM events WHERE id > ? ORDER BY id LIMIT ?' % ','.join(FIELDS), (number, limit))
+        rows = [list(x) for x in cursor.fetchall()]
+        last = self.db.execute('SELECT MAX(id) FROM events').fetchone()[0] or 0
+        return {'fields': ['id'] + list(FIELDS), 'rows': rows, 'last': last}
+
     def purge(self, days, now=None):
         cursor = self.db.execute('DELETE FROM events WHERE time < ?', ((now or time.time()) - days * 86400,))
         self.db.commit()

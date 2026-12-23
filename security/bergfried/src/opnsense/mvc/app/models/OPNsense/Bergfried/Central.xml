@@ -15,6 +15,10 @@
                 <cloud>Cloud services</cloud>
             </OptionValues>
         </parts>
+        <events type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </events>
         <firewalls>
             <firewall type="ArrayField">
                 <enabled type="BooleanField">

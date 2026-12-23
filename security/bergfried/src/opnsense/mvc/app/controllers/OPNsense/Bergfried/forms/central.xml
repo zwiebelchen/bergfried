@@ -5,4 +5,10 @@
         <type>select_multiple</type>
         <help>These settings of this firewall go to all firewalls below. Policies and objects are added to the own ones of each firewall, everything else is replaced. Keys, certificates, the proxy and approved devices always stay local.</help>
     </field>
+    <field>
+        <id>central.events</id>
+        <label>One event log for all firewalls</label>
+        <type>checkbox</type>
+        <help>Fetches the new events of all firewalls below every minute, the page Events then shows them together or one by one. Events are kept as long as the own ones (tab Settings). Needs the same version of Bergfried there.</help>
+    </field>
 </form>

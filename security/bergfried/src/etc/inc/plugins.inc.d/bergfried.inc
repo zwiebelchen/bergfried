@@ -354,6 +354,10 @@ function bergfried_cron()
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried mail scheduled', '7', '6'];
     /* event log and quarantine */
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried collect', '*'];
+    if ((string)(\OPNsense\Core\Config::getInstance()->object()->OPNsense->BergfriedCentral->events ?? '') == '1') {
+        /* one event log for all firewalls */
+        $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried centralfetch', '*'];
+    }
     /* addresses of applications (gateway and bandwidth per application) */
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried learn', '*'];
     if (bergfried_has_schedule()) {

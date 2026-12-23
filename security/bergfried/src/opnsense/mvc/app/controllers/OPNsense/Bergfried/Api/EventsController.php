@@ -38,15 +38,23 @@ use OPNsense\Core\Backend;
 class EventsController extends ApiControllerBase
 {
     const DB = '/var/db/bergfried/events.db';
+    const CENTRAL_DB = '/var/db/bergfried/central_events.db';
     const LAYERS = ['pf', 'dns', 'sni', 'url', 'ips', 'dpi', 'av', 'quarantine', 'health', 'behavior', 'device', 'waf', 'dlp', 'cloud', 'sandbox'];
     const ACTIONS = ['block', 'pass', 'alert', 'quarantine', 'release'];
 
+    /** the page asks for a firewall or for all of them: the log of the central management */
+    private function central()
+    {
+        return (string)$this->request->get('firewall') !== '' && is_file(self::CENTRAL_DB);
+    }
+
     private function open()
     {
-        if (!is_file(self::DB)) {
+        $file = $this->central() ? self::CENTRAL_DB : self::DB;
+        if (!is_file($file)) {
             return null;
         }
-        $db = new \SQLite3(self::DB, SQLITE3_OPEN_READONLY);
+        $db = new \SQLite3($file, SQLITE3_OPEN_READONLY);
         $db->busyTimeout(5000);
         return $db;
     }
@@ -60,6 +68,11 @@ class EventsController extends ApiControllerBase
         $hours = max(1, min(24 * 365, (int)($this->request->get('hours') ?: 24)));
         $where = ['time >= :since'];
         $params = [':since' => time() - $hours * 3600];
+        $firewall = (string)$this->request->get('firewall');
+        if ($this->central() && $firewall !== '*') {
+            $where[] = 'firewall = :firewall';
+            $params[':firewall'] = $firewall;
+        }
         $layer = (string)$this->request->get('layer');
         if (in_array($layer, self::LAYERS)) {
             $where[] = 'layer = :layer';
@@ -115,6 +128,15 @@ class EventsController extends ApiControllerBase
     }
 
     /**
+     * firewalls in the central log, empty when there is none
+     */
+    public function firewallsAction()
+    {
+        $data = is_file(self::CENTRAL_DB) ? json_decode((new Backend())->configdRun('bergfried centrallog'), true) : [];
+        return ['rows' => is_array($data) ? $data : []];
+    }
+
+    /**
      * CSV of the current filter (at most 100000 rows)
      */
     public function exportAction()
@@ -123,11 +145,12 @@ class EventsController extends ApiControllerBase
         $this->response->setContentType('text/csv');
         $this->response->setRawHeader('Content-Disposition: attachment; filename=bergfried-events.csv');
         $out = fopen('php://temp', 'w+');
-        fputcsv($out, ['time', 'layer', 'action', 'policy', 'src', 'user', 'dst', 'dport', 'proto', 'detail', 'severity']);
+        $first = $this->central() ? ['firewall'] : [];
+        fputcsv($out, array_merge($first, ['time', 'layer', 'action', 'policy', 'src', 'user', 'dst', 'dport', 'proto', 'detail', 'severity']));
         if ($db !== null) {
             [$where, $params] = $this->filter();
             $rows = self::bind($db->prepare(
-                "SELECT time, layer, action, policy, src, user, dst, dport, proto, detail, severity FROM events " .
+                "SELECT " . ($first ? "firewall, " : "") . "time, layer, action, policy, src, user, dst, dport, proto, detail, severity FROM events " .
                 "WHERE {$where} ORDER BY time DESC LIMIT 100000"
             ), $params);
             while (($row = $rows->fetchArray(SQLITE3_ASSOC)) !== false) {

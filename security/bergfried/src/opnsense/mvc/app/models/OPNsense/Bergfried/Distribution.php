@@ -85,7 +85,7 @@ class Distribution
     /**
      * @return \DOMElement|null node below OPNsense in the configuration in memory
      */
-    private static function node($path, $create = false)
+    public static function node($path, $create = false)
     {
         $node = dom_import_simplexml(Config::getInstance()->object());
         foreach (explode('/', 'OPNsense/' . $path) as $name) {
@@ -112,7 +112,7 @@ class Distribution
         return $node === null ? [] : array_values(array_filter(iterator_to_array($node->childNodes), fn($x) => $x instanceof \DOMElement));
     }
 
-    private static function messages($part)
+    public static function messages($part)
     {
         $result = [];
         $class = $part['model'];

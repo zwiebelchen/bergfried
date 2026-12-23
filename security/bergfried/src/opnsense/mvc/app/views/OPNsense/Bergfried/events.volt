@@ -27,10 +27,10 @@
 <script>
     $(document).ready(function () {
         const esc = s => $('<div/>').text(s ?? '').html();
-        const filters = () => ({hours: $("#f_hours").val(), layer: $("#f_layer").val(), action: $("#f_action").val()});
+        const filters = () => ({hours: $("#f_hours").val(), layer: $("#f_layer").val(), action: $("#f_action").val(), firewall: $("#f_firewall").val()});
         const actionClass = {block: 'text-danger', alert: 'text-warning', quarantine: 'text-danger', release: 'text-success', pass: 'text-success'};
 
-        $("#grid-events").UIBootgrid({
+        const start = () => $("#grid-events").UIBootgrid({
             search: '/api/bergfried/events/search',
             options: {
                 rowCount: [50, 100, 500, -1],
@@ -43,6 +43,17 @@
                     detail: (column, row) => esc(row.detail) + (row.severity ? ' <span class="label label-default">' + row.severity + '</span>' : '')
                 }
             }
+        });
+        /* the central management collects the events of other firewalls */
+        $.get('/api/bergfried/events/firewalls').always(function (data) {
+            const rows = (data && data.rows) || [];
+            if (rows.length > 1) {
+                $("#f_firewall").append($('<option value="*"/>').text("{{ lang._('all firewalls') }}"), rows.map(x => $('<option/>').val(x.name).text(x.name))).val('*');
+                $("#firewall_box").show();
+                $("#firewall_column").attr('data-visible', 'true');
+                $("#firewall_problems").text(rows.filter(x => x.problem).map(x => x.name + ': ' + x.problem).join('; '));
+            }
+            start();
         });
         $(".event-filter").change(() => $("#grid-events").bootgrid('reload'));
         $("#exportAct").click(function () {
@@ -63,6 +74,10 @@
                 <option value="720">{{ lang._('last 30 days') }}</option>
                 <option value="8760">{{ lang._('all') }}</option>
             </select>
+        </div>
+        <div class="col-md-2" id="firewall_box" style="display: none;">
+            <label for="f_firewall">{{ lang._('Firewall') }}</label>
+            <select id="f_firewall" class="form-control event-filter"><option value="">{{ lang._('only this one') }}</option></select>
         </div>
         <div class="col-md-2">
             <label for="f_layer">{{ lang._('Layer') }}</label>
@@ -96,7 +111,7 @@
                 <option value="release">release</option>
             </select>
         </div>
-        <div class="col-md-6 text-right">
+        <div class="col-md-4 text-right">
             <br/>
             <button class="btn btn-default" id="exportAct" type="button"><i class="fa fa-download fa-fw"></i> CSV</button>
             <a class="btn btn-default" href="/ui/diagnostics/log/core/bergfried"><i class="fa fa-list fa-fw"></i> {{ lang._('Raw log') }}</a>
@@ -109,6 +124,7 @@
         <tr>
             <th data-column-id="id" data-type="numeric" data-identifier="true" data-visible="false">ID</th>
             <th data-column-id="time" data-width="11em" data-type="string">{{ lang._('Time') }}</th>
+            <th data-column-id="firewall" id="firewall_column" data-visible="false" data-width="10em" data-type="string">{{ lang._('Firewall') }}</th>
             <th data-column-id="layer" data-width="6em" data-type="string">{{ lang._('Layer') }}</th>
             <th data-column-id="action" data-width="7em" data-type="string" data-formatter="action">{{ lang._('Action') }}</th>
             <th data-column-id="src" data-type="string">{{ lang._('Source') }}</th>
@@ -120,6 +136,7 @@
         </thead>
         <tbody></tbody>
     </table>
+    <p class="text-danger" id="firewall_problems" style="padding: 0 10px;"></p>
     <p class="text-muted" style="padding: 0 10px;">
         {{ lang._('Collected every minute from all Bergfried layers. Forward to a SIEM: System: Settings: Logging, Remote, application "bergfried".') }}
     </p>
