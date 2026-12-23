@@ -1053,6 +1053,10 @@ def more(image):
             text = client('/opt/quic/bin/python %s 192.168.1.1 shop.example.test /tmp/internet.crt %s' % (os.path.join(HERE, 'encdns-query.py'), question), 60)[1]
             return dict(x.split('=', 1) for x in text.splitlines() if re.match(r'Do\w+=', x))
         until(lambda: (ask('shop.example.test').get('DoT') == '11.11.11.1', ''), 120)
+        print('---- encrypted DNS\n%s\n%s\n%s' % (fw.run('sockstat -l | grep -e 853 -e 4443; cat /usr/local/etc/unbound.opnsense.d/*ergfried*; ls -l /var/unbound/bergfried_encdns*; pfctl -sr | grep -e 853 -e 4443; '
+                                                         'configctl bergfried_encdns status; tail -5 /var/log/resolver/latest.log')[1][-5000:],
+                                                 client("sh -c 'echo | timeout 8 openssl s_client -connect 192.168.1.1:853 -servername shop.example.test 2>&1 | head -30'", 20)[1][-1500:],
+                                                 client('dig +short +time=3 @192.168.1.1 shop.example.test')[1]), flush=True)
         good, bad = ask('shop.example.test'), ask('www.tiktok.com')
         for way in ('DoT', 'DoH', 'DoH3', 'DoQ'):
             result('%s: answer' % way, good.get(way) == '11.11.11.1', (good, fw.run('sockstat -l | grep -e unbound -e 853 -e 4443; tail -5 /var/log/resolver/latest.log')[1][-1200:]))
@@ -1084,7 +1088,9 @@ def more(image):
         fw.post('/api/bergfried/yara/set', {'yara': {'enabled': '1', 'public': '1', 'rules': rule, 'hashes': '1', 'hash_sources': 'eset,sigbase',
                                                       'hash_block': hashlib.sha256(b'hello from /known').hexdigest() + ' test'}})
         fw.post('/api/bergfried/yara/reconfigure')
-        result('own YARA rule', *until(lambda: ('bergfried-yara-test' not in load('/yara'), (load('/yara')[:100], fw.get('/api/bergfried/yara/status').text[:900])), 300))
+        print('---- ClamAV itself\n' + fw.run("printf 'MZ bergfried-yara-test' > /tmp/y1; printf 'hello from /known' > /tmp/y2; chmod 644 /tmp/y1 /tmp/y2; for i in 1 2 3 4 5 6; do clamdscan --fdpass --no-summary /tmp/y1 /tmp/y2; sleep 20; done; "
+                                                "ls -lt /var/db/clamav | head; clamdscan --reload; echo reload $?; grep -v '^#' /usr/local/etc/clamd.conf | grep .; tail -15 /var/log/clamav/clamd.log", 600)[1][-6000:], flush=True)
+        result('own YARA rule', *until(lambda: ('bergfried-yara-test' not in load('/yara?%d' % time.time()), (load('/yara')[:100], fw.get('/api/bergfried/yara/status').text[:900])), 300))
         result('own checksum', *until(lambda: (not load('/known').startswith('hello'), (load('/known')[:100], fw.get('/api/bergfried/yara/status').text[:900])), 120))
         result('everything else still arrives', load('/x').startswith('hello') and load('/3000000')[:10] != '', load('/x')[:100])
         print('        YARA:', fw.get('/api/bergfried/yara/status').text[:1200], fw.run('top -b -o res 8 | tail -9')[1], flush=True)
