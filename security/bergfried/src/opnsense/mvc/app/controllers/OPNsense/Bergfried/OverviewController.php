@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * Who is protected by what, served at /ui/bergfried/overview
  * @package OPNsense\Bergfried
  */
-class OverviewController extends IndexController
+class OverviewController extends Page
 {
     public function indexAction()
     {

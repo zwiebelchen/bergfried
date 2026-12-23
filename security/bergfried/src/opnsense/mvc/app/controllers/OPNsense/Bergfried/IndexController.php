@@ -32,7 +32,7 @@ namespace OPNsense\Bergfried;
  * Class IndexController
  * @package OPNsense\Bergfried
  */
-class IndexController extends \OPNsense\Base\IndexController
+class IndexController extends Page
 {
     public function indexAction()
     {

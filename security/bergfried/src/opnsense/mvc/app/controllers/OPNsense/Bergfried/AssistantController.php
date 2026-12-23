@@ -28,14 +28,12 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * Setup assistant, served at /ui/bergfried/assistant. The page asks a few
  * questions and then uses the same API calls as the single pages.
  * @package OPNsense\Bergfried
  */
-class AssistantController extends IndexController
+class AssistantController extends Page
 {
     public function indexAction()
     {

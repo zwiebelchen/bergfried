@@ -29,13 +29,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * Central management page, served at /ui/bergfried/central
  * @package OPNsense\Bergfried
  */
-class CentralController extends IndexController
+class CentralController extends Page
 {
     public function indexAction()
     {

@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * Event log, served at /ui/bergfried/events
  * @package OPNsense\Bergfried
  */
-class EventsController extends IndexController
+class EventsController extends Page
 {
     public function indexAction()
     {

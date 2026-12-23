@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * Dashboard page, served at /ui/bergfried/report
  * @package OPNsense\Bergfried
  */
-class ReportController extends IndexController
+class ReportController extends Page
 {
     public function indexAction()
     {
