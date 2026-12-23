@@ -377,5 +377,11 @@ function bergfried_xmlrpc_sync()
         'id' => 'bergfried',
         'services' => ['bergfried'],
     ];
+    $result[] = [
+        'description' => gettext('Bergfried central management'),
+        'section' => 'OPNsense.BergfriedCentral',
+        'id' => 'bergfried_central',
+        'services' => ['bergfried'],
+    ];
     return $result;
 }

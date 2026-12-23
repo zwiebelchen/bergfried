@@ -43,7 +43,11 @@ function bergfried_htmlfilter_services()
     $html = $cnf->OPNsense->BergfriedHtmlFilter ?? null;
     /* switched off on the other node of a cluster, but still active here: must be applied once more */
     $active = strpos((string)@file_get_contents('/etc/rc.conf.d/bergfried_icapd'), 'YES') !== false;
-    if ($active || ($html !== null && ((string)$html->enabled == '1' || (string)$html->ips == '1'))) {
+    $dlp = $cnf->OPNsense->BergfriedDlp ?? null;
+    if (
+        $active || ($html !== null && ((string)$html->enabled == '1' || (string)$html->ips == '1')) ||
+        ($dlp !== null && (string)$dlp->enabled == '1')
+    ) {
         $services[] = [
             'description' => gettext('Bergfried HTML filter'),
             'configd' => [
@@ -65,6 +69,12 @@ function bergfried_htmlfilter_xmlrpc_sync()
         'description' => gettext('Bergfried HTML filter'),
         'section' => 'OPNsense.BergfriedHtmlFilter',
         'id' => 'bergfried_htmlfilter',
+        'services' => ['bergfried_icapd'],
+    ];
+    $result[] = [
+        'description' => gettext('Bergfried data loss prevention'),
+        'section' => 'OPNsense.BergfriedDlp',
+        'id' => 'bergfried_dlp',
         'services' => ['bergfried_icapd'],
     ];
     return $result;
