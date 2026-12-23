@@ -6,6 +6,40 @@
             <pattern>api/bergfried/*</pattern>
         </patterns>
     </page-firewall-bergfried>
+    <page-firewall-bergfried-view>
+        <name>Firewall: Bergfried: look at events, incidents and reports, change nothing</name>
+        <patterns>
+            <pattern>ui/bergfried/report</pattern>
+            <pattern>ui/bergfried/overview</pattern>
+            <pattern>ui/bergfried/events</pattern>
+            <pattern>ui/bergfried/incidents</pattern>
+            <pattern>ui/bergfried/vulnerabilities</pattern>
+            <pattern>ui/bergfried/compliance</pattern>
+            <pattern>api/bergfried/events/search*</pattern>
+            <pattern>api/bergfried/events/firewalls*</pattern>
+            <pattern>api/bergfried/events/export*</pattern>
+            <pattern>api/bergfried/events/quarantine*</pattern>
+            <pattern>api/bergfried/incidents/list*</pattern>
+            <pattern>api/bergfried/vulnerabilities/list*</pattern>
+            <pattern>api/bergfried/service/report*</pattern>
+            <pattern>api/bergfried/service/overview*</pattern>
+            <pattern>api/bergfried/compliance/report*</pattern>
+            <pattern>api/geoblock/service/stats*</pattern>
+        </patterns>
+    </page-firewall-bergfried-view>
+    <page-firewall-bergfried-central-distribute>
+        <name>Firewall: Bergfried: Central management: distribute and approve, change no settings</name>
+        <patterns>
+            <pattern>ui/bergfried/central</pattern>
+            <pattern>api/bergfried/central/get</pattern>
+            <pattern>api/bergfried/central/status*</pattern>
+            <pattern>api/bergfried/central/check*</pattern>
+            <pattern>api/bergfried/central/diff/*</pattern>
+            <pattern>api/bergfried/central/push*</pattern>
+            <pattern>api/bergfried/central/searchFirewall*</pattern>
+            <pattern>api/bergfried/central/search_firewall*</pattern>
+        </patterns>
+    </page-firewall-bergfried-central-distribute>
     <page-firewall-bergfried-remote>
         <name>Firewall: Bergfried: managed by a central firewall (only for its API key)</name>
         <patterns>

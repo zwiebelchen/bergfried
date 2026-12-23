@@ -633,7 +633,7 @@ def main(argv):
                 return 0
             central = Central(STATE_DIR)
             result = {'status': central.status, 'check': lambda: {'results': central.check()},
-                      'push': lambda: central.push(*argv[3:6]), 'diff': lambda: central.diff(argv[3])}[argv[2]]()
+                      'push': lambda: central.push(*argv[3:7]), 'diff': lambda: central.diff(argv[3])}[argv[2]]()
         except (RemoteError, OSError, ValueError) as exc:
             result = {'error': str(exc)}
         print(json.dumps(result))

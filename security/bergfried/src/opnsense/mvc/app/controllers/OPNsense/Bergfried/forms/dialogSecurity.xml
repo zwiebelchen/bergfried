@@ -48,6 +48,18 @@
         <help>Only at the times of a schedule (Firewall: Schedules).</help>
     </field>
     <field>
+        <id>security.firewalls</id>
+        <label>Only for groups of firewalls</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <advanced>true</advanced>
+        <help>For the central management: names of the groups that get this policy. Empty: all firewalls.</help>
+        <grid_view>
+            <ignore>true</ignore>
+        </grid_view>
+    </field>
+    <field>
         <type>header</type>
         <label>Applications</label>
     </field>

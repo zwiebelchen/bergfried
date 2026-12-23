@@ -56,11 +56,35 @@ def certificate(url, timeout=10):
         connection.close()
 
 
+def names(text):
+    return [x.strip() for x in (text or '').split(',') if x.strip()]
+
+
+def for_groups(parts, groups):
+    """ the parts without the policies that are only for other groups of firewalls """
+    if 'rules' not in parts:
+        return parts
+    root = ET.fromstring(parts['rules']['xml'])
+    for parent in root.findall('./security') + root.findall('./policies'):
+        for item in list(parent):
+            limit = item.find('firewalls')
+            if limit is None:
+                continue
+            wanted = names(limit.text)
+            if wanted and not set(wanted) & set(groups):
+                parent.remove(item)
+            else:
+                # the other side has no groups, there the policy simply counts
+                item.remove(limit)
+    return dict(parts, rules=dict(parts['rules'], xml=ET.tostring(root, encoding='unicode')))
+
+
 class Firewall:
     def __init__(self, item):
         self.uuid = item.get('uuid')
         self.name, self.url, self.key, self.secret, self.fingerprint = (
             (item.findtext(x) or '').strip() for x in ('name', 'url', 'key', 'secret', 'fingerprint'))
+        self.groups = names(item.findtext('groups'))
         self.interfaces = dict(x.split('=', 1) for x in (item.findtext('interfaces') or '').split(',') if '=' in x)
 
     def ask(self, command, timeout=TIMEOUT, **fields):
@@ -111,6 +135,7 @@ class Central:
         node = root.find('./OPNsense/BergfriedCentral')
         self.parts = [x for x in ((node.findtext('parts') if node is not None else '') or 'rules').split(',') if x in PARTS]
         self.firewalls = [Firewall(x) for x in (node.findall('./firewalls/firewall') if node is not None else []) if x.findtext('enabled') == '1']
+        self.approval = node is not None and node.findtext('approval') == '1'
         self.hostname = '%s.%s' % (root.findtext('./system/hostname') or '', root.findtext('./system/domain') or '')
 
     # ---------------------------------------------------------------- versions
@@ -153,7 +178,7 @@ class Central:
                 data = self.load(name)
             except (OSError, ValueError):
                 continue
-            result.append({k: data.get(k) for k in ('id', 'time', 'user', 'comment')})
+            result.append({k: data.get(k) for k in ('id', 'time', 'user', 'comment', 'approved')})
         return result
 
     def store(self, user, comment, parts=None):
@@ -163,13 +188,16 @@ class Central:
         if known and self.load(known[0]['id'])['parts'] == parts:
             return self.load(known[0]['id'])
         data = {'id': 'v%d' % (int(known[0]['id'][1:]) + 1 if known else 1), 'time': self.now, 'user': user, 'comment': comment, 'parts': parts}
+        self.write(data)
+        for old in known[KEEP - 1:]:
+            os.remove(self.file(old['id']))
+        return data
+
+    def write(self, data):
         os.makedirs(os.path.dirname(self.file('x')), mode=0o700, exist_ok=True)
         with os.fdopen(os.open(self.file(data['id']) + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as handle:
             json.dump(data, handle)
         os.replace(self.file(data['id']) + '.tmp', self.file(data['id']))
-        for old in known[KEEP - 1:]:
-            os.remove(self.file(old['id']))
-        return data
 
     def diff(self, version):
         """ from a version to the settings now, in lines a person can read """
@@ -177,14 +205,14 @@ class Central:
         return {'version': version, 'diff': [x for x in difflib.unified_diff(before, after, version, 'now', lineterm='', n=0) if not x.startswith('@@')][:2000]}
 
     # ------------------------------------------------------------ distribution
-    def every(self, function):
+    def every(self, function, firewalls=None):
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
-            return list(pool.map(function, self.firewalls))
+            return list(pool.map(function, self.firewalls if firewalls is None else firewalls))
 
     def data(self, version, firewall):
-        return json.dumps({'id': version['id'], 'manager': self.hostname, 'parts': version['parts'], 'interfaces': firewall.interfaces, 'confirm': CONFIRM})
+        return json.dumps({'id': version['id'], 'manager': self.hostname, 'parts': for_groups(version['parts'], firewall.groups), 'interfaces': firewall.interfaces, 'confirm': CONFIRM})
 
-    def check(self, version=None):
+    def check(self, version=None, firewalls=None):
         version = version or {'id': 'check', 'parts': self.current()}
 
         def one(firewall):
@@ -196,7 +224,7 @@ class Central:
             except RemoteError as exc:
                 problems = [str(exc)]
             return {'uuid': firewall.uuid, 'name': firewall.name, 'ok': not problems, 'problems': problems}
-        return self.every(one)
+        return self.every(one, firewalls)
 
     def progress(self, **data):
         os.makedirs(self.base, mode=0o700, exist_ok=True)
@@ -215,11 +243,20 @@ class Central:
         # interrupted by a restart
         return dict(data, running=data.get('running') and time.time() - data['time'] < CONFIRM + 300)
 
-    def push(self, version, user='', comment='', pause=5):
-        """ nothing changes anywhere unless every firewall that can be reached accepts it """
+    def push(self, version, user='', groups='*', comment='', pause=5):
+        """
+        nothing changes anywhere unless every firewall that can be reached accepts it
+        :param groups: only the firewalls in one of these groups, * for all of them
+        """
         data = self.store(user, comment) if version == 'new' else self.load(version)
+        firewalls = [x for x in self.firewalls if groups == '*' or set(names(groups)) & set(x.groups)]
+        if not data.get('approved'):
+            if self.approval and user in ('', data['user']):
+                return self.progress(running=False, version=data['id'], done=False, waiting=True, groups=groups, results=[])
+            data['approved'] = user
+            self.write(data)
         self.progress(running=True, version=data['id'], results=[])
-        checked = self.check(data)
+        checked = self.check(data, firewalls)
         refused = [x for x in checked if not x['ok'] and not any('reachable' in y for y in x['problems'])]
         if refused:
             return self.progress(running=False, version=data['id'], done=False, results=checked)
@@ -246,14 +283,14 @@ class Central:
                 except RemoteError as exc:
                     problem = str(exc)
             return dict(result, problems=['%s, it goes back to its previous settings within %d minutes' % (problem, CONFIRM // 60 + 1)])
-        return self.progress(running=False, version=data['id'], done=True, results=self.every(one))
+        return self.progress(running=False, version=data['id'], done=True, groups=groups, results=self.every(one, firewalls))
 
     def status(self):
         versions = self.versions()
         newest = versions[0]['id'] if versions else ''
 
         def one(firewall):
-            row = {'uuid': firewall.uuid, 'name': firewall.name, 'url': firewall.url, 'reachable': False}
+            row = {'uuid': firewall.uuid, 'name': firewall.name, 'url': firewall.url, 'groups': firewall.groups, 'reachable': False}
             try:
                 answer = firewall.ask('status', timeout=15)
             except RemoteError as exc:
@@ -262,7 +299,7 @@ class Central:
             return dict(row, reachable=True, problem='', hostname=answer.get('hostname'), version=state.get('id') or '', changed=bool(state.get('changed')),
                         pending=bool(state.get('pending')), current=bool(newest) and state.get('id') == newest and not state.get('changed'),
                         failed=[str(x.get('name')) for x in (answer.get('checks') or {}).get('failed') or []], summary=answer.get('summary') or {})
-        return {'firewalls': self.every(one), 'versions': versions, 'push': self.last_push(), 'waiting': not versions or self.load(newest)['parts'] != self.current()}
+        return {'firewalls': self.every(one), 'versions': versions, 'push': self.last_push(), 'approval': self.approval, 'groups': sorted({y for x in self.firewalls for y in x.groups}), 'waiting': not versions or self.load(newest)['parts'] != self.current()}
 
 
 def lines(parts):

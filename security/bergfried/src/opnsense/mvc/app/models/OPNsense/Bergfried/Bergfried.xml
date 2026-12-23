@@ -299,6 +299,11 @@
                     <Default>1</Default>
                     <Required>Y</Required>
                 </enabled>
+                <firewalls type="CSVListField">
+                    <Mask>/^[\p{L}\p{N}_\-. ]{1,64}$/u</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter names of groups of firewalls.</ValidationMessage>
+                </firewalls>
                 <sequence type="IntegerField">
                     <Default>50</Default>
                     <Required>Y</Required>
@@ -389,6 +394,11 @@
                     <Default>1</Default>
                     <Required>Y</Required>
                 </enabled>
+                <firewalls type="CSVListField">
+                    <Mask>/^[\p{L}\p{N}_\-. ]{1,64}$/u</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter names of groups of firewalls.</ValidationMessage>
+                </firewalls>
                 <sequence type="IntegerField">
                     <Default>100</Default>
                     <Required>Y</Required>

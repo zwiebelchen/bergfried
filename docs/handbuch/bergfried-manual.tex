@@ -2473,6 +2473,19 @@ Never open the web interface of the branches to the internet, manage them throug
 only change the parts named above, but that includes removing blocks.
 \end{achtung}
 
+\subsection*{Groups, pilot and approval}
+\begin{itemize}
+\item \textbf{Groups}: give every firewall names of your choice at \feld{Groups}, for example \emph{Branches} or \emph{Pilot}. In a policy (advanced mode)
+  \feld{Only for groups of firewalls} then says who gets it. If the central firewall should follow such a policy as well, enter the group at
+  \feld{Groups of this firewall}.
+\item \textbf{Pilot}: choose a group next to \btn{Distribute}. This way you try a change at one site first.
+\item \textbf{Second administrator}: with \feld{A second administrator approves} one asks for the distribution, another one compares and presses
+  \btn{Approve and distribute}. Everybody may distribute a version again that was approved once, so that it can go fast in an emergency. Who has all privileges can switch
+  this off; that is recorded at \menu{Versions}.
+\item \textbf{Privileges} at \menu{System\gt Access\gt Groups}: \emph{Firewall: Bergfried: look at events, incidents and reports, change nothing} for the helpdesk or auditors,
+  \emph{Firewall: Bergfried: Central management: distribute and approve, change no settings} for the approval.
+\end{itemize}
+
 \subsection*{One event log for all}
 With \feld{One event log for all firewalls} the central firewall fetches the new events of the others every minute. Choose one
 firewall or all of them on the page \menu{Events}. When one was not reachable, the rest is fetched later.

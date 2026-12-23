@@ -127,12 +127,12 @@ class Remote:
 def world(tree, tmp_path):
     remotes = []
 
-    def build(policies, *others, parts='rules', maps=(), extra='', **more):
+    def build(policies, *others, parts='rules', maps=(), extra='', groups=(), approval=0, **more):
         if not remotes:
             remotes.extend(Remote(tree, tmp_path / ('r%d' % i), x) for i, x in enumerate(others))
-        item = ''.join('<firewall uuid="f%d"><enabled>1</enabled><name>Branch %d</name><url>%s</url><key>%s</key><secret>%s</secret><fingerprint>%s</fingerprint><interfaces>%s</interfaces></firewall>' % (
-            i, i, x.url, KEY, SECRET, certificate(x.url), maps[i] if i < len(maps) else '') for i, x in enumerate(remotes))
-        (tmp_path / 'config.xml').write_text(config(policies, extra + '<BergfriedCentral><parts>%s</parts><firewalls>%s</firewalls></BergfriedCentral>' % (parts, item), **more))
+        item = ''.join('<firewall uuid="f%d"><enabled>1</enabled><name>Branch %d</name><url>%s</url><key>%s</key><secret>%s</secret><fingerprint>%s</fingerprint><interfaces>%s</interfaces><groups>%s</groups></firewall>' % (
+            i, i, x.url, KEY, SECRET, certificate(x.url), maps[i] if i < len(maps) else '', groups[i] if i < len(groups) else '') for i, x in enumerate(remotes))
+        (tmp_path / 'config.xml').write_text(config(policies, extra + '<BergfriedCentral><parts>%s</parts><approval>%d</approval><firewalls>%s</firewalls></BergfriedCentral>' % (parts, approval, item), **more))
         return Central(str(tmp_path / 'state'), str(tmp_path / 'config.xml')), remotes
     yield build
     for x in remotes:
@@ -145,8 +145,8 @@ def test_distribution(world, tmp_path):
     # looking changes nothing
     before = (a.folder / 'config.xml').read_text()
     assert [(x['name'], x['ok']) for x in main.check()] == [('Branch 0', True), ('Branch 1', True)] and (a.folder / 'config.xml').read_text() == before
-    result = main.push('new', 'root', 'first', pause=0)
-    assert result == {'running': False, 'version': 'v1', 'done': True, 'results': [{'uuid': 'f%d' % i, 'name': 'Branch %d' % i, 'ok': True, 'problems': []} for i in (0, 1)]}
+    result = main.push('new', 'root', comment='first', pause=0)
+    assert result == {'running': False, 'version': 'v1', 'done': True, 'groups': '*', 'results': [{'uuid': 'f%d' % i, 'name': 'Branch %d' % i, 'ok': True, 'problems': []} for i in (0, 1)]}
     # own policies stay, interfaces have the names of that firewall
     assert set(a.policies()) == {'Local', 'Employees', 'Guests'} and set(b.policies()) == {'Employees', 'Guests'}
     assert (b.policies()['Guests'].findtext('interfaces'), b.policies()['Guests'].findtext('network')) == ('opt3', 'opt3')
@@ -168,6 +168,63 @@ def test_distribution(world, tmp_path):
     # back to the first version, the settings here stay
     assert main.push('v1', pause=0)['done'] and set(a.policies()) == {'Local', 'Employees', 'Guests'}
     assert [x['id'] for x in main.versions()] == ['v2', 'v1'] and [x['version'] for x in main.status()['firewalls']] == ['v1', 'v1']
+
+
+def limited(n, name, groups):
+    return policy(n, name).replace('<sequence>', '<firewalls>%s</firewalls><sequence>' % groups, 1)
+
+
+def test_groups(world):
+    rules = policy(1, 'Everybody') + limited(2, 'Hotels', 'Hotels') + limited(3, 'Two', 'Offices,Pilot')
+    main, (a, b, c) = world(rules, config(), config(), config(), groups=('Hotels', 'Offices,Berlin', ''))
+    # first to a few
+    result = main.push('new', 'root', 'Hotels', pause=0)
+    assert result['done'] and [x['name'] for x in result['results']] == ['Branch 0'] and not b.calls and not c.calls
+    assert main.push('v1', 'root', pause=0)['done']
+    assert (set(a.policies()), set(b.policies()), set(c.policies())) == ({'Everybody', 'Hotels'}, {'Everybody', 'Two'}, {'Everybody'})
+    # there the policy counts without asking for groups, and nothing looks changed
+    assert a.policies()['Hotels'].find('firewalls') is None
+    status = main.status()
+    assert [(x['groups'], x['current'], x['changed']) for x in status['firewalls']] == [(['Hotels'], True, False), (['Offices', 'Berlin'], True, False), ([], True, False)]
+    assert status['groups'] == ['Berlin', 'Hotels', 'Offices']
+
+
+def test_second_administrator(world):
+    main, (a,) = world(policy(1, 'Employees'), config(), approval=1)
+    assert main.push('new', 'anna', comment='x', pause=0)['waiting'] and main.push('v1', 'anna', pause=0)['waiting'] and main.push('v1', '', pause=0)['waiting']
+    assert a.calls == [] and main.versions()[0].get('approved') is None
+    assert main.push('v1', 'ben', pause=0)['done'] and set(a.policies()) == {'Employees'}
+    assert main.versions()[0]['approved'] == 'ben'
+    # approved is approved, also when it has to go fast
+    assert main.push('v1', 'anna', pause=0)['done']
+    # something else is not
+    main, _ = world(policy(1, 'Other'), approval=1)
+    assert main.push('new', 'anna', pause=0)['waiting'] and set(a.policies()) == {'Employees'}
+
+
+def test_limited_policies_here(tmp_path):
+    from lib.config import load_policy
+    from test_compiler import render
+    text = config(policy(1, 'Everybody') + limited(2, 'Hotels', 'Hotels') + limited(3, 'Two', 'Offices,Pilot'), '<BergfriedCentral><groups>Pilot</groups><firewalls><firewall uuid="x"><secret>s3cret</secret></firewall></firewalls></BergfriedCentral>')
+    filename = render(tmp_path, text)
+    assert 's3cret' not in open(filename).read()
+    assert [(x['name'], x['enabled']) for x in load_policy(filename)['security']] == [('Everybody', True), ('Hotels', False), ('Two', True)]
+
+
+@pytest.mark.parametrize('privilege, allowed, refused', [
+    ('view', ['ui/bergfried/events', 'api/bergfried/events/search', 'api/bergfried/incidents/list', 'api/bergfried/service/report/24'],
+     ['ui/bergfried/', 'api/bergfried/events/release', 'api/bergfried/incidents/close', 'api/bergfried/vulnerabilities/import', 'api/bergfried/settings/get', 'api/bergfried/quota/set']),
+    ('central-distribute', ['ui/bergfried/central', 'api/bergfried/central/push', 'api/bergfried/central/status', 'api/bergfried/central/diff/v3'],
+     ['api/bergfried/central/set', 'api/bergfried/central/getFirewall/x', 'api/bergfried/central/get_firewall/x', 'api/bergfried/central/addFirewall', 'api/bergfried/security/set'])])
+def test_privileges(privilege, allowed, refused):
+    import re
+    acl = ET.parse(os.path.join(SRC, 'mvc/app/models/OPNsense/Bergfried/ACL/ACL.xml'))
+    # as in ACL.php of OPNsense
+    masks = [re.sub(r'([/&?])\.\*$', r'(\1.*)?', x.text.replace('.', r'\.').replace('*', '.*').replace('?', r'\?')) for x in acl.findall('./page-firewall-bergfried-%s/patterns/pattern' % privilege)]
+
+    def may(url):
+        return any(re.fullmatch(x, url) for x in masks)
+    assert [x for x in allowed if not may(x)] == [] and [x for x in refused if may(x)] == []
 
 
 def test_all_or_nobody(world):

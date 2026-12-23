@@ -2548,6 +2548,19 @@ nicht arbeitet und wie viel sie in 24 Stunden gesperrt hat.
 Zentrale kann nur die genannten Teile ändern, damit aber auch Sperren aufheben.
 \end{achtung}
 
+\subsection*{Gruppen, Pilot und Freigabe}
+\begin{itemize}
+\item \textbf{Gruppen}: Geben Sie jeder Firewall unter \feld{Groups} frei gewählte Namen, etwa \emph{Filialen} oder \emph{Pilot}. In einer Policy (erweiterter Modus)
+  steht dann unter \feld{Only for groups of firewalls}, wer sie bekommt. Soll auch die Zentrale einer solchen Policy folgen, tragen Sie die Gruppe unter
+  \feld{Groups of this firewall} ein.
+\item \textbf{Pilot}: Neben \btn{Distribute} wählen Sie eine Gruppe. So probieren Sie eine Änderung zuerst an einem Standort aus.
+\item \textbf{Zweiter Administrator}: Mit \feld{A second administrator approves} beantragt einer die Verteilung, ein anderer vergleicht und drückt
+  \btn{Approve and distribute}. Eine einmal freigegebene Version darf jeder erneut verteilen, damit es im Notfall schnell geht. Wer alle Rechte hat, kann die Einstellung
+  abschalten; das steht dann unter \menu{Versions}.
+\item \textbf{Rechte} unter \menu{System\gt Access\gt Groups}: \emph{Firewall: Bergfried: look at events, incidents and reports, change nothing} für Helpdesk oder Revision,
+  \emph{Firewall: Bergfried: Central management: distribute and approve, change no settings} für die Freigabe.
+\end{itemize}
+
 \subsection*{Ein Ereignis-Log für alle}
 Mit \feld{One event log for all firewalls} holt die Zentrale jede Minute die neuen Ereignisse der anderen. Auf der Seite
 \menu{Events} wählen Sie dann eine Firewall oder alle. War eine nicht erreichbar, holt die Zentrale den Rest später nach.

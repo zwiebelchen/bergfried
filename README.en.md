@@ -443,6 +443,8 @@ One firewall gives policies, objects, protection settings, HTML filter and data 
 that is good for nothing else. All of them check first; only when all agree the settings are used. If this cuts the connection
 to a firewall, that firewall goes back to its previous state by itself. Every distribution is a version that can be compared and
 distributed again; the page also shows whether something was changed locally and whether all protections work.
+Policies can be limited to groups of firewalls, a distribution can go to a pilot group first, and on request a second administrator has to
+approve it. Two privileges of their own allow only looking or only distributing.
 
 ### Users and groups (os-bergfried-identity)
 
@@ -519,10 +521,9 @@ snapshot at *System ▸ Snapshots* is safer. A software bill of materials (SBOM,
 
 Compared with a commercial NGFW (e.g. FortiGate):
 
-1. **Practical experience**: security policies with users, YARA, MISP, DoQ/DoH3, high availability, the monitoring, nDPI in the
-   data path, reports by mail and the IPS in decrypted traffic in its present form have only been tested automatically so far, as have Entra ID, several domains, the sign-in in front of web sites, data loss
-   prevention and the central management. The DC agent is untested on
-   Windows.
+1. **Practical experience**: nobody has shown operation over weeks, high availability on real hardware and many users at the same time yet.
+   The agent for Windows, Entra ID, several domains, MISP and CAPEv2 were only tested against simulated counterparts. The state of
+   every single function is in the manual at *How well is what tested?*
 2. Identity: terminal servers.
 
 Order and approach: [docs/FAHRPLAN.md](docs/FAHRPLAN.md) (German). What was tested, with results: [docs/TESTS.md](docs/TESTS.md) (German).

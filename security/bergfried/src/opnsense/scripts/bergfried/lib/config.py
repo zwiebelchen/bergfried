@@ -164,6 +164,7 @@ def load_policy(filename):
             raw = json.load(handle) or {}
     except FileNotFoundError:
         raw = {}
+    everything = raw
     interfaces = {}
     ids = {}
     extensions = {}
@@ -182,6 +183,12 @@ def load_policy(filename):
                  if isinstance(x, dict) and x.get('@uuid') and _bool(x.get('enabled'), True)}
         raw = raw.get('bergfried') or {}
     general = raw.get('general') or {}
+    # groups of the central management: which of the limited policies are for this firewall?
+    groups = set(_csv(everything.get('firewall_groups')))
+
+    def ours(item):
+        wanted = _csv(item.get('firewalls'))
+        return _bool(item.get('enabled'), True) and (not wanted or bool(groups & set(wanted)))
     result = {
         'enabled': _bool(general.get('enabled')),
         'log_default': _bool(general.get('log_default'), True),
@@ -231,7 +238,7 @@ def load_policy(filename):
             sequence = 100
         result['policies'].append({
             'uuid': policy['@uuid'],
-            'enabled': _bool(policy.get('enabled'), True),
+            'enabled': ours(policy),
             'sequence': sequence,
             'action': policy.get('action') or 'block',
             'traffic': policy.get('traffic') or 'outbound',
@@ -255,7 +262,7 @@ def load_policy(filename):
             continue
         result['security'].append({
             'uuid': policy['@uuid'],
-            'enabled': _bool(policy.get('enabled'), True),
+            'enabled': ours(policy),
             'sequence': _int(policy.get('sequence'), 50, 1, 99999),
             'name': policy.get('name') or '',
             'interfaces': _csv(policy.get('interfaces')),

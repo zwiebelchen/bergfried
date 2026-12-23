@@ -48,7 +48,7 @@ class CentralController extends ApiMutableModelControllerBase
 
     public function searchFirewallAction()
     {
-        return $this->searchBase('firewalls.firewall', ['enabled', 'name', 'url', 'interfaces'], 'name');
+        return $this->searchBase('firewalls.firewall', ['enabled', 'name', 'url', 'groups', 'interfaces'], 'name');
     }
 
     public function getFirewallAction($uuid = null)
@@ -102,8 +102,12 @@ class CentralController extends ApiMutableModelControllerBase
         if (!$this->request->isPost() || !preg_match('/^(new|v[0-9]{1,6})$/', $version)) {
             return ['error' => 'POST'];
         }
+        $groups = (string)($this->request->getPost('groups') ?: '*');
+        if (!preg_match('/^(\*|[\p{L}\p{N}_\-. ,]{1,2000})$/u', $groups)) {
+            return ['error' => 'groups'];
+        }
         /* takes minutes, the page shows how far it is */
-        (new Backend())->configdpRun('bergfried central_push', [$version, $this->getUserName(), $comment], true);
+        (new Backend())->configdpRun('bergfried central_push', [$version, $this->getUserName(), $groups, $comment], true);
         return ['status' => 'started'];
     }
 

@@ -55,7 +55,7 @@ This firewall as the central one: list of the others, versions, distribution. Pl
 | `toggle_firewall/{uuid}/{enabled}` | POST | switch an entry on or off |
 | `status` | GET | state of this part, with problems and what they mean |
 | `check` | POST | what would happen: every firewall checks the settings without using them |
-| `push` | POST | fields: `comment`, `version` |
+| `push` | POST | fields: `comment`, `groups`, `version` |
 | `diff/{version}` | GET | what changed, one line per setting |
 | `certificate` | POST | SHA-256 of the certificate a firewall shows now, for the administrator to compare; fields: `url` |
 

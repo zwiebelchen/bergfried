@@ -11,4 +11,18 @@
         <type>checkbox</type>
         <help>Fetches the new events of all firewalls below every minute, the page Events then shows them together or one by one. Events are kept as long as the own ones (tab Settings). Needs the same version of Bergfried there.</help>
     </field>
+    <field>
+        <id>central.groups</id>
+        <label>Groups of this firewall</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Only for policies that are limited to groups of firewalls: this one follows them when it is in one of the groups.</help>
+    </field>
+    <field>
+        <id>central.approval</id>
+        <label>A second administrator approves</label>
+        <type>checkbox</type>
+        <help>Who asks for a distribution can not approve it. Somebody else sees the differences here and distributes them.</help>
+    </field>
 </form>

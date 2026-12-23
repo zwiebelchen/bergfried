@@ -479,7 +479,8 @@ Eine Firewall gibt Policies, Objekte, Schutzeinstellungen, HTML-Filter und DLP-R
 mit einem Schlüssel, der sonst nichts darf. Zuerst prüfen alle, erst wenn alle zustimmen, wird übernommen. Verliert die
 Zentrale dadurch die Verbindung zu einer Firewall, kehrt diese von selbst zum vorigen Stand zurück. Jede Verteilung ist eine
 Version zum Vergleichen und erneuten Verteilen; die Seite zeigt auch, ob vor Ort etwas geändert wurde und ob alle Schutzarten
-arbeiten.
+arbeiten. Policies lassen sich auf Gruppen von Firewalls beschränken, eine Verteilung kann zuerst an eine Pilotgruppe gehen, und
+auf Wunsch muss ein zweiter Administrator sie freigeben. Zwei eigene Rechte erlauben nur Ansehen oder nur Verteilen.
 
 ### Benutzer und Gruppen (os-bergfried-identity)
 
@@ -566,10 +567,9 @@ Stückliste aller Bestandteile (SBOM, CycloneDX) liegt neben der Paketquelle:
 
 Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
 
-1. **Praxistest**: Security policies mit Benutzern, YARA, MISP, DoQ/DoH3, Hochverfügbarkeit,
-   die Überwachung, nDPI im Datenpfad, Mailberichte und das IPS im entschlüsselten Verkehr in seiner heutigen Form sind bisher
-   nur automatisch getestet, ebenso Entra ID, mehrere Domänen, die Anmeldung vor Webseiten, DLP und die zentrale Verwaltung.
-   Der DC-Agent ist unter Windows ungetestet.
+1. **Erprobung**: Betrieb über Wochen, Hochverfügbarkeit auf echter Hardware und viele Benutzer gleichzeitig hat noch niemand
+   nachgewiesen. Der Agent für Windows, Entra ID, mehrere Domänen, MISP und CAPEv2 sind nur gegen nachgebaute Gegenstellen geprüft.
+   Der Stand jeder einzelnen Funktion steht im Handbuch unter *Wie gut ist was erprobt?*
 2. Identity: Terminalserver.
 
 Reihenfolge und Lösungsweg: [docs/FAHRPLAN.md](docs/FAHRPLAN.md). Was getestet ist, mit Ergebnissen: [docs/TESTS.md](docs/TESTS.md).

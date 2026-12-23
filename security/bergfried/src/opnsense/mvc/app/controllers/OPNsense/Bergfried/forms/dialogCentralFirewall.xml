@@ -50,6 +50,14 @@
         <help>Empty: the certificate has to be valid for the name. For the usual self-signed certificate read it with the button and compare it with System: Trust: Certificates on the other firewall.</help>
     </field>
     <field>
+        <id>firewall.groups</id>
+        <label>Groups</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Names of your choice, for example Branches, Hotels or Pilot. Policies can be limited to groups, and a distribution can go to one group first.</help>
+    </field>
+    <field>
         <id>firewall.interfaces</id>
         <label>Interfaces</label>
         <type>select_multiple</type>

@@ -20,6 +20,14 @@
             <Default>0</Default>
             <Required>Y</Required>
         </events>
+        <groups type="CSVListField">
+            <Mask>/^[\p{L}\p{N}_\-. ]{1,64}$/u</Mask>
+            <MaskPerItem>Y</MaskPerItem>
+        </groups>
+        <approval type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </approval>
         <firewalls>
             <firewall type="ArrayField">
                 <enabled type="BooleanField">
@@ -50,6 +58,11 @@
                     <Mask>/^[0-9a-f]{64}$/</Mask>
                     <ValidationMessage>Use the button to read the certificate.</ValidationMessage>
                 </fingerprint>
+                <groups type="CSVListField">
+                    <Mask>/^[\p{L}\p{N}_\-. ]{1,64}$/u</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>A name may contain letters, digits, spaces, dots, underscores or hyphens.</ValidationMessage>
+                </groups>
                 <interfaces type="CSVListField">
                     <Mask>/^[a-z0-9_]+=[a-z0-9_]+$/</Mask>
                     <MaskPerItem>Y</MaskPerItem>

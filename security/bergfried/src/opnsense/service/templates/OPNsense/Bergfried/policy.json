@@ -52,6 +52,7 @@
 {% endfor %}
 {{ {'bergfried': OPNsense.Bergfried|default({}), 'interfaces': ifaces,
     'extensions': extensions,
+    'firewall_groups': (OPNsense.BergfriedCentral|default({})).groups|default(''),
     'mailserver': (OPNsense.monit|default({})).general|default({}),
     'hostname': ((system|default({})).hostname|default('')) ~ '.' ~ ((system|default({})).domain|default('')),
     'pipes': ((OPNsense.TrafficShaper|default({})).pipes|default({})).pipe|default([]),
