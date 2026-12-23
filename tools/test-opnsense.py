@@ -645,6 +645,8 @@ def pair(image):
         first.post('/api/bergfried/service/reconfigure')
         state = lambda fw: fw.run('ifconfig vtnet0 | grep "vhid 1 "')[1]  # noqa: E731
         result('one is the master, one waits', *until(lambda: ('MASTER' in state(first) and 'BACKUP' in state(second), state(first) + ' / ' + state(second))))
+        # what was applied less than a minute ago can not be told from what is new now
+        time.sleep(70)
         first.run('/usr/local/etc/rc.filter_synchronize', 900)
         unapplied = lambda: second.get('/api/bergfried/service/overview').json().get('unapplied')  # noqa: E731
         result('the second one says that the settings are not applied yet', *until(lambda: (bool(unapplied()), unapplied()), 330))
