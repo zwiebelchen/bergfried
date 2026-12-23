@@ -49,6 +49,7 @@ jobs:
       - run: python3 tools/detection-rate.py
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          ABUSE_KEY: ${{ secrets.ABUSE_KEY }}
   inline:
     if: inputs.what != 'waf' && inputs.what != 'tls' && inputs.what != 'detection'
     runs-on: ubuntu-latest

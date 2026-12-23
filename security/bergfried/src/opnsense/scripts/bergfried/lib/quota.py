@@ -41,13 +41,15 @@ PRIVATE = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', '16
 PROXIES = ['127.0.0.1/32', 'fd62:6572:6766::1/128']
 # who is over it and why, for notice.py
 NOTICE, NOTICE_PID, NOTICE_PORT = '/var/run/bergfried_notice.json', '/var/run/bergfried_notice.pid', 8099
+# "rdr pass" does not reach through the anchor on FreeBSD 15.1, so the notice has a rule of its own
 RULES = """table <usage> persist counters
 table <over> persist
 table <inside> persist { %(inside)s }
 table <near> persist { %(near)s }
-rdr pass inet proto tcp from <over> to ! <near> port 80 -> 127.0.0.1 port %(notice)d
-rdr pass inet6 proto tcp from <over> to ! <near> port 80 -> fd62:6572:6766::1 port %(notice)d
+rdr inet proto tcp from <over> to ! <near> port 80 -> 127.0.0.1 port %(notice)d
+rdr inet6 proto tcp from <over> to ! <near> port 80 -> fd62:6572:6766::1 port %(notice)d
 match in from <usage> to ! <inside> label "bergfried_usage"
+pass in quick proto tcp from <over> to { %(proxies)s } port %(notice)d
 block return in quick proto { tcp, udp } from <over> to { %(proxies)s } port != 53 label "bergfried_quota"
 block return in quick from <over> to ! <near> label "bergfried_quota"
 """
