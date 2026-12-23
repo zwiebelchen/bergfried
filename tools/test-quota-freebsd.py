@@ -110,8 +110,8 @@ result('open transfer is cut', int(slow.communicate(timeout=60)[0] or 0) < 5 * M
 for what, url in (('IPv4', 'http://198.51.100.2:8081/page'), ('IPv6', 'http://[2001:db8:7::2]:8080/page'), ('proxy', 'http://198.51.100.2:81/page')):
     result('no internet any more, ' + what, get(url) == 0)
 time.sleep(2)
-seen = sh("jexec qclient timeout 15 fetch -T 5 -q -o - 'http://198.51.100.2/generate_204'")
-result('a page says why', 'Data volume used up' in seen and 'children, 20 MB per day' in seen, (seen, sh('ps ax | grep notice; pfctl -a bergfried_quota -sn')))
+seen = sh("jexec qclient timeout 15 fetch -T 5 -q -o - 'http://198.51.100.2/generate_204' 2>&1")
+result('a page says why', 'Data volume used up' in seen and 'children, 20 MB per day' in seen, (seen, sh('sockstat -l | grep 8099; fetch -T 3 -q -o - http://127.0.0.1:8099/ 2>&1; pfctl -a bergfried_quota -t over -T show; pfctl -vvsn; pfctl -ss | grep 8099; pfctl -a bergfried_quota -vvsn')))
 result('own network still works', get('http://10.7.0.1:8082/page') == 5)
 run(20, 'report')
 result('only report: works again', get('http://198.51.100.2:8081/page') == 5)
