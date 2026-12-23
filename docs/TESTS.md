@@ -31,6 +31,12 @@ dieselben Schnittstellen wie von der Oberfläche; danach probiert der Client, ob
 |---|---|
 | Installation aller Pakete auf 26.7.11 | gelungen |
 | 16 Seiten, 18 Abfragen der Schnittstellen | alle beantwortet, keine PHP-Fehler |
+| Anwendung gesperrt (TikTok) | Name aufgelöst als `0.0.0.0`, auch über einen fremden DNS-Server (8.8.8.8 wird umgeleitet) |
+| TLS/QUIC-Schicht | dieselbe Seite über ihre echte Adresse, am DNS vorbei: Verbindung kommt nicht zustande |
+| SafeSearch, DoH in Firefox | `forcesafesearch.google.com`; `use-application-dns.net` gibt es nicht |
+| IPS mit Emerging Threats | bekannter User-Agent eines Trojaners (*BlackSun*) aufgehalten, unverschlüsselt und im entschlüsselten HTTPS |
+| URL-Regel | `/secret` gesperrt, der Rest der Seite geht |
+| Ereignisse | Einträge aus IPS, URL-Regeln, Servernamen, DLP und WAF |
 | Entschlüsselung | fremde Seite entschlüsselt, Bank mit Original-Zertifikat |
 | Data Loss Prevention | Datei mit drei IBAN kommt nicht an, andere Datei schon |
 | Web Application Firewall | interne Seite von außen erreichbar, `<script>` in der Adresse abgewiesen |
@@ -44,7 +50,11 @@ Vergleich untereinander:
 |---|---:|---:|---:|
 | nichts | 1.479 Mbit/s | 1.517 Mbit/s | 5,1 ms |
 | Suricata im IPS-Modus, ohne Regelsatz | 1.219 Mbit/s | 1.264 Mbit/s | 6,4 ms |
-| dazu Entschlüsselung, HTML-Filter, DLP | 922 Mbit/s | 838 Mbit/s | 13,1 ms |
+| Suricata mit einem Regelsatz und Servernamen | 332 Mbit/s | 1.148 Mbit/s | 7,2 ms |
+| dazu Entschlüsselung, HTML-Filter, IPS im entschlüsselten Verkehr, DLP | 271 Mbit/s | 682 Mbit/s | 14,7 ms |
+
+Eine einzelne unverschlüsselte Übertragung bremst Suricata am stärksten, weil sie deren Inhalt mit allen Regeln vergleicht. Bei HTTPS sieht sie nur
+den Aufbau der Verbindung.
 
 ## 3. Automatisch geprüft
 
@@ -117,7 +127,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 ## 5. Offen
 
 * Echte OPNsense: Anmeldung vor Webseiten, Freigabe neuer Geräte, nDPI im Datenpfad, Trennung privater Konten bei Microsoft und Google,
-  Mailberichte, YARA, MISP, IPS in einem gewöhnlichen LAN.
+  Mailberichte, YARA, MISP, IPS mit vielen echten Clients.
 * Zwei Knoten mit Hochverfügbarkeit auf echter Hardware.
 * Echtes Active Directory mit dem Agenten unter Windows, mehrere Domänen, echtes Entra ID.
 * Durchsatz, neue Verbindungen pro Sekunde und Latenz auf echter Hardware, mit 1 GBit/s und mehr.

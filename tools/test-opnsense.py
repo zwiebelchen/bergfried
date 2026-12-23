@@ -271,7 +271,8 @@ def protection(fw, ca, certificate, key):
         return text + (curl(browser + "'https://shop.example.test%s' | grep -o -m3 -e '[.#]ad_banner[^,{]*' -e '#onetrust-consent-sdk'" % style.group(1))[1] if style else '')
     result('HTML filter: page without advertisement', *until(lambda: (lambda x: ('Welcome' in x and 'bergfried' in x and ('Buy now' not in x or 'ad_banner' in x.split('</html>')[-1]), x[-900:]))(page()), 180))
     print('        HTML filter:', fw.get('/api/bergfried/htmlfilter/status').text[:2500], fw.run('tail -5 /var/log/squid/access.log; tail -5 /var/log/bergfried*/*.log 2>/dev/null')[1][-1500:], flush=True)
-    result('URL rule', *until(lambda: (lambda x: ('hello' not in x and 'ergfried' in x, x[-200:]))(curl(tls + 'https://shop.example.test/secret')[1])))
+    # programs get an empty 403, browsers a page that explains it
+    result('URL rule', *until(lambda: (lambda x: ('hello' not in x and x.endswith('403'), x[-200:]))(curl(browser + "-w '%{http_code}' https://shop.example.test/secret")[1])))
     result('the rest of the site', 'hello' in curl(tls + 'https://shop.example.test/public')[1])
     result('trojan in decrypted traffic', *until(lambda: (lambda x: ('hello' not in x, x[-200:]))(curl(tls + '-A BlackSun https://shop.example.test/x', 15)[1]), 120))
 

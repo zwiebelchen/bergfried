@@ -10,9 +10,10 @@ dass sich alles wie ein Teil von OPNsense anfühlt.
 > Projekt und nicht mit Deciso verbunden.
 
 > **Stand:** in Entwicklung. Alle Teile haben automatische Tests (CI), auf
-> einer echten OPNsense erprobt sind bisher Policies mit Ländern, App-Sperren,
-> Werbefilter, Dashboard, Einrichtungsassistent, TLS-Inspection über OpenVPN und der
-> HTML-Filter. Bitte zuerst auf einer Test-Firewall ausprobieren.
+> einer echten OPNsense läuft nach jedem Bau ein Test mit Client, Webserver und
+> Angriffen: Policies, DNS-Erzwingung, IPS, TLS-Inspection, URL-Regeln, DLP, WAF,
+> zentrale Verwaltung und Hochverfügbarkeit. Ergebnisse und offene Punkte stehen in
+> [TESTS.md](docs/TESTS.md). Bitte zuerst auf einer Test-Firewall ausprobieren.
 
 ## Grundsätze
 

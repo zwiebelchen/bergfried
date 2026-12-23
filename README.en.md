@@ -9,10 +9,11 @@ everything feels like a part of OPNsense.
 > OPNsense® is a trademark of Deciso B.V. Bergfried is an independent project
 > and not affiliated with Deciso.
 
-> **Status:** under development. All parts have automatic tests (CI). Tried on a
-> real OPNsense so far: policies with countries, blocked apps, ad blocking,
-> dashboard, setup assistant, TLS inspection through OpenVPN and the HTML
-> filter. Please try it on a test firewall first.
+> **Status:** under development. All parts have automatic tests (CI). After
+> every build a test with a client, a web server and attacks runs on a real OPNsense:
+> policies, DNS enforcement, IPS, TLS inspection, URL rules, DLP, WAF, central
+> management and high availability. Results and what is open: [TESTS.md](docs/TESTS.md)
+> (German). Please try it on a test firewall first.
 
 ## Principles
 
