@@ -811,9 +811,13 @@ def failures(fw):
         return client('curl -s %s -m 8 -o /dev/null -w "%%{http_code}" https://shop.example.test/page' % tls, 20)[1][-3:] == '200'
 
     def malware():
-        return 'EICAR' in client('curl -s %s -m 8 https://shop.example.test/eicar' % tls, 20)[1]
+        return 'EICAR-STANDARD' in client('curl -s %s -m 8 https://shop.example.test/eicar' % tls, 20)[1]
     result('page before', page())
-    result('malware is stopped before', not malware())
+    fw.post('/api/bergfried/tls/setup', {'legal': '1', 'proxy': '1', 'malware': '1'}, form=True)
+    # ClamAV has to fetch and load its signatures first
+    scans = until(lambda: (not malware(), ''), 900)[0]
+    result('malware is stopped before', scans)
+    result('page with the malware scan', *until(lambda: (page(), '')))
     for what, name, check, wanted, wanted_malware, start in FAILURES:
         before, old = len(alerts()), pids(name)
         if not old:
