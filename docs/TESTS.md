@@ -79,7 +79,7 @@ Folgen: Seit 0.53 sieht der Bedrohungsschutz alle 4 Stunden statt einmal am Tag 
 Offen: Seiten unter großen Diensten (Website-Baukästen, Dateiablagen) lassen sich nur im entschlüsselten Verkehr nach der ganzen Adresse sperren.
 Von den 10.000 meistbesuchten Domains sperrt die Liste 20, darunter `mybluehost.me` und `hikvision-cctv.su`.
 
-Nicht gemessen ist die Erkennung von Dateien. Dafür braucht es die Liste neuer Schadprogramme von abuse.ch, und die verlangt einen kostenlosen Schlüssel.
+Nicht gemessen ist die Erkennung von Dateien: Die bekannten Listen neuer Schadprogramme verlangen ein Konto, und das Projekt benutzt nur, was ohne Konto frei ist.
 
 ### Agent für Domänencontroller unter Windows
 

@@ -13,21 +13,16 @@ Not independent of each other: the domain list collects from many of the
 services that are asked here. The number says how fast and how complete it is,
 not how it does with something nobody has reported yet.
 """
-import csv
 import datetime
 import io
 import ipaddress
 import json
 import os
 import re
-import sys
 import urllib.parse
 import urllib.request
 import zipfile
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '../security/bergfried-yara/src/opnsense/scripts/bergfried'))
-import hashes  # noqa: E402
 
 RAW = 'https://raw.githubusercontent.com/%s/%s/%s'
 FEEDS = {
@@ -36,8 +31,6 @@ FEEDS = {
                                                     RAW % ('mitchellkrogza/Phishing.Database', 'master', 'phishing-domains-NEW-today.txt')],
     'phishing (OpenPhish)': [RAW % ('openphish/public_feed', 'refs/heads/main', 'feed.txt'), 'https://openphish.com/feed.txt'],
 }
-# only with the free key of abuse.ch
-SAMPLES = [hashes.SOURCES['bazaar']['url'] % os.environ['ABUSE_KEY']] if os.environ.get('ABUSE_KEY') else []
 TOP = ['https://tranco-list.eu/top-1m.csv.zip']
 
 
@@ -125,24 +118,6 @@ def main():
         print('  below big services: %s' % percent(sum(blocked(x, now) for x in shared), len(shared)), flush=True)
     wrong = [x for x in top if blocked(x, now)]
     print('of the 10000 most visited domains are blocked: %d %s' % (len(wrong), ', '.join(wrong[:15])))
-
-    print('== files: known to the malware scan')
-    rows = [x for x in csv.reader(io.StringIO(first(SAMPLES)), skipinitialspace=True) if len(x) > 11 and re.fullmatch('[0-9a-f]{64}', x[1])]
-    if not rows:
-        print('no list of samples, it needs a key of abuse.ch in ABUSE_KEY')
-        return
-    known = {}
-    for source in ('eset', 'sigbase'):
-        known.update(hashes.parse(source, hashes.fetch(hashes.SOURCES[source]['url'])))
-    clam = [x for x in rows if x[10] not in ('', 'n/a')]
-    print('%d samples from %s to %s' % (len(rows), rows[-1][0], rows[0][0]))
-    print('  ClamAV knew them when they were uploaded: %s' % percent(len(clam), len(rows)))
-    print('  checksums of ESET and signature-base: %s' % percent(sum(any(y.lower() in known for y in x[1:4]) for x in rows), len(rows)))
-    kinds = {}
-    for x in rows:
-        kinds.setdefault(x[6], []).append(x[10] not in ('', 'n/a'))
-    for kind, values in sorted(kinds.items(), key=lambda x: -len(x[1]))[:12]:
-        print('  %-8s %s' % (kind, percent(sum(values), len(values))))
 
 
 if __name__ == '__main__':
