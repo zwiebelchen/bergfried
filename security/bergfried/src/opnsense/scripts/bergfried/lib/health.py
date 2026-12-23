@@ -42,7 +42,7 @@ GENERATED = os.environ.get('BERGFRIED_GENERATED', '/usr/local/etc/bergfried')
 APPLIED = {
     'policies': (('Bergfried',), 'policy.json'),
     'TLS inspection': (('BergfriedTls',), 'tls.json'),
-    'HTML filter and data loss prevention': (('BergfriedHtmlFilter', 'BergfriedDlp', 'BergfriedCloud'), 'htmlfilter.json'),
+    'HTML filter and data loss prevention': (('BergfriedHtmlFilter', 'BergfriedDlp', 'BergfriedCloud', 'BergfriedSandbox'), 'htmlfilter.json'),
 }
 
 

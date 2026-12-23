@@ -35,6 +35,7 @@
       url     URL rules in decrypted pages   bergfried-icapd (os-bergfried-htmlfilter)
       ips     alerts in decrypted traffic    bergfried-icapd (os-bergfried-htmlfilter)
       dlp     data in uploads                bergfried-icapd (os-bergfried-htmlfilter)
+      sandbox downloads that are malware     sandbox.py (os-bergfried-htmlfilter)
       cloud   use of cloud services          bergfried-icapd (os-bergfried-htmlfilter)
       waf     attacks on own web servers     bergfried-wafd (os-bergfried-waf)
       quarantine                             lib/quarantine.py
@@ -59,6 +60,7 @@ EVE_LOG = '/var/log/suricata/eve.json'
 CICAP_LOG = '/var/log/cicap/latest.log'
 URL_EVENTS = '/var/db/bergfried-htmlfilter/stats/url_events.jsonl'
 DLP_EVENTS = '/var/db/bergfried-htmlfilter/stats/dlp_events.jsonl'
+SANDBOX_EVENTS = '/var/db/bergfried-htmlfilter/stats/sandbox_events.jsonl'
 CLOUD_EVENTS = '/var/db/bergfried-htmlfilter/stats/cloud_events.jsonl'
 IPS_EVENTS = '/var/db/bergfried-htmlfilter/stats/ips_events.jsonl'
 WAF_EVENTS = '/var/db/bergfried-waf/events.jsonl'
@@ -241,7 +243,7 @@ def _syslog_time(line, now):
 class Collector:
     def __init__(self, state_dir, policy, label_map, users=None, filter_log=FILTER_LOG, eve_log=EVE_LOG,
                  cicap_log=CICAP_LOG, dpi_events=None, url_events=URL_EVENTS, now=None,
-                 ips_events=IPS_EVENTS, waf_events=WAF_EVENTS, dlp_events=DLP_EVENTS, cloud_events=CLOUD_EVENTS):
+                 ips_events=IPS_EVENTS, waf_events=WAF_EVENTS, dlp_events=DLP_EVENTS, cloud_events=CLOUD_EVENTS, sandbox_events=SANDBOX_EVENTS):
         self.state_dir = state_dir
         self.policy = policy
         self.label_map = label_map
@@ -254,6 +256,7 @@ class Collector:
         self.waf_events = waf_events
         self.dlp_events = dlp_events
         self.cloud_events = cloud_events
+        self.sandbox_events = sandbox_events
         self.dpi_events = dpi_events or os.path.join(state_dir, 'dpi_events.jsonl')
         self.now = now or time.time()
         self.state_file = os.path.join(state_dir, 'collect_state.json')
@@ -405,6 +408,18 @@ class Collector:
                                      detail=item.get('what', '') + (' in %s' % item['file'] if item.get('file') else '')))
         return result
 
+    def sandbox(self):
+        result = []
+        for line in self.tail.lines(self.sandbox_events, 'sandbox'):
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            # the client has the file already
+            result.append(self.event(time=item.get('time') or self.now, layer='sandbox', action='alert', severity=1, src=item.get('src'), dst=item.get('host'),
+                                     detail='%s is malware%s, score %s' % (item.get('name'), ' (%s)' % item['family'] if item.get('family') else '', item.get('score'))))
+        return result
+
     def cloud(self):
         result = []
         for line in self.tail.lines(self.cloud_events, 'cloud'):
@@ -477,7 +492,7 @@ class Collector:
     def collect(self, include_pass=False):
         events = []
         for name, source in (('pf', lambda: self.pf(include_pass)), ('dns', self.dns), ('eve', self.eve),
-                             ('dpi', self.dpi), ('url', self.url), ('decrypted', self.decrypted), ('waf', self.waf), ('dlp', self.dlp), ('cloud', self.cloud),
+                             ('dpi', self.dpi), ('url', self.url), ('decrypted', self.decrypted), ('waf', self.waf), ('dlp', self.dlp), ('cloud', self.cloud), ('sandbox', self.sandbox),
                              ('av', self.av)):
             try:
                 events.extend(source())

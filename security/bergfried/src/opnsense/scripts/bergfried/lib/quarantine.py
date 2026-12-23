@@ -87,6 +87,8 @@ class Quarantine:
             return event.get('src'), 'IPS: %s' % event.get('detail')
         if 'av' in triggers and layer == 'av':
             return event.get('src'), 'malware %s' % event.get('detail')
+        if 'sandbox' in triggers and layer == 'sandbox':
+            return event.get('src'), event.get('detail')
         if 'dpi' in triggers and layer == 'dpi' and event.get('action') == 'block':
             return event.get('src'), 'protocol %s' % event.get('detail')
         return None

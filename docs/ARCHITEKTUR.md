@@ -499,6 +499,14 @@ zu, die erste passende Regel entscheidet. Hochladen heißt: POST, PUT oder PATCH
 und Client in `cloud_usage.json` (31 Tage); nicht entschlüsselte Clients ergänzt `htmlfilter.py` aus der Statistik von Unbound.
 Katalog und Auswahllisten in `Cloud.xml` müssen übereinstimmen, `test_cloud.py` prüft es.
 
+## Sandbox (contrib/src/files.rs, sandbox.py)
+
+ICAP-Dienst `files-response`, in der Kette nach ClamAV: kopiert Programme, Office-Dateien und Archive (am Inhalt erkannt) beim Durchlaufen nach
+`/var/db/bergfried-htmlfilter/files` (nur für den Dienst und root lesbar). `sandbox.py run` (jede Minute) schickt sie per REST an CAPEv2 (`/apiv2/`), fragt
+vorher nach der Prüfsumme und danach nach dem Ergebnis (höchstens acht Dateien pro Minute, CAPEv2 begrenzt Anfragen). Ab der Schwelle: Ereignis
+`sandbox` für jeden Client mit der Datei, Signatur `bergfried-sandbox.hsb` für ClamAV, Auslöser für die Quarantäne. Weiterleitungen des Servers, öffentliche Dienste
+und http außerhalb privater Netze werden abgelehnt.
+
 ## Data Loss Prevention (contrib/src/dlp.rs)
 
 Eigener ICAP-Dienst `data-request` in `bergfried-icapd`, in der Kette nach dem HTML-Filter und vor dem IPS. Ein Upload wird bis

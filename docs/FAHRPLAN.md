@@ -28,6 +28,7 @@ erprobt ist davon nur, was die README nennt.
 | Private und geschäftliche Konten | Microsoft 365 und Google Workspace: nur erlaubte Organisationen |
 | DLP | Nummern, Wörter, Muster und eigene Dokumente in Uploads, auch in Office, PDF und Archiven; pro Benutzer und Gruppe |
 | Cloud-Dienste (CASB) | 63 Dienste: Nutzung pro Benutzer, freigegebene Dienste, Hochladen sperren oder melden |
+| Sandbox | Downloads auf eigenem CAPEv2-Server ausgeführt; Meldung, Sperre für alle Weiteren, Quarantäne |
 | Zentrale Verwaltung | Policies per API auf mehrere Firewalls, Versionen, Rückkehr bei Verbindungsverlust |
 
 ## Als Nächstes
@@ -76,7 +77,6 @@ Zustand an einer Stelle.
 
 | Thema | Weg | Aufwand |
 |---|---|---|
-| Sandbox | CAPEv2 auf eigenem Server; ICAP-Dienst reicht unbekannte Dateien weiter. Die Datei wird nicht aufgehalten, der Client kommt nach dem Befund in Quarantäne | groß |
 | Weitere Sprachen der Oberfläche | Englisch und Deutsch sind vollständig, der Weg für weitere steht in ARCHITEKTUR.md. Offen: Menüs, Auswahlwerte und Meldungen der Prüfungen | klein |
 | Tiefere Verkehrsanalyse | Zeek optional auf einem Spiegelport | mittel |
 | Identity | RADIUS-Accounting (deckt 802.1X ab), Terminalserver-Agent | je mittel |
@@ -95,7 +95,7 @@ Stand Dezember 2026, nach der Funktionsliste von Sophos und dem Handbuch von For
 | Fremde Bedrohungsdaten | ja | ja | MISP und freie Listen |
 | Erkennung von DGA und auffälligem Verhalten | NDR in der Cloud | – | ja, aus dem DNS-Log |
 | WAF | ja | einfach, sonst FortiWeb | ja |
-| Sandbox | ja, Cloud | ja, FortiSandbox | später (CAPEv2) |
+| Sandbox | ja, Cloud | ja, FortiSandbox | ja, mit eigenem CAPEv2-Server; der Download wartet nicht auf das Ergebnis |
 | DLP | in E-Mails | ja | ja, in Uploads |
 | ZTNA | ja | ja | ja, für Webseiten; Gerät über Zertifikat, ohne Prüfung von Updates und Virenschutz |
 | Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | ja, Nutzung und Hochladen im entschlüsselten Verkehr; keine Prüfung über die Schnittstellen der Anbieter |

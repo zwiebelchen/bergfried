@@ -140,6 +140,7 @@
                     <threat>Contact to a botnet server or malware domain (threat protection)</threat>
                     <ips>Intrusion detection alert with severity 1 (Suricata)</ips>
                     <av>Malware found in a download (ClamAV)</av>
+                    <sandbox>Download found to be malware by the sandbox</sandbox>
                     <dpi>Protocol blocked by deep packet inspection</dpi>
                 </OptionValues>
             </triggers>

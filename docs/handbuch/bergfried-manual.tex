@@ -208,14 +208,14 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.48\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.49\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.18\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.17\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.18\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.5\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.6\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
@@ -1425,6 +1425,34 @@ types a short text into an AI chat does not upload anything. Data loss preventio
   need access to the interface of every provider.
 \end{itemize}
 \end{achtung}
+
+\section{Sandbox – trying unknown files}\label{sec:sandbox}
+
+\steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt Sandbox}}
+{Runs downloaded programs and documents on a separate computer and watches what they do. Also finds malware that no list knows yet.}
+
+You need a \textbf{CAPEv2 server of your own} (open source, \texttt{github.com/kevoreilly/CAPEv2}): a Linux computer with KVM that runs Windows in
+virtual machines. It belongs in a network of its own without access to your other devices, because real malware runs there. This is not
+possible on the firewall itself.
+
+\begin{enumerate}
+\item Create a user with a token on the CAPEv2 server and set \texttt{token\_auth\_enabled = yes} in \texttt{api.conf}.
+\item Enter address and token, \btn{Save and test the connection}.
+\item Switch on \feld{Enable}, \btn{Apply}. After the next download the file appears in the table, the result after some minutes.
+\end{enumerate}
+
+\begin{achtung}[The first one gets the file]
+The download does not wait for the result. When the file turns out to be malware, Bergfried reports who has it, and the malware scan
+blocks it for everybody from then on. Switch on the trigger \enquote{Download found to be malware by the sandbox} at \feld{Quarantine}, then the
+device is isolated at once.
+\end{achtung}
+
+\begin{itemize}
+\item Files only go to your server. Bergfried refuses public services: downloads can be confidential. Tell your users nevertheless that their
+  downloads are examined.
+\item Only what is decrypted is seen. The sandbox can not open archives with a password either.
+\item Some malware notices that it is watched and does nothing. \enquote{Inconspicuous} is no proof.
+\end{itemize}
 
 \section{YARA – your own patterns against malware}
 

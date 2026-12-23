@@ -57,6 +57,8 @@ from lib.events import load_users  # noqa: E402
 
 CONFIG = os.environ.get('BERGFRIED_CONFIG', '/conf/config.xml')
 ICAPD = os.environ.get('BERGFRIED_ICAPD', '/usr/local/sbin/bergfried-icapd')
+import sandbox
+
 SETTINGS = os.environ.get('BERGFRIED_HTML_SETTINGS', '/usr/local/etc/bergfried/htmlfilter.json')
 # own directory: bergfried-icapd runs as nobody and can not read /var/db/bergfried
 STATE_DIR = os.environ.get('BERGFRIED_HTML_STATE', '/var/db/bergfried-htmlfilter')
@@ -191,6 +193,7 @@ def load_settings(filename=None):
         'ips': raw.get('ips') == '1',
         'dlp': dlp_settings(),
         'cloud': cloud_settings(data.get('cloud') or {}),
+        'files': sandbox.load_settings(),
         'dlp_required': 'data' in _csv(data.get('fail_closed')),
         # page TLS inspection: is traffic blocked when this protection fails?
         'ips_required': 'attacks' in _csv(data.get('fail_closed')),
@@ -367,6 +370,18 @@ def write_dlp(settings, stats):
     return filename
 
 
+def files_folder(settings):
+    """ copies of downloads for the sandbox, only the service and root can look into the folder """
+    files, folder = settings['files'], sandbox.folder()
+    if not files['enabled'] or sandbox.problem(files):
+        return {}
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    if os.geteuid() == 0:
+        os.chown(folder, pwd.getpwnam(USER).pw_uid, -1)
+        os.chmod(folder, 0o700)
+    return {'folder': folder, 'kinds': files['kinds'], 'limit': files['max_mb'] << 20, 'skip': files['skip']}
+
+
 def write_cloud(settings, stats):
     cloud = settings['cloud']
     filename = os.path.join(STATE_DIR, 'cloud.json')
@@ -495,7 +510,7 @@ def dlp_status(settings, is_running=None):
 
 
 def service_wanted(settings):
-    return settings['enabled'] or settings['ips'] or settings['dlp']['enabled'] or settings['cloud']['enabled']
+    return settings['enabled'] or settings['ips'] or settings['dlp']['enabled'] or settings['cloud']['enabled'] or settings['files']['enabled']
 
 
 def apply(settings, lists=None):
@@ -540,6 +555,7 @@ def apply(settings, lists=None):
         'url_events': os.path.join(stats, 'url_events.jsonl'),
         'dlp': write_dlp(settings, stats),
         'cloud': write_cloud(settings, stats),
+        'files': files_folder(settings),
         'dlp_users': dlp_users_file(),
         'mirror': {
             'device': DEVICE,

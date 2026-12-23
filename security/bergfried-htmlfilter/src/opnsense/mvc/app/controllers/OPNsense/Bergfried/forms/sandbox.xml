@@ -1,0 +1,59 @@
+<form>
+    <field>
+        <id>sandbox.enabled</id>
+        <label>Enable</label>
+        <type>checkbox</type>
+        <help>Copies downloads of the networks of the TLS inspection and runs them on your own CAPEv2 server. The download does not wait for the result: the first one gets the file, everybody after the result is protected.</help>
+    </field>
+    <field>
+        <id>sandbox.url</id>
+        <label>CAPEv2 server</label>
+        <type>text</type>
+        <hint>https://cape.example.com</hint>
+        <help>Address of its web interface. Only a server of your own: people download all kinds of things, also confidential ones. Without https only in the own network.</help>
+    </field>
+    <field>
+        <id>sandbox.token_secret</id>
+        <label>Token</label>
+        <type>password</type>
+        <help>Token of a user of the CAPEv2 server. Empty: unchanged.</help>
+    </field>
+    <field>
+        <id>sandbox.verify</id>
+        <label>Check the certificate</label>
+        <type>checkbox</type>
+        <help>Switch it off only for a certificate that the server has made itself.</help>
+    </field>
+    <field>
+        <id>sandbox.kinds</id>
+        <label>Examine these files</label>
+        <type>select_multiple</type>
+        <help>Recognised by their content, not by their name.</help>
+    </field>
+    <field>
+        <id>sandbox.max_mb</id>
+        <label>Only up to (MB)</label>
+        <type>text</type>
+        <help>Larger downloads are not examined.</help>
+    </field>
+    <field>
+        <id>sandbox.threshold</id>
+        <label>Malware from this score on</label>
+        <type>text</type>
+        <help>CAPEv2 gives 0 to 10. Lower: finds more, with more false alarms.</help>
+    </field>
+    <field>
+        <id>sandbox.block</id>
+        <label>Block malware from then on</label>
+        <type>checkbox</type>
+        <help>The file becomes a signature of ClamAV, the malware scan then stops the next download of it. What is found there by mistake goes to "These files are harmless" on the page YARA.</help>
+    </field>
+    <field>
+        <id>sandbox.skip</id>
+        <label>Not from these servers</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Domains whose downloads are not examined, for example updates of the operating systems.</help>
+    </field>
+</form>

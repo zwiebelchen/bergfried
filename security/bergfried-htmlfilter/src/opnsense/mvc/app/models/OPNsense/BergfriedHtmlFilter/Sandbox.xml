@@ -1,0 +1,52 @@
+<model>
+    <mount>//OPNsense/BergfriedSandbox</mount>
+    <version>0.1.0</version>
+    <description>Bergfried: downloads run in an own sandbox</description>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <url type="TextField">
+            <Mask>/^https?:\/\/[A-Za-z0-9.\-\[\]:]+(\/[A-Za-z0-9._~\/\-]*)?$/</Mask>
+            <ValidationMessage>Enter an address like https://cape.example.com or http://192.168.1.60:8000</ValidationMessage>
+        </url>
+        <token_secret type="UpdateOnlyTextField"/>
+        <verify type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </verify>
+        <kinds type="OptionField">
+            <Required>Y</Required>
+            <Multiple>Y</Multiple>
+            <Default>program,office,archive</Default>
+            <OptionValues>
+                <program>Programs and scripts</program>
+                <office>Office documents</office>
+                <archive>Archives and disk images</archive>
+                <pdf>PDF files</pdf>
+            </OptionValues>
+        </kinds>
+        <max_mb type="IntegerField">
+            <Required>Y</Required>
+            <Default>32</Default>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>200</MaximumValue>
+        </max_mb>
+        <threshold type="IntegerField">
+            <Required>Y</Required>
+            <Default>7</Default>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>10</MaximumValue>
+        </threshold>
+        <block type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </block>
+        <skip type="CSVListField">
+            <Default>windowsupdate.com,delivery.mp.microsoft.com,dl.google.com</Default>
+            <Mask>/^([a-zA-Z0-9\.\-\*]+,)*([a-zA-Z0-9\.\-\*]+)?$/</Mask>
+            <ValidationMessage>Enter domain names separated by commas.</ValidationMessage>
+        </skip>
+    </items>
+</model>

@@ -11,6 +11,7 @@
 //!   icap://127.0.0.1:1345/ips-response
 //!
 //!   icap://127.0.0.1:1345/data-request  looks for data that must not leave (dlp.rs)
+//!   icap://127.0.0.1:1345/files-response  copies downloads for the sandbox (files.rs)
 //!
 //! URL rules of the security policies answer with a page that says so.
 //!
@@ -26,6 +27,7 @@ mod budget;
 mod codec;
 mod cloud;
 mod dlp;
+mod files;
 mod html;
 mod icap;
 mod mirror;
@@ -221,6 +223,7 @@ impl Service {
                 "REQMOD" if inspect => self.inspect_request(&rules, &mut message, &mut reader, &mut writer)?,
                 "RESPMOD" if inspect => self.inspect_response(&rules, &mut message, &mut reader, &mut writer)?,
                 "REQMOD" if message.icap.start.contains("/data-") => self.data(&rules, &mut message, &mut reader, &mut writer)?,
+                "RESPMOD" if message.icap.start.contains("/files-") => self.files(&rules, &mut message, &mut reader, &mut writer)?,
                 "REQMOD" => self.request(&rules, &mut message, &mut reader, &mut writer)?,
                 "RESPMOD" => self.response(&rules, &mut message, &mut reader, &mut writer)?,
                 _ => {
@@ -761,6 +764,45 @@ impl Service {
             icap::write_chunk(writer, &data)?;
         }
         icap::write_end(writer)
+    }
+
+    /// Copies programs, documents ... for the sandbox while they pass. The download itself never waits.
+    fn files(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write) -> io::Result<()> {
+        let settings = &rules.config.files;
+        let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
+        let request = message.request.clone();
+        let target = request.as_ref().and_then(request_line).and_then(|(_, x)| split_url(x)).map(|x| (x.1, x.2.to_string()));
+        let (Some(client), Some(request), Some(response), Some((host, path)), true) = (client, request, message.response.clone(), target, message.body.present) else {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        };
+        if !settings.wanted(&host, &request, &response) {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        }
+        // enough to see what it is
+        let (mut start, mut whole) = (Vec::new(), false);
+        while start.len() < 200 && !whole {
+            match message.body.read(reader, writer)? {
+                Some(x) => start.extend_from_slice(&x),
+                None => whole = true,
+            }
+        }
+        let name = files::name_of(&response, &path);
+        let kind = files::kind_of(&start, &name).filter(|x| settings.kinds.iter().any(|k| k == x));
+        let mut copy = kind.and_then(|_| files::Copy::new(settings, now()));
+        icap::write_head(writer, &rules.version, "res", &response, true)?;
+        let mut data = Some(start);
+        while let Some(x) = data {
+            if let Some(copy) = copy.as_mut() {
+                copy.write(&x);
+            }
+            icap::write_chunk(writer, &x)?;
+            data = message.body.read(reader, writer)?;
+        }
+        icap::write_end(writer)?;
+        if let Some(copy) = copy {
+            copy.finish(&serde_json::json!({"time": now(), "src": client.to_canonical().to_string(), "host": host, "name": name, "kind": kind}));
+        }
+        Ok(())
     }
 
     /// the page of a transfer that was stopped

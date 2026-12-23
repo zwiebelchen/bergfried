@@ -27,9 +27,9 @@ import requests
 import benchmark
 
 requests.packages.urllib3.disable_warnings()
-PAGES = ['', 'assistant', 'overview', 'report', 'events', 'central', 'tls', 'htmlfilter', 'dlp', 'cloud', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns']
+PAGES = ['', 'assistant', 'overview', 'report', 'events', 'central', 'tls', 'htmlfilter', 'dlp', 'cloud', 'sandbox', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns']
 STATUS = ['tls/refused', 'service/status', 'service/overview', 'service/selftest', 'service/report', 'central/status', 'central/searchFirewall', 'htmlfilter/status', 'dlp/status',
-          'dlp/searchRule', 'cloud/status', 'cloud/searchRule', 'cloud/get', 'dlp/get', 'waf/status', 'waf/searchSite', 'waf/get', 'tls/status', 'identity/get', 'yara/status', 'misp/status', 'remote/status']
+          'dlp/searchRule', 'cloud/status', 'sandbox/status', 'cloud/searchRule', 'cloud/get', 'dlp/get', 'waf/status', 'waf/searchSite', 'waf/get', 'tls/status', 'identity/get', 'yara/status', 'misp/status', 'remote/status']
 # netmap needs whole packets with checksums
 PLAIN = ','.join(x + '=off' for x in ('csum', 'gso', 'guest_csum', 'guest_tso4', 'guest_tso6', 'guest_ecn', 'guest_ufo', 'host_tso4', 'host_tso6', 'host_ecn', 'host_ufo'))
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -618,7 +618,7 @@ def main(image):
         except ValueError:
             result('self test', False, text)
         # a form is filled from "model.field": the settings have to be directly below the name
-        for name in ('settings', 'tls', 'htmlfilter', 'dlp', 'cloud', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns', 'central'):
+        for name in ('settings', 'tls', 'htmlfilter', 'dlp', 'cloud', 'sandbox', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns', 'central'):
             answer = fw.get('/api/bergfried/%s/get' % name)
             model = 'bergfried' if name == 'settings' else name
             fields = answer.json().get(model, {}) if answer.status_code == 200 else {}

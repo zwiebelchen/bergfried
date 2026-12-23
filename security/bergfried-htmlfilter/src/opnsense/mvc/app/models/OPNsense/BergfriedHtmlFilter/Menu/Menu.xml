@@ -3,6 +3,7 @@
         <Bergfried>
             <Cloud VisibleName="Cloud services" order="47" url="/ui/bergfried/cloud"/>
             <Dlp VisibleName="Data loss prevention" order="46" url="/ui/bergfried/dlp"/>
+            <Sandbox VisibleName="Sandbox" order="48" url="/ui/bergfried/sandbox"/>
             <HtmlFilter VisibleName="HTML filter" order="45" url="/ui/bergfried/htmlfilter"/>
         </Bergfried>
     </Firewall>

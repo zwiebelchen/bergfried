@@ -61,6 +61,8 @@ pub struct Config {
     pub dlp: String,
     /// rules for cloud services, a file of its own
     pub cloud: String,
+    /// copies of downloads for the sandbox
+    pub files: crate::files::Settings,
     /// addresses of the users in its rules
     pub dlp_users: String,
     /// nothing passes while the intrusion prevention does not work

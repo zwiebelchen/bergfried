@@ -33,6 +33,7 @@ function bergfried_htmlfilter_cron()
 {
     $jobs = [];
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_htmlfilter update', '37', '4'];
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_htmlfilter sandbox', '*'];
     return $jobs;
 }
 
@@ -47,7 +48,8 @@ function bergfried_htmlfilter_services()
     if (
         $active || ($html !== null && ((string)$html->enabled == '1' || (string)$html->ips == '1')) ||
         ($dlp !== null && (string)$dlp->enabled == '1') ||
-        (string)($cnf->OPNsense->BergfriedCloud->enabled ?? '') == '1'
+        (string)($cnf->OPNsense->BergfriedCloud->enabled ?? '') == '1' ||
+        (string)($cnf->OPNsense->BergfriedSandbox->enabled ?? '') == '1'
     ) {
         $services[] = [
             'description' => gettext('Bergfried HTML filter'),
@@ -82,6 +84,12 @@ function bergfried_htmlfilter_xmlrpc_sync()
         'description' => gettext('Bergfried cloud services'),
         'section' => 'OPNsense.BergfriedCloud',
         'id' => 'bergfried_cloud',
+        'services' => ['bergfried_icapd'],
+    ];
+    $result[] = [
+        'description' => gettext('Bergfried sandbox'),
+        'section' => 'OPNsense.BergfriedSandbox',
+        'id' => 'bergfried_sandbox',
         'services' => ['bergfried_icapd'],
     ];
     return $result;
