@@ -382,3 +382,30 @@ def test_one_log(world, tmp_path):
     log.close()
     remove(str(tmp_path / 'state'))
     assert not list((tmp_path / 'state').glob('central_events*'))
+
+
+def test_fields_may_be_called_command(monkeypatch):
+    """ remote/lists has a field with this name """
+    sent = []
+
+    class Connection:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def connect(self):
+            pass
+
+        def close(self):
+            pass
+
+        def request(self, *args):
+            sent.append(args)
+
+        def getresponse(self):
+            answer = type('Answer', (), {'status': 200})()
+            answer.read = lambda size: b'{"wanted": []}'
+            return answer
+    monkeypatch.setattr(central.http.client, 'HTTPSConnection', Connection)
+    firewall = central.Firewall(ET.fromstring('<firewall uuid="1"><name>B</name><url>https://192.0.2.1</url></firewall>'))
+    assert firewall.ask('lists', timeout=5, command='offer', data='{}') == {'wanted': []}
+    assert sent[0][1] == '/api/bergfried/remote/lists' and 'command=offer' in sent[0][2]

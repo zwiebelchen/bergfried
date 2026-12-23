@@ -87,7 +87,8 @@ class Firewall:
         self.groups = names(item.findtext('groups'))
         self.interfaces = dict(x.split('=', 1) for x in (item.findtext('interfaces') or '').split(',') if '=' in x)
 
-    def ask(self, command, timeout=TIMEOUT, **fields):
+    def ask(self, action, /, timeout=TIMEOUT, **fields):
+        # the fields may have any name, also "command"
         where = urllib.parse.urlsplit(self.url)
         context = ssl.create_default_context()
         if self.fingerprint:
@@ -104,7 +105,7 @@ class Firewall:
             if fields:
                 headers['Content-Type'] = 'application/x-www-form-urlencoded'
                 body = urllib.parse.urlencode(fields)
-            connection.request('POST' if fields else 'GET', '/api/bergfried/remote/' + command, body, headers)
+            connection.request('POST' if fields else 'GET', '/api/bergfried/remote/' + action, body, headers)
             answer = connection.getresponse()
             text = answer.read(4 << 20)
         except ssl.SSLCertVerificationError as exc:

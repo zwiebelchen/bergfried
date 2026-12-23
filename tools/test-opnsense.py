@@ -421,7 +421,14 @@ def protection(fw, ca, certificate, key):
         inspected = issuer('shop.example.test')
         fw.post('/api/bergfried/tls/except', {'pairs': 'shop.example.test=' + who}, form=True)
         fw.post('/api/bergfried/tls/reconfigure')
-        result('not decrypted for one device', *until(lambda: (issuer('shop.example.test') not in ('', inspected), (who, issuer('shop.example.test'), fw.run('pfctl -sn | grep "no rdr"; cat /var/db/bergfried/tls_exceptions*.json')[1][-900:])), 150))
+        good, answer = until(lambda: (issuer('shop.example.test') not in ('', inspected), (who, issuer('shop.example.test'), fw.run('pfctl -sn | grep "no rdr"; cat /var/db/bergfried/tls_exceptions*.json')[1][-900:])), 150)
+        if not good:
+            for command in ('cat /var/db/bergfried/tls_exceptions*.json; cat /usr/local/etc/bergfried/tls.json | cut -c1-900', 'cd /var/db/bergfried; for f in bergfried_tls_*.txt; do echo $f; cat $f; pfctl -t ${f%.txt} -T show; done',
+                            'pfctl -vsn | grep -A2 bergfried_tls', 'grep -c "tls exceptions" /var/cron/tabs/root; ps aux | grep "[t]ls.py"; ls -l /var/run/bergfried_tls*',
+                            'cd /usr/local/opnsense/scripts/bergfried; python3 -c "import tls; print(tls.load_settings()[\'exceptions\'], tls.resolve([\'shop.example.test\'])); print(tls.exceptions(0))"',
+                            'grep -h bergfried_tls /var/log/configd/latest.log | tail -8'):
+                print('-- %s\n%s' % (command, fw.run(command, 90)[1][-3000:]), flush=True)
+        result('not decrypted for one device', good, answer)
         fw.post('/api/bergfried/tls/except', {'pairs': 'shop.example.test=' + who, 'remove': '1'}, form=True)
         fw.post('/api/bergfried/tls/reconfigure')
         result('decrypted again', *until(lambda: (issuer('shop.example.test') == inspected, issuer('shop.example.test')), 150))
@@ -527,7 +534,7 @@ def protection(fw, ca, certificate, key):
     def browse(jar, follow='-L'):
         return sh("curl -sSk %s -m 15 -c /tmp/jar%s -b /tmp/jar%s -H 'Accept: text/html' --resolve intern.example.test:443:11.11.11.10 --resolve shop.example.test:9443:11.11.11.1 "
                   "-w ' %%{http_code} %%{url_effective}' https://intern.example.test/" % (follow, jar, jar))[1]
-    result('nobody gets in without a sign-in', *until(lambda: (lambda x: ('internal application' not in x and ' 302 ' in x, x[-300:]))(browse('0', '')), 120))
+    result('nobody gets in without a sign-in', *until(lambda: (lambda x: ('internal application' not in x and '302 https' in x, x[-300:]))(browse('0', '')), 120))
     result('signed in: the internal site', *(lambda x: ('internal application' in x and x.endswith('https://intern.example.test/'), x[-600:]))(browse('1')))
     result('and it stays that way', 'internal application' in browse('1', ''))
     Provider.user = 'eve@example.com'
@@ -1183,6 +1190,12 @@ def more(image):
             time.sleep(12)
             print(sh('tcpdump -vvnr /tmp/quic.pcap | head -60')[1][-6000:])
             print('at the firewall\n%s' % fw.run('tcpdump -vvnr /tmp/lan.pcap | head -40')[1][-5000:])
+            # once more with everything it has to say, and without the redirection of the firewall
+            fw.run('sed -e "s/127.0.0.1:535/192.168.1.1:635/" -e "/::/d" /usr/local/etc/dnsdist/dnsdist.conf > /tmp/d.conf; sed -i "" "s/192.168.1.1:6354/127.0.0.1:5354/" /tmp/d.conf; echo "setVerbose(true)" >> /tmp/d.conf')
+            fw.run('(timeout 60 /usr/local/sbin/dnsdist --supervised -C /tmp/d.conf > /tmp/d.log 2>&1 &)')
+            time.sleep(3)
+            print('directly: %s' % client('/opt/quic/bin/python %s 192.168.1.1 shop.example.test /tmp/internet.crt shop.example.test 6358' % os.path.join(HERE, 'encdns-query.py'), 60)[1])
+            print(fw.run('cat /tmp/d.conf; tail -40 /tmp/d.log')[1][-6000:], flush=True)
             for command in ('id _dnsdist; ps aux | grep "[d]nsdist"', 'service dnsdist onestop; sleep 1; (timeout 5 su -m _dnsdist -c "/usr/local/sbin/dnsdist --supervised -C /usr/local/etc/dnsdist/dnsdist.conf") 2>&1 | tail -20; service dnsdist onestart',
                             'sockstat -l | grep dnsdist', 'cat /usr/local/etc/dnsdist/dnsdist.conf', 'ls -l /usr/local/etc/dnsdist; dnsdist --check-config -C /usr/local/etc/dnsdist/dnsdist.conf',
                             'pfctl -vsn | grep -A2 -e 5358 -e 5359', 'pfctl -ss | grep -e 5358 -e 5359 -e 5354 | tail', 'sockstat -l | grep 5354 | head -4',

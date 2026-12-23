@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 23. Dezember 2026, `os-bergfried` 0.55; auf der echten OPNsense zuletzt 0.50 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 23. Dezember 2026, `os-bergfried` 0.56; auf der echten OPNsense zuletzt 0.50 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -51,7 +51,9 @@ dieselben Schnittstellen wie von der Oberfläche; danach probiert der Client, ob
 | Hochverfügbarkeit, zwei Firewalls mit CARP | alle elf Bereiche werden abgeglichen; nach dem Ausfall des Hauptknotens ist das Internet nach 6 Sekunden wieder da; nicht angewendete Einstellungen meldet der zweite Knoten; der erste übernimmt nach der Rückkehr wieder |
 | Lastverteilung nach Netzen, zwei virtuelle Adressen | **0.54:** Jede Hälfte der Geräte geht über ihre eigene Firewall ins Internet, beide sperren; fällt eine aus, übernimmt die andere nach 6 Sekunden, danach teilen sie sich die Arbeit wieder; Quarantäne und Freigabe gleichen sich in beide Richtungen ab |
 | Verschlüsseltes DNS, Unbound auf allen Schnittstellen | **0.54:** DoT und DoH antworten und sperren; DoQ und DoH3 antworten im Test **nicht**, die Ursache ist noch offen |
-| YARA und eigene Prüfsummen | **0.54:** eigene YARA-Regel hält die Datei auf; die Prüfsumme griff nicht für eine Datei, die der Webproxy schon im Speicher hatte (siehe unten) |
+| YARA und eigene Prüfsummen | **0.55:** beide halten die Datei auf, auch wenn sie vorher schon einmal geladen wurde |
+| Dienste fallen aus | **0.54:** Squid, ClamAV, c-icap, HTML-Filter, Suricata, Web Application Firewall und Unbound laufen nach 0 bis 58 Sekunden von selbst wieder; in dieser Zeit kam keine Schadsoftware durch. Nach Speichermangel laufen Suricata und ClamAV nach 2 Minuten wieder |
+| Anmeldung vor einer internen Webseite | **0.55:** mit einem nachgebauten Anbieter (OpenID Connect): ohne Anmeldung kein Zugang, danach die Seite, ein anderer angemeldeter Benutzer wird abgewiesen |
 | Dreimal hin und her in einer Minute, danach beide Knoten ohne Verbindung zueinander (Split Brain) | **0.53:** keine messbare Unterbrechung, Sperren gelten durchgehend, danach ist wieder genau ein Knoten aktiv; Quarantäne und Freigabe gelten auf beiden Knoten |
 
 Durchsatz durch diese virtuelle Maschine (4 Kerne, 6 bis 8 GB, Client, Firewall und Server auf **demselben** Rechner). Die Zahlen taugen nur zum
@@ -205,6 +207,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * Zeitpläne, gemeinsames Ereignis-Log, Wazuh und Google Workspace, bis 0.53: Die regelmäßigen Aufgaben dafür begannen erst nach dem nächsten Neustart oder Update der Firewall, weil OPNsense seine Aufgabenliste nur dann neu schreibt. Behoben in 0.54.
 * Ausfälle, bis 0.53: Beendet sich Squid, ClamAV oder c-icap, wurde das nach 40 bis 90 Sekunden gemeldet, aber niemand startete den Dienst neu. Und startete c-icap, bevor ClamAV seine Signaturen geladen hatte, ließ es Schadsoftware ohne Meldung durch. Seit 0.54 startet Bergfried diese Dienste selbst, in der richtigen Reihenfolge.
 * **Virenprüfung, bis 0.54:** Eine Datei, die der Webproxy schon im Speicher hatte, kam auch dann noch von dort, wenn ClamAV sie inzwischen als Schadsoftware kannte. Selbst wenn Squid beim Server neu nachfragte, zog es die alte Kopie der Sperrseite vor. Ab 0.55 behält der Webproxy bei eingeschalteter Virenprüfung nichts mehr im Speicher.
+* Eine Firewall lädt die Listen für alle, 0.53 bis 0.55: Die Zentrale gab sie nie weiter, weil ein Feldname doppelt belegt war; jede Firewall lud weiter selbst, ohne Meldung. Ab 0.56 behoben, und ein Fehler dabei steht im Log.
 * TLS-Ausnahme pro Gerät, 0.54: Sie griff nicht für Namen, die auf der Firewall selbst eingetragen sind (*Host Overrides*). Ab 0.55 fragt Bergfried die Adressen zusätzlich selbst ab, dadurch wirken neue Ausnahmen auch schneller.
 * **Verschlüsseltes DNS (DoT, DoH, DoQ, DoH3) und der ECH-Filter, bis 0.53:** Stand Unbound auf *All interfaces*, der Vorgabe von OPNsense, öffnete es die zusätzlichen Ports nicht: Mit `interface-automatic` übergeht es jede weitere `interface`-Zeile, ohne Meldung. Mit ausgewählten Schnittstellen ging es. Seit 0.54 bekommt Unbound die Ports über `interface-automatic-ports`; den internen Port zwischen dnsdist und Unbound sperrt die Firewall für alle anderen.
 * **Neue Signaturen für ClamAV (eigene YARA-Regeln, Prüfsummen, MISP, Sandbox), bis 0.53:** Kamen zwei Änderungen kurz nacheinander, konnte die zweite wirkungslos bleiben, bis ClamAV das nächste Mal alles neu las. Seit 0.54 prüft Bergfried mit einem Testtext, ob ClamAV die neuen Signaturen wirklich benutzt, und fordert es sonst jede Minute erneut auf.
@@ -223,7 +226,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 
 ## 5. Offen
 
-* Echte OPNsense: Anmeldung vor Webseiten, Freigabe neuer Geräte, Trennung privater Konten bei Microsoft und Google,
+* Echte OPNsense: Anmeldung vor Webseiten mit einem echten Anbieter, Freigabe neuer Geräte, Trennung privater Konten bei Microsoft und Google,
   Mailberichte, YARA, MISP, IPS mit vielen echten Clients.
 * Schwachstellen: Bericht einer echten Greenbone-Installation (getestet: nachgebauter Bericht im selben Format, echtes Verzeichnis der CISA).
 * 802.1X mit einem echten Switch oder Access Point (getestet: echter FreeRADIUS mit der Konfiguration von os-freeradius, PEAP, TTLS, EAP-TLS mit `eapol_test`).
