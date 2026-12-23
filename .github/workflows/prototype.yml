@@ -48,15 +48,15 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           mkdir -p /tmp/d && cd /tmp/d
-          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj '/CN=Test CA' -addext keyUsage=critical,keyCertSign 2>/dev/null
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj '/CN=Test CA of the internet' -addext keyUsage=critical,keyCertSign 2>/dev/null
           openssl req -newkey rsa:2048 -nodes -keyout web.key -out web.csr -subj /CN=shop.example.test 2>/dev/null
           printf 'subjectAltName=DNS:shop.example.test\nextendedKeyUsage=serverAuth\n' > ext
           openssl x509 -req -in web.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -extfile ext -out web.crt 2>/dev/null
-          cat web.crt ca.crt > chain.crt; chmod 644 *
+          cat web.crt ca.crt > chain.crt; cat web.crt ca.crt ca.crt ca.crt > web2.crt; cp web2.crt web.crt; chmod 644 *
           printf 'setLocal("127.0.0.1:5356")\nsetVerbose(true)\naddAction(AllRule(), SpoofAction("1.2.3.4"))\naddDOQLocal("127.0.0.1:853", "/d/chain.crt", "/d/web.key")\naddDOH3Local("127.0.0.1:4443", "/d/chain.crt", "/d/web.key")\naddDOQLocal("127.0.0.1:854", "/d/web.crt", "/d/web.key")\n' > dnsdist.conf
           docker run -d --name dnsd --network host --user 0 -v /tmp/d:/d --entrypoint dnsdist powerdns/dnsdist-21 --supervised -C /d/dnsdist.conf --disable-syslog
           sleep 4
-          python3 -m venv /tmp/t && /tmp/t/bin/pip install -q aioquic==1.10.0 && /tmp/t/bin/python "$GITHUB_WORKSPACE/tools/quic-trace.py" 127.0.0.1 853 shop.example.test /tmp/d/ca.crt || true
+          python3 -m venv /tmp/t && /tmp/t/bin/pip install -q aioquic==1.10.0 && /tmp/t/bin/python "$GITHUB_WORKSPACE/tools/quic-trace.py" 127.0.0.1 853 shop.example.test /tmp/d/ca.crt || true; /tmp/t/bin/python "$GITHUB_WORKSPACE/tools/quic-trace.py" 127.0.0.1 854 shop.example.test /tmp/d/ca.crt || true
           (cd /; docker exec dnsd dnsdist --version | tr ' ' '\n' | grep -i -e quic -e version | head; docker exec dnsd sh -c 'ls -l /usr/lib*/libdnsdist-quiche* /usr/lib/*/lib*quiche* 2>/dev/null; dpkg -l | grep -i quiche') || true
           for version in 1.10.0 1.3.0 1.2.0; do
             python3 -m venv /tmp/v$version && /tmp/v$version/bin/pip install -q aioquic==$version 'dnspython[doh,doq]'
