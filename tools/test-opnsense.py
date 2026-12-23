@@ -106,6 +106,8 @@ class Site(benchmark.Handler):
             return super().do_GET()
         body = (b'<!DOCTYPE html><html><head><title>News</title></head><body><h1>Welcome</h1><div class="ad-banner ad_banner adbanner" id="ad_banner">Buy now</div>'
                 b'<div id="onetrust-consent-sdk">We value your privacy</div></body></html>') if self.path.startswith('/page') else b'hello from ' + self.path.encode()
+        if self.path.startswith('/who'):
+            body = self.client_address[0].encode()
         if self.path.startswith('/yara'):
             body = b'MZ harmless, but the word bergfried-yara-test is in it' + b'.' * 3000
         if self.path.startswith('/eicar'):
@@ -639,7 +641,7 @@ def pair(image):
         first.post('/api/core/hasync/set', {'hasync': {'synchronizetoip': second.site, 'username': 'root', 'password': 'opnsense', 'syncitems': ','.join(wanted)}})
         first.post('/api/bergfried/security/add_policy', {'security': {'enabled': '1', 'name': 'Everybody', 'interfaces': 'lan', 'network': 'any', 'entries': 'app:tiktok=block'}})
         first.post('/api/bergfried/service/reconfigure')
-        state = lambda fw: fw.run('ifconfig vtnet0 | grep carp')[1]  # noqa: E731
+        state = lambda fw: fw.run('ifconfig vtnet0 | grep "vhid 1 "')[1]  # noqa: E731
         result('one is the master, one waits', *until(lambda: ('MASTER' in state(first) and 'BACKUP' in state(second), state(first) + ' / ' + state(second))))
         first.run('/usr/local/etc/rc.filter_synchronize', 900)
         unapplied = lambda: second.get('/api/bergfried/service/overview').json().get('unapplied')  # noqa: E731
@@ -733,6 +735,44 @@ def pair(image):
             gap = 0 if good else gap + t1 - t0
             longest = max(longest, gap)
         result('no long interruption', longest < 15, 'longest interruption %.0f s in %d requests' % (longest, len(times)))
+        section('load balancing: one part of the devices goes over the second firewall')
+        # a second virtual address, for which the second firewall is the first one; the internet sees two addresses
+        for fw, skew in ((first, '100'), (second, '0')):
+            result('web login', fw.open_web())
+            fw.post('/api/interfaces/vip_settings/addItem', {'vip': {'interface': 'lan', 'mode': 'carp', 'subnet': '192.168.1.253', 'subnet_bits': '24', 'password': 'test', 'vhid': '2',
+                                                                    'advbase': '1', 'advskew': skew, 'descr': 'gateway of the second half'}})
+            fw.post('/api/interfaces/vip_settings/reconfigure')
+        other = lambda fw: fw.run('ifconfig vtnet0 | grep "vhid 2 "')[1]  # noqa: E731
+        result('each one is the master of one address', *until(lambda: ('MASTER' in state(first) and 'BACKUP' in state(second) and 'BACKUP' in other(first) and 'MASTER' in other(second),
+                                                                        (state(first), other(first), state(second), other(second)))))
+        # the second half: another address of the same client, with a route of its own
+        client('sh -c "ip addr add 192.168.1.60/24 dev eth0; ip route add default via 192.168.1.253 table 60; ip rule add from 192.168.1.60 table 60"')
+        seen = lambda address: client('curl -s -m 3 --interface %s --resolve shop.example.test:80:11.11.11.1 http://shop.example.test/who' % address)[1]  # noqa: E731
+        ways = lambda: (seen('192.168.1.50'), seen('192.168.1.60'))  # noqa: E731
+        result('both halves use their own firewall', *until(lambda: (ways() == ('11.11.11.10', '11.11.11.12'), ways())))
+        result('both block', *until(lambda: (blocked('192.168.1.254') and blocked('192.168.1.253'), '')))
+        load = [client('curl -s -m 60 -o /dev/null -w "%%{speed_download}" --interface %s --resolve shop.example.test:80:11.11.11.1 http://shop.example.test/200000000' % x, 70)[1] for x in ('192.168.1.50', '192.168.1.60')]
+        speeds, threads = {}, []
+        for x in ('192.168.1.50', '192.168.1.60'):
+            threads.append(threading.Thread(target=lambda x=x: speeds.update({x: client('curl -s -m 60 -o /dev/null -w "%%{speed_download}" --interface %s --resolve shop.example.test:80:11.11.11.1 http://shop.example.test/200000000' % x, 70)[1]})))
+            threads[-1].start()
+        for x in threads:
+            x.join()
+        print('        bytes per second, one after the other: %s, both at once: %s (all on one computer)' % (load, speeds), flush=True)
+        quarantined = "python3 -c \"import json,time; t=time.time(); json.dump({'192.168.1.60': {'since': t, 'until': t+36000, 'reason': 'test', 'user': None}}, open('/var/db/bergfried/quarantine.json','w'))\"; pfctl -t bergfried_quarantine -T add 192.168.1.60"
+        second.run(quarantined)
+        result('isolated by the second firewall, the first one knows it', *until(lambda: ('192.168.1.60' in isolated(first), (isolated(first), isolated(second))), 240))
+        first.post('/api/bergfried/events/release', {'address': '192.168.1.60'}, form=True, check=False)
+        result('released on both firewalls again', *until(lambda: ('192.168.1.60' not in isolated(first) + isolated(second), (isolated(first), isolated(second))), 240))
+        second.console.terminate(True)
+        failure = time.time()
+        good, answer = until(lambda: (ways() == ('11.11.11.10', '11.11.11.10'), ways()), 60)
+        result('the second one fails, the first one takes all', good, '%s after %.0f s' % (answer, time.time() - failure))
+        result('the block goes on for both halves', blocked('192.168.1.254') and blocked('192.168.1.253'))
+        second.start()
+        second.login()
+        result('both share the work again', *until(lambda: (ways() == ('11.11.11.10', '11.11.11.12'), ways()), 240))
+
         result('web login after the power failure', first.open_web())
         checks = first.get('/api/bergfried/service/selftest').json().get('checks') or []
         result('self test after the power failure', bool(checks) and not [x for x in checks if x['status'] == 'fail'], '; '.join('%s: %s' % (x['name'], x['detail']) for x in checks if x['status'] == 'fail'))
@@ -1060,6 +1100,9 @@ def more(image):
                                                  client("sh -c 'echo | timeout 8 openssl s_client -connect 192.168.1.1:853 -servername shop.example.test 2>&1 | head -30'", 20)[1][-1500:],
                                                  client('dig +short +time=3 @192.168.1.1 shop.example.test')[1]), flush=True)
         good, bad = ask('shop.example.test'), ask('www.tiktok.com')
+        if good.get('DoQ') != '11.11.11.1':
+            print('---- dnsdist\n%s' % fw.run('sockstat -l | grep dnsdist; cat /usr/local/etc/dnsdist/dnsdist.conf; ls -l /usr/local/etc/dnsdist; dnsdist --check-config -C /usr/local/etc/dnsdist/dnsdist.conf; pfctl -vsn | grep -A2 -e 5358 -e 5359; '
+                                               'pfctl -ss | grep -e 5358 -e 5359 -e 5354 | tail; sockstat -l | grep 5354 | head -4; drill -p 5356 @127.0.0.1 shop.example.test 2>&1 | tail -8; grep -h dnsdist /var/log/*/latest.log | tail -15', 60)[1][-9000:], flush=True)
         for way in ('DoT', 'DoH', 'DoH3', 'DoQ'):
             result('%s: answer' % way, good.get(way) == '11.11.11.1', (good, fw.run('sockstat -l | grep -e unbound -e 853 -e 4443; tail -5 /var/log/resolver/latest.log')[1][-1200:]))
             result('%s: a policy blocks' % way, bad.get(way) in ('0.0.0.0', 'nothing'), bad)
@@ -1093,7 +1136,13 @@ def more(image):
         print('---- ClamAV itself\n' + fw.run("printf 'MZ bergfried-yara-test' > /tmp/y1; printf 'hello from /known' > /tmp/y2; chmod 644 /tmp/y1 /tmp/y2; for i in 1 2 3 4 5 6; do clamdscan --fdpass --no-summary /tmp/y1 /tmp/y2; sleep 20; done; "
                                                 "ls -lt /var/db/clamav | head; clamdscan --reload; echo reload $?; grep -v '^#' /usr/local/etc/clamd.conf | grep .; tail -15 /var/log/clamav/clamd.log", 600)[1][-6000:], flush=True)
         result('own YARA rule', *until(lambda: ('bergfried-yara-test' not in load('/yara?%d' % time.time()), (load('/yara')[:100], fw.get('/api/bergfried/yara/status').text[:900])), 300))
-        result('own checksum', *until(lambda: (not load('/known').startswith('hello'), (load('/known')[:100], fw.get('/api/bergfried/yara/status').text[:900])), 120))
+        own = until(lambda: (not load('/known').startswith('hello'), (load('/known')[:100], fw.get('/api/bergfried/yara/status').text[:900])), 120)
+        if not own[0]:
+            print('---- why not\n%s\n%s\n%s' % (
+                client('curl -si --cacert /tmp/firewall.crt -m 15 https://shop.example.test/known; echo; echo; curl -si -H "Cache-Control: no-cache" --cacert /tmp/firewall.crt -m 15 https://shop.example.test/known', 40)[1][:3000],
+                fw.run('c-icap-client -i ::1 -p 1344 -s avscan -f /tmp/y2 -v 2>&1 | head -60; tail -5 /var/log/c-icap/*.log', 60)[1][-3000:],
+                fw.run('grep -v "^#" /usr/local/etc/c-icap/virus_scan.conf; grep -n -i -e icap -e refresh_pattern -e "^cache" /usr/local/etc/squid/squid.conf; clamdscan --fdpass --no-summary /tmp/y2', 60)[1][-3000:]), flush=True)
+        result('own checksum', *own)
         result('everything else still arrives', load('/x').startswith('hello') and load('/3000000')[:10] != '', load('/x')[:100])
         print('        YARA:', fw.get('/api/bergfried/yara/status').text[:1200], fw.run('top -b -o res 8 | tail -9')[1], flush=True)
         errors = fw.run('grep -h -i -e traceback -e "bergfried.*error" -e "error.*bergfried" /var/log/configd/latest.log /var/log/system/latest.log | cut -c1-300 | tail -20')[1]
