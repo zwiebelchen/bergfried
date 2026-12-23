@@ -39,7 +39,7 @@ class EventsController extends ApiControllerBase
 {
     const DB = '/var/db/bergfried/events.db';
     const CENTRAL_DB = '/var/db/bergfried/central_events.db';
-    const LAYERS = ['pf', 'dns', 'sni', 'url', 'ips', 'dpi', 'av', 'quarantine', 'health', 'behavior', 'device', 'waf', 'dlp', 'cloud', 'sandbox', 'endpoint', 'quota'];
+    const LAYERS = ['pf', 'dns', 'sni', 'url', 'ips', 'dpi', 'av', 'quarantine', 'health', 'behavior', 'device', 'waf', 'dlp', 'cloud', 'sandbox', 'endpoint', 'quota', 'incident'];
     const ACTIONS = ['block', 'pass', 'alert', 'quarantine', 'release'];
 
     /** the page asks for a firewall or for all of them: the log of the central management */

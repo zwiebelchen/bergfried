@@ -35,7 +35,7 @@
             alarm: ["{{ lang._('Reports and alarms by mail') }}", 'DER.1', '8.16', 'b, f'],
             central: ["{{ lang._('Several firewalls are managed together') }}", 'NET.3.2', '8.9', 'e']
         };
-        const layers = {pf: "{{ lang._('Firewall (pf)') }}", dns: 'DNS', sni: "{{ lang._('TLS/QUIC server name') }}", url: "{{ lang._('URL rules') }}", ips: 'IPS (Suricata)', dlp: "{{ lang._('Data in uploads') }}", sandbox: "{{ lang._('Sandbox') }}", cloud: "{{ lang._('Cloud services') }}", waf: "{{ lang._('Web application firewall') }}", dpi: "{{ lang._('Deep packet inspection') }}", av: "{{ lang._('Malware (ClamAV)') }}", quarantine: "{{ lang._('Quarantine') }}", behavior: "{{ lang._('Suspicious behaviour') }}", device: "{{ lang._('New devices') }}"};
+        const layers = {pf: "{{ lang._('Firewall (pf)') }}", dns: 'DNS', sni: "{{ lang._('TLS/QUIC server name') }}", url: "{{ lang._('URL rules') }}", ips: 'IPS (Suricata)', dlp: "{{ lang._('Data in uploads') }}", sandbox: "{{ lang._('Sandbox') }}", cloud: "{{ lang._('Cloud services') }}", waf: "{{ lang._('Web application firewall') }}", dpi: "{{ lang._('Deep packet inspection') }}", av: "{{ lang._('Malware (ClamAV)') }}", quarantine: "{{ lang._('Quarantine') }}", behavior: "{{ lang._('Suspicious behaviour') }}", device: "{{ lang._('New devices') }}", incident: "{{ lang._('Incidents') }}", quota: "{{ lang._('Data volume') }}", endpoint: "{{ lang._('Endpoint health') }}"};
         const states = {on: ['success', "{{ lang._('in use') }}"], partly: ['warning', "{{ lang._('partly') }}"], off: ['muted', "{{ lang._('not in use') }}"], broken: ['danger', "{{ lang._('does not work') }}"]};
 
         function show() {

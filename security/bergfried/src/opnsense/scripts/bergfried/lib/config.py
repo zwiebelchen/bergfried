@@ -203,6 +203,7 @@ def load_policy(filename):
         'quarantine': _quarantine(raw.get('quarantine') or {}),
         'logging': _logging(raw.get('logging') or {}),
         'behavior': _behavior(raw.get('behavior') or {}),
+        'incidents': {'enabled': _bool((raw.get('incidents') or {}).get('enabled'), True), 'mail': _bool((raw.get('incidents') or {}).get('mail'), True)},
         'devices': _devices(raw.get('devices') or {}),
         'mail': _mail(raw.get('mail') or {}, mailserver),
         'hostname': hostname,

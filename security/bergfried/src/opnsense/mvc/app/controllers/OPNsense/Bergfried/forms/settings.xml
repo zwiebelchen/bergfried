@@ -83,6 +83,12 @@
         <help>Also when it works again.</help>
     </field>
     <field>
+        <id>bergfried.incidents.mail</id>
+        <label>Mail at once for a serious incident</label>
+        <type>checkbox</type>
+        <help>Once per incident, as soon as an address is entered below. See Firewall: Bergfried: Incidents.</help>
+    </field>
+    <field>
         <id>bergfried.mail.recipients</id>
         <label>To</label>
         <type>select_multiple</type>

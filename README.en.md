@@ -253,6 +253,12 @@ like an "automation stitch" of FortiGate. The client then only reaches the DNS o
 connections are cut; after the chosen time or with a click it is free again. The firewall itself and
 exceptions are never isolated.
 
+### Incidents
+
+*Firewall ▸ Bergfried ▸ Incidents* puts together per device what the protections saw within a day: malware in a download, contacts to
+control servers, even contacts, attacks, data in uploads. Every incident has a risk from 0 to 100 and a timeline; from 70 on a mail can go out, and the quarantine
+can isolate the device. A false alarm does not count for this device for 90 days.
+
 ### Suspicious behaviour
 
 Once an hour Bergfried looks for patterns no list knows in the DNS log of Unbound: regular contact to a rare server

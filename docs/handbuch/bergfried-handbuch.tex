@@ -209,7 +209,7 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.53\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.53\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
@@ -304,6 +304,7 @@ Web Application Firewall & \textsf{\textbf{O}} & Seite nicht erreichbar, wählba
 Zentrale Verwaltung, Hochverfügbarkeit & \textsf{\textbf{O}} & letzte Einstellungen gelten\\
 Malware-Prüfung, YARA & \textsf{\textbf{A}} & gesperrt, wählbar\\
 Deep Packet Inspection (nDPI) & \textsf{\textbf{A}} & läuft durch\\
+Vorfälle pro Gerät & \textsf{\textbf{A}} & läuft durch\\
 Datenvolumen und Zeit & \textsf{\textbf{A}} & läuft durch\\
 802.1X, Anmeldung vor Webseiten (ZTNA) & \textsf{\textbf{A}} & kein Zugang\\
 YouTube nach Kanal & \textsf{\textbf{N}} & läuft durch\\
@@ -1149,6 +1150,51 @@ beim Holen seiner Adresse vorstellt (DHCP). Damit erkennt Bergfried auch Windows
 Name und MAC-Adresse lassen sich fälschen. Für Sperren reicht das meist, für Ausnahmen mit besonderen Rechten nehmen
 Sie besser Benutzer.
 \end{hinweis}
+
+\section{Vorfälle – was gehört zusammen?}\label{sec:incidents}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Incidents}}
+{Je mehr Schutzarten laufen, desto mehr sieht die Seite}
+{Statt Tausender Ereignisse die wenigen Geräte sehen, um die man sich kümmern muss}
+
+Ein gesperrter Download sagt wenig. Ein Download, danach gleichmäßige Kontakte zu einem unbekannten Server und
+dann ein Upload mit Bankdaten vom selben Computer sagen viel. Bergfried fasst solche Anzeichen pro Gerät zusammen;
+liegen sie höchstens einen Tag auseinander, gehören sie zu einem Vorfall. IPv4 und IPv6 eines Geräts zählen gemeinsam.
+
+Jeder Vorfall hat ein \textbf{Risiko} von 0 bis 100. Ab 40 sollten Sie nachsehen, ab 70 ist er ernst. Verschiedene Anzeichen erhöhen das
+Risiko, Wiederholungen kaum, und was gesperrt wurde, zählt weniger als das, was nur gemeldet wurde:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L r r@{}}
+\toprule
+\textbf{Anzeichen} & \textbf{gesperrt} & \textbf{gemeldet}\\
+\midrule
+Verkehr von Schadsoftware (IPS) & 45 & 65\\
+Schadsoftware in einem Download: Malware-Prüfung, Sandbox & 20 & 65\\
+Kontakt zu einem bekannten schädlichen Server & 35 & 60\\
+Vom Computer gemeldet (Wazuh) & – & 60\\
+Angriff auf ein Gerät, das genau diese Lücke hat & 10 & 60\\
+DNS-Tunnel oder Suche nach vielen Domains, die es nicht gibt & – & 45\\
+Gerät greift andere an & 30 & 40\\
+Schwerer Angriff auf das Gerät & 0 & 30\\
+Gleichmäßige Kontakte zu einem unbekannten Server & – & 25\\
+Geschützte Daten in einem Upload & 10 & 25\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Angriffe aus dem Internet, die gesperrt wurden, sind Alltag und machen keinen Vorfall. Die Gewichte sind erfahrungsgemäß gewählt, nicht gemessen:
+Das Risiko ordnet, es beweist nichts.
+
+\begin{enumerate}
+\item Klicken Sie auf einen Vorfall, dann sehen Sie den Ablauf.
+\item \feld{Solved}: erledigt. Zeigt das Gerät wieder etwas, entsteht ein neuer Vorfall.
+\item \feld{False alarm}: Genau diese Anzeichen zählen bei diesem Gerät 90 Tage lang nicht. Andere zählen weiter.
+\end{enumerate}
+
+Wird ein Vorfall ernst, geht einmal eine Mail an die Adressen unter \menu{Policies}, Reiter \menu{Settings}, und ein Ereignis der Schicht \emph{Incidents} ins Log und
+zum SIEM. Soll Bergfried das Gerät dann selbst isolieren, wählen Sie bei der Quarantäne den Auslöser \enquote{Serious incident: several signs together}.
+Er ist gelassener als die anderen Auslöser, denn er wartet auf ein starkes Gesamtbild.
 
 % ---------------------------------------------------------------- Datenvolumen
 \section{Datenvolumen – wer verbraucht wie viel?}\label{sec:quota}

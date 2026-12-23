@@ -267,6 +267,12 @@ erreicht dann nur noch das DNS der Firewall, offene Verbindungen werden
 getrennt; nach der eingestellten Zeit oder per Klick ist er wieder frei.
 Die Firewall selbst und Ausnahmen werden nie isoliert.
 
+### Vorfälle
+
+*Firewall ▸ Bergfried ▸ Incidents* fasst pro Gerät zusammen, was die Schutzarten innerhalb eines Tages gesehen haben: Schadsoftware
+im Download, Kontakte zu Steuerservern, gleichmäßige Kontakte, Angriffe, Daten in Uploads. Jeder Vorfall hat ein Risiko von 0 bis 100 und einen Ablauf; ab 70
+kommt auf Wunsch eine Mail, und die Quarantäne kann das Gerät isolieren. Ein Fehlalarm zählt bei diesem Gerät 90 Tage lang nicht mehr.
+
 ### Auffälliges Verhalten
 
 Einmal pro Stunde sucht Bergfried im DNS-Log von Unbound nach Mustern, die keine Liste kennt: regelmäßige

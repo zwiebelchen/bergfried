@@ -143,6 +143,7 @@
                     <sandbox>Download found to be malware by the sandbox</sandbox>
                     <dpi>Protocol blocked by deep packet inspection</dpi>
                     <endpoint>Computer that reported an attack to Wazuh</endpoint>
+                    <incident>Serious incident: several signs together</incident>
                 </OptionValues>
             </triggers>
             <minutes type="IntegerField">
@@ -185,6 +186,16 @@
                 <FqdnWildcardAllowed>Y</FqdnWildcardAllowed>
             </ignore>
         </behavior>
+        <incidents>
+            <enabled type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </enabled>
+            <mail type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </mail>
+        </incidents>
         <devices>
             <enabled type="BooleanField">
                 <Default>1</Default>

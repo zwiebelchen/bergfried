@@ -28,8 +28,8 @@ import requests
 import benchmark
 
 requests.packages.urllib3.disable_warnings()
-PAGES = ['', 'assistant', 'overview', 'report', 'events', 'quota', 'vulnerabilities', 'compliance', 'history', 'central', 'tls', 'htmlfilter', 'dlp', 'cloud', 'sandbox', 'waf', 'yara', 'misp', 'identity', 'm365', 'gworkspace', 'endpoints', 'dpi', 'encdns']
-STATUS = ['tls/refused', 'service/status', 'service/overview', 'service/selftest', 'service/report', 'central/status', 'history/list', 'quota/status', 'quota/searchItem', 'quota/get', 'm365/status', 'gworkspace/status', 'endpoints/status', 'compliance/report/30', 'events/firewalls', 'central/searchFirewall', 'htmlfilter/status', 'dlp/status',
+PAGES = ['', 'assistant', 'overview', 'report', 'events', 'incidents', 'quota', 'vulnerabilities', 'compliance', 'history', 'central', 'tls', 'htmlfilter', 'dlp', 'cloud', 'sandbox', 'waf', 'yara', 'misp', 'identity', 'm365', 'gworkspace', 'endpoints', 'dpi', 'encdns']
+STATUS = ['tls/refused', 'service/status', 'service/overview', 'service/selftest', 'service/report', 'central/status', 'history/list', 'incidents/list', 'quota/status', 'quota/searchItem', 'quota/get', 'm365/status', 'gworkspace/status', 'endpoints/status', 'compliance/report/30', 'events/firewalls', 'central/searchFirewall', 'htmlfilter/status', 'dlp/status',
           'dlp/searchRule', 'cloud/status', 'sandbox/status', 'cloud/searchRule', 'cloud/get', 'dlp/get', 'waf/status', 'waf/searchSite', 'waf/get', 'tls/status', 'identity/get', 'yara/status', 'misp/status', 'remote/status']
 # netmap needs whole packets with checksums
 PLAIN = ','.join(x + '=off' for x in ('csum', 'gso', 'guest_csum', 'guest_tso4', 'guest_tso6', 'guest_ecn', 'guest_ufo', 'host_tso4', 'host_tso6', 'host_ecn', 'host_ufo'))

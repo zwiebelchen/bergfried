@@ -97,6 +97,7 @@
                 <option value="quarantine">{{ lang._('Quarantine') }}</option>
                 <option value="behavior">{{ lang._('Suspicious behaviour') }}</option>
                 <option value="device">{{ lang._('New devices') }}</option>
+                <option value="incident">{{ lang._('Incidents') }}</option>
                 <option value="quota">{{ lang._('Data volume') }}</option>
                 <option value="endpoint">{{ lang._('Endpoint health') }}</option>
                 <option value="health">{{ lang._('Failure of a protection') }}</option>

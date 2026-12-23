@@ -29,6 +29,7 @@ im Handbuch unter *Wie gut ist was erprobt?*, die Ergebnisse in [TESTS.md](TESTS
 | DLP | Nummern, Wörter, Muster und eigene Dokumente in Uploads, auch in Office, PDF und Archiven; pro Benutzer und Gruppe |
 | Cloud-Dienste (CASB) | 63 Dienste: Nutzung pro Benutzer, freigegebene Dienste, Hochladen sperren oder melden |
 | Sandbox | Downloads auf eigenem CAPEv2-Server ausgeführt; Meldung, Sperre für alle Weiteren, Quarantäne |
+| Vorfälle | Anzeichen pro Gerät zusammengefasst, Risiko 0 bis 100, Ablauf, Mail, Quarantäne |
 | Zentrale Verwaltung | Policies per API auf mehrere Firewalls, Versionen, Rückkehr bei Verbindungsverlust |
 
 ## Als Nächstes

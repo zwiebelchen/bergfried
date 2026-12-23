@@ -300,6 +300,7 @@ Web application firewall & \textsf{\textbf{O}} & site not reachable, your choice
 Central management, high availability & \textsf{\textbf{O}} & last settings stay\\
 Malware scan, YARA & \textsf{\textbf{A}} & blocked, your choice\\
 Deep packet inspection (nDPI) & \textsf{\textbf{A}} & passes\\
+Incidents per device & \textsf{\textbf{A}} & passes\\
 Data volume and time & \textsf{\textbf{A}} & passes\\
 802.1X, sign-in in front of sites (ZTNA) & \textsf{\textbf{A}} & no access\\
 YouTube by channel & \textsf{\textbf{N}} & passes\\
@@ -1112,6 +1113,51 @@ itself when it gets its address (DHCP). Bergfried then also recognizes Windows, 
 Name and MAC address can be forged. That is usually good enough to block something; for exceptions with special rights better
 use users.
 \end{hinweis}
+
+\section{Incidents – what belongs together?}\label{sec:incidents}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Incidents}}
+{The more protections run, the more this page sees}
+{Instead of thousands of events, see the few devices somebody has to look after}
+
+A blocked download says little. A download, then even contacts to an unknown server and then an upload with bank data
+from the same computer say a lot. Bergfried puts such signs together per device; if they are not more than a day apart, they
+belong to one incident. IPv4 and IPv6 of a device count together.
+
+Every incident has a \textbf{risk} from 0 to 100. From 40 on you should have a look, from 70 on it is serious. Different signs raise the risk,
+repeats hardly do, and what was blocked counts less than what was only reported:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L r r@{}}
+\toprule
+\textbf{Sign} & \textbf{blocked} & \textbf{reported}\\
+\midrule
+Traffic of malware (IPS) & 45 & 65\\
+Malware in a download: malware scan, sandbox & 20 & 65\\
+Contact to a known malicious server & 35 & 60\\
+Reported by the computer (Wazuh) & – & 60\\
+Attack on a device that has exactly this hole & 10 & 60\\
+DNS tunnel, or search for many domains that do not exist & – & 45\\
+Device attacks others & 30 & 40\\
+Severe attack on the device & 0 & 30\\
+Even contacts to an unknown server & – & 25\\
+Protected data in an upload & 10 & 25\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Attacks from the internet that were blocked are everyday life and make no incident. The weights are chosen from experience, not measured:
+the risk sorts, it does not prove anything.
+
+\begin{enumerate}
+\item Click an incident to see what happened, in order.
+\item \feld{Solved}: done. If the device shows something again, there is a new incident.
+\item \feld{False alarm}: exactly these signs of this device do not count for 90 days. Others still count.
+\end{enumerate}
+
+When an incident becomes serious, one mail goes to the addresses at \menu{Policies}, tab \menu{Settings}, and an event of the layer \emph{Incidents} to the log and
+to the SIEM. If Bergfried should isolate the device by itself then, choose the trigger \enquote{Serious incident: several signs together} at the quarantine.
+It is calmer than the other triggers, because it waits for a strong overall picture.
 
 % ---------------------------------------------------------------- data volume
 \section{Data volume – who uses how much?}\label{sec:quota}

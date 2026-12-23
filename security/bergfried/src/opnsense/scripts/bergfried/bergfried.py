@@ -38,6 +38,7 @@
       collect  event log and quarantine (cron, every minute)
       quarantine        list quarantined hosts (JSON)
       release <address> end a quarantine
+      incidents         what belongs together in the event log, per device (JSON), "incidents close <number> <solved|false|open> [note]"
       quota             data volume per user and device (JSON), "quota forgive <who>": from now on again
       central <status|check|push|diff|certificate>  other firewalls that get the policies of this one
       compliance <days> facts for an audit
@@ -196,6 +197,43 @@ def count_volume(policy):
         return []
 
 
+def make_incidents(policy):
+    from lib import devices
+    from lib.incidents import Incidents
+    from lib.overview import Overview
+    resolver = NetworkResolver(policy.get('interfaces'))
+    view = Overview(policy, resolver, STATE_DIR, load_users())
+    own = [x for name in policy.get('interfaces') or {} for x in resolver.resolve(name + 'ip') or []]
+    known = devices.by_address(STATE_DIR)
+    return Incidents(STATE_DIR, [x[1] for x in view.networks()], own, known, lambda x: known.get(x, {}).get('name', ''))
+
+
+def find_incidents(policy):
+    """ page Incidents, a failure there does not stop the event log """
+    if not policy['incidents']['enabled']:
+        return []
+    try:
+        store, work = EventStore(EVENTS_DB), make_incidents(policy)
+        try:
+            return work.update(store.db)
+        finally:
+            store.close()
+            work.close()
+    except Exception as exc:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: incidents: %s' % exc)
+        return []
+
+
+def mail_incidents(policy, events):
+    from lib import mail
+    letter = mail.incidents(policy['mail'], events, policy['hostname']) if policy['incidents']['mail'] else None
+    if letter is not None:
+        try:
+            mail.send(policy['mail'], letter)
+        except Exception as exc:
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: mail not sent (%s)' % exc)
+
+
 def store_events(policy, events):
     if events:
         store = EventStore(EVENTS_DB)
@@ -285,7 +323,16 @@ def collect(policy, write_syslog=True):
     finally:
         store.close()
     collector.save()
+    found = find_incidents(policy)
+    if found:
+        # serious enough to isolate the device?
+        found.extend(make_quarantine(policy).process(found))
+        store = EventStore(EVENTS_DB)
+        store.add(found)
+        store.close()
+        events.extend(found)
     mail_failures(policy, failed)
+    mail_incidents(policy, found)
     if write_syslog and policy['logging']['syslog'] and events:
         syslog.openlog('bergfried', syslog.LOG_PID, syslog.LOG_LOCAL4)
         for event in events:
@@ -494,6 +541,14 @@ def main(argv):
                                                 'severity')}, **event)])
             store.close()
         print(json.dumps({'released': event is not None}))
+        return 0
+    if command == 'incidents':
+        work = make_incidents(load_policy(POLICY_FILE))
+        if len(argv) > 4 and argv[2] == 'close':
+            print(json.dumps({'status': 'ok' if work.close_incident(int(argv[3]), argv[4], argv[5] if len(argv) > 5 else '') else 'failed'}))
+        else:
+            print(json.dumps({'rows': work.list()}))
+        work.close()
         return 0
     if command == 'behavior':
         from lib.behavior import check

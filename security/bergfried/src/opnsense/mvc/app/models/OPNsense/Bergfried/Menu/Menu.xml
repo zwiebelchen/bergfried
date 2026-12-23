@@ -9,6 +9,7 @@
             <Policies order="10" url="/ui/bergfried/"/>
             <Dashboard order="20" url="/ui/bergfried/report"/>
             <Events order="22" url="/ui/bergfried/events"/>
+            <Incidents VisibleName="Incidents" order="21" url="/ui/bergfried/incidents"/>
             <Quota VisibleName="Data volume" order="23" url="/ui/bergfried/quota"/>
             <Vulnerabilities VisibleName="Vulnerabilities" order="24" url="/ui/bergfried/vulnerabilities"/>
             <Compliance VisibleName="Audit report" order="26" url="/ui/bergfried/compliance"/>

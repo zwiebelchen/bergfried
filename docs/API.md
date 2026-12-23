@@ -102,6 +102,15 @@ Versions of the settings of all Bergfried plugins. Plugin `os-bergfried`.
 | `diff/{from}/{to}` | GET | what changed: from a version ("before": the one before) to another one or to the settings "now" |
 | `restore/{version}` | POST | go back to this version |
 
+## /api/bergfried/incidents
+
+Incidents: what belongs together in the event log, one entry per device. Plugin `os-bergfried`.
+
+| Call | Method | |
+|---|---|---|
+| `list` | GET | everything that is known |
+| `close` | POST | status: solved, false (a false alarm, the same signs of this device do not count for 90 days) or open; fields: `id`, `note`, `status` |
+
 ## /api/bergfried/policy
 
 Policies and custom objects (grids). Plugin `os-bergfried`.

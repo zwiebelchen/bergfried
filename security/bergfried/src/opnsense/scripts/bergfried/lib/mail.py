@@ -21,7 +21,7 @@ TEXTS = {
         'nothing': 'nothing', 'more': 'Details: Firewall: Bergfried: Events', 'test': 'This is a test.', 'unknown': 'not checked yet',
         'layers': {'pf': 'Firewall rules', 'dns': 'DNS', 'sni': 'Server names (TLS/QUIC)', 'url': 'URL rules', 'ips': 'Attacks (IPS)',
                    'dpi': 'Protocols (DPI)', 'av': 'Malware', 'quarantine': 'Quarantine', 'health': 'Failures', 'behavior': 'Behaviour', 'device': 'New devices',
-                   'waf': 'Web application firewall', 'dlp': 'Data in uploads', 'cloud': 'Cloud services', 'sandbox': 'Sandbox'},
+                   'waf': 'Web application firewall', 'dlp': 'Data in uploads', 'cloud': 'Cloud services', 'sandbox': 'Sandbox', 'incident': 'Incidents', 'quota': 'Data volume', 'endpoint': 'Computers (Wazuh)'},
         'actions': {'block': 'blocked', 'alert': 'reported', 'pass': 'passed', 'quarantine': 'isolated', 'release': 'released'},
     },
     'de': {
@@ -32,7 +32,7 @@ TEXTS = {
         'nothing': 'nichts', 'more': 'Einzelheiten: Firewall: Bergfried: Events', 'test': 'Das ist ein Test.', 'unknown': 'noch nicht geprüft',
         'layers': {'pf': 'Firewall-Regeln', 'dns': 'DNS', 'sni': 'Servernamen (TLS/QUIC)', 'url': 'URL-Regeln', 'ips': 'Angriffe (IPS)',
                    'dpi': 'Protokolle (DPI)', 'av': 'Schadsoftware', 'quarantine': 'Quarantäne', 'health': 'Ausfälle', 'behavior': 'Verhalten', 'device': 'Neue Geräte',
-                   'waf': 'Web Application Firewall', 'dlp': 'Daten in Uploads', 'cloud': 'Cloud-Dienste', 'sandbox': 'Sandbox'},
+                   'waf': 'Web Application Firewall', 'dlp': 'Daten in Uploads', 'cloud': 'Cloud-Dienste', 'sandbox': 'Sandbox', 'incident': 'Vorfälle', 'quota': 'Datenvolumen', 'endpoint': 'Computer (Wazuh)'},
         'actions': {'block': 'gesperrt', 'alert': 'gemeldet', 'pass': 'erlaubt', 'quarantine': 'isoliert', 'release': 'freigegeben'},
     },
 }
@@ -119,6 +119,17 @@ def new_devices(settings, events, hostname):
     title = 'Neue Geräte im Netz' if german else 'New devices in the network'
     return message(settings, '%s: %s' % (hostname, title), [(title, [[x['src'] or '', x['detail']] for x in events])],
                    'Freigabe unter Firewall, Bergfried, Overview.' if german else 'Approve them at Firewall, Bergfried, Overview.')
+
+
+def incidents(settings, events, hostname):
+    """ at once, None when nothing is to be sent """
+    events = [x for x in events if x['layer'] == 'incident']
+    if not events or problem(settings):
+        return None
+    german = settings['language'] == 'de'
+    title = 'Ernster Vorfall' if german else 'Serious incident'
+    return message(settings, '%s: %s' % (hostname, title), [(title, [[' '.join(y for y in (x['src'], x['user']) if y), x['detail']] for x in events])],
+                   'Ablauf unter Firewall, Bergfried, Incidents.' if german else 'What happened: Firewall, Bergfried, Incidents.')
 
 
 def problem(settings):
