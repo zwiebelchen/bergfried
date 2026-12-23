@@ -2,7 +2,7 @@
 Bergfried on a real OPNsense: starts the official image in QEMU, installs the plugins from the published repository
 like an administrator does, opens every page and runs the self test.
 
-    test-opnsense.py <OPNsense nano image, unpacked> [pair]     root; needs qemu, pexpect, requests, dnsmasq, dig, curl
+    test-opnsense.py <OPNsense nano image, unpacked> [pair]     root; needs qemu, pexpect, requests, dnsmasq, dig, curl and aioquic in /opt/quic
 
     client 192.168.1.50 ---- LAN 192.168.1.1 [OPNsense] WAN, DHCP ---- 11.11.11.1 this computer ---- internet
 
@@ -139,7 +139,7 @@ openssl x509 -req -in web.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 
         if port == 443:
             server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-    subprocess.Popen(['python3', os.path.join(HERE, 'quic.py'), 'server', folder + '/web.crt', folder + '/web.key', '11.11.11.1', 'fd11::1'])
+    subprocess.Popen(['/opt/quic/bin/python', os.path.join(HERE, 'quic.py'), 'server', folder + '/web.crt', folder + '/web.key', '11.11.11.1', 'fd11::1'])
     os.makedirs(folder + '/intern')
     with open(folder + '/intern/index.html', 'w') as handle:
         handle.write('internal application')
@@ -256,7 +256,7 @@ def matrix(label, names, trojan=False, decrypted=False):
             return 'hello' in out, out[-160:]
 
         def quic(name):
-            out = client('python3 %s client %s %s' % (os.path.join(HERE, 'quic.py'), address, name), 30)[1]
+            out = client('/opt/quic/bin/python %s client %s %s' % (os.path.join(HERE, 'quic.py'), address, name), 30)[1]
             return 'no connection' not in out and 'connected' in out, out[-160:]
 
         def expect(what, question, wanted):
