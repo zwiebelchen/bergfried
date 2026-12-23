@@ -264,7 +264,6 @@ http_access deny all
 hosts_file {d}/hosts
 pid_filename {d}/squid.pid
 cache_log {d}/cache.log
-debug_options ALL,1 33,3 83,3
 access_log none
 cache deny all
 pinger_enable off
@@ -330,7 +329,16 @@ coredump_dir {d}
         assert received('drive.google.com') == ['X-GoogApps-Allowed-Domains: example.com,gserviceaccounts.com']
         assert received('news.example') == []
         # an app with authorities of its own hangs up, the browsers before are not in the list
-        said = subprocess.run(['curl', '-sv', '--max-time', '5', '-x', 'http://127.0.0.1:%d' % proxy_port, 'https://drive.google.com:%d/' % origin_port], capture_output=True, text=True).stderr
+        # (curl looks at the certificate only after the handshake, since version 8.18 or so)
+        said = ''
+        with socket.create_connection(('127.0.0.1', proxy_port), 5) as raw:
+            raw.sendall(b'CONNECT drive.google.com:%d HTTP/1.1\r\nHost: drive.google.com\r\n\r\n' % origin_port)
+            raw.recv(4096)
+            try:
+                ssl.create_default_context().wrap_socket(raw, server_hostname='drive.google.com')
+            except ssl.SSLError as exc:
+                said = str(exc)
+        assert 'CERTIFICATE_VERIFY_FAILED' in said
         for _ in range(20):
             lines = [x.split() for x in (d / 'refused.log').read_text().splitlines() if 'SECURE_ACCEPT' in x]
             if lines:

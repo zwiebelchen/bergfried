@@ -257,7 +257,8 @@ def protection(fw, ca, certificate, key):
     issuer = lambda name: curl(tls + '-kv https://%s/ 2>&1 | grep "issuer:"' % name)[1]  # noqa: E731
     result('page decrypted', *until(lambda: (lambda x: ('hello' in x, x[-300:]))(curl(tls + 'https://shop.example.test/x')[1]), 120))
     result('bank is not decrypted', 'issuer' in issuer('www.sparkasse.de') and issuer('www.sparkasse.de') != issuer('shop.example.test'), issuer('www.sparkasse.de'))
-    client('curl -s -m 9 https://shop.example.test/x')
+    # like an app: the certificate is refused during the handshake, curl only looks at it afterwards
+    client("""python3 -c "import socket, ssl; ssl.create_default_context().wrap_socket(socket.create_connection(('shop.example.test', 443), 9), server_hostname='shop.example.test')" """)
     refused = fw.get('/api/bergfried/tls/refused').json()
     result('a program that refuses the certificate is listed', any(x['host'] == 'shop.example.test' and x['sure'] for x in refused.get('hosts') or []), refused)
     fw.post('/api/bergfried/htmlfilter/set', {'htmlfilter': {'enabled': '1', 'ads': '1', 'cookies': '1', 'ips': '1'}})

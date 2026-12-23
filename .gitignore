@@ -6,3 +6,5 @@ __pycache__/
 security/bergfried-dpi/contrib/bergfried-dpid
 security/bergfried-htmlfilter/contrib/target/
 security/bergfried-waf/contrib/bergfried-wafd
+*.whl
+*.tar.gz
