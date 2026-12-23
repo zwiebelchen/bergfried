@@ -128,6 +128,8 @@ quota.Quota.cache = staticmethod(lambda: [])
 quota.apptime.write(folder + '/learned.json', {'quota-t': {'198.51.100.2': 1, '2001:db8:7::2': 1}})
 times = [{'uuid': 't', 'name': 'Videos', 'apps': ['app:x'], 'users': [], 'networks': ['10.7.0.0/24', 'fd07::/64'], 'exempt': [], 'limit': 3, 'period': 'day', 'action': 'block'}]
 minutes = lambda item: next(y['used'] for x in item.status()['rows'] for y in x['quotas'] if y.get('unit') == 'min')  # noqa: E731
+# the transfers of before are not about time
+sh('pfctl -k 10.7.0.2; pfctl -k fd07::2')
 item = run(times=times)[1]
 result('no minute yet', minutes(item) == 0, minutes(item))
 for number, (what, url) in enumerate((('IPv4', 'http://198.51.100.2:8081/big'), ('IPv6', 'http://[2001:db8:7::2]:8080/big'), ('proxy', 'http://198.51.100.2/big')), 1):
