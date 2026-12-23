@@ -158,7 +158,7 @@ class Cape:
                 result = json.loads(answer.read(20 << 20))
         except urllib.error.HTTPError as exc:
             raise ValueError({401: 'the server refuses the token', 403: 'the server refuses the token', 404: 'the server has no API at this address',
-                              429: 'too many requests, raise the limits in api.conf of the server'}.get(exc.code, 'the server answers with %d' % exc.code))
+                              429: 'too many requests, set the field Subscription of this user on the server to 600/m'}.get(exc.code, 'the server answers with %d' % exc.code))
         except ValueError:
             raise ValueError('the server does not answer like CAPEv2')
         if not isinstance(result, dict) or result.get('error') not in (False, [], None):
