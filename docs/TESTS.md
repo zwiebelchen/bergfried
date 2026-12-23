@@ -65,28 +65,27 @@ den Aufbau der Verbindung.
 
 ### Gesamtlauf unter Linux
 
-346 bestanden, 0 fehlgeschlagen, 5 übersprungen, 9 Minuten. Suricata 7.0.3 und Squid sind dabei echte Programme; die Modelle werden mit den
-Original-Klassen von OPNsense (Zweig 26.7) geprüft.
+Bau von 0.52: 587 bestanden, 0 fehlgeschlagen, dazu 47 in Rust. Suricata 7.0.3, Squid, Coraza, FreeRADIUS und nDPI sind dabei echte Programme; die Modelle
+werden mit den Original-Klassen von OPNsense (Zweig 26.7) geprüft. Übersprungene Tests brauchen Netzwerkrechte oder Programme, die nur in eigenen Schritten des
+Baus vorhanden sind.
 
-| Paket | bestanden | übersprungen | Was geprüft wird |
-|---|---|---|---|
-| bergfried | 145 | 0 | Compiler, DNS, Servernamen, IPS-Profile, Geräte, Übersicht, Überwachung, Mail, HA-Anmeldung, zentrale Verwaltung |
-| htmlfilter | 74 | 2 | Seiten durch echten Squid, IPS über zweite Suricata, URL-Regeln, DLP, Last |
-| waf | 36 | 1 | Prüfung, Anmeldung mit OpenID Connect, Einstellungen, pf-Umleitung |
-| identity | 23 | 0 | mehrere Domänen, Entra-Gruppen, lokale Benutzer |
-| tls | 16 | 0 | Einrichtung, Ausnahmen, Ausfallverhalten |
-| dpi | 15 | 0 | Erkennung mit Mitschnitten von nDPI, Datenpfad |
-| webfilter, misp, geoblock | 7, 6, 6 | 0 | Listen, Indikatoren, Länder |
-| appcontrol, dnsdist, yara, encdns | 5, 5, 5, 3 | 0, 1, 1, 0 | Katalog, Weiterleitung, Regeln, Optionen |
-
-Die fünf übersprungenen brauchen Downloads oder Programme, die nur im Bau vorhanden sind; dort laufen sie. Dazu kommen 35 Tests in Rust für
-`bergfried-icapd`.
+| Paket | Tests | Was geprüft wird |
+|---|---|---|
+| bergfried | 313 | Compiler, DNS, Servernamen, IPS-Profile, Geräte, Datenvolumen, Schwachstellen, Übersicht, Überwachung, Mail, HA-Anmeldung, zentrale Verwaltung, Versionen |
+| htmlfilter | 126 | Seiten durch echten Squid, IPS über zweite Suricata, URL-Regeln, YouTube-Kanäle, DLP, Cloud-Dienste, Sandbox, Last |
+| identity | 58 | mehrere Domänen, Entra-Gruppen, lokale Benutzer, 802.1X, Microsoft 365, Google Workspace, Wazuh |
+| waf | 48 | Prüfung von Anfragen und Antworten, Anmeldung mit OpenID Connect, Einstellungen, pf-Umleitung |
+| tls | 18 | Einrichtung, Ausnahmen, Ausfallverhalten |
+| dpi | 16 | Erkennung mit Mitschnitten von nDPI, Datenpfad, DHCP-Merkmale |
+| yara, webfilter, misp, geoblock | 11, 7, 6, 6 | Regeln, Listen, Indikatoren, Länder |
+| appcontrol, dnsdist, encdns | 6, 6, 3 | Katalog und Erkennungsrate, Weiterleitung, Optionen |
 
 ### Auf FreeBSD 15.1, bei jedem Bau
 
 In einer virtuellen Maschine mit den fertigen Paketen: IPS im entschlüsselten Verkehr mit echter Suricata, nDPI im Datenpfad (ipfw divert), Web
-Application Firewall zwischen zwei Jails, DLP für PDF in Capsicum, Zurückgehen auf eine ältere Version. Letzter vollständiger Bau: `d33b954`, alles
+Application Firewall zwischen zwei Jails, DLP für PDF in Capsicum, Zurückgehen auf eine ältere Version. Letzter vollständiger Bau: 0.50, alles
 bestanden.
+
 * **Datenvolumen** (0.52): 17 Prüfungen mit dem echten pf, alle bestanden. IPv4, IPv6 und Verkehr über den Proxy der Firewall werden gezählt, der im eigenen Netz
   nicht; Regeln und Zähler überstehen ein Neuladen der Firewall; nach der Grenze ist das Internet gesperrt, auch für laufende Übertragungen.
 
