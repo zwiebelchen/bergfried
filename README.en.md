@@ -500,6 +500,10 @@ Order and approach: [docs/FAHRPLAN.md](docs/FAHRPLAN.md) (German). What was test
 Limits that remain: quality and freshness of the signatures (community lists instead of maintained vendor data) and
 performance without special hardware.
 
+## API
+
+Everything the pages can do is also possible with the REST API: [docs/API.md](docs/API.md) (made from the code).
+
 ## Documentation
 
 **Manual** (PDF, installation and use of all plugins):

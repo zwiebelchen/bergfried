@@ -83,7 +83,7 @@ Zustand an einer Stelle.
 | NAC, Gerätezustand | gebaut: 802.1X mit os-freeradius, Zustand der Computer aus Wazuh, Client-Zertifikate für ZTNA | – |
 | Sandbox | gebaut: eigener CAPEv2-Server, auf Wunsch wartet der Browser auf das Ergebnis | – |
 | CASB | gebaut: Regeln im Webverkehr, Microsoft 365 über die Schnittstelle (nur lesend). Offen: Google Workspace | mittel |
-| Verwaltung | gebaut: Verteilung, ein Log für alle Firewalls, Versionen mit Zurückgehen, Prüfbericht. Offen: Beschreibung der API | klein |
+| Verwaltung | gebaut: Verteilung, ein Log für alle Firewalls, Versionen mit Zurückgehen, Prüfbericht. Beschreibung der API: API.md | – |
 | Web Application Firewall | Antworten der Webseiten prüfen | mittel |
 
 ## Vergleich mit Sophos Firewall und FortiGate

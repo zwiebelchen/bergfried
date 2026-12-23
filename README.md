@@ -549,6 +549,10 @@ Reihenfolge und Lösungsweg: [docs/FAHRPLAN.md](docs/FAHRPLAN.md). Was getestet 
 Grenzen, die bleiben: Qualität und Aktualität der Signaturen (Community-Listen
 statt gepflegter Herstellerdaten) und Leistung ohne Spezial-Hardware.
 
+## API
+
+Alles, was die Oberfläche kann, geht auch per REST-API: [docs/API.md](docs/API.md) (Englisch, aus dem Code erzeugt).
+
 ## Installieren und bedienen
 
 **Handbuch** (PDF, Installation und Bedienung aller Plugins):

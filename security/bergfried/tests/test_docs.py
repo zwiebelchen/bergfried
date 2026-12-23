@@ -37,3 +37,11 @@ def test_versions_in_manual(name):
 def test_same_sections(first, second, pattern):
     """ what was added in one language is missing in the other """
     assert re.findall(pattern, read(first), re.M) == re.findall(pattern, read(second), re.M)
+
+
+def test_api_description():
+    """ docs/API.md is made from the code """
+    import subprocess
+    import sys
+    done = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'api-doc.py'), '--check'], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

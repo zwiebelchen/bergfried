@@ -40,8 +40,15 @@ import bergfried
 called = []
 bergfried.load_policy = lambda x: {}
 bergfried.collect = lambda x: called.append(1) or []
-bergfried.STATE_DIR = %r
+bergfried.STATE_DIR = bergfried.POLICY_FILE = %r
 assert bergfried.main(['bergfried.py', 'collect']) == 0 and called
 """ % (os.path.dirname(source), str(tmp_path))
     result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_minute_of_the_installation(tmp_path):
+    """ cron already runs, the settings are not written yet: no error in the log """
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'opnsense', 'scripts', 'bergfried', 'bergfried.py')
+    done = subprocess.run([sys.executable, script, 'collect'], capture_output=True, text=True, env=dict(os.environ, BERGFRIED_STATE_DIR=str(tmp_path), BERGFRIED_POLICY=str(tmp_path / 'none.json')))
+    assert done.returncode == 0 and done.stdout == 'OK not set up yet\n', done.stdout + done.stderr

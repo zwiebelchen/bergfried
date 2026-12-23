@@ -402,6 +402,10 @@ def main(argv):
         else:
             print(json.dumps(work.report()))
         return 0
+    if command == 'collect' and not os.path.exists(POLICY_FILE):
+        # just being installed, the first Apply or the next start writes it
+        print('OK not set up yet')
+        return 0
     if command == 'collect':
         pending = os.path.join(STATE_DIR, 'central', 'pending.json')
         if os.path.exists(pending):
