@@ -109,6 +109,10 @@ def test_users(tmp_path, monkeypatch, enabled):
     html = '<BergfriedHtmlFilter><enabled>1</enabled><clients>10.0.0.0/8</clients><answer_clients>user:lars,192.168.1.0/24</answer_clients></BergfriedHtmlFilter></OPNsense>'
     result = run(xml.replace('</OPNsense>', html).replace('<BergfriedDlp><enabled>1', '<BergfriedDlp><enabled>0'))[1]
     assert result == {'html:answer_clients': {'users': ['10.10.12.2/32'], 'users_exempt': [], 'notes': []}}
+    age = '<age_answers>1</age_answers><age_ack>%s</age_ack><age_clients>user:lars</age_clients></BergfriedHtmlFilter>'
+    for ack in '01':
+        assert ('html:age_clients' in run(xml.replace('</OPNsense>', html.replace('</BergfriedHtmlFilter>', age % ack)))[1]) == (ack == '1')
+    run(xml.replace('</OPNsense>', html))
     assert ('user:lars',) in cli.policy_entries(str(tmp_path / 'policy.json'))
     assert run(xml.replace('</OPNsense>', html.replace('<enabled>1', '<enabled>0')))[1].keys() == {'r1'}
 
@@ -154,6 +158,12 @@ def test_model(tmp_path):
         (tmp_path / 'config.xml').write_text('<opnsense><OPNsense><BergfriedHtmlFilter><answer_clients>%s</answer_clients></BergfriedHtmlFilter></OPNsense></opnsense>' % text)
         result = subprocess.run(['php', harness, str(tree), str(tmp_path), '', 'OPNsense\\BergfriedHtmlFilter\\HtmlFilter'], capture_output=True, text=True)
         assert json.loads(result.stdout)['stored'] == ([] if good else ['answer_clients']), (text, result.stderr)
+    # the question about the age: somebody has to be chosen, single devices only, and it has to be confirmed
+    for text, wrong in (('<age_clients>device:phone,user:lars,10.10.12.2</age_clients><age_ack>1</age_ack>', []), ('<age_clients>device:phone</age_clients>', ['age_ack']), ('<age_ack>1</age_ack>', ['age_clients']),
+                        ('<age_clients>10.10.12.0/24</age_clients><age_ack>1</age_ack>', ['age_clients']), ('<age_clients>group:Staff</age_clients><age_ack>1</age_ack>', ['age_clients'])):
+        (tmp_path / 'config.xml').write_text('<opnsense><OPNsense><BergfriedHtmlFilter><age_answers>1</age_answers>%s</BergfriedHtmlFilter></OPNsense></opnsense>' % text)
+        result = subprocess.run(['php', harness, str(tree), str(tmp_path), '', 'OPNsense\\BergfriedHtmlFilter\\HtmlFilter'], capture_output=True, text=True)
+        assert json.loads(result.stdout)['stored'] == wrong, (text, result.stderr)
 
 
 needs_service = pytest.mark.skipif(not ICAPD, reason='BERGFRIED_ICAPD missing')

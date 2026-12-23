@@ -29,6 +29,7 @@
 namespace OPNsense\BergfriedHtmlFilter;
 
 use OPNsense\Base\BaseModel;
+use OPNsense\Base\Messages\Message;
 
 /**
  * Settings of the HTML filter
@@ -36,4 +37,17 @@ use OPNsense\Base\BaseModel;
  */
 class HtmlFilter extends BaseModel
 {
+    public function performValidation($validateFullModel = false)
+    {
+        $messages = parent::performValidation($validateFullModel);
+        if ((string)$this->age_answers == '1') {
+            if ((string)$this->age_clients == '') {
+                $messages->appendMessage(new Message(gettext('Choose the devices or users. This is never done for everybody.'), 'age_clients'));
+            }
+            if ((string)$this->age_ack != '1') {
+                $messages->appendMessage(new Message(gettext('Confirm that only adults use these devices.'), 'age_ack'));
+            }
+        }
+        return $messages;
+    }
 }

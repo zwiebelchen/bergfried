@@ -7,7 +7,7 @@
  #   bergfriedChoices({'htmlfilter.clients': ['networks', 'devices', 'users', 'groups']});
  #
  # networks: networks and addresses, hosts: devices by their address,
- # devices: devices by their name, users and groups as user:name and group:name
+ # devices: devices by their name (addresses: VPN clients, too), users and groups as user:name and group:name
  #}
 <script>
     function bergfriedChoices(fields) {
@@ -21,7 +21,7 @@
                     return (data.devices || []).filter(x => x.address).map(x => ({value: x.address, text: x.text, info: x.text === x.address ? x.info : x.address}));
                 }
                 /* a client of the VPN has no name of its own, only fields for networks take its address */
-                return (data[kind] || []).filter(x => kind !== 'devices' || kinds.includes('networks') || x.value.startsWith('device:'));
+                return (data[kind] || []).filter(x => kind !== 'devices' || kinds.includes('networks') || kinds.includes('addresses') || x.value.startsWith('device:'));
             };
             Object.keys(fields).forEach(function (id) {
                 const field = $('#' + $.escapeSelector(id));
@@ -31,7 +31,7 @@
                 const picker = $('<select multiple class="bergfried-choices"/>');
                 fields[id].forEach(function (kind) {
                     const off = (kind === 'users' || kind === 'groups') && !data.identity;
-                    const found = rows(kind, fields[id]);
+                    const found = titles[kind] ? rows(kind, fields[id]) : [];
                     if (!found.length) {
                         return;
                     }

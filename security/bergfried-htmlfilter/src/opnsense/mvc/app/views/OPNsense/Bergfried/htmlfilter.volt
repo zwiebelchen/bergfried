@@ -80,20 +80,29 @@
         mapDataToFormUI({'frm_htmlfilter': '/api/bergfried/htmlfilter/get'}).done(function () {
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');
+            /* the confirmation is for the devices that were chosen when it was given */
+            const devices = $('[id="htmlfilter.age_clients"]');
+            const sorted = () => (devices.val() || []).slice().sort().join(',');
+            let confirmed = sorted();
+            devices.on('change', function () {
+                if (sorted() !== confirmed) {
+                    confirmed = sorted();
+                    $('[id="htmlfilter.age_ack"]').prop('checked', false);
+                }
+            });
         });
         bergfriedChoices({
             'htmlfilter.clients': ['networks', 'devices', 'users', 'groups'],
             'htmlfilter.clients_exempt': ['networks', 'devices', 'users', 'groups'],
-            'htmlfilter.answer_clients': ['networks', 'devices', 'users', 'groups']
+            'htmlfilter.answer_clients': ['networks', 'devices', 'users', 'groups'],
+            'htmlfilter.age_clients': ['devices', 'addresses', 'users']
         });
         updateStatus();
 
         $("#reconfigureAct").SimpleActionButton({
             onPreAction: function () {
                 const dfObj = new $.Deferred();
-                saveFormToEndpoint('/api/bergfried/htmlfilter/set', 'frm_htmlfilter', function () {
-                    dfObj.resolve();
-                });
+                saveFormToEndpoint('/api/bergfried/htmlfilter/set', 'frm_htmlfilter', dfObj.resolve, true, dfObj.reject);
                 return dfObj;
             },
             onAction: function () {

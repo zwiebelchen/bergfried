@@ -1298,6 +1298,25 @@ thereby allows tracking. Switch it on for your own devices only: a firewall can 
 people.
 \end{achtung}
 
+\subsection*{Confirming \enquote{Are you 18 or older?} automatically}
+
+Sites for adults ask every new browser about the age. \feld{Confirm the age of 18 automatically} answers this question
+with yes, it is off by default. The conditions are strict:
+
+\begin{itemize}
+\item It only applies to single devices or users at \feld{Devices used only by adults}. Networks and groups are not
+  possible, an empty list means: for nobody.
+\item As administrator you confirm explicitly that only adults use these devices. It can not be switched on without
+  this confirmation. When you change the list, it is needed again.
+\item Only the simple question with two buttons is answered. A real check of the age with an identity card, an account or a
+  date of birth is left to the user.
+\end{itemize}
+
+\begin{achtung}[Not on devices that children get hold of]
+This includes the tablet of the family. For children a security policy blocks the category for adults and
+enforces SafeSearch.
+\end{achtung}
+
 \subsection*{A site locks out visitors with an ad blocker}
 
 Some sites, bild.de for example, check a few seconds after loading whether their advertisements have arrived. If not, a notice

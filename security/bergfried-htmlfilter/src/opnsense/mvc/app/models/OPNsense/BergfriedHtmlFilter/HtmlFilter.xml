@@ -48,6 +48,19 @@
             <MaskPerItem>Y</MaskPerItem>
             <ValidationMessage>Addresses, networks, user:name, group:name or device:name.</ValidationMessage>
         </answer_clients>
+        <age_answers type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </age_answers>
+        <age_clients type="CSVListField">
+            <Mask>/^((user|device):[^,:]{1,128}|[0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9a-fA-F]*:[0-9a-fA-F:.]*)$/u</Mask>
+            <MaskPerItem>Y</MaskPerItem>
+            <ValidationMessage>Only single devices and users: addresses, user:name or device:name. No networks and no groups.</ValidationMessage>
+        </age_clients>
+        <age_ack type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </age_ack>
         <annoyances type="OptionField">
             <Multiple>Y</Multiple>
             <OptionValues>

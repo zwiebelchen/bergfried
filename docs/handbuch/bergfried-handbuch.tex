@@ -1339,6 +1339,25 @@ sie alles und erlaubt damit auch Tracking. Schalten Sie es nur für Ihre eigenen
 Für andere Personen kann eine Firewall keine Einwilligung erteilen.
 \end{achtung}
 
+\subsection*{\enquote{Sind Sie 18 oder älter?} automatisch bestätigen}
+
+Seiten für Erwachsene fragen bei jedem neuen Browser nach dem Alter. \feld{Confirm the age of 18 automatically}
+beantwortet diese Frage mit Ja, normalerweise ist es ausgeschaltet. Es gelten strenge Bedingungen:
+
+\begin{itemize}
+\item Es gilt nur für einzelne Geräte oder Benutzer unter \feld{Devices used only by adults}. Netze und Gruppen
+  sind nicht möglich, eine leere Liste heißt: für niemanden.
+\item Als Administrator bestätigen Sie ausdrücklich, dass nur Erwachsene diese Geräte benutzen. Ohne diese
+  Bestätigung lässt es sich nicht einschalten. Ändern Sie die Liste, ist sie neu nötig.
+\item Beantwortet wird nur die einfache Frage mit zwei Schaltflächen. Eine echte Altersprüfung mit
+  Ausweis, Konto oder Geburtsdatum bleibt Sache des Benutzers.
+\end{itemize}
+
+\begin{achtung}[Nicht auf Geräten, die Kinder in die Hand bekommen]
+Das gilt auch für das Tablet der Familie. Für Kinder sperrt eine Security policy die Kategorie für Erwachsene
+und erzwingt SafeSearch.
+\end{achtung}
+
 \subsection*{Eine Seite sperrt Besucher mit Werbeblocker aus}
 
 Manche Seiten, etwa bild.de, prüfen einige Sekunden nach dem Laden, ob ihre Werbung angekommen ist. Fehlt sie, erscheint

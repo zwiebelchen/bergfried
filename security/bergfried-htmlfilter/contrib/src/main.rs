@@ -18,6 +18,9 @@
 //! answer questions about cookies (answers.rs). Logged are blocked requests: the server
 //! name, for URL rules also the client and the rule, never a full address.
 
+/// answers the question whether somebody is of age (rules.rs, adult())
+const AGE: &str = include_str!("age.js");
+
 mod answers;
 mod budget;
 mod codec;
@@ -253,7 +256,16 @@ impl Service {
         };
         if path.strip_prefix("/.bergfried-").is_some_and(|x| x.split('/').next() == Some(&rules.config.token)) {
             if path.ends_with(".js") {
-                let script = rules.answers.script(&host).unwrap_or_default();
+                let mut script = rules.answers.script(&host).unwrap_or_default();
+                let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
+                if path.ends_with("-age.js") {
+                    if !rules.answers_for(client, &self.who.read().unwrap()) {
+                        script.clear();
+                    }
+                    if rules.adult(client, &self.who.read().unwrap()) {
+                        script.push_str(AGE);
+                    }
+                }
                 let fields = [("Content-Type", "text/javascript; charset=utf-8"), ("Cache-Control", "private, max-age=86400"),
                               ("X-Content-Type-Options", "nosniff")];
                 return self.answer(rules, message, reader, writer, "200 OK", &fields, script.as_bytes());
@@ -307,7 +319,7 @@ impl Service {
             }
         }
         // ask only for encodings that the response filter understands
-        let wanted = ((rules.hides_elements() || rules.answers.count() > 0) && is_navigation(&request)) || (rules.config.youtube && is_youtube(&host));
+        let wanted = ((rules.hides_elements() || rules.answers.count() > 0 || rules.config.age) && is_navigation(&request)) || (rules.config.youtube && is_youtube(&host));
         if wanted {
             if let Some(value) = request.get("Accept-Encoding").map(str::to_string) {
                 let known: Vec<&str> = value.split(',').map(str::trim)
@@ -345,16 +357,17 @@ impl Service {
         let page = kind == "text/html" && is_navigation(&request) && !charset.contains("utf-16") && !charset.contains("utf-32")
             && !response.get("Content-Disposition").is_some_and(|x| x.trim().to_ascii_lowercase().starts_with("attachment"));
         let answers = page && rules.answers.count() > 0 && rules.answers_for(client, &self.who.read().unwrap()) && rules.answers.script(&host).is_some();
+        let adult = page && rules.adult(client, &self.who.read().unwrap());
         let policy = response.get("Content-Security-Policy").unwrap_or("").to_string();
-        let link = (page && (rules.hides_elements() || answers)).then(|| {
+        let link = (page && (rules.hides_elements() || answers || adult)).then(|| {
             let folder = format!("{site}/.bergfried-{}/", rules.config.token);
             let mut text = String::new();
             if rules.hides_elements() {
                 text.push_str(&format!("<link rel=\"stylesheet\" href=\"{folder}{}.css\">", rules.version));
             }
-            if answers {
+            if answers || adult {
                 let nonce = html::nonce(&policy).map(|x| format!(" nonce=\"{x}\"")).unwrap_or_default();
-                text.push_str(&format!("<script{nonce} src=\"{folder}{}.js\"></script>", rules.version));
+                text.push_str(&format!("<script{nonce} src=\"{folder}{}{}.js\"></script>", rules.version, if adult { "-age" } else { "" }));
             }
             (text, folder)
         });
@@ -379,7 +392,7 @@ impl Service {
             for (name, value) in head.fields.iter_mut() {
                 if name.eq_ignore_ascii_case("Content-Security-Policy") {
                     *value = html::allow_style(value, folder);
-                    if answers {
+                    if answers || adult {
                         *value = html::allow_script(value, folder);
                     }
                 }

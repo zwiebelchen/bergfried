@@ -478,6 +478,9 @@ durch. Listen und Einstellungen liest der Dienst bei Änderung neu ein.
 * Für wen: `clients` und `clients_exempt` (leer: alle entschlüsselten). URL-Regeln haben eigene
   Netze, IPS und Malware-Prüfung laufen weiter. Squid speichert HTML-Seiten dieser Quellen nicht
   zwischen, sonst bekäme ein Gerät die Seite eines anderen.
+* Altersfrage (`age_answers`, Standard aus): `age.js` klickt nur, wenn neben der bejahenden eine verneinende Schaltfläche steht und der
+  Text darum nach dem Alter fragt; nie bei Ausweis, Konto, Geburtsdatum oder Links zu anderen Seiten. Modell, `htmlfilter.py` und
+  `Rules::adult` verlangen jeweils `age_ack` bzw. eine nicht leere Liste einzelner Geräte; der Dienst prüft den Client auch beim Abruf des Skripts.
 * `user:`, `group:` und `device:` in `clients`, `clients_exempt` und `answer_clients`: Der Compiler (Backend `dlp`) schreibt
   ihre Adressen als `html:<feld>` nach `dlp_users.json`, `bergfried-icapd` liest sie nach Sekunden neu, ohne die Listen neu zu laden.
   `followed` in `icapd.json` sagt, wo Namen gewählt sind: Ist keiner davon da, gilt es für niemanden statt für alle.

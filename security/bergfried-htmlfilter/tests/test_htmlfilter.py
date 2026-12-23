@@ -158,6 +158,12 @@ def test_answers(env):
     # users, groups and devices: their addresses come from the compiler
     htmlfilter.apply(settings(xml.replace('>10.10.12.2<', '>user:lars<').replace('>10.10.12.7<', '>10.10.12.7,device:tv<')))
     config = json.loads((tmp_path / 'state' / 'icapd.json').read_text())
+    assert not config['age']
+    # the age: only with the confirmation, only for single devices
+    for ack, who, expected in (('1', '10.10.12.2,user:lars,10.0.0.0/8', (True, ['10.10.12.2'])), ('0', '10.10.12.2', (False, ['10.10.12.2'])), ('1', '', (False, []))):
+        htmlfilter.apply(settings(xml.replace('<answers>', '<age_answers>1</age_answers><age_ack>%s</age_ack><age_clients>%s</age_clients><answers>' % (ack, who))))
+        age = json.loads((tmp_path / 'state' / 'icapd.json').read_text())
+        assert (age['age'], age['age_clients']) == expected
     assert (config['answer_clients'], config['clients_exempt'], config['followed']) == ([], ['10.10.12.7'], ['answer_clients'])
     assert [(os.path.basename(x['path']), x['hide']) for x in config['lists'] if x['answer']] == [('ublock-cookies.txt', False)]
 
@@ -464,6 +470,7 @@ def proxy(request):
     (d / 'icapd.json').write_text(json.dumps({
         'listen': '127.0.0.1:%d' % icap_port, 'token': 'test', 'youtube': True, 'exempt': ['shop.example'],
         'answer_clients': ['127.0.0.0/8'] if request.param == 'chained' else ['192.0.2.1'],
+        'age': True, 'age_clients': ['127.0.0.1'] if request.param == 'alone' else ['192.0.2.1'],
         'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True, 'answer': True}], 'stats': str(d / 'stats.json'),
         'dlp': str(d / 'dlp.json'), 'dlp_users': str(d / 'dlp_users.json'), 'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
         'mirror': {'device': 'tap:bftest0', 'socket': str(d / 'alerts.sock'), 'events': str(d / 'ips_events.jsonl'),
@@ -672,6 +679,17 @@ def test_cache(proxy):
 
 def test_cookie_answers(proxy):
     """ the script only where a rule exists and only for the chosen clients """
+    if proxy.mode == 'alone':
+        # chosen for the question about the age: on every page, and not the answers about cookies
+        headers, body = proxy.get('news.example', '/csp')
+        found = re.search(rb'<script src="https://news.example:\d+(/\.bergfried-test/\w+-age\.js)"></script>', body)
+        assert found and 'script-src-elem https://news.example' in headers and b'-age.js' in proxy.get('ads.example', '/')[1]
+        script = proxy.get('news.example', found.group(1).decode(), 'script')[1]
+        assert b'bergfried-age' in script and b'button#yes' not in script
+        return
+    if proxy.mode != 'chained':
+        # nobody gets the script by asking for it
+        assert b'bergfried-age' not in proxy.get('news.example', '/.bergfried-test/x-age.js', 'script')[1]
     headers, body = proxy.get('news.example', '/csp')
     found = re.search(rb'<script src="https://news.example:\d+(/\.bergfried-test/\w+\.js)"></script>', body)
     assert bool(found) == (proxy.mode == 'chained')

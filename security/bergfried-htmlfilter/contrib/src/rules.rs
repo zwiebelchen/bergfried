@@ -46,6 +46,9 @@ pub struct Config {
     /// networks and addresses whose pages are filtered, empty: all
     pub clients: Vec<String>,
     pub clients_exempt: Vec<String>,
+    /// devices whose user is of age, the administrator has confirmed it: questions about the age are answered. Empty: none
+    pub age_clients: Vec<String>,
+    pub age: bool,
     /// of clients and answer_clients: users, groups or devices are among the chosen, their addresses are in dlp_users
     pub followed: Vec<String>,
     pub stats: String,
@@ -306,6 +309,11 @@ impl Rules {
         self.chosen("answer_clients", &self.config.answer_clients, client, who)
     }
 
+    /// is the question about the age answered for this client? Never for everybody.
+    pub fn adult(&self, client: Option<IpAddr>, who: &Who) -> bool {
+        self.config.age && (inside(&self.config.age_clients, client) || who.has("age_clients", client))
+    }
+
     /// nothing chosen: everybody. Only users chosen and none of them there: nobody.
     fn chosen(&self, key: &str, networks: &[String], client: Option<IpAddr>, who: &Who) -> bool {
         networks.is_empty() && !self.config.followed.iter().any(|x| x == key) || inside(networks, client) || who.has(key, client)
@@ -447,6 +455,11 @@ mod tests {
         assert!(r.answers_for(ip("10.10.12.2"), &who) && !r.answers_for(ip("10.10.12.3"), &who) && !r.answers_for(ip("10.10.12.2"), &nobody));
         assert!(r.filters(ip("10.10.12.3"), &who) && !r.filters(ip("10.10.12.9"), &who));
         let r = Rules::load(Config { followed: vec!["answer_clients".into()], answer_clients: vec!["192.168.1.0/24".into()], ..Default::default() });
+        // the age: nobody chosen is nobody
+        let grown = Who([("age_clients".to_string(), vec!["10.10.12.2/32".to_string()])].into());
+        for (age, client, who, expected) in [(true, "10.10.12.2", &grown, true), (true, "10.10.12.3", &grown, false), (true, "10.10.12.2", &nobody, false), (false, "10.10.12.2", &grown, false)] {
+            assert_eq!(Rules::load(Config { age, ..Default::default() }).adult(ip(client), who), expected);
+        }
         assert!(r.answers_for(ip("192.168.1.7"), &nobody) && r.answers_for(ip("10.10.12.2"), &who));
     }
 
