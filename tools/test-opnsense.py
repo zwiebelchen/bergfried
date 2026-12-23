@@ -27,7 +27,7 @@ import requests
 import benchmark
 
 requests.packages.urllib3.disable_warnings()
-PAGES = ['', 'assistant', 'overview', 'report', 'events', 'central', 'tls', 'htmlfilter', 'dlp', 'cloud', 'sandbox', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns']
+PAGES = ['', 'assistant', 'overview', 'report', 'events', 'vulnerabilities', 'central', 'tls', 'htmlfilter', 'dlp', 'cloud', 'sandbox', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns']
 STATUS = ['tls/refused', 'service/status', 'service/overview', 'service/selftest', 'service/report', 'central/status', 'central/searchFirewall', 'htmlfilter/status', 'dlp/status',
           'dlp/searchRule', 'cloud/status', 'sandbox/status', 'cloud/searchRule', 'cloud/get', 'dlp/get', 'waf/status', 'waf/searchSite', 'waf/get', 'tls/status', 'identity/get', 'yara/status', 'misp/status', 'remote/status']
 # netmap needs whole packets with checksums
@@ -420,6 +420,15 @@ def protection(fw, ca, certificate, key):
     result('internal site from outside', *until(lambda: ('internal application' in outside(''), outside('')[-300:]), 120))
     result('internal site from outside, over IPv6', *until(lambda: (lambda x: ('internal application' in x, x[-300:]))(sh("curl -sSk -m 15 --resolve 'intern.example.test:443:[fd11::10]' https://intern.example.test/")[1])))
     result('attack on the internal site', 'internal application' not in outside('?q=%3Cscript%3Ealert(1)%3C/script%3E'), outside('?q=%3Cscript%3Ealert(1)%3C/script%3E')[-200:])
+
+    section('vulnerabilities')
+    token = re.search(r'X-CSRFToken", "([^"]+)"', fw.web.get(fw.site + '/ui/bergfried/', timeout=60).text)
+    answer = fw.web.post(fw.site + '/api/bergfried/vulnerabilities/import', data=b'IP,CVE,Name,Severity\n192.168.1.50,CVE-2021-44228,Log4j,Critical\n', timeout=300,
+                         headers={'X-CSRFToken': token.group(1) if token else '', 'Content-Type': 'application/octet-stream'})
+    result('report of a scanner', '"findings":1' in answer.text.replace(' ', ''), answer.text[:300])
+    found = fw.get('/api/bergfried/vulnerabilities/list').json()
+    hole = ((found.get('hosts') or [{}])[0].get('findings') or [{}])[0]
+    result('hole used by criminals, rule known', bool(hole.get('exploited')) and hole.get('cover') in ('block', 'alert', 'available'), found)
 
     section('afterwards')
     time.sleep(130)

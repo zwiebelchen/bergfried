@@ -258,6 +258,11 @@ The overview shows every device of the internal networks with name (DHCP), manuf
 device becomes an event. Policies can apply to single devices (`device:printer`) and follow them when the address changes. The only source is what OPNsense knows already; Bergfried sends nothing into the network.
 On request new devices only reach the internet, or nothing, until they are approved in the overview.
 
+### Vulnerabilities
+
+Reports of Greenbone (OpenVAS) or CSV of other scanners, by hand or by API. Bergfried shows which holes criminals use (catalogue of the
+CISA), whether the IPS blocks them at this device, and marks attacks that fit an existing hole.
+
 ### Reports by mail
 
 Daily or weekly, in German or English: state of the protections, what was blocked, attacks, behaviour, quarantine. On request

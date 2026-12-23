@@ -1454,6 +1454,47 @@ device is isolated at once.
 \item Some malware notices that it is watched and does nothing. \enquote{Inconspicuous} is no proof.
 \end{itemize}
 
+\section{Vulnerabilities – which hole comes first?}\label{sec:vuln}
+A vulnerability scanner like Greenbone (OpenVAS) often finds hundreds of holes. Bergfried answers three questions about them: Which ones
+do criminals really use? Does the intrusion prevention block them already? And is there an attack on a device that has exactly
+this hole?
+
+\begin{enumerate}
+\item Download the report from the scanner: with Greenbone \menu{Reports}, open the report, format \emph{XML}. Other scanners: CSV with
+  the columns \emph{IP} and \emph{CVE}, preferably also name, CVSS score, port and solution. Bergfried itself does not scan.
+\item \menu{Firewall\gt Bergfried\gt Vulnerabilities}: \btn{Upload a report}.
+\item The devices with holes that criminals use come first. This is based on the public catalogue of the US agency CISA
+  (\emph{Known Exploited Vulnerabilities}), which the firewall loads every day. A click on a device shows its holes.
+\end{enumerate}
+
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Shown} & \textbf{Meaning}\\
+\midrule
+blocked by the intrusion prevention & A policy with IPS applies to the device and blocks known attacks on this hole\\
+attacks are only reported & The rule is active, but does not block: set the mode of the policy to \emph{Protect}\\
+a rule exists, but is not active here & Create a security policy for this device with \feld{Intrusion prevention} \emph{Virtual patching}\\
+no rule known & Only the update helps, or taking the device off the network\\
+\bottomrule
+\end{tabularx}
+
+In the event log an attack is marked \enquote{this device has this hole} when it fits a hole that was found. Look at these events
+first.
+
+\textbf{Sending reports automatically:} create an API user with the single privilege \emph{Firewall: Bergfried: Vulnerabilities:
+scanner sends reports}, then on the scanner:
+\begin{lstlisting}
+curl -u KEY:SECRET -H "Content-Type: application/octet-stream" --data-binary @report.xml \
+  https://firewall.example.com/api/bergfried/vulnerabilities/import
+\end{lstlisting}
+
+\begin{itemize}
+\item A blocked hole is not closed. The rules know known attacks, and they only see traffic that passes the firewall. The update
+  is still needed.
+\item A new report replaces what is known about the devices in it. After 90 days without a new report a device disappears.
+\item When a device gets another address by DHCP, Bergfried finds it by its hardware address (\feld{Recognise devices}).
+\end{itemize}
+
 \section{YARA – your own patterns against malware}
 
 \steckbrief{os-bergfried-yara}{\menu{Firewall\gt Bergfried\gt YARA}}

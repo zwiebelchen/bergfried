@@ -54,6 +54,7 @@ import syslog
 import time
 
 from .ips import group_of, original_sid
+from .vulnerabilities import Vulnerabilities
 
 FILTER_LOG = '/var/log/filter/latest.log'
 EVE_LOG = '/var/log/suricata/eve.json'
@@ -267,6 +268,7 @@ class Collector:
             self.state = {}
         self.tail = Tail(self.state)
         self.ips_groups = None
+        self.marks = None
         self.inspected = set(x['uuid'] for x in policy['policies'] if x.get('inspect'))
         self.names = {x['uuid']: x['description'] or 'policy %d' % x['sequence'] for x in policy['policies']}
 
@@ -321,6 +323,13 @@ class Collector:
         group = group_of(sid)
         return self.ips_groups[group] if group < len(self.ips_groups) else None
 
+    def holes(self, sid, *addresses):
+        """ the attack fits a hole that a scanner has found at one of these devices """
+        if self.marks is None:
+            self.marks = Vulnerabilities(self.state_dir).marks()
+        found = self.marks(sid, [x for x in addresses if x])
+        return ' - this device has this hole: %s' % ', '.join(found) if found else ''
+
     def eve(self):
         result = []
         for line in self.tail.lines(self.eve_log, 'eve'):
@@ -349,7 +358,7 @@ class Collector:
                 self.ips_policy(sid) if copy else None,
                 src=item.get('src_ip'), dst=sni or item.get('dest_ip'), dport=item.get('dest_port'),
                 proto=str(item.get('proto', '')).lower(),
-                detail=None if bergfried else '%s (%d)' % (alert.get('signature', ''), copy or sid),
+                detail=None if bergfried else '%s (%d)%s' % (alert.get('signature', ''), copy or sid, self.holes(copy or sid, item.get('src_ip'), item.get('dest_ip'))),
                 severity=alert.get('severity')))
         return result
 

@@ -147,12 +147,14 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * Das Formular der Web Application Firewall zeigte gespeicherte Einstellungen nicht an. Gefunden auf der echten OPNsense.
 * IPS und IPv6: OPNsense führt in `HOME_NET` nur IPv4-Netze. Für Suricata trifft `$EXTERNAL_NET` dann nie auf IPv6 zu, fast alle Regeln griffen dort nicht. Gefunden auf der echten OPNsense, mit Suricata nachgestellt.
 * Netze mit fester IPv4-Adresse und IPv6-Präfix vom Provider (*Track interface*): Policies für dieses Netz kannten das IPv6-Netz nicht.
+* Ereignis-Log: Der Filter nach *Data in uploads*, *Cloud services* und *Sandbox* zeigte alle Ereignisse.
 * 802.1X, vor der Veröffentlichung: Im Accounting steht bei PEAP und TTLS ein Name, den das Gerät frei wählt. Mit echtem FreeRADIUS nachgestellt, jetzt zählt nur der geprüfte Name.
 
 ## 5. Offen
 
 * Echte OPNsense: Anmeldung vor Webseiten, Freigabe neuer Geräte, nDPI im Datenpfad, Trennung privater Konten bei Microsoft und Google,
   Mailberichte, YARA, MISP, IPS mit vielen echten Clients.
+* Schwachstellen: Bericht einer echten Greenbone-Installation (getestet: nachgebauter Bericht im selben Format, echtes Verzeichnis der CISA).
 * 802.1X mit einem echten Switch oder Access Point (getestet: echter FreeRADIUS mit der Konfiguration von os-freeradius, PEAP, TTLS, EAP-TLS mit `eapol_test`).
 * Sandbox mit einem echten CAPEv2-Server.
 * Zwei Knoten mit Hochverfügbarkeit auf echter Hardware.

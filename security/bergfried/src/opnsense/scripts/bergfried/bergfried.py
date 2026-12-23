@@ -64,6 +64,7 @@ from lib.backends.pf import PfBackend  # noqa: E402
 from lib.learn import asked_names, dump_cache, learn, look_up, missing_names  # noqa: E402
 from lib.quarantine import Quarantine  # noqa: E402
 from lib.backends.dns import NetworkResolver  # noqa: E402
+from lib.vulnerabilities import Vulnerabilities  # noqa: E402
 
 DNSDIST_ACTIONS = '/usr/local/opnsense/service/conf/actions.d/actions_bergfried_dnsdist.conf'
 
@@ -341,6 +342,7 @@ def main(argv):
             return 1
         if command == 'update':
             backend.apply_tables()
+            Vulnerabilities(STATE_DIR).refresh()
         if command == 'update' and status['dns_changed']:
             # list contents changed: let the DNSBL of Unbound reload
             os.system('/usr/local/sbin/configctl -d unbound dnsbl > /dev/null')
@@ -384,6 +386,17 @@ def main(argv):
             return 0
         print('ERROR Unbound did not start with SafeSearch, the change was taken back')
         return 1
+    if command == 'vulnerabilities':
+        work = Vulnerabilities(STATE_DIR)
+        what = argv[2] if len(argv) > 2 else ''
+        if what == 'import':
+            print(json.dumps({'reports': work.import_spool()}))
+        elif what == 'forget':
+            work.forget(argv[3] if len(argv) > 3 else None)
+            print(json.dumps({'status': 'ok'}))
+        else:
+            print(json.dumps(work.report()))
+        return 0
     if command == 'collect':
         pending = os.path.join(STATE_DIR, 'central', 'pending.json')
         if os.path.exists(pending):

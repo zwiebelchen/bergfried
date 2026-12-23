@@ -274,6 +274,11 @@ Gerät wird zum Ereignis. Policies gelten auf Wunsch für einzelne Geräte (`dev
 Adresse ändert. Quelle ist nur, was OPNsense schon weiß; Bergfried sendet nichts ins Netz.
 Auf Wunsch dürfen neue Geräte nur ins Internet oder gar nichts, bis sie in der Übersicht freigegeben sind.
 
+### Schwachstellen
+
+Berichte von Greenbone (OpenVAS) oder CSV anderer Scanner, per Hand oder per API. Bergfried zeigt, welche Lücken Kriminelle ausnutzen
+(Verzeichnis der CISA), ob das IPS sie an diesem Gerät sperrt, und markiert Angriffe, die zu einer vorhandenen Lücke passen.
+
 ### Berichte per Mail
 
 Täglich oder wöchentlich, auf Deutsch oder Englisch: Zustand der Schutzarten, Gesperrtes, Angriffe, Verhalten,

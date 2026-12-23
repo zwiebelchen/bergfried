@@ -12,4 +12,10 @@
             <pattern>api/bergfried/remote/*</pattern>
         </patterns>
     </page-firewall-bergfried-remote>
+    <page-firewall-bergfried-vulnerabilities-import>
+        <name>Firewall: Bergfried: Vulnerabilities: scanner sends reports (only for its API key)</name>
+        <patterns>
+            <pattern>api/bergfried/vulnerabilities/import</pattern>
+        </patterns>
+    </page-firewall-bergfried-vulnerabilities-import>
 </acl>

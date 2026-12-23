@@ -1497,6 +1497,47 @@ die Malware-Prüfung sperrt sie ab dann für alle. Schalten Sie dazu unter \feld
 \item Manche Schadsoftware merkt, dass sie beobachtet wird, und tut nichts. \enquote{Unauffällig} ist kein Beweis.
 \end{itemize}
 
+\section{Schwachstellen – welche Lücke wird zuerst geschlossen?}\label{sec:vuln}
+Ein Schwachstellen-Scanner wie Greenbone (OpenVAS) findet oft Hunderte Lücken. Bergfried beantwortet dazu drei Fragen: Welche
+davon nutzen Kriminelle wirklich aus? Sperrt der Angriffsschutz (IPS) sie schon? Und trifft gerade ein Angriff ein Gerät, das
+genau diese Lücke hat?
+
+\begin{enumerate}
+\item Im Scanner den Bericht herunterladen: bei Greenbone \menu{Reports}, Bericht öffnen, Format \emph{XML}. Andere Scanner: CSV mit
+  den Spalten \emph{IP} und \emph{CVE}, dazu gern Name, CVSS-Wert, Port und Lösung. Bergfried selbst scannt nicht.
+\item \menu{Firewall\gt Bergfried\gt Vulnerabilities}: \btn{Upload a report}.
+\item Oben stehen die Geräte mit Lücken, die Kriminelle ausnutzen. Grundlage ist das öffentliche Verzeichnis der
+  US-Behörde CISA (\emph{Known Exploited Vulnerabilities}), das die Firewall täglich lädt. Ein Klick auf ein Gerät zeigt die Lücken.
+\end{enumerate}
+
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Anzeige} & \textbf{Bedeutung}\\
+\midrule
+blocked by the intrusion prevention & Eine Policy mit IPS gilt für das Gerät und sperrt bekannte Angriffe auf diese Lücke\\
+attacks are only reported & Die Regel ist aktiv, sperrt aber nicht: Modus der Policy auf \emph{Protect} stellen\\
+a rule exists, but is not active here & Security policy für dieses Gerät mit \feld{Intrusion prevention} \emph{Virtual patching} anlegen\\
+no rule known & Hier hilft nur das Update oder das Gerät vom Netz zu trennen\\
+\bottomrule
+\end{tabularx}
+
+Im Ereignis-Log steht bei einem Angriff \enquote{this device has this hole}, wenn er zu einer gefundenen Lücke passt. Um solche
+Meldungen kümmern Sie sich zuerst.
+
+\textbf{Automatisch schicken:} Einen API-Benutzer mit dem einzigen Recht \emph{Firewall: Bergfried: Vulnerabilities: scanner sends
+reports} anlegen, dann auf dem Scanner:
+\begin{lstlisting}
+curl -u KEY:SECRET -H "Content-Type: application/octet-stream" --data-binary @report.xml \
+  https://firewall.example.com/api/bergfried/vulnerabilities/import
+\end{lstlisting}
+
+\begin{itemize}
+\item Eine gesperrte Lücke ist nicht geschlossen. Die Regeln kennen bekannte Angriffe, und sie sehen nur Verkehr, der durch die Firewall
+  geht. Das Update bleibt nötig.
+\item Ein neuer Bericht ersetzt die Angaben zu den Geräten, die er enthält. Nach 90 Tagen ohne neuen Bericht verschwindet ein Gerät.
+\item Hat ein Gerät per DHCP eine neue Adresse, findet Bergfried es über die Hardware-Adresse wieder (\feld{Recognise devices}).
+\end{itemize}
+
 \section{YARA – eigene Muster gegen Malware}
 
 \steckbrief{os-bergfried-yara}{\menu{Firewall\gt Bergfried\gt YARA}}
