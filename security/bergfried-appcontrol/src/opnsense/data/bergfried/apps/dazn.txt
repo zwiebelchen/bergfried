@@ -1,8 +1,10 @@
 *.dazn-api.com
 *.dazn.com
 *.dazndn.com
+*.daznedge.net
 *.daznfeeds.com
 *.daznplayer.com
 *.daznservices.com
+dcavoddazn.akamaized.net
 *.indazn.com
 *.indaznlab.com

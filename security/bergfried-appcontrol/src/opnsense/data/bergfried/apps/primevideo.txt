@@ -1,4 +1,5 @@
 *.aiv-cdn.net
+*.aiv-delivery.net
 *.amazonprimevideo.cn
 *.amazonprimevideo.com.cn
 *.amazonprimevideos.com

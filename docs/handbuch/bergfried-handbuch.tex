@@ -213,7 +213,7 @@ os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch,
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
-os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
+os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.16\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.14\\
@@ -321,6 +321,23 @@ Hardware. Die größten Posten:
 \item \textbf{HTML-Filter und DPI}: zusammen unter 200\,MB. Gemessen: 76\,MB mit 193.000 Filterregeln.
 \item \textbf{Data Loss Prevention}: bis etwa 500\,MB, solange viele große Uploads gleichzeitig geprüft werden, sonst fast nichts.
 \end{itemize}
+
+\subsection*{Was passt in 4, 8 und 16\,GB?}
+Aus Messungen auf einer OPNsense 26.7 zusammengestellt, jeweils mit etwa 500\,MB Reserve:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l L L@{}}
+\toprule
+\textbf{Speicher} & \textbf{Passt zusammen} & \textbf{Nicht dazu}\\
+\midrule
+4\,GB & Länder, Anwendungen, DNS, Werbefilter mit der \emph{mittleren} Malware-Liste. Dazu \emph{eines} von beiden: Suricata von OPNsense mit
+  \emph{Vectorscan}, oder TLS-Inspection mit HTML-Filter und IPS im entschlüsselten Verkehr & Virenprüfung, beide Suricata zugleich, volle Malware-Liste\\
+8\,GB & Alles aus der Zeile darüber zusammen, dazu DLP, Web Application Firewall, Deep Packet Inspection, volle Malware-Liste & Virenprüfung nur, wenn auf
+  eine der beiden Suricata verzichtet wird\\
+16\,GB & Alles, auch die Virenprüfung mit YARA & \\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \subsection*{Speicher sparen}
 Was bei Ihnen wie viel braucht, zeigt \menu{Firewall\gt Bergfried\gt Overview} unter \feld{Who needs the memory?}

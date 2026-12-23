@@ -215,6 +215,34 @@ STEER_ONLY = {
 }
 
 
+# servers missing in the list of v2fly, found with tools/app-quality.py. "=" in front: only this name.
+ADDED = {
+    'tiktok': ['byteoversea.com', 'ibyteimg.com', 'byteicdn.com', '=p16-va-default.akamaized.net'],
+    'snapchat': ['feelinsonice.com', 'sc-jpl.com', 'sc-prod.net', '=feelinsonice.appspot.com', '=feelinsonice-hrd.appspot.com'],
+    'blizzard': ['blzstatic.com', '=blz-contentstack-assets.akamaized.net', '=blz-contentstack-images.akamaized.net', '=bnetaccount.akamaized.net',
+                 '=blzprofile.akamaized.net', '=bnetstorefront.akamaized.net'],
+    'dailymotion': ['dai.ly'],
+    'disneyplus': ['disneyplus.net', 'disney-plus.com'],
+    'primevideo': ['aiv-delivery.net'],
+    'epicgames': ['epicgames.net'],
+    'teams': ['microsoftstream.com', '=teams-ring.msedge.net'],
+    'nordvpn': ['nordaccount.com', 'nordsec.com', 'napps-1.com', 'napps-2.com'],
+    'protonvpn': ['protonvpn.net', '=vpn-api.proton.me'],
+    'vk': ['vkvideo.ru'],
+    'temu': ['kwcdn.com'],
+    'shein': ['ltwebstatic.com'],
+    'ebay': ['ebaydesc.com', 'ebaystratus.com'],
+    'webex': ['webexcontent.com'],
+    'viber': ['viber.it'],
+    'dazn': ['daznedge.net', '=dcavoddazn.akamaized.net'],
+    'spotify': ['spotilocal.com', '=spotify-com.akamaized.net', '=spotify.edgekey.net'],
+    'hulu': ['=assetshuluimcom-a.akamaihd.net', '=ibhuluimcom-a.akamaihd.net'],
+    'facebook': ['=fbstatic-a.akamaihd.net'],
+    'gmail': ['=inbox.google.com'],
+    'googledrive': ['=docs.googleusercontent.com', '=drive-thirdparty.googleusercontent.com', '=drivefrontend-pa.googleapis.com'],
+}
+
+
 # shared infrastructure: blocking one service through these domains would break
 # many others (AWS, CDNs, Google APIs), they are never part of an application
 SHARED_INFRA = {
@@ -267,6 +295,11 @@ def parse(data_dir, name, seen=None):
     return result
 
 
+def additions(key):
+    """ :return: {entry: wildcard} """
+    return {x.lstrip('='): not x.startswith('=') for x in ADDED.get(key, [])}
+
+
 def main(data_dir, target):
     os.makedirs(os.path.join(target, 'catalog'), exist_ok=True)
     os.makedirs(os.path.join(target, 'apps'), exist_ok=True)
@@ -274,6 +307,7 @@ def main(data_dir, target):
     items, groups = {}, {}
     for key, (source, name, category) in sorted(APPS.items()):
         entries = parse(data_dir, source)
+        entries.update(additions(key))
         with open(os.path.join(target, 'apps', '%s.txt' % key), 'w') as handle:
             for entry in sorted(entries):
                 handle.write('%s%s\n' % ('*.' if entries[entry] else '', entry))

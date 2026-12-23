@@ -8,10 +8,12 @@ heads4-ak-spotify-com.akamaized.net
 *.pscdn.co
 *.scdn.co
 *.spoti.fi
+spotify-com.akamaized.net
 *.spotify-everywhere.com
 *.spotify.com
 *.spotify.com.edgesuite.net
 *.spotify.design
+spotify.edgekey.net
 *.spotify.link
 spotify.map.fastly.net
 spotify.map.fastlylb.net
@@ -22,4 +24,5 @@ spotify.map.fastlylb.net
 *.spotifyforbrands.com
 *.spotifyforvendors.com
 *.spotifyjobs.com
+*.spotilocal.com
 *.tospotify.com

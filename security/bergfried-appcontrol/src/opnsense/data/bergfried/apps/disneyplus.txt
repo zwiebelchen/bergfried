@@ -17,6 +17,7 @@
 *.dilcdn.com
 *.disney-asia.com
 *.disney-discount.com
+*.disney-plus.com
 *.disney-plus.net
 *.disney-portal.my.onetrust.com
 *.disney-studio.com
@@ -99,6 +100,7 @@
 *.disneyplus.bn5x.net
 *.disneyplus.com
 disneyplus.com.ssl.sc.omtrdc.net
+*.disneyplus.net
 *.disneyprivacycenter.com
 *.disneyredirects.com
 *.disneysrivieraresort.com

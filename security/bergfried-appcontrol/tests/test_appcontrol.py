@@ -2,9 +2,12 @@
 Tests for the application provider (app:), needs the Bergfried core from the
 same repository (security/bergfried).
 """
+import importlib.util
 import json
 import os
 import sys
+
+import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APPCONTROL = os.path.join(HERE, '..', 'src', 'opnsense')
@@ -98,3 +101,17 @@ def test_steer_networks_never_block(tmp_path, monkeypatch):
     assert rule['rule']['gateway'] == 'WAN2'
     assert '52.112.0.0/14' in (tmp_path / 'state' / 'tables' / ('%s.txt' % rule['table'])).read_text()
     assert list(status['policies'].values())[0]['warnings'] == []
+
+
+@pytest.mark.skipif(not os.environ.get('NDPI_TESTS'), reason='NDPI_TESTS (captures of nDPI) not set')
+def test_recognition():
+    """ names of servers in recorded traffic, what they belong to says nDPI """
+    spec = importlib.util.spec_from_file_location('quality', os.path.join(HERE, '..', '..', '..', 'tools', 'app-quality.py'))
+    quality = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(quality)
+    results, _ = quality.measure(os.path.join(os.environ['NDPI_TESTS'], '..', '..', '..', '..'))
+    for name, least in (('recorded traffic', 0.92), ('server names of nDPI', 0.88)):
+        counts, mistakes = results[name]
+        total = sum(counts.values(), quality.collections.Counter())
+        assert len(counts) > 50 and total['right'] / sum(total.values()) >= least, (name, total)
+        assert total['wrong'] <= 1, [x for x in mistakes if x[2]]

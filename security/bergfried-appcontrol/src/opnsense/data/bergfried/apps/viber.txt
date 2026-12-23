@@ -3,4 +3,5 @@
 *.vbcdn.net
 *.viber.co
 *.viber.com
+*.viber.it
 *.viber.me

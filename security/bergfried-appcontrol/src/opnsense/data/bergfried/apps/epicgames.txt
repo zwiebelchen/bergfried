@@ -10,6 +10,7 @@
 *.egdownload.fastly-edge.com
 *.epicgames.com
 *.epicgames.dev
+*.epicgames.net
 *.epicgamescdn.com
 *.fab.com
 *.fortnite-vod.akamaized.net

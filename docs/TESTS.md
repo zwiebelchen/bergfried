@@ -100,6 +100,21 @@ bestanden.
 | Zentrale Verwaltung | eine Firewall lehnt ab; Bestätigung bleibt aus; falsches Zertifikat | nirgends geändert; vorige Einstellungen zurück; Schlüssel nicht gesendet |
 | IPS fällt aus | Suricata angehalten | je nach Einstellung gesperrt oder ohne Prüfung weiter |
 
+### Wie gut werden Anwendungen erkannt?
+
+`tools/app-quality.py` vergleicht den Katalog (Servernamen für DNS- und TLS/QUIC-Schicht) mit zwei Quellen, die nichts mit seiner Herkunft zu tun
+haben. Verglichen wird nur, was beide kennen.
+
+| Referenz | Anwendungen | Server | richtig | unbekannt | falsch |
+|---|---:|---:|---:|---:|---:|
+| aufgezeichneter Verkehr aus den Tests von nDPI | 63 | 193 | 93,3 % (vorher 90,7) | 6,7 % | 0 % (vorher 0,5) |
+| Namensliste in nDPI | 71 | 341 | 90 % (vorher 76,5) | 10 % | 0 % |
+
+Die fehlenden Server der zweiten Zeile wurden zum Teil aus dieser Liste ergänzt, sie ist seitdem kein unabhängiger Maßstab mehr. Mehr als die Hälfte
+der unbekannten im aufgezeichneten Verkehr sind Zufallsnamen von Tor: Die erkennt nur nDPI im Datenpfad, kein Namenskatalog. Verwandte
+Anwendungen eines Anbieters (etwa Facebook und Instagram) zählen als richtig. Nicht gemessen ist, wie oft ein echter Client an einem Tag
+Server benutzt, die weder nDPI noch der Katalog kennt.
+
 ### Messwerte
 
 Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
@@ -108,6 +123,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 |---|---|
 | Zweite Suricata, zusätzliche Zeit pro Anfrage (FreeBSD-VM) | 0,05 ms, 0,5 ms für eine Seite mit 50 kB |
 | Web Application Firewall mit echtem Coraza | 1,3 ms pro Anfrage |
+| Speicher der Dienste auf der OPNsense-VM (6 GB, IPS mit 29.076 Regeln, entschlüsselter Verkehr mit 12.577 Regeln) | Suricata 1.063 MB, zweite Suricata 329 MB, Unbound 230 MB, HTML-Filter und DLP 108 MB, WAF 63 MB, Squid 54 MB |
 | Speicher des HTML-Filters mit 193.058 Regeln | 76 MB |
 | Unbound-Daten: Werbefilter *Normal* mit voller Malware-Liste (1.049.206 Domains) | 550 MB |
 | dasselbe mit der mittleren Malware-Liste (455.074 Domains) | 317 MB |

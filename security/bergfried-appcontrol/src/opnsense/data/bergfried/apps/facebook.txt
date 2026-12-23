@@ -284,6 +284,7 @@ fbcdn-a.akamaihd.net
 *.fbrpms.com
 *.fbsbx.com
 *.fbsbx.net
+fbstatic-a.akamaihd.net
 *.fbsupport-covid.net
 *.fbthirdpartypixel.com
 *.fbthirdpartypixel.net

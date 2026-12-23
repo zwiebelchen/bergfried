@@ -153,6 +153,7 @@ ebay-25-assets.s3-us-west-1.amazonaws.com
 *.ebayd.com
 *.ebayde.com
 *.ebaydesc.cn
+*.ebaydesc.com
 *.ebaydesc.com.cn
 *.ebaydlassifieds.com
 *.ebaydns.cn
@@ -234,6 +235,7 @@ ebay-25-assets.s3-us-west-1.amazonaws.com
 *.ebaystore.com
 *.ebaystore77.com
 *.ebaystores.cn
+*.ebaystratus.com
 *.ebaystyle.com
 *.ebaysweden.com
 *.ebayt.com

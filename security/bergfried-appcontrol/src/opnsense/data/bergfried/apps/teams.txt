@@ -1,5 +1,7 @@
 *.lync.com
+*.microsoftstream.com
 *.skype.com
+teams-ring.msedge.net
 *.teams.cloud.microsoft
 *.teams.live.com
 *.teams.microsoft.com

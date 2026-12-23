@@ -1,2 +1,6 @@
+*.napps-1.com
+*.napps-2.com
+*.nordaccount.com
 *.nordcdn.com
+*.nordsec.com
 *.nordvpn.com

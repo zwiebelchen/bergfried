@@ -1,4 +1,5 @@
 *.112263.com
+assetshuluimcom-a.akamaihd.net
 *.callhulu.com
 *.findyourlimits.com
 *.freehulu.com
@@ -38,6 +39,7 @@ hulu.playback.edge.bamgrid.com
 *.huluteam.com
 *.hulutv.com
 *.huluusa.com
+ibhuluimcom-a.akamaihd.net
 *.joinmaidez.com
 *.mushymush.tv
 *.myhulu.com

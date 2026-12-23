@@ -1,1 +1,2 @@
+*.kwcdn.com
 *.temu.com
