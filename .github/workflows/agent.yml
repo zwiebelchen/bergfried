@@ -1,0 +1,25 @@
+# The agent for domain controllers on real Windows Servers
+name: agent
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['security/bergfried-identity/src/opnsense/data/bergfried/identity/**', 'tools/test-agent-windows.py', '.github/workflows/agent.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -X utf8 tools/test-agent-windows.py
+        env:
+          PYTHONIOENCODING: utf-8
