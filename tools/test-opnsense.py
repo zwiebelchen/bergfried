@@ -1147,7 +1147,7 @@ def volume(image):
                 time.sleep(20)
             fw.post('/api/bergfried/quota/set', {'quota': {'enabled': '1'}})
             if not proxy:
-                fw.post('/api/bergfried/quota/add_item', {'item': {'enabled': '1', 'name': 'test', 'limit': '200', 'period': 'day', 'action': 'block', 'networks': '192.168.1.0/24'}})
+                item = fw.post('/api/bergfried/quota/add_item', {'item': {'enabled': '1', 'name': 'test', 'limit': '200', 'period': 'day', 'action': 'block', 'networks': '192.168.1.0/24'}})
             fw.post('/api/bergfried/quota/reconfigure')
             time.sleep(70)
             section('with the proxy' if proxy else 'without the proxy')
@@ -1156,9 +1156,25 @@ def volume(image):
             show('pfctl -a bergfried_quota -vvsn; pfctl -a bergfried_quota -vvsr | grep -v -e Inserted -e Source')
             show('for t in usage inside near over; do echo $t; pfctl -a bergfried_quota -t $t -T show -v | head -30; done')
             show('sqlite3 /var/db/bergfried/usage.db "select * from usage; select * from last" 2>&1; pfctl -vvss | grep -A3 192.168.1 | head -20; configctl bergfried quota | cut -c1-1500')
+        section('nothing left')
+        fetch = lambda url: client('curl -sk -m 8 ' + url, 15)[1]  # noqa: E731
+        both = lambda: (fetch('http://shop.example.test/x'), fetch('https://shop.example.test/x'))  # noqa: E731
+        result('before', all('hello' in x for x in both()), both())
+        fw.post('/api/bergfried/quota/set_item/' + item.get('uuid', ''), {'item': {'limit': '20'}})
+        fw.post('/api/bergfried/quota/reconfigure')
+        good, answer = until(lambda: (not any('hello' in x for x in both()), both()), 200)
+        result('no internet after the limit', good, answer)
+        result('the page that says why', len(fetch('http://shop.example.test/x')) > 100, fetch('http://shop.example.test/x')[:600])
+        result('no new download', client('curl -sk -m 8 -o /dev/null https://shop.example.test/40000000', 15)[0] != 0)
+        result('name server and own network', '11.11.11.1' in client('dig +short +time=5 @192.168.1.1 shop.example.test')[1])
+        if not good:
+            show('pfctl -a bergfried_quota -t over -T show; pfctl -t bergfried_over -T show; pfctl -t bergfried_near -T show; pfctl -a bergfried_quota -vvsr; pfctl -vvss | grep -A3 192.168.1.50; configctl bergfried quota | cut -c1-1500')
+        fw.post('/api/bergfried/quota/set_item/' + item.get('uuid', ''), {'item': {'limit': '20000'}})
+        fw.post('/api/bergfried/quota/reconfigure')
+        result('internet again', *until(lambda: (all('hello' in x for x in both()), both()), 200))
     finally:
         fw.console.terminate(True)
-    return False
+    return bool(failed)
 
 
 if __name__ == '__main__':
