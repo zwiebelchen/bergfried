@@ -11,7 +11,8 @@
 
     A quota is per head: every user of a group and every device has its own. Who
     is over it gets an event and, with the action "block", no internet until the
-    next day, week or month begins. DNS and the own networks still work.
+    next day, week or month begins, with "slow" only little bandwidth (dummynet).
+    DNS and the own networks still work.
 
     The anchor is only touched here and stays over reloads of the filter.
 """
@@ -25,7 +26,9 @@ import subprocess
 import time
 
 ANCHOR = 'bergfried_quota'
-PFCTL = '/sbin/pfctl'
+PFCTL, DNCTL = '/sbin/pfctl', '/sbin/dnctl'
+# numbers of our pipes, far away from those of the traffic shaper (they begin at 10000)
+PIPES = 64000
 KEEP = 400
 PRIVATE = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', '169.254.0.0/16', '224.0.0.0/4', '255.255.255.255/32', 'fc00::/7', 'fe80::/10', 'ff00::/8']
 # where the proxies of this firewall wait: what is redirected to them goes to the internet
@@ -49,7 +52,7 @@ def settings(policy):
         if isinstance(x, dict) and x.get('@uuid') and _bool(x.get('enabled'), True):
             quotas.append({'uuid': x['@uuid'], 'name': x.get('name') or '', 'users': _csv(x.get('users')), 'networks': _csv(x.get('networks')), 'exempt': _csv(x.get('exempt')),
                            'limit': _int(x.get('limit'), 5000, 1, 100000000) * 1000000, 'period': x.get('period') if x.get('period') in ('week', 'month') else 'day',
-                           'action': 'block' if x.get('action') == 'block' else 'report'})
+                           'action': x.get('action') if x.get('action') in ('block', 'slow') else 'report', 'speed': _int(x.get('speed'), 1000, 64, 1000000)})
     return {'enabled': bool(policy['enabled'] and _bool(raw.get('enabled'))), 'quotas': quotas}
 
 
@@ -86,8 +89,33 @@ class Pf:
     def run(self, *args, text=None):
         return subprocess.run([self.pfctl, '-a', ANCHOR, *args], input=text, capture_output=True, text=True)
 
-    def load(self, inside):
-        rules = RULES % {'inside': ', '.join(['! ' + x for x in PROXIES] + inside), 'near': ', '.join(inside + ['127.0.0.0/8', PROXIES[1]]), 'proxies': ', '.join(PROXIES)}
+    @staticmethod
+    def rules(inside, speeds):
+        """ every speed has a table and four pipes, up and down for IPv4 and IPv6: a mask knows only one of them """
+        text = RULES % {'inside': ', '.join(['! ' + x for x in PROXIES] + inside), 'near': ', '.join(inside + ['127.0.0.0/8', PROXIES[1]]), 'proxies': ', '.join(PROXIES)}
+        tables, slow = '', ''
+        for i, speed in enumerate(speeds):
+            tables += 'table <slow%d> persist\n' % speed
+            for j, family in enumerate(('inet', 'inet6')):
+                slow += 'match in %s from <slow%d> to ! <inside> dnpipe (%d, %d)\n' % (family, speed, PIPES + 4 * i + 2 * j, PIPES + 4 * i + 2 * j + 1)
+        return tables + text.replace('match in from <usage>', slow + 'match in from <usage>', 1)
+
+    @staticmethod
+    def pipes(speeds):
+        return {PIPES + 4 * i + j: ['config', 'bw', '%dKbit/s' % speed, 'mask', *mask] for i, speed in enumerate(speeds)
+                for j, mask in enumerate((('src-ip', '/32'), ('dst-ip', '/32'), ('src-ip6', '/128'), ('dst-ip6', '/128')))}
+
+    def shape(self, speeds):
+        """ the traffic shaper of OPNsense may have thrown our pipes away """
+        if not speeds:
+            return
+        subprocess.run(['/sbin/kldload', '-n', 'dummynet'], capture_output=True)
+        there = {int(x) for x in re.findall(r'^0*(\d+):', subprocess.run([DNCTL, 'pipe', 'show'], capture_output=True, text=True).stdout, re.M)}
+        for number, words in self.pipes(speeds).items():
+            if number not in there:
+                subprocess.run([DNCTL, 'pipe', str(number), *words], capture_output=True)
+
+    def load(self, rules):
         return self.run('-f', '-', text=rules)
 
     def loaded(self):
@@ -224,8 +252,9 @@ class Quota:
         if not self.wanted['enabled']:
             self.off()
             return []
-        inside = sorted(set(PRIVATE) | set(self.own))
-        text = '\n'.join(inside)
+        speeds = sorted({x['speed'] for x in self.wanted['quotas'] if x['action'] == 'slow'})
+        text = Pf.rules(sorted(set(PRIVATE) | set(self.own)), speeds)
+        self.pf.shape(speeds)
         try:
             with open(self.marker) as handle:
                 same = handle.read() == text
@@ -237,13 +266,13 @@ class Quota:
             if same and self.pf.loaded():
                 now = self.pf.read()
             else:
-                answer = self.pf.load(inside)
+                answer = self.pf.load(text)
                 if answer.returncode:
                     raise OSError('data volume: %s' % (answer.stderr.strip().splitlines() or ['pf does not take the rules'])[-1])
                 with open(self.marker, 'w') as handle:
                     handle.write(text)
             self.count(store, now)
-            return self.judge(store)
+            return self.judge(store, speeds)
         finally:
             store.close()
 
@@ -260,8 +289,9 @@ class Quota:
         store.add(self.today.isoformat(), amounts, now)
         store.purge(self.today)
 
-    def judge(self, store):
+    def judge(self, store, speeds=()):
         known, found, blocked, events, counted = store.over(), {}, set(), [], set(self.addresses)
+        slow = {}
         for quota in self.wanted['quotas']:
             first, _ = period(quota['period'], self.today)
             total, members = store.total(first), self.members(quota)
@@ -274,15 +304,23 @@ class Quota:
                 found[(quota['uuid'], who)] = first.isoformat()
                 if quota['action'] == 'block':
                     blocked.update(addresses)
+                elif quota['action'] == 'slow':
+                    # of two quotas the lower speed
+                    slow.update({x: min(quota['speed'], slow.get(x, quota['speed'])) for x in addresses})
                 if known.get((quota['uuid'], who)) != first.isoformat():
                     events.append({'time': time.time(), 'layer': 'quota', 'action': 'block' if quota['action'] == 'block' else 'alert', 'src': addresses[0], 'dst': None, 'severity': 3,
                                    'user': who[5:] if who.startswith('user:') else None, 'detail': '%s has used %s MB, quota "%s"' % (self.name(who), round((used[0] + used[1]) / 1e6), quota['name'])})
         store.set_over(found)
-        before = self.pf.table('over')
+        before = {x: self.pf.table(x) for x in ['over'] + ['slow%d' % y for y in speeds]}
         self.pf.replace('usage', counted)
         self.pf.replace('over', blocked)
-        for address in blocked - before:
-            # what is open already would go on
+        cut = blocked - before['over']
+        for speed in speeds:
+            now = {k for k, v in slow.items() if v == speed}
+            self.pf.replace('slow%d' % speed, now)
+            # an open connection keeps its pipe, or none
+            cut |= now ^ before['slow%d' % speed]
+        for address in cut:
             self.pf.cut(address)
         return events
 
@@ -306,7 +344,7 @@ class Quota:
                 _, until = period(quota['period'], self.today)
                 for who in set(self.members(quota).values()):
                     used = totals[quota['period']].get(who, [0, 0, 0])
-                    limits.setdefault(who, []).append({'name': quota['name'], 'limit': quota['limit'], 'used': used[0] + used[1] - used[2], 'period': quota['period'], 'action': quota['action'],
+                    limits.setdefault(who, []).append({'name': quota['name'], 'limit': quota['limit'], 'used': used[0] + used[1] - used[2], 'period': quota['period'], 'action': quota['action'], 'speed': quota['speed'],
                                                        'until': until.isoformat()})
             for who in set(totals['month']) | set(totals['week']) | set(limits):
                 row = {'who': who, 'name': self.name(who), 'quotas': limits.get(who, [])}

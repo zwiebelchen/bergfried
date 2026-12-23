@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedQuota</mount>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
     <description>Bergfried data volume per user and device</description>
     <items>
         <enabled type="BooleanField">
@@ -36,9 +36,16 @@
                     <Default>report</Default>
                     <OptionValues>
                         <report>Only report</report>
+                        <slow>Slow down</slow>
                         <block>Block the internet</block>
                     </OptionValues>
                 </action>
+                <speed type="IntegerField">
+                    <Required>Y</Required>
+                    <Default>1000</Default>
+                    <MinimumValue>64</MinimumValue>
+                    <MaximumValue>1000000</MaximumValue>
+                </speed>
                 <users type="CSVListField">
                     <Mask>/^(user|group|device):[^,:]{1,128}$/u</Mask>
                     <MaskPerItem>Y</MaskPerItem>

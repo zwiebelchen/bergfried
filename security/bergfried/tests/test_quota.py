@@ -4,6 +4,7 @@ Data volume per user and device, with a stand-in for the counters of pf
 import datetime
 import ipaddress
 import os
+import re
 import sys
 
 import pytest
@@ -31,10 +32,13 @@ class Pf:
     def __init__(self):
         self.tables, self.bytes, self.rules, self.cuts, self.loads = {'usage': set(), 'over': set()}, {}, '', [], 0
 
-    def load(self, inside):
-        self.rules, self.bytes, self.loads = ' '.join(inside), {}, self.loads + 1
-        self.tables = {'usage': set(), 'over': set()}
+    def load(self, rules):
+        self.rules, self.bytes, self.loads = rules, {}, self.loads + 1
+        self.tables = {x: set() for x in re.findall(r'^table <(\w+)>', rules, re.M)}
         return type('Answer', (), {'returncode': 0})
+
+    def shape(self, speeds):
+        self.speeds = speeds
 
     def loaded(self):
         return bool(self.rules)
@@ -59,8 +63,8 @@ class Pf:
         self.bytes[address] = (old[0] + up * MB, old[1] + down * MB)
 
 
-def one(name='q', limit=100, period='day', action='block', users=(), networks=(), exempt=()):
-    return {'uuid': name, 'name': name, 'users': list(users), 'networks': list(networks), 'exempt': list(exempt), 'limit': limit * MB, 'period': period, 'action': action}
+def one(name='q', limit=100, period='day', action='block', users=(), networks=(), exempt=(), speed=1000):
+    return {'speed': speed, 'uuid': name, 'name': name, 'users': list(users), 'networks': list(networks), 'exempt': list(exempt), 'limit': limit * MB, 'period': period, 'action': action}
 
 
 @pytest.fixture
@@ -104,6 +108,21 @@ def test_block(world):
     assert [(x['action'], x['user']) for x in make(quotas).run()] == [('alert', 'eva')] and '10.9.0.2' not in pf.tables['over']
     # midnight
     assert make(quotas, '2026-12-24').run() == [] and not pf.tables['over']
+
+
+def test_slow(world):
+    pf, make = world
+    quotas = [one(users=['user:max'], action='slow'), one('b', 200, users=['device:tablet'], action='slow', speed=500)]
+    make(quotas).run()
+    assert pf.speeds == [500, 1000] and 'match in inet6 from <slow1000> to ! <inside> dnpipe (64006, 64007)' in pf.rules and set(quota.Pf.pipes(pf.speeds)) == set(range(64000, 64008))
+    pf.move('10.0.0.6', 0, 150)
+    assert [x['action'] for x in make(quotas).run()] == ['alert'] and pf.tables['slow1000'] == {'10.0.0.5', '10.0.0.6'} and not pf.tables['over'] and len(pf.cuts) == 2
+    # the lower speed of two, a connection does not change its pipe
+    pf.move('10.0.0.6', 0, 60)
+    make(quotas).run()
+    assert pf.tables['slow500'] == {'10.0.0.6'} and pf.tables['slow1000'] == {'10.0.0.5'} and pf.cuts[2:] == ['10.0.0.6']
+    make(quotas, '2026-12-24').run()
+    assert not pf.tables['slow500'] and not pf.tables['slow1000'] and len(pf.cuts) == 5
 
 
 def test_counters_begin_again(world):
@@ -163,6 +182,6 @@ def test_off(world, tmp_path):
 def test_settings():
     raw = {'enabled': '1', 'quotas': {'quota': [{'@uuid': 'a', 'enabled': '1', 'name': 'x', 'limit': '5', 'period': 'week', 'action': 'block', 'users': 'user:a,device:b', 'networks': '10.0.0.0/8', 'exempt': ''}, {'@uuid': 'b', 'enabled': '0'}]}}
     found = quota.settings({'enabled': True, 'extensions': {'BergfriedQuota': raw}})
-    assert found == {'enabled': True, 'quotas': [{'uuid': 'a', 'name': 'x', 'users': ['user:a', 'device:b'], 'networks': ['10.0.0.0/8'], 'exempt': [], 'limit': 5 * MB, 'period': 'week', 'action': 'block'}]}
+    assert found == {'enabled': True, 'quotas': [{'uuid': 'a', 'name': 'x', 'users': ['user:a', 'device:b'], 'networks': ['10.0.0.0/8'], 'exempt': [], 'limit': 5 * MB, 'period': 'week', 'action': 'block', 'speed': 1000}]}
     for empty in ({}, {'BergfriedQuota': {'enabled': '1', 'quotas': ''}}, {'BergfriedQuota': None}):
         assert quota.settings({'enabled': True, 'extensions': empty})['quotas'] == []

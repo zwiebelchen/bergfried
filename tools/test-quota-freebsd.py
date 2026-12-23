@@ -73,8 +73,8 @@ known = {'10.7.0.2': {'mac': 'aa:00:00:00:00:02', 'name': 'tablet'}, 'fd07::2': 
 today = datetime.date(2026, 12, 23)
 
 
-def run(limit=1000, action='block', enabled=True):
-    quotas = [{'uuid': 'a', 'name': 'children', 'users': [], 'networks': ['10.7.0.0/24', 'fd07::/64'], 'exempt': [], 'limit': limit * MB, 'period': 'day', 'action': action}]
+def run(limit=1000, action='block', enabled=True, speed=4000):
+    quotas = [{'uuid': 'a', 'name': 'children', 'users': [], 'networks': ['10.7.0.0/24', 'fd07::/64'], 'exempt': [], 'limit': limit * MB, 'period': 'day', 'action': action, 'speed': speed}]
     item = quota.Quota({'enabled': enabled, 'quotas': quotas}, folder, known, {}, lambda x: (set(), []), lambda x: [x], [], today=today)
     return item.run(), item
 
@@ -109,6 +109,17 @@ for what, url in (('IPv4', 'http://198.51.100.2:8081/page'), ('IPv6', 'http://[2
 result('own network still works', get('http://10.7.0.1:8082/page') == 5)
 run(20, 'report')
 result('only report: works again', get('http://198.51.100.2:8081/page') == 5)
+for what, url in (('IPv4', 'http://198.51.100.2:8081/big'), ('IPv6', 'http://[2001:db8:7::2]:8080/big'), ('proxy', 'http://198.51.100.2/big')):
+    run(20, 'slow')
+    began = time.time()
+    size = get(url)
+    speed = size * 8 / 1e6 / (time.time() - began)
+    result('slowed down to 4 Mbit/s, ' + what, 2 < speed < 5.5, '%.1f Mbit/s, %d bytes; %s' % (speed, size, sh('dnctl pipe show; pfctl -a bergfried_quota -vsr')))
+sh('dnctl -f pipe flush')
+run(20, 'slow')
+began = time.time()
+get('http://198.51.100.2:8081/big')
+result('pipes come back', time.time() - began > 6, time.time() - began)
 run(enabled=False)
 result('switched off: nothing is left', not sh('pfctl -a bergfried_quota -sr') and get('http://198.51.100.2:8081/page') == 5, sh('pfctl -a bergfried_quota -sr'))
 sh('pkill -f http.server; jail -r qclient; jail -r qserver; pfctl -q -d -F all; ifconfig %sa destroy; ifconfig %sa destroy' % (one, two))

@@ -16,7 +16,7 @@
         function bar(x) {
             const share = Math.max(0, Math.min(100, Math.round(100 * x.used / x.limit))), over = x.used >= x.limit;
             return '<div title="' + esc(x.name) + '"><small>' + esc(x.name) + ': ' + size(Math.max(0, x.used)) + ' / ' + size(x.limit) + ' ' + periods[x.period] + '</small>' +
-                (over ? ' <span class="label label-' + (x.action === 'block' ? 'danger' : 'warning') + '">' + (x.action === 'block' ? "{{ lang._('blocked until') }} " + esc(new Date(x.until + 'T00:00:00').toLocaleDateString()) :
+                (over ? ' <span class="label label-' + (x.action === 'block' ? 'danger' : 'warning') + '">' + (x.action !== 'report' ? (x.action === 'block' ? "{{ lang._('blocked until') }} " : "{{ lang._('slowed down until') }} ") + esc(new Date(x.until + 'T00:00:00').toLocaleDateString()) :
                     "{{ lang._('limit reached') }}") + '</span>' : '') +
                 '<div class="progress" style="height: 6px; margin: 2px 0 6px;"><div class="progress-bar progress-bar-' + (over ? 'danger' : share > 80 ? 'warning' : 'success') + '" style="width: ' + share + '%"></div></div></div>';
         }

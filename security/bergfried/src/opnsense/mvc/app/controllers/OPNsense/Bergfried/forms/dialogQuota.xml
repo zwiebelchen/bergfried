@@ -32,7 +32,16 @@
         <id>item.action</id>
         <label>Action</label>
         <type>dropdown</type>
-        <help>Only report: an event as soon as the limit is reached. Block: no internet until the next period begins, DNS and your own networks still work. The firewall looks once a minute, so a fast download can go beyond the limit.</help>
+        <help>Only report: an event as soon as the limit is reached. Slow down: the internet still works, with the speed below. Block: no internet until the next period begins, DNS and your own networks still work. The firewall looks once a minute, so a fast download can go beyond the limit.</help>
+    </field>
+    <field>
+        <id>item.speed</id>
+        <label>Speed when slowed down (kbit/s)</label>
+        <type>text</type>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>Only for "Slow down", for every device and in each direction. 1000 is enough for mail and chats, pages load slowly, video in a low quality.</help>
     </field>
     <field>
         <id>item.users</id>
