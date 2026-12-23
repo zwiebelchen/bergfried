@@ -1160,6 +1160,11 @@ def volume(image):
         fetch = lambda url: client('curl -sk -m 8 ' + url, 15)[1]  # noqa: E731
         both = lambda: (fetch('http://shop.example.test/x'), fetch('https://shop.example.test/x'))  # noqa: E731
         result('before', all('hello' in x for x in both()), both())
+        fw.run('/usr/local/opnsense/scripts/bergfried/bergfried.py devices now')
+        fw.post('/api/bergfried/quota/reconfigure')
+        client('curl -s -m 60 -o /dev/null http://shop.example.test/40000000', 70)
+        used = lambda: [x['day'] for x in fw.get('/api/bergfried/quota/status').json().get('rows') or []]  # noqa: E731
+        result('the download is counted', *until(lambda: (any(sum(x) > 35e6 for x in used()), used()), 200))
         fw.post('/api/bergfried/quota/set_item/' + item.get('uuid', ''), {'item': {'limit': '20'}})
         fw.post('/api/bergfried/quota/reconfigure')
         good, answer = until(lambda: (not any('hello' in x for x in both()), both()), 200)
@@ -1168,7 +1173,7 @@ def volume(image):
         result('no new download', client('curl -sk -m 8 -o /dev/null https://shop.example.test/40000000', 15)[0] != 0)
         result('name server and own network', '11.11.11.1' in client('dig +short +time=5 @192.168.1.1 shop.example.test')[1])
         if not good:
-            show('pfctl -a bergfried_quota -t over -T show; pfctl -t bergfried_over -T show; pfctl -t bergfried_near -T show; pfctl -a bergfried_quota -vvsr; pfctl -vvss | grep -A3 192.168.1.50; configctl bergfried quota | cut -c1-1500')
+            show('pfctl -a bergfried_quota -t over -T show; pfctl -t bergfried_over -T show; pfctl -t bergfried_near -T show; pfctl -sn; pfctl -a bergfried_quota -vvsr; pfctl -vvss | grep -A3 192.168.1.50 | tail -12; ls -l /var/db/bergfried/quota*; configctl bergfried quota | cut -c1-1500')
         fw.post('/api/bergfried/quota/set_item/' + item.get('uuid', ''), {'item': {'limit': '20000'}})
         fw.post('/api/bergfried/quota/reconfigure')
         result('internet again', *until(lambda: (all('hello' in x for x in both()), both()), 200))
