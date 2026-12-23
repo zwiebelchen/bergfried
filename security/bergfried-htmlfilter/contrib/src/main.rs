@@ -263,6 +263,9 @@ impl Service {
             return icap::unchanged(message, reader, writer, &rules.version);
         };
         if path.strip_prefix("/.bergfried-").is_some_and(|x| x.split('/').next() == Some(&rules.config.token)) {
+            if let Some((_, digest)) = path.split_once("/held/") {
+                return self.held(rules, message, reader, writer, &request, &host, digest);
+            }
             if path.ends_with(".js") {
                 let mut script = rules.answers.script(&host).unwrap_or_default();
                 let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
@@ -789,6 +792,14 @@ impl Service {
         let name = files::name_of(&response, &path);
         let kind = files::kind_of(&start, &name).filter(|x| settings.kinds.iter().any(|k| k == x));
         let mut copy = kind.and_then(|_| files::Copy::new(settings, now()));
+        let mut response = response;
+        if kind.is_some_and(|x| settings.waits(x)) {
+            // from the memory of the web proxy the next browser would get it without waiting
+            response.set("Cache-Control", "no-store");
+        }
+        if kind.is_some_and(|x| settings.waits(x)) && (is_navigation(&request) || settings.wait_all) {
+            return self.hold(rules, message, reader, writer, copy, start, client, &request, &response, &host, &name, kind.unwrap_or_default());
+        }
         icap::write_head(writer, &rules.version, "res", &response, true)?;
         let mut data = Some(start);
         while let Some(x) = data {
@@ -803,6 +814,98 @@ impl Service {
             copy.finish(&serde_json::json!({"time": now(), "src": client.to_canonical().to_string(), "host": host, "name": name, "kind": kind}));
         }
         Ok(())
+    }
+
+    /// Nothing of the file goes on before the result is there: it is kept, the browser gets a page that waits.
+    #[allow(clippy::too_many_arguments)]
+    fn hold(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write, copy: Option<files::Copy>, start: Vec<u8>,
+            client: IpAddr, request: &Head, response: &Head, host: &str, name: &str, kind: &str) -> io::Result<()> {
+        let settings = &rules.config.files;
+        let mut copy = copy;
+        let mut data = Some(start);
+        while let Some(x) = data {
+            if !copy.as_mut().is_some_and(|c| c.add(&x)) {
+                // too large to be examined: passes as always; no space left: as without a result
+                if !settings.late && !copy.as_ref().is_some_and(|c| c.too_large(&x)) {
+                    return self.waiting(rules, message, reader, writer, request, host, name, "", files::State::Late);
+                }
+                icap::write_head(writer, &rules.version, "res", response, true)?;
+                if let Some(copy) = copy {
+                    pour(copy.content()?, writer)?;
+                }
+                icap::write_chunk(writer, &x)?;
+                while let Some(x) = message.body.read(reader, writer)? {
+                    icap::write_chunk(writer, &x)?;
+                }
+                return icap::write_end(writer);
+            }
+            data = message.body.read(reader, writer)?;
+        }
+        let Some(copy) = copy else { return self.failed(rules, message, reader, writer, request, host) };
+        let about = files::Held { time: now(), host: host.into(), name: name.into(), media: media_type(response) };
+        let held = copy.hold(settings, &about);
+        let state = held.as_ref().ok().map(|(digest, about)| settings.state(digest, about.time, now()));
+        if state == Some(files::State::Passes) {
+            icap::write_head(writer, &rules.version, "res", response, true)?;
+            pour(copy.content()?, writer)?;
+            icap::write_end(writer)?;
+        }
+        copy.finish(&serde_json::json!({"time": now(), "src": client.to_canonical().to_string(), "host": host, "name": name, "kind": kind}));
+        match (state, held) {
+            (Some(files::State::Passes), _) => Ok(()),
+            (Some(state), Ok((digest, _))) => self.waiting(rules, message, reader, writer, request, host, name, &digest, state),
+            _ => self.waiting(rules, message, reader, writer, request, host, name, "", files::State::Late),
+        }
+    }
+
+    /// The page instead of a file. An error for everything that does not show it, or a page would be saved as setup.exe.
+    #[allow(clippy::too_many_arguments)]
+    fn waiting(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write, request: &Head,
+               host: &str, name: &str, digest: &str, state: files::State) -> io::Result<()> {
+        let page = if is_navigation(request) {
+            urls::waiting_page(host, name, &format!("/.bergfried-{}/held/{digest}", rules.config.token), state, request.get("Accept-Language").unwrap_or(""))
+        } else {
+            String::new()
+        };
+        let mut fields = vec![("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Bergfried", state.name())];
+        let status = if state == files::State::Waiting {
+            fields.push(("Retry-After", "60"));
+            "503 Service Unavailable"
+        } else {
+            "403 Forbidden"
+        };
+        self.answer(rules, message, reader, writer, status, &fields, page.as_bytes())
+    }
+
+    /// a file that was held back: "<sha256>?state" asks for the result, without it the file itself
+    #[allow(clippy::too_many_arguments)]
+    fn held(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write, request: &Head, host: &str, path: &str) -> io::Result<()> {
+        let settings = &rules.config.files;
+        let (digest, question) = path.split_once('?').unwrap_or((path, ""));
+        let found = settings.open(digest).filter(|x| x.0.host == host);
+        let Some((about, file)) = found else {
+            let fields = [("Content-Type", "application/json"), ("Cache-Control", "no-store")];
+            return self.answer(rules, message, reader, writer, "404 Not Found", &fields, b"{\"state\": \"gone\"}");
+        };
+        let state = settings.state(digest, about.time, now());
+        if question == "state" {
+            let fields = [("Content-Type", "application/json"), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff")];
+            return self.answer(rules, message, reader, writer, "200 OK", &fields, format!("{{\"state\": \"{}\"}}", state.name()).as_bytes());
+        }
+        if state != files::State::Passes {
+            return self.waiting(rules, message, reader, writer, request, host, &about.name, digest, state);
+        }
+        while message.body.read(reader, writer)?.is_some() {}
+        let mut head = Head { start: "HTTP/1.1 200 OK".into(), fields: vec![] };
+        let media = if about.media.contains('/') && !about.media.contains("html") && !about.media.contains("xml") { about.media.as_str() } else { "application/octet-stream" };
+        head.set("Content-Type", media);
+        head.set("Content-Disposition", &files::attachment(&about.name));
+        head.set("Content-Length", &file.metadata()?.len().to_string());
+        head.set("Cache-Control", "no-store");
+        head.set("X-Content-Type-Options", "nosniff");
+        icap::write_head(writer, &rules.version, "res", &head, true)?;
+        pour(file, writer)?;
+        icap::write_end(writer)
     }
 
     /// the page of a transfer that was stopped
@@ -895,6 +998,16 @@ struct Changed {
     original: Head,
     gzip: bool,
     decoder: codec::Decoder,
+}
+
+fn pour(mut source: impl io::Read, writer: &mut impl Write) -> io::Result<()> {
+    let mut data = vec![0; 65536];
+    loop {
+        match source.read(&mut data)? {
+            0 => return Ok(()),
+            n => icap::write_chunk(writer, &data[..n])?,
+        }
+    }
 }
 
 fn original(message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write, istag: &str, head: &Head,

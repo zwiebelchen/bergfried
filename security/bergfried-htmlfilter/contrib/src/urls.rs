@@ -2,6 +2,7 @@
 //!
 //! URL rules of the security policies: which client may open which address.
 
+use crate::files::State;
 use regex::RegexSet;
 use std::collections::HashMap;
 use std::io::Write;
@@ -245,6 +246,31 @@ pub fn cloud_page(host: &str, rule: &str, upload: bool, language: &str) -> Strin
         (false, true) => ("en", "Upload blocked", "Files must not be uploaded to this cloud service from this network. Nothing was transferred.", "Rule"),
         (false, false) => ("en", "Cloud service blocked", "This cloud service is not allowed in this network.", "Rule"),
     })
+}
+
+/// a download that the sandbox examines; the page asks for the result and then fetches the file
+pub fn waiting_page(host: &str, name: &str, address: &str, state: State, language: &str) -> String {
+    let german = language.trim_start().to_ascii_lowercase().starts_with("de");
+    let text = |state: State| match (german, state) {
+        (true, State::Waiting) => ("Die Datei wird geprüft", "Die Firewall hat diese Datei noch nie gesehen und probiert sie in einer abgeschotteten Umgebung aus. Das dauert meist einige Minuten. Der Download startet danach von selbst, lassen Sie diese Seite so lange offen."),
+        (true, State::Passes) => ("Der Download startet", "Die Prüfung ist abgeschlossen. Diese Seite können Sie schließen, sobald der Download läuft."),
+        (true, State::Malicious) => ("Schadsoftware erkannt", "Diese Datei hat sich in der Prüfung wie Schadsoftware verhalten. Sie wurde nicht heruntergeladen."),
+        (true, State::Late) => ("Datei nicht geprüft", "Für diese Datei gibt es kein Ergebnis, und ungeprüfte Dateien sind in diesem Netz gesperrt. Wenden Sie sich an die Administration."),
+        (false, State::Waiting) => ("The file is being examined", "The firewall has never seen this file and tries it in an isolated environment. This usually takes a few minutes. The download then starts by itself, please keep this page open."),
+        (false, State::Passes) => ("The download starts", "The examination is finished. You can close this page as soon as the download is running."),
+        (false, State::Malicious) => ("Malware found", "This file behaved like malware when it was examined. It was not downloaded."),
+        (false, State::Late) => ("File not examined", "There is no result for this file, and files that were not examined are blocked in this network. Please contact the administrator."),
+    };
+    let (title, message) = text(state);
+    let mut page = render(host, name, (if german { "de" } else { "en" }, title, message, if german { "Datei" } else { "File" }));
+    if state == State::Waiting && !address.contains(['"', '<', '&']) {
+        let texts = serde_json::json!({"clean": text(State::Passes), "malicious": text(State::Malicious), "late": text(State::Late), "gone": text(State::Late)});
+        let script = format!("<script>(function(){{var a=\"{address}\",t={texts};function ask(){{fetch(a+\"?state\",{{cache:\"no-store\"}}).then(function(r){{return r.json()}}).then(function(x){{\
+            if(!t[x.state]){{setTimeout(ask,5000);return}}document.title=t[x.state][0];document.querySelector(\"h1\").textContent=t[x.state][0];document.querySelector(\"p\").textContent=t[x.state][1];\
+            if(x.state===\"clean\")location.href=a}}).catch(function(){{setTimeout(ask,15000)}})}}setTimeout(ask,3000)}})()</script></body>");
+        page = page.replace("</body>", &script);
+    }
+    page
 }
 
 /// an upload with data that has to stay in the network

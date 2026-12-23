@@ -184,7 +184,10 @@ def test_squid_settings():
     assert 'adaptation_access bergfried_files_res allow bergfried_html_src\n' in alone
     scanned = render(xml.replace('<enable>0</enable>', '<enable>1</enable>').replace('<youtube>1<', '<ips>1</ips><youtube>1<'), 'squid.conf')
     assert re.search(r'adaptation_service_chain bergfried_ips_res_chain \w+ bergfried_ips_res bergfried_files_res\n', scanned) and 'bergfried_files_res_chain' not in scanned
-    assert 'files' not in render(CONFIG, 'squid.conf')
+    assert 'files' not in render(CONFIG, 'squid.conf') and 'held' not in alone
+    held = render(xml.replace('<threshold>', '<wait>program</wait><threshold>'), 'squid.conf')
+    # asked first, before all other services
+    assert held.index('adaptation_access bergfried_files_req allow') < held.index('adaptation_access bergfried_html_req')
 
 
 @pytest.mark.parametrize('proxy', ['alone', 'chained'], indirect=True)
@@ -200,6 +203,60 @@ def test_through_squid(proxy):  # noqa: F811
     assert proxy.get('news.example', '/page')[1] == SPECIAL['/page'][0] and b'News' in proxy.get('news.example', '/')[1] and len(proxy.get('news.example', '/setup.exe', 'script')[1]) == len(content)
     assert len(proxy.get('news.example', '/large')[1]) == 20_000_000
     assert len(list(folder.iterdir())) == 2
+
+
+@pytest.mark.parametrize('proxy', ['held'], indirect=True)
+def test_held_back(proxy):  # noqa: F811
+    """ the browser gets a page, then the file from the firewall """
+    content = SPECIAL['/setup.exe'][0]
+    digest, address = hashlib.sha256(content).hexdigest(), '/.bergfried-test/held/'
+
+    def results(value):
+        (proxy.folder / 'results.json').write_text(json.dumps({digest: value}))
+    head, page = proxy.get('news.example', '/setup.exe', 'document', '-H', 'Accept-Language: de-DE', '-H', 'Accept: text/html')
+    # not 200: what does not show the page must not save it as setup.exe
+    assert ' 503 ' in head and 'Die Datei wird geprüft' in page.decode() and address + digest in page.decode() and content not in page
+    # the scanner was asked before, and the sandbox gets its copy
+    assert proxy.scanned and _wait(lambda: list((proxy.folder / 'files').glob('*.file')))
+    assert json.loads(proxy.get('news.example', address + digest + '?state', 'empty')[1]) == {'state': 'waiting'}
+    assert ' 503 ' in proxy.get('news.example', address + digest)[0]
+    # programs do not wait, unless it is wanted; parts of a page never do
+    assert proxy.get('news.example', '/setup.exe', 'empty')[1] == content
+    results('clean')
+    assert json.loads(proxy.get('news.example', address + digest + '?state', 'empty')[1]) == {'state': 'clean'}
+    head, body = proxy.get('news.example', address + digest)
+    assert ' 200 ' in head and body == content and 'attachment; filename="setup.exe"' in head
+    assert proxy.get('news.example', '/setup.exe')[1] == content
+    results('malicious')
+    assert ' 403 ' in proxy.get('news.example', address + digest)[0] and b'Malware found' in proxy.get('news.example', '/setup.exe')[1]
+    # the patience is not over, but there will be no result: here nothing passes then
+    results('none')
+    assert b'File not examined' in proxy.get('news.example', '/setup.exe')[1]
+    # not from another site, and no other files
+    assert ' 404 ' in proxy.get('www.shop.example', address + digest)[0]
+    assert ' 404 ' in proxy.get('news.example', address + '..%2f..%2fresults.json')[0]
+    # larger than what is examined: passes, complete
+    assert len(proxy.get('news.example', '/large')[1]) == 20_000_000
+
+
+def test_results_for_the_filter(place, cape):
+    tmp_path, settings = place
+    settings['wait'] = ['program']
+    held = tmp_path / 'state' / 'files' / 'held'
+    held.mkdir()
+    digest = put(tmp_path, 1, b'MZ good')
+    (held / digest).write_bytes(b'MZ good')
+    sandbox.process(settings)
+    assert json.loads((tmp_path / 'state' / 'sandbox_results.json').read_text()) == {} and (held / digest).exists()
+    cape.tasks[0].update(status='reported', malscore=1.0)
+    sandbox.process(settings)
+    assert json.loads((tmp_path / 'state' / 'sandbox_results.json').read_text()) == {digest: 'clean'}
+    os.utime(held / digest, (1, 1))
+    sandbox.process(settings)
+    assert not (held / digest).exists()
+    (held / digest).write_bytes(b'MZ good')
+    sandbox.process(dict(settings, enabled=False))
+    assert not list(held.iterdir())
 
 
 @pytest.mark.skipif(not shutil.which('php') or not os.environ.get('OPNSENSE_CORE'), reason='PHP or OPNSENSE_CORE missing')

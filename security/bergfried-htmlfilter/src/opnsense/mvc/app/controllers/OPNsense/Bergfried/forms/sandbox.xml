@@ -3,7 +3,7 @@
         <id>sandbox.enabled</id>
         <label>Enable</label>
         <type>checkbox</type>
-        <help>Copies downloads of the networks of the TLS inspection and runs them on your own CAPEv2 server. The download does not wait for the result: the first one gets the file, everybody after the result is protected.</help>
+        <help>Copies downloads of the networks of the TLS inspection and runs them on your own CAPEv2 server.</help>
     </field>
     <field>
         <id>sandbox.url</id>
@@ -41,6 +41,30 @@
         <label>Malware from this score on</label>
         <type>text</type>
         <help>CAPEv2 gives 0 to 10. Lower: finds more, with more false alarms.</help>
+    </field>
+    <field>
+        <id>sandbox.wait</id>
+        <label>Hold these files back</label>
+        <type>select_multiple</type>
+        <help>The browser shows a page that waits, the download starts by itself when the sandbox has found nothing. This takes some minutes for every file that nobody has downloaded before. They have to be chosen above, too. Empty: nothing waits, the first one gets the file, everybody after the result is protected.</help>
+    </field>
+    <field>
+        <id>sandbox.patience</id>
+        <label>Wait at most (minutes)</label>
+        <type>text</type>
+        <help>From the download on. An examination takes about three to six minutes, longer when several files wait.</help>
+    </field>
+    <field>
+        <id>sandbox.late</id>
+        <label>Without a result</label>
+        <type>dropdown</type>
+        <help>When the time is over, the sandbox does not answer or can not examine the file.</help>
+    </field>
+    <field>
+        <id>sandbox.wait_all</id>
+        <label>Also for programs that are no browser</label>
+        <type>checkbox</type>
+        <help>Programs can not show the page. They get an error (503) and have to try again later; many do not. Off: they get the file at once, also PowerShell and curl.</help>
     </field>
     <field>
         <id>sandbox.block</id>

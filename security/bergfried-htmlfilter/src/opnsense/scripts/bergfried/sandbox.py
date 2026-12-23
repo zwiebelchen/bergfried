@@ -39,6 +39,9 @@ KEEP, MAX_KEEP = 90 * 86400, 5000
 # after this time without an answer a file is given up
 PATIENCE = 86400
 PER_RUN = 8
+RESULTS = {'clean': 'clean', 'malicious': 'malicious', 'unknown': 'none', 'error': 'none'}
+# a file that was held back can be fetched for so long after its examination
+HELD = 2 * 3600
 FINISHED = ('clean', 'malicious', 'unknown', 'error')
 
 
@@ -75,11 +78,39 @@ def load_settings(filename=None):
         return default if value is None else value.strip()
     return {'enabled': text('enabled') == '1', 'url': text('url').rstrip('/'), 'token': text('token_secret'), 'verify': text('verify', '1') == '1',
             'kinds': _csv(text('kinds', 'program,office,archive')), 'max_mb': int(text('max_mb', '32') or 32), 'threshold': float(text('threshold', '7') or 7),
+            'wait': _csv(text('wait')), 'wait_all': text('wait_all') == '1', 'patience': int(text('patience', '15') or 15), 'late': text('late', 'pass') != 'block',
             'block': text('block', '1') == '1', 'skip': [x.lower().lstrip('*.').rstrip('.') for x in _csv(text('skip'))]}
 
 
 def folder():
     return os.path.join(STATE_DIR, 'files')
+
+
+def results_file():
+    return os.path.join(STATE_DIR, 'sandbox_results.json')
+
+
+def publish(files):
+    """ the results for bergfried-icapd, which holds files back until they are there """
+    text = json.dumps({k: RESULTS[v['state']] for k, v in sorted(files.items()) if v['state'] in RESULTS})
+    try:
+        with open(results_file()) as handle:
+            if handle.read() == text:
+                return
+    except OSError:
+        pass
+    _write(results_file(), text)
+
+
+def tidy(settings, now):
+    held = os.path.join(folder(), 'held')
+    for name in os.listdir(held) if os.path.isdir(held) else []:
+        path = os.path.join(held, name)
+        try:
+            if not settings['enabled'] or not settings['wait'] or now - os.lstat(path).st_mtime > HELD + settings['patience'] * 60:
+                os.unlink(path)
+        except OSError:
+            pass
 
 
 def problem(settings, resolve=socket.getaddrinfo):
@@ -254,8 +285,10 @@ def process(settings, now=None, server=None):
     state = _read(state_file)
     files = state.get('files') or {}
     if not settings['enabled']:
+        tidy(settings, now)
         for name in os.listdir(folder()) if os.path.isdir(folder()) else []:
-            os.unlink(os.path.join(folder(), name))
+            if name != 'held':
+                os.unlink(os.path.join(folder(), name))
         signatures(files, settings)
         return state
     collect(files, now)
@@ -304,6 +337,8 @@ def process(settings, now=None, server=None):
             os.unlink(os.path.join(folder(), name))
     state = {'files': files, 'error': error, 'updated': now}
     _write(state_file, json.dumps(state), 0o600)
+    publish(files)
+    tidy(settings, now)
     signatures(files, settings)
     return state
 
@@ -338,7 +373,13 @@ def main(argv):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 return 0
-            process(settings)
+            end = time.time() + 50
+            state = process(settings)
+            # somebody sits in front of a page and waits: do not let another minute go by
+            while settings['enabled'] and settings['wait'] and not state.get('error') and time.time() < end:
+                time.sleep(8)
+                if any(x['state'] not in FINISHED for x in state['files'].values()) or any(x.endswith('.file') for x in os.listdir(folder())):
+                    state = process(settings)
         return 0
     if command == 'test':
         error = problem(settings)

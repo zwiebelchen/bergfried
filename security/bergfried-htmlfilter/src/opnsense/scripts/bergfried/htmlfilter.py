@@ -379,7 +379,8 @@ def files_folder(settings):
     if os.geteuid() == 0:
         os.chown(folder, pwd.getpwnam(USER).pw_uid, -1)
         os.chmod(folder, 0o700)
-    return {'folder': folder, 'kinds': files['kinds'], 'limit': files['max_mb'] << 20, 'skip': files['skip']}
+    return {'folder': folder, 'kinds': files['kinds'], 'limit': files['max_mb'] << 20, 'skip': files['skip'],
+            'wait': [x for x in files['wait'] if x in files['kinds']], 'wait_all': files['wait_all'], 'patience': files['patience'] * 60, 'late': files['late'], 'results': sandbox.results_file()}
 
 
 def write_cloud(settings, stats):

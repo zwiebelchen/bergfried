@@ -43,6 +43,33 @@
             <Default>1</Default>
             <Required>Y</Required>
         </block>
+        <wait type="OptionField">
+            <Multiple>Y</Multiple>
+            <OptionValues>
+                <program>Programs and scripts</program>
+                <office>Office documents</office>
+                <archive>Archives and disk images</archive>
+                <pdf>PDF files</pdf>
+            </OptionValues>
+        </wait>
+        <patience type="IntegerField">
+            <Required>Y</Required>
+            <Default>15</Default>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>120</MaximumValue>
+        </patience>
+        <late type="OptionField">
+            <Required>Y</Required>
+            <Default>pass</Default>
+            <OptionValues>
+                <pass>Let the file through</pass>
+                <block>Block the file</block>
+            </OptionValues>
+        </late>
+        <wait_all type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </wait_all>
         <skip type="CSVListField">
             <Default>windowsupdate.com,delivery.mp.microsoft.com,dl.google.com</Default>
             <Mask>/^([a-zA-Z0-9\.\-\*]+,)*([a-zA-Z0-9\.\-\*]+)?$/</Mask>

@@ -474,7 +474,7 @@ def proxy(request):
         'answer_clients': ['127.0.0.0/8'] if request.param == 'chained' else ['192.0.2.1'],
         'age': True, 'age_limit': 16, 'age_clients': ['127.0.0.1'] if request.param == 'alone' else ['192.0.2.1'],
         'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True, 'answer': True}], 'stats': str(d / 'stats.json'),
-        'dlp': str(d / 'dlp.json'), 'cloud': str(d / 'cloud.json'), 'files': {'folder': str(d / 'files'), 'kinds': ['program'], 'limit': 5 << 20}, 'dlp_users': str(d / 'dlp_users.json'), 'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
+        'dlp': str(d / 'dlp.json'), 'cloud': str(d / 'cloud.json'), 'files': {'folder': str(d / 'files'), 'kinds': ['program'], 'limit': 5 << 20, 'wait': ['program'] if request.param == 'held' else [], 'patience': 600, 'results': str(d / 'results.json')}, 'dlp_users': str(d / 'dlp_users.json'), 'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
         'mirror': {'device': 'tap:bftest0', 'socket': str(d / 'alerts.sock'), 'events': str(d / 'ips_events.jsonl'),
                    'output': 'tap:bftest1' if waiting else ''}
         if inspected else {}, 'ips_required': strict}))
@@ -484,7 +484,7 @@ def proxy(request):
     config = CONFIG if request.param == 'alone' else CONFIG.replace('<enable>0</enable>', '<enable>1</enable>')
     if inspected:
         config = config.replace('<youtube>1<', '<ips>1</ips><youtube>1<')
-    config = config.replace('</OPNsense>', '<BergfriedDlp><enabled>1</enabled></BergfriedDlp><BergfriedSandbox><enabled>1</enabled></BergfriedSandbox></OPNsense>')
+    config = config.replace('</OPNsense>', '<BergfriedDlp><enabled>1</enabled></BergfriedDlp><BergfriedSandbox><enabled>1</enabled>%s</BergfriedSandbox></OPNsense>' % ('<wait>program</wait>' if request.param == 'held' else ''))
     if strict:
         config = config.replace('<fail_closed>proxy,malware</fail_closed>', '<fail_closed>proxy,attacks,urls,data</fail_closed>')
     include = render(config, 'squid.conf').replace('127.0.0.1:1345', '127.0.0.1:%d' % icap_port) \
