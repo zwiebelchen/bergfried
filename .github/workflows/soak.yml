@@ -1,0 +1,55 @@
+# Hours of work on a real OPNsense: memory, services that die, sites that stop working. Runs on its own, nothing waits for it.
+name: soak
+
+on:
+  schedule:
+    - cron: '23 22 * * *'
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'minutes of work, 330 at most'
+        default: '300'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soak
+  cancel-in-progress: false
+
+env:
+  IMAGE: OPNsense-26.7-nano-amd64.img.bz2
+  # from the announcement of the release
+  SHA256: 28d5e2f37e40d87468a924e3006ef10e2ddc6de485b85333d9e3958c84d0cb9d
+
+jobs:
+  firewall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - name: QEMU
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils dnsmasq-base dnsutils python3-pexpect python3-requests python3-venv
+          sudo /usr/bin/python3 -m venv /opt/quic && sudo /opt/quic/bin/pip install -q aioquic==1.10.0
+      - name: Image of OPNsense
+        run: |
+          curl -fsSL --retry 3 -o /tmp/image.bz2 "https://pkg.opnsense.org/releases/26.7/$IMAGE" ||
+            curl -fsSL --retry 3 -o /tmp/image.bz2 "https://opnsense.c0urier.net/releases/26.7/$IMAGE"
+          echo "$SHA256  /tmp/image.bz2" | sha256sum -c
+          bunzip2 -c /tmp/image.bz2 > /tmp/opnsense.img && rm /tmp/image.bz2
+      - run: |
+          sudo --preserve-env=GITHUB_STEP_SUMMARY /usr/bin/python3 tools/test-opnsense.py /tmp/opnsense.img soak $((MINUTES > 330 ? 330 : MINUTES))
+        env:
+          MINUTES: ${{ inputs.minutes || 300 }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soak
+          path: |
+            /tmp/report.md
+            /tmp/soak.json
+      - if: failure()
+        run: sudo tail -c 5000 /tmp/console*.log | cat -v

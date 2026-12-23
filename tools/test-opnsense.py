@@ -2,7 +2,7 @@
 Bergfried on a real OPNsense: starts the official image in QEMU, installs the plugins from the published repository
 like an administrator does, opens every page and runs the self test.
 
-    test-opnsense.py <OPNsense nano image, unpacked> [pair]     root; needs qemu, pexpect, requests, dnsmasq, dig, curl and aioquic in /opt/quic
+    test-opnsense.py <OPNsense nano image, unpacked> [pair | soak <minutes>]     root; needs qemu, pexpect, requests, dnsmasq, dig, curl and aioquic in /opt/quic
 
     client 192.168.1.50 ---- LAN 192.168.1.1 [OPNsense] WAN, DHCP ---- 11.11.11.1 this computer ---- internet
 
@@ -12,6 +12,7 @@ a virtual address (CARP) and the failure of the first one.
 """
 import os
 import json
+import random
 import re
 import socket
 import subprocess
@@ -280,7 +281,9 @@ def matrix(label, names, trojan=False, decrypted=False):
 def ipv6(fw):
     """ fixed addresses, the rules of OPNsense allow IPv6 from the LAN """
     fw.run("php -r 'require_once(\"config.inc\"); require_once(\"util.inc\"); $config[\"interfaces\"][\"lan\"][\"ipaddrv6\"] = \"fd00:1::1\"; $config[\"interfaces\"][\"lan\"][\"subnetv6\"] = \"64\"; "
-           "$config[\"interfaces\"][\"wan\"][\"ipaddrv6\"] = \"fd11::10\"; $config[\"interfaces\"][\"wan\"][\"subnetv6\"] = \"64\"; write_config(\"IPv6\");'")
+           "$config[\"interfaces\"][\"wan\"][\"ipaddrv6\"] = \"fd11::10\"; $config[\"interfaces\"][\"wan\"][\"subnetv6\"] = \"64\"; "
+           # this "internet" has private IPv6 addresses, OPNsense blocks those at the WAN
+           "unset($config[\"interfaces\"][\"wan\"][\"blockpriv\"]); write_config(\"IPv6\");'")
     fw.run('configctl interface reconfigure lan; configctl interface reconfigure wan; configctl filter reload')
 
 
@@ -597,7 +600,7 @@ def pair(image):
     return bool(failed)
 
 
-def main(image):
+def main(image, minutes=0):
     started = time.time()
     network()
     folder = tempfile.mkdtemp()
@@ -636,6 +639,8 @@ def main(image):
         result('page in German', 'Was möchten Sie einrichten?' in fw.get('/ui/bergfried/assistant').text and 'Wer braucht den Speicher?' in fw.get('/ui/bergfried/overview').text)
         fw.run("""php -r 'require_once("config.inc"); require_once("util.inc"); $config["system"]["language"] = "en_US"; write_config("test");'""")
         protection(fw, *material)
+        if minutes:
+            soak(fw, minutes)
         errors = fw.run('cat /tmp/PHP_errors.log /var/lib/php/tmp/PHP_errors.log 2>/dev/null | grep -v "^$" | sort | uniq -c | tail -20')[1]
         result('no errors of PHP', not errors, errors)
         errors = fw.run('grep -h -i -e traceback -e "bergfried.*error" -e "error.*bergfried" /var/log/configd/latest.log /var/log/system/latest.log | cut -c1-300 | tail -20')[1]
@@ -644,6 +649,109 @@ def main(image):
         fw.console.terminate(True)
     print('%d s, %s' % (time.time() - started, 'FAILED: ' + ', '.join(failed) if failed else 'everything works'))
     return bool(failed)
+
+
+# large and small sites with different servers: which ones break when everything is switched on?
+SITES = ['www.wikipedia.org', 'www.heise.de', 'www.tagesschau.de', 'www.spiegel.de', 'www.zdf.de', 'www.bund.de', 'www.bahn.de', 'www.dhl.de', 'www.otto.de', 'www.amazon.de', 'www.ebay.de',
+         'www.google.com', 'www.bing.com', 'duckduckgo.com', 'www.microsoft.com', 'www.apple.com', 'www.mozilla.org', 'github.com', 'stackoverflow.com', 'www.debian.org', 'ubuntu.com', 'www.python.org',
+         'www.cloudflare.com', 'www.ikea.com', 'www.adac.de', 'www.wetter.com', 'www.openstreetmap.org', 'archive.org', 'www.reddit.com', 'www.linkedin.com', 'www.youtube.com', 'www.paypal.com']
+SERVICES = ('suricata', 'squid', 'unbound', 'bergfried-icapd', 'bergfried-wafd', 'bergfried-dpid', 'dnsdist', 'clamd', 'c-icap', 'configd', 'lighttpd', 'php-cgi', 'syslog-ng', 'python3')
+
+
+def soak(fw, minutes):
+    """
+    The same work for hours: does the memory grow, does a service die, does a page stop working? With reports of the
+    policies in between, as administrators do it.
+    """
+    section('%d minutes of work' % minutes)
+    end, started, samples, broken, work = time.time() + minutes * 60, time.time(), [], {}, {'requests': 0, 'failed': 0, 'megabytes': 0}
+    tls = '--cacert /tmp/firewall.crt '
+
+    def sample():
+        text = fw.run("ps -axo pid=,rss=,etimes=,comm=; echo ==; sysctl -n vm.stats.vm.v_free_count vm.stats.vm.v_inactive_count vm.stats.vm.v_laundry_count hw.pagesize; echo ==; swapinfo -k | tail -1; df -k / | tail -1; pfctl -si | grep 'current entries'")[1]
+        processes, memory, rest = (text.split('==') + ['', ''])[:3]
+        found = {}
+        for line in processes.splitlines():
+            part = line.split(None, 3)
+            if len(part) == 4 and part[0].isdigit():
+                name = next((x for x in SERVICES if part[3].startswith(x)), None)
+                if name:
+                    item = found.setdefault(name, {'mb': 0, 'age': 0})
+                    item['mb'] += int(part[1]) / 1024
+                    item['age'] = max(item['age'], int(part[2]))
+        numbers = [int(x) for x in memory.split() if x.isdigit()]
+        found['free'] = sum(numbers[:3]) * numbers[3] / 1048576 if len(numbers) == 4 else 0
+        found['minute'], found['rest'] = (time.time() - started) / 60, ' '.join(rest.split())
+        samples.append(found)
+        print('        %4d min, free %d MB, %s' % (found['minute'], found['free'], ', '.join('%s %d' % (k, v['mb']) for k, v in found.items() if isinstance(v, dict))), flush=True)
+
+    # 20 clients that never stop: pages, downloads, uploads, blocked names
+    script = """import random, subprocess, sys, time
+end, n, bad, size = time.time() + %d, 0, 0, 0
+urls = ['https://shop.example.test/page'] * 6 + ['https://shop.example.test/%%d' %% x for x in (1000, 20000, 300000, 5000000)] + ['http://shop.example.test/100000']
+while time.time() < end:
+    url = random.choice(urls)
+    extra = ['-F', 'a=' + 'x' * random.randint(10, 60000)] if random.random() < .1 else []
+    done = subprocess.run(['curl', '-s', '--cacert', '/tmp/firewall.crt', '-H', 'Accept: text/html', '-m', '60', '-o', '/dev/null', '-w', '%%{http_code} %%{size_download}', url] + extra, capture_output=True, text=True).stdout.split()
+    n += 1
+    if len(done) < 2 or done[0] != '200':
+        bad += 1
+    else:
+        size += int(done[1])
+    if random.random() < .05:
+        subprocess.run(['curl', '-s', '-m', '2', '-o', '/dev/null', 'https://www.tiktok.com/'])
+    time.sleep(random.random())
+print(n, bad, size)
+"""
+    sample()
+    while time.time() < end:
+        part = min(600, max(60, end - time.time()))
+        with open('/tmp/worker.py', 'w') as handle:
+            handle.write(script % part)
+        workers = [subprocess.Popen(['ip', 'netns', 'exec', 'client', 'python3', '/tmp/worker.py'], stdout=subprocess.PIPE, text=True) for _ in range(20)]
+        while any(x.poll() is None for x in workers):
+            time.sleep(60)
+            for name in random.sample(SITES, 4):
+                code = client("curl -sS -L %s -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%{http_code}' https://%s/" % (tls, name), 60)[1][-160:]
+                if not code.endswith('200'):
+                    # the same page past the firewall: some sites do not like curl at all
+                    direct = sh("curl -sS -L -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%{http_code}' https://%s/" % name)[1][-160:]
+                    if direct.endswith('200'):
+                        broken.setdefault(name, []).append(code)
+        for x in workers:
+            numbers = [int(y) for y in (x.stdout.read().split() or [0, 0, 0])]
+            for key, value in zip(work, numbers):
+                work[key] += value / 1e6 if key == 'megabytes' else value
+        sample()
+        # an administrator changes something every half an hour
+        if len(samples) % 3 == 0:
+            result('policies applied, minute %d' % samples[-1]['minute'], str(fw.post('/api/bergfried/service/reconfigure', check=False).get('status')).lower() == 'ok')
+    rows.append(('work', 'ℹ️', '%(requests)d requests, %(failed)d failed, %(megabytes)d MB' % work))
+    print('        %s' % work, flush=True)
+    result('requests that failed: less than 1 of 1000', work['failed'] * 1000 <= work['requests'], work)
+    result('sites that only work past the firewall', not broken, broken)
+    # the first half an hour is warming up: caches are filled, lists are loaded
+    later = [x for x in samples if x['minute'] >= min(40, minutes / 4)] or samples
+    third = max(1, len(later) // 3)
+    for name in sorted({k for x in samples for k, v in x.items() if isinstance(v, dict)}):
+        have = [x[name]['mb'] for x in later if name in x]
+        first, last = sum(have[:third]) / third, sum(have[-third:]) / third
+        gone = [round(x['minute']) for x in samples if name not in x and name in samples[0]]
+        young = [round(x['minute']) for before, x in zip(samples, samples[1:]) if name in x and name in before and x[name]['age'] < before[name]['age']]
+        text = '%d MB, then %d MB (most %d)%s' % (first, last, max(have or [0]), ', started again at minute %s' % ', '.join(map(str, young)) if young else '')
+        if name in ('php-cgi', 'python3'):
+            # many short ones, only their sum is of interest
+            rows.append(('memory, ' + name, 'ℹ️', text))
+            continue
+        result('memory, ' + name, not gone and last < first * 1.25 + 40, text + (', missing at minute %s' % gone if gone else ''))
+    result('free memory', later[-1]['free'] > 300, '%d MB at first, %d MB at the end, %s' % (samples[0]['free'], samples[-1]['free'], samples[-1]['rest']))
+    for item in fw.get('/api/bergfried/service/selftest').json().get('checks') or []:
+        if item['status'] == 'fail':
+            result('self test after the work, ' + item['name'], False, item['detail'])
+    found = fw.post_search('/api/bergfried/events/search', {'current': 1, 'rowCount': 500, 'hours': 24, 'layer': 'health'})
+    result('no protection failed in between', not [x for x in found if x.get('action') == 'alert'], [(x.get('time'), x.get('detail')) for x in found][:8])
+    with open('/tmp/soak.json', 'w') as handle:
+        json.dump({'samples': samples, 'work': work, 'broken': broken}, handle)
 
 
 def look(image):
@@ -694,7 +802,8 @@ def look(image):
 
 if __name__ == '__main__':
     try:
-        code = {'pair': pair, 'ipv6': look}.get(''.join(sys.argv[2:]), main)(sys.argv[1])
+        what = sys.argv[2] if len(sys.argv) > 2 else ''
+        code = main(sys.argv[1], int(sys.argv[3])) if what == 'soak' else {'pair': pair, 'ipv6': look}.get(what, main)(sys.argv[1])
     finally:
         report()
     sys.exit(code)
