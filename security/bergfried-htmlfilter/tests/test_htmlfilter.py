@@ -619,7 +619,7 @@ coredump_dir {d}
 def test_pages(proxy):
     headers, body = proxy.get('news.example', '/')
     page = body.decode()
-    page = re.sub(r'<script src="https://news.example:\d+/\.bergfried-test/\w+\.js"></script>', '', page)
+    page = re.sub(r'<script src="https://news.example:\d+/\.bergfried-test/[\w-]+\.js"></script>', '', page)
     link = re.search(r'<title>News</title><link rel="stylesheet" href="(https://news.example:\d+(/\.bergfried-test/\w+\.css))"><script>', page)
     assert link, page[:300] + headers
     assert page.replace(link.group(0), '<title>News</title><script>') == PAGE
