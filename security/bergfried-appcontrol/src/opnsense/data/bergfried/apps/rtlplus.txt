@@ -1,0 +1,3 @@
+*.rtlplus.com
+*.rtlplus.de
+*.tvnow.de

@@ -1,0 +1,2 @@
+*.audible.com
+*.audible.de

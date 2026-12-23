@@ -32,7 +32,7 @@ everything feels like a part of OPNsense.
 | `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.51 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.1 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.4 |
-| `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.6 |
+| `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 217 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.7 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`); optionally in the data path | 0.8 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.18 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal, logons at switches and in wireless networks (802.1X with os-freeradius) | 0.13 |
@@ -159,7 +159,7 @@ releases a domain. Every firewall downloads the lists itself, at most every 24 h
 
 ### Application control
 
-146 apps (social media, streaming, messengers, games, AI, remote control, VPN …) from the domain
+217 apps (social media, streaming, messengers, games, AI, remote control, VPN …) from the domain
 lists of v2fly, blocked by DNS and – with the TLS/QUIC layer switched on – by the server name in
 Suricata, even if a device uses another DNS server.
 
@@ -496,7 +496,6 @@ Compared with a commercial NGFW (e.g. FortiGate):
    prevention and the central management. The DC agent is untested on
    Windows.
 2. Identity: terminal servers.
-3. More applications.
 
 Order and approach: [docs/FAHRPLAN.md](docs/FAHRPLAN.md) (German). What was tested, with results: [docs/TESTS.md](docs/TESTS.md) (German).
 

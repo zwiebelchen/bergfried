@@ -32,7 +32,7 @@ dass sich alles wie ein Teil von OPNsense anfühlt.
 | `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Freigabe neuer Geräte, zentrale Verwaltung mehrerer Firewalls, Einrichtungsassistent | 0.51 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.1 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.4 |
-| `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.6 |
+| `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 217 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.7 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`); auf Wunsch im Datenpfad | 0.8 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.18 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (mehrere Domänen, nach dem Vorbild von FortiGate FSSO), Entra ID und lokale Benutzer von OpenVPN, IPsec und Captive Portal, Anmeldungen an Switch und WLAN (802.1X mit os-freeradius) | 0.13 |
@@ -163,7 +163,7 @@ höchstens alle 24 Stunden.
 
 ### Application Control
 
-146 Apps (Social Media, Streaming, Messenger, Spiele, KI, Fernwartung, VPN …)
+217 Apps (Social Media, Streaming, Messenger, Spiele, KI, Fernwartung, VPN …)
 aus den Domainlisten von v2fly, gesperrt per DNS und – mit eingeschalteter
 TLS/QUIC-Schicht – anhand des Servernamens in Suricata, auch wenn ein Gerät
 einen anderen DNS-Server nutzt.
@@ -545,7 +545,6 @@ Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
    nur automatisch getestet, ebenso Entra ID, mehrere Domänen, die Anmeldung vor Webseiten, DLP und die zentrale Verwaltung.
    Der DC-Agent ist unter Windows ungetestet.
 2. Identity: Terminalserver.
-3. Mehr Anwendungen.
 
 Reihenfolge und Lösungsweg: [docs/FAHRPLAN.md](docs/FAHRPLAN.md). Was getestet ist, mit Ergebnissen: [docs/TESTS.md](docs/TESTS.md).
 

@@ -1,0 +1,3 @@
+*.box.com
+*.box.net
+*.boxcdn.net

@@ -110,7 +110,7 @@ Ein Selektor ist ein String `<prefix>:<key>`:
 |---|---|---|
 | `custom` | Objekte unter *Firewall ▸ Bergfried ▸ Objects* | v0.1 |
 | `country` | os-geoblock (Daten von GeoBlock, kein eigener Download) | v0.2 |
-| `app` | os-bergfried-appcontrol: 146 Anwendungen, Daten aus v2fly/domain-list-community (MIT), ohne gemeinsame Infrastruktur (AWS, CDNs, Google-/Microsoft-Basisdomains) | v0.6 |
+| `app` | os-bergfried-appcontrol: 217 Anwendungen, Daten aus v2fly/domain-list-community (MIT), ohne gemeinsame Infrastruktur (AWS, CDNs, Google-/Microsoft-Basisdomains) | v0.6 |
 | `category` | os-bergfried-webfilter: UT1-Kategorien (CC BY-SA 4.0) | v0.4 |
 | `ads` | os-bergfried-webfilter: HaGeZi-Listen (GPL-3.0), `light` … `ultimate`, `popupads`, `fake`, `tif` | v0.4 |
 | `threat` | os-bergfried-webfilter: Bedrohungslisten (`c2`, `drop`, `compromised`, `malware`) | v0.12 |

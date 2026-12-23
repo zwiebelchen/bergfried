@@ -1,0 +1,5 @@
+*.goto.com
+*.gotomeeting.com
+*.logmein.com
+*.logmeininc.com
+*.logmeinrescue.com

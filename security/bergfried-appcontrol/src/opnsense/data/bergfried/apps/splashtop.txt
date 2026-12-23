@@ -1,0 +1,2 @@
+*.splashtop.com
+*.splashtop.eu

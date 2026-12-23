@@ -8,7 +8,7 @@ erprobt ist davon nur, was die README nennt.
 
 | Thema | Umsetzung |
 |---|---|
-| Application Awareness | 146 Apps, `dpi:unknown`, Beobachten ohne Sperren, Bandbreite pro App |
+| Application Awareness | 217 Apps, `dpi:unknown`, Beobachten ohne Sperren, Bandbreite pro App |
 | Routing nach App / SD-WAN | Gateway oder Gateway-Gruppe pro Policy, Adressen aus dem DNS gelernt |
 | Einrichtung | Gesamtpaket und Assistent mit Empfehlungen; TLS-Inspection und Malware-Prüfung mit einem Knopf |
 | Security policies | Aktion pro App für eine Gruppe: Allow, Block, Reject, Limit, Route, Inspect |
