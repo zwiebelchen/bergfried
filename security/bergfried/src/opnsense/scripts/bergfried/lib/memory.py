@@ -15,7 +15,7 @@ SERVICES = (
     ('clamd', 'ClamAV (malware scan)', 'about 2 GB whatever is chosen, briefly more for new signatures. Off: page TLS inspection'),
     ('freshclam', 'ClamAV (malware scan)', ''),
     ('c-icap', 'ClamAV (malware scan)', ''),
-    ('unbound', 'Unbound (DNS and its lists)', 'keep. Smaller lists: Policies, Ad blocking'),
+    ('unbound', 'Unbound (DNS and its lists)', 'keep. About 50 MB for every 100,000 domains: choose the medium malware list (Threat protection) and a smaller ad list (Ad blocking)'),
     ('squid', 'Squid (decryption)', 'keep, everything in decrypted traffic depends on it'),
     ('security_file_certgen', 'Squid (decryption)', ''),
     ('bergfried-icapd', 'HTML filter and data loss prevention', 'little, even with all lists. Up to 256 MB more while large uploads are checked'),

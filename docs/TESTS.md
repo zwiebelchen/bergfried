@@ -18,7 +18,8 @@ mit einer Version vor 0.39.
 | Werbefilter, 3 gesperrte Anwendungen, DNS-Erzwingung, bekannte Angreifer | aktiv für das VPN-Netz |
 | Benutzer | Anmeldung über OpenVPN erkannt |
 
-Speicher dabei: 3.476 von 4.045 MB. Das ist zu knapp, siehe *Speicher sparen* im Handbuch.
+Speicher dabei: 3.476 von 4.045 MB. Das ist zu knapp, siehe *Speicher sparen* im Handbuch. Die größten Dienste (*Activity*, Spalte RES, 11:04 Uhr):
+Suricata von OPNsense 858 MB, Unbound 629 MB, zweite Suricata 147 MB, Squid 46 MB, dnsdist 46 MB.
 
 ## 2. Automatisch geprüft
 
@@ -70,6 +71,9 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 | Zweite Suricata, zusätzliche Zeit pro Anfrage (FreeBSD-VM) | 0,05 ms, 0,5 ms für eine Seite mit 50 kB |
 | Web Application Firewall mit echtem Coraza | 1,3 ms pro Anfrage |
 | Speicher des HTML-Filters mit 193.058 Regeln | 76 MB |
+| Unbound-Daten: Werbefilter *Normal* mit voller Malware-Liste (1.049.206 Domains) | 550 MB |
+| dasselbe mit der mittleren Malware-Liste (455.074 Domains) | 317 MB |
+| dasselbe mit Werbefilter *Light* und mittlerer Liste (383.083 Domains) | 275 MB |
 | Text von 20 MB lesen und Fingerabdruck bilden | 1,2 s |
 
 ## 3. Dabei gefundene und behobene Fehler (23.12.2026)

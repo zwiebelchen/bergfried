@@ -211,7 +211,7 @@ installed one by one.
 os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.40\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
-os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.3\\
+os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.6\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.13\\
@@ -311,6 +311,7 @@ These are estimates based on the memory the parts need, not measurements on cert
 \item \textbf{Second Suricata} for decrypted traffic: 0.5 to 1\,GB.
 \item \textbf{Squid}: mostly costs computing time. Every new encrypted connection is established twice, to the
   website and to the device.
+\item \textbf{Unbound with lists}: 550\,MB with the normal ad list and the full list of malware domains, 320\,MB with the medium one.
 \item \textbf{HTML filter and DPI}: less than 200\,MB together. Measured: 76\,MB with 193,000 filter rules.
 \item \textbf{Data loss prevention}: up to about 500\,MB while many large uploads are checked at the same time, otherwise hardly anything.
 \end{itemize}
@@ -326,7 +327,8 @@ These are estimates based on the memory the parts need, not measurements on cert
 Suricata of OPNsense (\menu{Services\gt Intrusion Detection}) & When all your networks are tunnels, as with a firewall only for VPN. It can not look into
 tunnels. The IPS in decrypted traffic does not need it. Keep it when services that can be reached from the internet have to be protected.\\
 Malware scan & Do not switch it on with less than 8\,GB. Blocking file types costs hardly anything.\\
-Large lists of advertisements and threats & The medium size is mostly enough.\\
+Large lists & Unbound needs about 50\,MB for every 100,000 domains. The medium list of malware domains instead of the full one saves most (tab
+\menu{Threat protection}, \feld{Lists}): about 230\,MB. For advertisements \emph{Normal} or \emph{Light} is mostly enough.\\
 dnsdist & When nobody uses DNS over QUIC or HTTP/3 and the ECH filter is off.\\
 \midrule
 \textbf{Better not switched off} & \textbf{Why}\\

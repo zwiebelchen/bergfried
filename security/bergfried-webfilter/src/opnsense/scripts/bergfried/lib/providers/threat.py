@@ -34,6 +34,8 @@
                           (Emerging Threats, ET Open)
       threat:malware      malware, phishing and scam domains
                           (HaGeZi Threat Intelligence Feeds, GPL-3.0)
+      threat:malware-medium  the most important ones of them, for firewalls
+                          with little memory
 
     Every list is downloaded at most once per 24 hours by each firewall.
 """
@@ -51,6 +53,8 @@ SOURCES = {
              ('ip', 'https://www.spamhaus.org/drop/drop_v6.json')],
     'compromised': [('ip', 'https://rules.emergingthreats.net/blockrules/compromised-ips.txt')],
     'malware': [('domain', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif-onlydomains.txt')],
+    # 0.3 instead of 0.9 million domains, Unbound needs about 230 MB less for them
+    'malware-medium': [('domain', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.medium-onlydomains.txt')],
 }
 
 

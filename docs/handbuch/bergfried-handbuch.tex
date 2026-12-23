@@ -212,7 +212,7 @@ lassen sich einzeln installieren.
 os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.40\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
-os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
+os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.6\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.13\\
@@ -317,6 +317,7 @@ Hardware. Die größten Posten:
 \item \textbf{Zweite Suricata} für entschlüsselten Verkehr: 0,5 bis 1\,GB.
 \item \textbf{Squid}: kostet vor allem Rechenzeit. Jede neue verschlüsselte Verbindung wird zweimal
   aufgebaut, zur Website und zum Gerät.
+\item \textbf{Unbound mit Listen}: 550\,MB mit dem normalen Werbefilter und der vollen Malware-Liste, 320\,MB mit der mittleren.
 \item \textbf{HTML-Filter und DPI}: zusammen unter 200\,MB. Gemessen: 76\,MB mit 193.000 Filterregeln.
 \item \textbf{Data Loss Prevention}: bis etwa 500\,MB, solange viele große Uploads gleichzeitig geprüft werden, sonst fast nichts.
 \end{itemize}
@@ -333,7 +334,8 @@ Suricata von OPNsense (\menu{Services\gt Intrusion Detection}) & Wenn alle Ihre 
 Tunnel kann sie nicht hineinsehen. Das IPS im entschlüsselten Verkehr braucht sie nicht. Behalten Sie sie, wenn aus dem Internet
 erreichbare Dienste zu schützen sind.\\
 Virenprüfung & Unter 8\,GB nicht einschalten. Sperren von Dateitypen kostet fast nichts.\\
-Große Werbe- und Bedrohungslisten & Die mittlere Stufe genügt meist.\\
+Große Listen & Unbound braucht etwa 50\,MB für je 100.000 Domains. Am meisten bringt die mittlere statt der vollen Malware-Liste (Reiter
+\menu{Threat protection}, \feld{Lists}): etwa 230\,MB weniger. Beim Werbefilter genügt meist \emph{Normal} oder \emph{Light}.\\
 dnsdist & Wenn niemand DNS over QUIC oder HTTP/3 nutzt und der ECH-Filter aus ist.\\
 \midrule
 \textbf{Besser nicht abschalten} & \textbf{Warum}\\

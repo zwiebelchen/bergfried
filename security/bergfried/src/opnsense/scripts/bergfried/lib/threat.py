@@ -41,7 +41,7 @@
 UUID_IN = 'bergfried-threat-in'
 UUID_OUT = 'bergfried-threat-out'
 INBOUND_LISTS = ('drop', 'compromised', 'c2')
-OUTBOUND_LISTS = ('c2', 'drop', 'malware')
+OUTBOUND_LISTS = ('c2', 'drop', 'malware', 'malware-medium')
 
 
 def _policy(uuid, sequence, traffic, interfaces, selectors, description):
@@ -68,7 +68,8 @@ def virtual_policies(threat, misp=False):
     result = []
     if not threat['enabled']:
         return result
-    lists = threat['lists']
+    # the medium list is a part of the full one
+    lists = [x for x in threat['lists'] if x != 'malware-medium' or 'malware' not in threat['lists']]
     inbound = ['threat:%s' % x for x in INBOUND_LISTS if x in lists]
     outbound = ['threat:%s' % x for x in OUTBOUND_LISTS if x in lists]
     if misp:

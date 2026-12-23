@@ -14,7 +14,7 @@ from lib.config import load_policy
 from lib.events import Collector, EventStore, label_map, parse_filterlog, to_syslog
 from lib.quarantine import Quarantine
 from lib.selftest import SelfTest
-from lib.threat import UUID_IN, UUID_OUT
+from lib.threat import UUID_IN, UUID_OUT, virtual_policies
 
 NOW = 1766400000.0
 
@@ -41,6 +41,8 @@ def test_threat_virtual_policies(tmp_path):
     assert virtual[UUID_IN]['traffic'] == 'inbound' and virtual[UUID_IN]['interfaces'] == ['wan']
     assert virtual[UUID_IN]['selectors'] == ['threat:drop', 'threat:compromised', 'threat:c2']
     assert virtual[UUID_OUT]['selectors'] == ['threat:c2', 'threat:drop', 'threat:malware']
+    assert virtual_policies(dict(policy['threat'], lists=['malware', 'malware-medium']))[-1]['selectors'] == ['threat:malware']
+    assert virtual_policies(dict(policy['threat'], lists=['c2', 'malware-medium']))[-1]['selectors'] == ['threat:c2', 'threat:malware-medium']
     assert policy['quarantine']['minutes'] == 30 and policy['logging']['retention'] == 7
     # without os-bergfried-webfilter the policies say so instead of failing
     status = compile_policy(render(tmp_path, CONFIG), str(tmp_path / 'state'))[0]

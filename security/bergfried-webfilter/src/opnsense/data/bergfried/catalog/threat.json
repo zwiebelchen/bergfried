@@ -5,6 +5,7 @@
   "c2": "Botnet command and control servers (abuse.ch Feodo Tracker)",
   "drop": "Hijacked and criminal networks (Spamhaus DROP)",
   "compromised": "Compromised hosts seen attacking (Emerging Threats)",
-  "malware": "Malware, phishing and scam domains (HaGeZi Threat Intelligence Feeds)"
+  "malware": "Malware, phishing and scam domains (HaGeZi Threat Intelligence Feeds, ~880k)",
+  "malware-medium": "Malware, phishing and scam domains, medium: needs about 230 MB less memory (HaGeZi TIF Medium, ~285k)"
  }
 }
