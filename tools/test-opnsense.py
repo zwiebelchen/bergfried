@@ -504,8 +504,16 @@ def install(fw, login=True):
            '"/usr/local/etc/ssl/bergfried.pub",\\n enabled: yes\\n}\\n\' > /usr/local/etc/pkg/repos/bergfried.conf')
     code, text = fw.run('pkg update -f 2>&1 | tail -5; pkg upgrade -y > /tmp/upgrade.log 2>&1; tail -3 /tmp/upgrade.log', 1800)
     print(text, flush=True)
-    code, text = fw.run('pkg install -y os-bergfried-suite > /tmp/install.log 2>&1; R=$?; tail -15 /tmp/install.log; (exit $R)', 1800)
+    for _ in range(3):
+        # a mirror that does not answer says nothing about the packages
+        code, text = fw.run('pkg install -y os-bergfried-suite > /tmp/install.log 2>&1; R=$?; tail -15 /tmp/install.log; (exit $R)', 1800)
+        if code == 0:
+            break
+        print('        once more: %s' % text[-300:], flush=True)
+        time.sleep(20)
     result('installation of os-bergfried-suite', code == 0, text[-800:])
+    if code:
+        raise SystemExit('nothing to test without the packages')
     versions = fw.run('pkg info | grep -e bergfried -e geoblock -e "^opnsense-26"')[1]
     rows.append(('versions', 'ℹ️', ', '.join(x.split()[0] for x in versions.splitlines() if x.strip())))
     print(versions, flush=True)
