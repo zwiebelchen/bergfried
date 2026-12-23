@@ -167,6 +167,8 @@ jobs:
             cp work/packages/*.pkg site/repo/All/
             cp deps/*.pkg site/repo/All/ 2>/dev/null || true
             python3 tools/sbom.py site/repo/All > site/sbom.json
+            # what is published, for the badge in the readmes
+            python3 -c "import json, sys; sys.path.insert(0, 'tools'); import versions; print(json.dumps(versions.versions()))" > site/versions.json
             # earlier versions for bergfried-rollback, apart: next to the current ones "pkg upgrade" finds no updates
             mkdir -p site/previous/All
             cp previous/*.pkg site/previous/All/ 2>/dev/null || true

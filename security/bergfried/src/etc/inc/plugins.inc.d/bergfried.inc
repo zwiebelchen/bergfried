@@ -280,6 +280,7 @@ function bergfried_quota_firewall($fw)
 {
     $cnf = \OPNsense\Core\Config::getInstance()->object();
     if ((string)($cnf->OPNsense->Bergfried->general->enabled ?? '') == '1' && (string)($cnf->OPNsense->BergfriedQuota->enabled ?? '') == '1') {
+        $fw->registerAnchor('bergfried_quota', 'rdr', 0, 'head');
         $fw->registerAnchor('bergfried_quota', 'fw', 0, 'head');
     }
 }

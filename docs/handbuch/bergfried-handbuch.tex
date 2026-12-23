@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.34 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.53 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -209,7 +209,7 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.52\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.53\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
@@ -220,7 +220,7 @@ os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.5\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
-os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.14\\
+os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.15\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.3\\
 \bottomrule
@@ -1131,6 +1131,8 @@ Gäste, Kinder oder einen Anschluss mit begrenztem Volumen. Verkehr zwischen den
   Grenze auch für sie gilt.
 \item Mit \emph{Block the internet} geht, sobald die Menge verbraucht ist, bis zum nächsten Tag, zur nächsten Woche oder zum nächsten Monat kein Internet mehr. DNS und die
   eigenen Netze funktionieren weiter. \btn{New volume} hebt die Sperre vorher auf.
+\item Telefone und Computer zeigen bei \emph{Block the internet} meist von selbst eine Seite, die erklärt, warum nichts mehr geht und ab wann es weitergeht. Im Browser
+  erscheint sie nur bei unverschlüsselten Adressen (\texttt{http://}).
 \item Die Firewall sieht einmal pro Minute nach. Ein schneller Download kann deshalb über die Grenze hinausgehen.
 \item Im Hochverfügbarkeitsverbund zählt jede Firewall für sich. Nach einem Wechsel beginnt die andere mit ihrem eigenen Stand.
 \end{itemize}
@@ -2511,6 +2513,7 @@ Meldungen stehen unter \menu{Firewall\gt Bergfried\gt Log file} sowie unter
 127.0.0.1:5354 & lokal & Unbound für dnsdist (PROXY-Protokoll)\\
 127.0.0.1:5357 & lokal & ECH-Filter (dnsdist)\\
 127.0.0.1:5358, :5359 & lokal & DoQ, DoH3 (dnsdist)\\
+127.0.0.1:8099 & lokal & Hinweisseite bei verbrauchtem Datenvolumen\\
 127.0.0.1:18443, :18080 & lokal & Web Application Firewall\\
 127.0.0.1:1345 & lokal & HTML-Filter, Data Loss Prevention, IPS im entschlüsselten Verkehr\\
 \verb|[::1]:1344| & lokal & ICAP zu c-icap (Virenprüfung)\\

@@ -56,6 +56,9 @@ class Pf:
     def states(self):
         return self.text
 
+    def notice(self, people):
+        self.people = people
+
     def cut(self, address):
         self.cuts.append(address)
 
@@ -105,6 +108,7 @@ def test_block(world):
     events = make(quotas).run()
     assert [(x['action'], x['user'], x['layer']) for x in events] == [('block', 'max', 'quota')] and 'max has used 100 MB, quota "q"' in events[0]['detail']
     assert pf.tables['over'] == {'10.0.0.5', '10.0.0.6'} and sorted(pf.cuts) == ['10.0.0.5', '10.0.0.6']
+    assert pf.people['10.0.0.6'] == {'name': 'q', 'limit': 100, 'period': 'day', 'until': '2026-12-24'}
     # once is enough
     assert make(quotas).run() == [] and len(pf.cuts) == 2
     # only report: nobody is blocked for it
@@ -240,3 +244,23 @@ def test_settings():
     assert found == {'enabled': True, 'quotas': [{'uuid': 'a', 'name': 'x', 'users': ['user:a', 'device:b'], 'networks': ['10.0.0.0/8'], 'exempt': [], 'limit': 5 * MB, 'period': 'week', 'action': 'block', 'speed': 1000}], 'times': []}
     for empty in ({}, {'BergfriedQuota': {'enabled': '1', 'quotas': ''}}, {'BergfriedQuota': None}):
         assert quota.settings({'enabled': True, 'extensions': empty})['quotas'] == []
+
+
+def test_notice(tmp_path):
+    """ the page for somebody whose volume is used up """
+    import json
+    import urllib.request
+    import notice
+    (tmp_path / 'n.json').write_text(json.dumps({'127.0.0.1': {'name': 'Kids <b>', 'limit': 5000, 'period': 'day', 'until': '2026-12-24'}}))
+    servers = notice.serve(str(tmp_path / 'n.json'), 0, ('127.0.0.1', '203.0.113.1'))
+    assert len(servers) == 1
+    url = 'http://127.0.0.1:%d/generate_204' % servers[0].server_address[1]
+
+    def ask(language):
+        with urllib.request.urlopen(urllib.request.Request(url, headers={'Accept-Language': language})) as answer:
+            assert answer.status == 200 and answer.headers['Cache-Control'] == 'no-store'
+            return answer.read().decode()
+    assert 'Weiter geht es am <strong>24.12.2026</strong>' in ask('de-DE,de;q=0.9') and 'Kids &lt;b&gt;, 5000 MB per day' in ask('fr')
+    (tmp_path / 'n.json').unlink()
+    assert 'Quota' not in ask('en') and 'used up' in ask('en')
+    servers[0].shutdown()

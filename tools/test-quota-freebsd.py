@@ -59,7 +59,7 @@ time.sleep(3)
 
 def main_rules():
     # "quick" like the rules of OPNsense: the anchor in front has to see the traffic all the same
-    rules = 'rdr on %sa inet proto tcp from any to any port 80 -> 127.0.0.1 port 3128\nanchor "bergfried_quota"\npass in quick on %sa all flags any\npass all\n' % (one, one)
+    rules = 'rdr-anchor "bergfried_quota"\nrdr on %sa inet proto tcp from any to any port { 80, 81 } -> 127.0.0.1 port 3128\nanchor "bergfried_quota"\npass in quick on %sa all flags any\npass all\n' % (one, one)
     done = subprocess.run(['pfctl', '-q', '-f', '-'], input=rules, capture_output=True, text=True)
     if done.returncode:
         sys.exit(done.stderr)
@@ -107,8 +107,11 @@ time.sleep(1.5)
 events = run(20)[0]
 result('event', [x['action'] for x in events] == ['block'] and 'tablet' in events[0]['detail'], events)
 result('open transfer is cut', int(slow.communicate(timeout=60)[0] or 0) < 5 * MB)
-for what, url in (('IPv4', 'http://198.51.100.2:8081/page'), ('IPv6', 'http://[2001:db8:7::2]:8080/page'), ('proxy', 'http://198.51.100.2/page')):
+for what, url in (('IPv4', 'http://198.51.100.2:8081/page'), ('IPv6', 'http://[2001:db8:7::2]:8080/page'), ('proxy', 'http://198.51.100.2:81/page')):
     result('no internet any more, ' + what, get(url) == 0)
+time.sleep(2)
+seen = sh("jexec qclient timeout 15 fetch -T 5 -q -o - 'http://198.51.100.2/generate_204'")
+result('a page says why', 'Data volume used up' in seen and 'children, 20 MB per day' in seen, (seen, sh('ps ax | grep notice; pfctl -a bergfried_quota -sn')))
 result('own network still works', get('http://10.7.0.1:8082/page') == 5)
 run(20, 'report')
 result('only report: works again', get('http://198.51.100.2:8081/page') == 5)

@@ -20,10 +20,13 @@ import calendar
 import datetime
 import hashlib
 import ipaddress
+import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
+import sys
 import time
 
 from . import apptime
@@ -36,10 +39,14 @@ KEEP = 400
 PRIVATE = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', '169.254.0.0/16', '224.0.0.0/4', '255.255.255.255/32', 'fc00::/7', 'fe80::/10', 'ff00::/8']
 # where the proxies of this firewall wait: what is redirected to them goes to the internet
 PROXIES = ['127.0.0.1/32', 'fd62:6572:6766::1/128']
+# who is over it and why, for notice.py
+NOTICE, NOTICE_PID, NOTICE_PORT = '/var/run/bergfried_notice.json', '/var/run/bergfried_notice.pid', 8099
 RULES = """table <usage> persist counters
 table <over> persist
 table <inside> persist { %(inside)s }
 table <near> persist { %(near)s }
+rdr pass inet proto tcp from <over> to ! <near> port 80 -> 127.0.0.1 port %(notice)d
+rdr pass inet6 proto tcp from <over> to ! <near> port 80 -> fd62:6572:6766::1 port %(notice)d
 match in from <usage> to ! <inside> label "bergfried_usage"
 block return in quick proto { tcp, udp } from <over> to { %(proxies)s } port != 53 label "bergfried_quota"
 block return in quick from <over> to ! <near> label "bergfried_quota"
@@ -107,7 +114,7 @@ class Pf:
     @staticmethod
     def rules(inside, speeds, times=()):
         """ every speed has a table and four pipes, up and down for IPv4 and IPv6: a mask knows only one of them """
-        text = RULES % {'inside': ', '.join(['! ' + x for x in PROXIES] + inside), 'near': ', '.join(inside + ['127.0.0.0/8', PROXIES[1]]), 'proxies': ', '.join(PROXIES)}
+        text = RULES % {'inside': ', '.join(['! ' + x for x in PROXIES] + inside), 'near': ', '.join(inside + ['127.0.0.0/8', PROXIES[1]]), 'proxies': ', '.join(PROXIES), 'notice': NOTICE_PORT}
         tables, slow = '', ''
         for i, speed in enumerate(speeds):
             tables += 'table <slow%d> persist\n' % speed
@@ -156,11 +163,33 @@ class Pf:
     def states(self):
         return subprocess.run([self.pfctl, '-vss'], capture_output=True, text=True, errors='replace').stdout
 
+    def notice(self, people):
+        """ the page for those who are over it, only while somebody is """
+        try:
+            with open(NOTICE_PID) as handle:
+                pid = int(handle.read())
+            os.kill(pid, 0)
+        except (OSError, ValueError):
+            pid = 0
+        if not people:
+            if pid:
+                os.kill(pid, 15)
+            if os.path.exists(NOTICE):
+                os.unlink(NOTICE)
+            return
+        with os.fdopen(os.open(NOTICE + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as handle:
+            json.dump(people, handle)
+        shutil.chown(NOTICE + '.tmp', 'nobody')
+        os.replace(NOTICE + '.tmp', NOTICE)
+        if not pid:
+            script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'notice.py')
+            subprocess.run(['/usr/sbin/daemon', '-f', '-u', 'nobody', '-p', NOTICE_PID, sys.executable, script, NOTICE])
+
     def cut(self, address):
         subprocess.run([self.pfctl, '-k', address], capture_output=True)
 
     def flush(self):
-        for what in ('rules', 'Tables'):
+        for what in ('nat', 'rules', 'Tables'):
             self.run('-q', '-F', what)
 
 
@@ -282,6 +311,7 @@ class Quota:
     def off(self):
         if os.path.exists(self.marker):
             self.pf.flush()
+            self.pf.notice({})
             os.unlink(self.marker)
             self.late({})
 
@@ -329,9 +359,9 @@ class Quota:
 
     def judge(self, store, speeds=()):
         known, found, blocked, events, counted = store.over(), {}, set(), [], set(self.addresses)
-        slow = {}
+        slow, people = {}, {}
         for quota in self.wanted['quotas']:
-            first, _ = period(quota['period'], self.today)
+            first, until = period(quota['period'], self.today)
             total, members = store.total(first), self.members(quota)
             counted.update(members)
             for who in sorted(set(members.values())):
@@ -342,6 +372,7 @@ class Quota:
                 found[(quota['uuid'], who)] = first.isoformat()
                 if quota['action'] == 'block':
                     blocked.update(addresses)
+                    people.update({x: {'name': quota['name'], 'limit': quota['limit'] // 1000000, 'period': quota['period'], 'until': until.isoformat()} for x in addresses})
                 elif quota['action'] == 'slow':
                     # of two quotas the lower speed
                     slow.update({x: min(quota['speed'], slow.get(x, quota['speed'])) for x in addresses})
@@ -353,6 +384,7 @@ class Quota:
         before = {x: self.pf.table(x) for x in ['over'] + ['slow%d' % y for y in speeds]}
         self.pf.replace('usage', counted)
         self.pf.replace('over', blocked)
+        self.pf.notice(people)
         cut = blocked - before['over']
         for speed in speeds:
             now = {k for k, v in slow.items() if v == speed}

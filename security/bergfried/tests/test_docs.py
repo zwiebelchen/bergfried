@@ -1,7 +1,9 @@
 """ the documentation names the versions that are built, in both languages """
-import glob
 import os
 import re
+import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -13,22 +15,19 @@ def read(name):
         return handle.read()
 
 
-def versions():
-    result = {}
-    for name in glob.glob(os.path.join(ROOT, 'security', '*', 'Makefile')):
-        found = dict(re.findall(r'^PLUGIN_(NAME|VERSION)=\s*(\S+)', read(name), re.M))
-        result['os-' + found['NAME']] = found['VERSION']
-    return result
+def test_versions():
+    """ readmes, manuals (title page, too) and the test report name the versions of the Makefiles """
+    done = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'versions.py'), '--check'], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
 
 
-@pytest.mark.parametrize('name', ['README.md', 'README.en.md'])
-def test_versions_in_readme(name):
-    assert dict(re.findall(r'^\| `security/\S+` \| `(os-\S+)` \|.*\| (\S+) \|$', read(name), re.M)) == versions()
-
-
+@pytest.mark.skipif(not shutil.which('pdftotext'), reason='pdftotext missing')
 @pytest.mark.parametrize('name', ['bergfried-handbuch', 'bergfried-manual'])
-def test_versions_in_manual(name):
-    assert dict(re.findall(r'^(os-\S+) & .* & ([\d.]+)\\\\$', read('docs/handbuch/%s.tex' % name), re.M)) == versions()
+def test_pdf_is_built(name):
+    """ the version on the title page of the PDF is the one of the source """
+    version = re.search(r'texttt\{os-bergfried\} ([\d.]+)', read('docs/handbuch/%s.tex' % name))[1]
+    title = subprocess.run(['pdftotext', '-l', '1', os.path.join(ROOT, 'docs', 'handbuch', name + '.pdf'), '-'], capture_output=True, text=True).stdout
+    assert 'os-bergfried %s ' % version in ' '.join(title.split()) + ' ', 'build the manual again'
 
 
 @pytest.mark.parametrize('first,second,pattern', [
@@ -41,7 +40,5 @@ def test_same_sections(first, second, pattern):
 
 def test_api_description():
     """ docs/API.md is made from the code """
-    import subprocess
-    import sys
     done = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'api-doc.py'), '--check'], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
