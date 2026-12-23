@@ -141,6 +141,7 @@
                 get('/api/bergfried/dlp/search_rule', x => { have.dlpRules = x.rows || []; }, {}),
                 get('/api/bergfried/central/get', x => { have.central = x.central || null; }),
                 get('/api/bergfried/central/search_firewall', x => { have.firewalls = x.rows || []; }, {}),
+                get('/api/bergfried/service/overview', x => { have.memory = ((x || {}).memory || {}).total || 0; }),
                 get('/api/ids/settings/get', x => { have.ids = (x.ids || {}).general || null; }),
                 get('/api/bergfried/applications/get', x => { have.apps = x.apps || []; }),
                 get('/api/bergfried/security/options', x => { have.options = x.selectors || {}; }),
@@ -627,18 +628,21 @@
         const plan = () => plans[topic]();
         const plans = {};
         plans.basics = function () {
+            /* the full list of malware domains takes 250 MB more in Unbound; what somebody has chosen stays */
+            const small = have.memory > 0 && have.memory < 6000 && have.settings.general.enabled !== '1' && (have.settings.threat.lists || {})['malware-medium'] !== undefined;
             const clients = picked('#as_clients');
             const wan = picked('#as_wan');
             const ips = $('input[name="as_ips"]:checked').val();
             const inspect = ips === 'detect' || ips === 'protect';
             const wired = clients.filter(x => !isTunnel(x));
             const steps = [{
-                title: "{{ lang._('Basic settings') }}" + (on('#as_threat') ? ", {{ lang._('protection from known attackers') }}" : '') +
+                title: "{{ lang._('Basic settings') }}" + (on('#as_threat') ? ", {{ lang._('protection from known attackers') }}" + (small ? " ({{ lang._('with the smaller list of malware domains, this firewall has little memory') }})" : '') : '') +
                     (on('#as_enforce') ? ", {{ lang._('DNS enforcement') }}" : '') + (on('#as_quarantine') ? ", {{ lang._('quarantine') }}" : ''),
                 run: () => store('/api/bergfried/settings/set', {bergfried: {
                     general: Object.assign({enabled: '1', dns_forwarders: list($("#as_forwarders").val())}, inspect && wired.length ? {sni_layer: '1'} : {}),
                     threat: Object.assign({enabled: on('#as_threat') ? '1' : '0'},
-                        on('#as_threat') ? {inbound_interfaces: wan.join(','), outbound_interfaces: clients.join(',')} : {}),
+                        on('#as_threat') ? {inbound_interfaces: wan.join(','), outbound_interfaces: clients.join(',')} : {},
+                        on('#as_threat') && small ? {lists: 'c2,drop,compromised,malware-medium'} : {}),
                     enforce: Object.assign({enabled: on('#as_enforce') ? '1' : '0'}, on('#as_enforce') ? {
                         interfaces: clients.join(','),
                         exclude: chosen(have.settings.enforce.exclude).concat(list($("#as_exclude").val() || '').split(','))
