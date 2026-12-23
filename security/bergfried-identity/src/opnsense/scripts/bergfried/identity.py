@@ -30,6 +30,7 @@
       sessions        JSON for the user monitor
       logoff <addr>   end a session by hand
       entra           read the groups of Microsoft Entra ID used by policies
+      radius          let FreeRADIUS write down who logs on with 802.1X
       grouplist       names of all groups, for the settings page
 """
 import json
@@ -43,6 +44,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import POLICY_FILE  # noqa: E402
 from lib.config import load_policy  # noqa: E402
 from lib import identity_entra, identity_local  # noqa: E402
+from lib import identity_radius  # noqa: E402
 from lib.identity_store import IdentityStore  # noqa: E402
 
 SETTINGS = os.environ.get('BERGFRIED_IDENTITY_SETTINGS', '/usr/local/etc/bergfried/identity.json')
@@ -70,6 +72,8 @@ def load_settings(filename=SETTINGS):
         'ignore': [x.strip() for x in (raw.get('ignore_users') or '').split(',') if x.strip()],
         # users of OpenVPN, IPsec and the captive portal
         'local': raw.get('local_users', '1') == '1',
+        # 802.1X: logons at switches and access points
+        'radius': raw.get('radius_users') == '1',
         'directory': bool(raw.get('ldap_server')) or raw.get('entra_enabled') == '1',
     }
 
@@ -96,13 +100,14 @@ def apply_policies():
 def process(store, settings, entries, now=None, apply=apply_policies, local=identity_local):
     now = now or time.time()
     with store.lock():
+        radius = identity_radius.collect(now=now, timeout=settings['timeout']) if settings['enabled'] and settings.get('radius') else []
         if settings['enabled'] and settings.get('local'):
             # before the agent events: a connected VPN user wins over an older agent logon
             store.save_local_groups(local.groups())
-            store.sync_local(local.collect(), settings['ignore'], now=now)
+            store.sync_local(radius + local.collect(), settings['ignore'], now=now)
         else:
             store.save_local_groups({})
-            store.sync_local([], now=now)
+            store.sync_local(radius, settings['ignore'], now=now)
         if settings['enabled']:
             store.read_logon_page(LOGON_PAGE)
         used = store.process(settings['timeout'], settings['ignore'], now=now) if settings['enabled'] else 0
@@ -195,6 +200,14 @@ def main(argv):
         return 0
     if command == 'entra':
         print(json.dumps(sync_entra(store, policy_entries())))
+        return 0
+    if command == 'radius':
+        settings = load_settings()
+        wanted = settings['enabled'] and settings.get('radius')
+        identity_radius.cleanup()
+        message = identity_radius.install(wanted)
+        good = message in (None, 'installed', 'removed')
+        print(json.dumps({'status': 'ok' if good else 'error', 'message': message or ''}))
         return 0
     if command == 'grouplist':
         print(json.dumps(group_list()))

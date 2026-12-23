@@ -35,7 +35,7 @@
         };
 
         /* local users: logged on while connected */
-        const sources = {openvpn: 'OpenVPN', ipsec: 'IPsec', captiveportal: "{{ lang._('Captive portal') }}"};
+        const sources = {openvpn: 'OpenVPN', ipsec: 'IPsec', captiveportal: "{{ lang._('Captive portal') }}", radius: '802.1X'};
 
         function load() {
             ajaxGet('/api/bergfried/identity/sessions', {}, function (data) {

@@ -79,8 +79,8 @@ Zustand an einer Stelle.
 |---|---|---|
 | Weitere Sprachen der Oberfläche | Englisch und Deutsch sind vollständig, der Weg für weitere steht in ARCHITEKTUR.md. Offen: Menüs, Auswahlwerte und Meldungen der Prüfungen | klein |
 | Tiefere Verkehrsanalyse | Zeek optional auf einem Spiegelport | mittel |
-| Identity | RADIUS-Accounting (deckt 802.1X ab), Terminalserver-Agent | je mittel |
-| NAC, Gerätezustand | NAC: 802.1X mit FreeRADIUS (os-freeradius), Zuordnung der Adressen über RADIUS-Accounting. ZTNA: Client-Zertifikate sind gebaut; offen sind Updates und Virenschutz des Geräts | groß |
+| Identity | 802.1X ist gebaut; offen ist ein Terminalserver-Agent | mittel |
+| NAC, Gerätezustand | NAC: 802.1X mit os-freeradius ist gebaut. ZTNA: Client-Zertifikate sind gebaut; offen sind Updates und Virenschutz des Geräts | groß |
 
 ## Vergleich mit Sophos Firewall und FortiGate
 

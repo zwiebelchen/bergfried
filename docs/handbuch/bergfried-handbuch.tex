@@ -220,7 +220,7 @@ os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.5\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.6\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
-os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer & 0.10\\
+os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.11\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.3\\
 \bottomrule
@@ -1575,9 +1575,9 @@ Treffer stehen unter \feld{Events} als \texttt{Known.Eset}, \texttt{Known.Sigbas
 {für das AD ein LDAP-Server, für lokale Benutzer nichts}
 {Regeln pro Benutzer oder Gruppe statt pro IP-Adresse – im Büro und per VPN}
 
-Bergfried kennt Benutzer aus zwei Quellen, die sich kombinieren lassen: aus dem
-Active Directory (über einen Agenten) und als lokale Benutzer der Firewall, die
-über VPN oder das Captive Portal verbunden sind.
+Bergfried kennt Benutzer aus drei Quellen, die sich kombinieren lassen: aus dem
+Active Directory (über einen Agenten), als lokale Benutzer der Firewall, die
+über VPN oder das Captive Portal verbunden sind, und von Switches und Access Points (802.1X).
 
 \subsection*{Lokale Benutzer (OpenVPN, IPsec, Captive Portal)}
 \begin{enumerate}
@@ -1592,6 +1592,32 @@ Verbundene Benutzer gelten an ihrer Tunnel- bzw. Portal-Adresse als
 angemeldet, genau solange die Verbindung besteht; der Abgleich läuft jede
 Minute. Bei OpenVPN zählt der Benutzername der Anmeldung, ohne Passwortabfrage
 der Name im Zertifikat.
+
+\subsection*{802.1X: Anmeldung am Switch und im WLAN}
+Mit 802.1X lässt ein Switch oder Access Point nur Geräte ins Netz, die sich mit Benutzername und Passwort oder mit einem
+Zertifikat anmelden. Die Anmeldung prüft das OPNsense-Plugin \pkg{os-freeradius}. Bergfried übernimmt den Benutzer, dann
+gelten Policies mit \texttt{user:} und \texttt{group:} auch im Büro ohne Agenten.
+
+\begin{enumerate}
+\item \pkg{os-freeradius} installieren. Unter \menu{Services\gt FreeRADIUS} einschalten, bei \menu{Clients} jeden Switch und
+  Access Point mit Adresse und eigenem Kennwort eintragen, bei \menu{Users} die Benutzer, oder LDAP einrichten.
+\item Damit FreeRADIUS auch das Netz zuweist: \feld{Enable VLAN assignment} einschalten und beim Benutzer das VLAN eintragen.
+\item Am Switch oder Access Point die Firewall als RADIUS-Server eintragen: Anmeldung auf Port 1812, Accounting auf Port 1813.
+  Beim WLAN heißt das Verfahren \enquote{WPA2/WPA3 Enterprise}. Fangen Sie mit \emph{einem} Anschluss an.
+\item In den Firewall-Regeln 1812 und 1813 (UDP) nur für die Switches und Access Points erlauben.
+\item \menu{Firewall\gt Bergfried\gt Policies}, Bereich Threat protection: \feld{Recognise devices} einschalten. Die meisten Switches
+  nennen nur die Hardware-Adresse, die IP-Adresse dazu kennt dann Bergfried.
+\item \menu{Firewall\gt Bergfried\gt Users}, Reiter \menu{Settings}: \feld{Users at switches and access points (802.1X)}. \btn{Apply}.
+  FreeRADIUS startet dabei einmal neu; vorher prüft es seine Konfiguration. Nimmt es sie nicht an, bleibt alles, wie es war.
+\end{enumerate}
+
+Unter \menu{Logged on users} steht der Benutzer innerhalb einer Minute mit der Quelle \enquote{802.1X}. Mit Accounting endet die
+Anmeldung, sobald der Switch das Trennen meldet, sonst nach der eingestellten Zeit.
+
+\textbf{Welcher Name zählt:} Bei PEAP und TTLS schickt ein Gerät zwei Namen, einen offen lesbaren, den niemand prüft, und den
+echten im verschlüsselten Teil. Bergfried nimmt nur den geprüften, bei Zertifikaten den Namen darin. Wer sich mit dem eigenen
+Passwort anmeldet und dabei offen einen anderen Namen zeigt, bekommt also nicht dessen Rechte. Computerkonten und Geräte, die
+nur mit ihrer Hardware-Adresse zugelassen sind, gelten nicht als Benutzer.
 
 \subsection*{Active Directory}
 

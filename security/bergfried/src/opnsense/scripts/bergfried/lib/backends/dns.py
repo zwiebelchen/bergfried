@@ -108,20 +108,25 @@ class NetworkResolver:
                 continue
         if result:
             return result
-        for addr, bits in ((intf.get('ipaddr'), intf.get('subnet')), (intf.get('ipaddrv6'), intf.get('subnetv6'))):
+        dynamic = []
+        for family, addr, bits in (('inet', intf.get('ipaddr'), intf.get('subnet')), ('inet6', intf.get('ipaddrv6'), intf.get('subnetv6'))):
             try:
                 result.append(ipaddress.ip_interface('%s/%s' % (addr, bits)))
             except ValueError:
-                continue
-        if not result and intf.get('if'):
-            # dynamic address (e.g. dhcp) or a group (OpenVPN, WireGuard, IPsec): ask the running system
+                if addr:
+                    # dhcp, track6, ...: a fixed IPv4 address and a prefix of the provider is the usual case
+                    dynamic.append(family)
+        if not result:
+            dynamic = ['inet', 'inet6']
+        if dynamic and intf.get('if'):
+            # dynamic address or a group (OpenVPN, WireGuard, IPsec): ask the running system
             output = self._ifconfig(intf['if'])
             if not output:
                 output = ''.join(self._ifconfig(x) for x in self._ifconfig('-g', intf['if']).split())
-            for match in re.finditer(r'inet (\S+)(?: --> \S+)? netmask (0x[0-9a-f]+)', output):
+            for match in re.finditer(r'inet (\S+)(?: --> \S+)? netmask (0x[0-9a-f]+)', output if 'inet' in dynamic else ''):
                 bits = bin(int(match.group(2), 16)).count('1')
                 result.append(ipaddress.ip_interface('%s/%d' % (match.group(1), bits)))
-            for match in re.finditer(r'inet6 (\S+)(?: --> \S+)? prefixlen (\d+)', output):
+            for match in re.finditer(r'inet6 (\S+)(?: --> \S+)? prefixlen (\d+)', output if 'inet6' in dynamic else ''):
                 if not match.group(1).startswith('fe80'):
                     result.append(ipaddress.ip_interface('%s/%s' % (match.group(1).split('%')[0], match.group(2))))
         return result

@@ -219,7 +219,7 @@ os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, 
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.5\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.6\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
-os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.10\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.11\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.3\\
 \bottomrule
@@ -1528,8 +1528,8 @@ A checksum recognises exactly this one file. It does not find malware that is pa
 {an LDAP server for AD, nothing for local users}
 {rules per user or group instead of per IP address – in the office and through VPN}
 
-Bergfried knows users from two sources, which can be combined: from Active Directory (through an agent) and
-as local users of the firewall who are connected through VPN or the captive portal.
+Bergfried knows users from three sources, which can be combined: from Active Directory (through an agent),
+as local users of the firewall who are connected through VPN or the captive portal, and from switches and access points (802.1X).
 
 \subsection*{Local users (OpenVPN, IPsec, captive portal)}
 \begin{enumerate}
@@ -1542,6 +1542,32 @@ as local users of the firewall who are connected through VPN or the captive port
 Connected users count as logged on at their address in the tunnel or portal, exactly as long as the
 connection exists; this is checked every minute. With OpenVPN the user name of the login counts, without a
 password prompt the name in the certificate.
+
+\subsection*{802.1X: logon at the switch and in the wireless network}
+With 802.1X a switch or access point only lets devices into the network that log on with a user name and password or with a
+certificate. The OPNsense plugin \pkg{os-freeradius} checks the logon. Bergfried takes over the user, so policies with
+\texttt{user:} and \texttt{group:} also work in the office without an agent.
+
+\begin{enumerate}
+\item Install \pkg{os-freeradius}. Switch it on at \menu{Services\gt FreeRADIUS}, enter every switch and access point with its
+  address and a secret of its own at \menu{Clients}, the users at \menu{Users}, or set up LDAP.
+\item If FreeRADIUS shall assign the network, too: switch on \feld{Enable VLAN assignment} and enter the VLAN at the user.
+\item Enter the firewall as RADIUS server at the switch or access point: logon at port 1812, accounting at port 1813. For wireless
+  networks this is called \enquote{WPA2/WPA3 Enterprise}. Start with \emph{one} port.
+\item Allow 1812 and 1813 (UDP) in the firewall rules for the switches and access points only.
+\item \menu{Firewall\gt Bergfried\gt Policies}, section Threat protection: switch on \feld{Recognise devices}. Most switches only tell the
+  hardware address, Bergfried then knows the IP address that belongs to it.
+\item \menu{Firewall\gt Bergfried\gt Users}, tab \menu{Settings}: \feld{Users at switches and access points (802.1X)}. \btn{Apply}.
+  FreeRADIUS is started again once; it checks its configuration before. If it does not accept it, everything stays as it was.
+\end{enumerate}
+
+Within a minute the user is listed at \menu{Logged on users} with the source \enquote{802.1X}. With accounting the logon ends as
+soon as the switch reports the disconnection, otherwise after the configured time.
+
+\textbf{Which name counts:} with PEAP and TTLS a device sends two names, one that everybody can read and nobody checks, and the
+real one in the encrypted part. Bergfried only takes the checked one, with certificates the name in there. Whoever logs on with
+their own password and openly shows another name does not get the rights of that other person. Computer accounts and devices
+that are only admitted by their hardware address do not count as users.
 
 \subsection*{Active Directory}
 

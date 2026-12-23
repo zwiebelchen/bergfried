@@ -138,8 +138,8 @@ def test_profiles(env):
     assert clients[2000010][0].startswith('alert') and 'flowbits:noalert;' in clients[2000010][0]
     # servers: rule 2000003 switched off, medium severity reports, IPv6 of the interface
     assert set(servers) == {2000001, 2000002, 2000005, 2000010, 2000020, 2000021, 2000030, 2000031}
-    assert servers[2000020][0].startswith('alert http $EXTERNAL_NET any -> [[192.168.50.0/24,2001:db8:5::/64],[')
-    assert servers[2000021][0].startswith('drop smtp ![$SMTP_SERVERS,$DNS_SERVERS] any -> [192.168.50.0/24,')
+    assert servers[2000020][0].startswith('alert http ![$HOME_NET,2001:db8:5::/64] any -> [[192.168.50.0/24,2001:db8:5::/64],[')
+    assert servers[2000021][0].startswith('drop smtp ![$SMTP_SERVERS,$DNS_SERVERS,2001:db8:5::/64] any -> [192.168.50.0/24,')
     state = status['ips'][NAMES['clients']]
     assert state['rules'] == 5 and state['blocking'] == 4 and state['warnings'] == []
     # the last policy only gets what is left of its interfaces: the excluded host belongs to the first one
@@ -364,9 +364,10 @@ def test_suricata_loads_everything(env, logons, monkeypatch, real, users):
         assert loaded.group(1) == str(len(rules)) and loaded.group(2) == '0', output[-3000:]
 
 
-def write_pcap(path, client):
-    """ a client asks a web server for /gate.php and gets a harmful answer """
-    from scapy.all import IP, TCP, Ether, Raw, wrpcap
+def write_pcap(path, client, server='9.9.9.9'):
+    """ a client asks a web server and gets a harmful answer """
+    from scapy.all import IP, TCP, Ether, IPv6, Raw, wrpcap
+    IP = IPv6 if ':' in client else IP  # noqa: N806
     request = b'GET /x HTTP/1.1\r\nHost: h.example\r\n\r\n'
     answer = b'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 13\r\n\r\nxx exploit yy'
     a, b = 101 + len(request), 501 + len(answer)
@@ -375,8 +376,8 @@ def write_pcap(path, client):
             (1, 'S', 100, 0, b''), (0, 'SA', 500, 101, b''), (1, 'A', 101, 501, b''), (1, 'PA', 101, 501, request),
             (0, 'A', 501, a, b''), (0, 'PA', 501, a, answer), (1, 'A', a, b, b''), (1, 'FA', a, b, b''),
             (0, 'FA', b, a + 1, b''), (1, 'A', a + 1, b + 1, b'')):
-        packet = Ether() / (IP(src=client, dst='9.9.9.9') / TCP(sport=40000, dport=80, flags=flags, seq=seq, ack=ack) if up
-                            else IP(src='9.9.9.9', dst=client) / TCP(sport=80, dport=40000, flags=flags, seq=seq, ack=ack))
+        packet = Ether() / (IP(src=client, dst=server) / TCP(sport=40000, dport=80, flags=flags, seq=seq, ack=ack) if up
+                            else IP(src=server, dst=client) / TCP(sport=80, dport=40000, flags=flags, seq=seq, ack=ack))
         packet = packet / Raw(data) if data else packet
         packet.time = 1000 + len(packets) / 100
         packets.append(packet)
@@ -431,3 +432,26 @@ def test_logons_reach_the_running_suricata(tmp_path):
         process.kill()
         process.wait()
     assert not ips.push([('dataset-add', 'x', ips.stored('192.168.40.8'))], path)
+
+
+def test_outside():
+    home = '[192.168.1.0/24,2001:db8:1::/64]'
+    assert ips.outside('$EXTERNAL_NET', home) == '![$HOME_NET,2001:db8:1::/64]'
+    assert ips.outside('![$SMTP_SERVERS, $DNS_SERVERS]', home) == '![$SMTP_SERVERS, $DNS_SERVERS,2001:db8:1::/64]'
+    assert ips.outside('!$HOME_NET', home) == '![$HOME_NET,2001:db8:1::/64]'
+    for token in ('any', home, '[1.2.3.4,$EXTERNAL_NET]', '!$EXTERNAL_NET', '![1.2.3.4]'):
+        assert ips.outside(token, home) == token
+    assert ips.outside('$EXTERNAL_NET', '[192.168.1.0/24]') == '$EXTERNAL_NET'
+
+
+@pytest.mark.skipif(shutil.which('suricata') is None, reason='suricata not installed')
+@pytest.mark.parametrize('client,server,found', [('192.168.1.5', '9.9.9.9', 1), ('2001:db8:1::5', '2620:fe::fe', 1), ('2001:db8:1::5', '2001:db8:1::80', 0), ('2001:db8:2::5', '2620:fe::fe', 0)])
+def test_suricata_and_ipv6(tmp_path, client, server, found):
+    """ HOME_NET of OPNsense holds IPv4 only, the rules have to work with IPv6 all the same """
+    pytest.importorskip('scapy.all')
+    write_pcap(tmp_path / 't.pcap', client, server)
+    rule = ips.Rule('alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"x"; flow:established,to_client; file.data; content:"exploit"; sid:1; rev:1;)', 'emerging-x')
+    (tmp_path / 'bergfried-ips.rules').write_text('\n'.join(ips.render(rule, 0, '[192.168.1.0/24,2001:db8:1::/64]', 'alert')) + '\n')
+    (tmp_path / 'suricata.yaml').write_text(SURICATA % ('', tmp_path, '    http:\n      enabled: yes') + 'outputs:\n  - fast:\n      enabled: yes\n      filename: fast.log\n')
+    done = subprocess.run(['suricata', '-c', str(tmp_path / 'suricata.yaml'), '-r', str(tmp_path / 't.pcap'), '-k', 'none', '-l', str(tmp_path)], capture_output=True, text=True)
+    assert len((tmp_path / 'fast.log').read_text().splitlines()) == found, done.stdout + done.stderr

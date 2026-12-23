@@ -145,11 +145,16 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * HA: Nach einem Abgleich ohne *reconfigure all* arbeitete der zweite Knoten still mit alten Policies weiter. Jetzt steht es in der Übersicht.
 * Die Anzeige *Who needs the memory?* war unter FreeBSD leer, `ps` liest seine Optionen dort anders. Gefunden im Praxistest.
 * Das Formular der Web Application Firewall zeigte gespeicherte Einstellungen nicht an. Gefunden auf der echten OPNsense.
+* IPS und IPv6: OPNsense führt in `HOME_NET` nur IPv4-Netze. Für Suricata trifft `$EXTERNAL_NET` dann nie auf IPv6 zu, fast alle Regeln griffen dort nicht. Gefunden auf der echten OPNsense, mit Suricata nachgestellt.
+* Netze mit fester IPv4-Adresse und IPv6-Präfix vom Provider (*Track interface*): Policies für dieses Netz kannten das IPv6-Netz nicht.
+* 802.1X, vor der Veröffentlichung: Im Accounting steht bei PEAP und TTLS ein Name, den das Gerät frei wählt. Mit echtem FreeRADIUS nachgestellt, jetzt zählt nur der geprüfte Name.
 
 ## 5. Offen
 
 * Echte OPNsense: Anmeldung vor Webseiten, Freigabe neuer Geräte, nDPI im Datenpfad, Trennung privater Konten bei Microsoft und Google,
   Mailberichte, YARA, MISP, IPS mit vielen echten Clients.
+* 802.1X mit einem echten Switch oder Access Point (getestet: echter FreeRADIUS mit der Konfiguration von os-freeradius, PEAP, TTLS, EAP-TLS mit `eapol_test`).
+* Sandbox mit einem echten CAPEv2-Server.
 * Zwei Knoten mit Hochverfügbarkeit auf echter Hardware.
 * Echtes Active Directory mit dem Agenten unter Windows, mehrere Domänen, echtes Entra ID.
 * Durchsatz, neue Verbindungen pro Sekunde und Latenz auf echter Hardware, mit 1 GBit/s und mehr.

@@ -35,7 +35,7 @@ dass sich alles wie ein Teil von OPNsense anfühlt.
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.6 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`); auf Wunsch im Datenpfad | 0.7 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.18 |
-| `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (mehrere Domänen, nach dem Vorbild von FortiGate FSSO), Entra ID und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.10 |
+| `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (mehrere Domänen, nach dem Vorbild von FortiGate FSSO), Entra ID und lokale Benutzer von OpenVPN, IPsec und Captive Portal, Anmeldungen an Switch und WLAN (802.1X mit os-freeradius) | 0.11 |
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Cloud-Dienste (CASB); Sandbox mit eigenem CAPEv2; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.18 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.3 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.5 |
@@ -473,6 +473,9 @@ die Verbindung besteht (Abgleich jede Minute). Gruppen sind die Gruppen unter
 *System ▸ Access ▸ Groups*; gleichnamige AD-Gruppen werden zusammengeführt.
 Ein LDAP-Server ist dafür nicht nötig.
 
+**802.1X:** Wer sich am Switch oder im WLAN anmeldet, ist ebenfalls bekannt. Geprüft wird die Anmeldung von os-freeradius, das auch
+das VLAN zuweist. Bergfried nimmt den geprüften Namen aus dem verschlüsselten Teil der Anmeldung, nicht den frei wählbaren offenen.
+
 ### Verschlüsseltes DNS (os-bergfried-encdns)
 
 DoT und DoH für die eigenen Clients, beantwortet vom Unbound der Firewall
@@ -517,9 +520,8 @@ Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
    die Überwachung, nDPI im Datenpfad, Mailberichte und das IPS im entschlüsselten Verkehr in seiner heutigen Form sind bisher
    nur automatisch getestet, ebenso Entra ID, mehrere Domänen, die Anmeldung vor Webseiten, DLP und die zentrale Verwaltung.
    Der DC-Agent ist unter Windows ungetestet.
-2. **Sandbox** (z. B. CAPEv2) für unbekannte Dateien.
-3. Updates und Virenschutz der Geräte beim Zugriff (ZTNA) und 802.1X (NAC).
-4. Identity: Terminalserver, RADIUS-Accounting.
+2. Updates und Virenschutz der Geräte beim Zugriff (ZTNA).
+3. Identity: Terminalserver.
 
 Reihenfolge und Lösungsweg: [docs/FAHRPLAN.md](docs/FAHRPLAN.md). Was getestet ist, mit Ergebnissen: [docs/TESTS.md](docs/TESTS.md).
 

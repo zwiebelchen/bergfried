@@ -1,0 +1,7 @@
+# Written by Bergfried (User identification: Users at switches and access points).
+# Do not edit, Bergfried writes this file again.
+linelog bergfried_logon {
+	filename = "${radacctdir}/bergfried/logon-%Y%m%d"
+	permissions = 0600
+	format = "%l\t%{%{Packet-Src-IP-Address}:-%{Packet-Src-IPv6-Address}}\t%{Calling-Station-Id}\t%{EAP-Type}\t%{session-state:User-Name}\t%{User-Name}\t%{TLS-Client-Cert-Subject-Alt-Name-Upn}\t%{TLS-Client-Cert-Common-Name}"
+}

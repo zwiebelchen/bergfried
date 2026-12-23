@@ -35,7 +35,7 @@ everything feels like a part of OPNsense.
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.6 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`); optionally in the data path | 0.7 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.18 |
-| `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal | 0.10 |
+| `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal, logons at switches and in wireless networks (802.1X with os-freeradius) | 0.11 |
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; cloud services (CASB); sandbox with your own CAPEv2; data loss prevention in uploads; ICAP service with adblock-rust | 0.18 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.3 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.5 |
@@ -427,6 +427,9 @@ counts as logged on without an agent – at the address in the tunnel or portal,
 (checked every minute). Groups are the groups at *System ▸ Access ▸ Groups*; AD groups of the same name are merged. An LDAP
 server is not needed for this.
 
+**802.1X:** whoever logs on at a switch or in the wireless network is known as well. os-freeradius checks the logon and also assigns the
+VLAN. Bergfried takes the checked name from the encrypted part of the logon, not the open one that anybody can choose.
+
 **Several domains:** more than one LDAP server can be chosen. `group:Marketing@intern.example.com` or `group:INTERN\Marketing`
 names a group without doubt.
 
@@ -469,9 +472,8 @@ Compared with a commercial NGFW (e.g. FortiGate):
    data path, reports by mail and the IPS in decrypted traffic in its present form have only been tested automatically so far, as have Entra ID, several domains, the sign-in in front of web sites, data loss
    prevention and the central management. The DC agent is untested on
    Windows.
-2. **Sandbox** (e.g. CAPEv2) for unknown files.
-3. Updates and virus protection of the devices for access (ZTNA) and 802.1X (NAC).
-4. Identity: terminal servers, RADIUS accounting.
+2. Updates and virus protection of the devices for access (ZTNA).
+3. Identity: terminal servers.
 
 Order and approach: [docs/FAHRPLAN.md](docs/FAHRPLAN.md) (German). What was tested, with results: [docs/TESTS.md](docs/TESTS.md) (German).
 

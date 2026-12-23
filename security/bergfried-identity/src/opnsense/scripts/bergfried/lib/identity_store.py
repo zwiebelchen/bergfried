@@ -50,7 +50,7 @@ BASE = '/var/db/bergfried/identity'
 BUILTIN_IGNORE = {'anonymous logon', 'system', 'local service', 'network service', 'krbtgt', '-', ''}
 BUILTIN_IGNORE_PREFIXES = ('dwm-', 'umfd-', 'font driver host', 'window manager')
 # sessions of local users: they last exactly as long as the connection
-LOCAL_SOURCES = ('openvpn', 'ipsec', 'captiveportal')
+LOCAL_SOURCES = ('openvpn', 'ipsec', 'captiveportal', 'radius')
 
 
 def _read_json(filename, default):

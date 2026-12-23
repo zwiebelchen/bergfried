@@ -54,3 +54,16 @@ def test_tunnel_networks_of_the_configuration(tmp_path):
         resolver = NetworkResolver(interfaces, ifconfig='/nonexistent', pfctl='/nonexistent')
         assert sorted(resolver.resolve('openvpn')) == expected
         assert sorted(resolver.resolve('wireguard')) == ['10.7.0.0/24', '2001:db8:7::/64']
+
+
+def test_prefix_of_the_provider(tmp_path):
+    """ fixed IPv4 address, IPv6 with "track interface" """
+    script = tmp_path / 'ifconfig'
+    script.write_text(IFCONFIG)
+    script.chmod(0o755)
+
+    def lan(**more):
+        return NetworkResolver({'lan': dict({'if': 'ovpns1', 'ipaddr': '192.168.1.1', 'subnet': '24'}, **more)}, ifconfig=str(script), pfctl='/nonexistent').resolve('lan')
+    assert lan(ipaddrv6='track6') == ['192.168.1.0/24', '2001:db8:8::/64']
+    assert lan(ipaddrv6='') == lan() == ['192.168.1.0/24']
+    assert lan(ipaddrv6='fd00::1', subnetv6='64') == ['192.168.1.0/24', 'fd00::/64']

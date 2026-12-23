@@ -316,6 +316,30 @@ function bergfried_firewall($fw)
     }
 }
 
+function bergfried_configure()
+{
+    return ['newwanip' => ['bergfried_newaddress']];
+}
+
+/**
+ * The provider gave a new IPv6 prefix: the networks in the rules of the
+ * policies, for the DNS and for the intrusion prevention are others now
+ */
+function bergfried_newaddress()
+{
+    $cnf = \OPNsense\Core\Config::getInstance()->object();
+    if ((string)($cnf->OPNsense->Bergfried->general->enabled ?? '') != '1') {
+        return;
+    }
+    foreach ($cnf->interfaces->children() as $intf) {
+        $address = (string)$intf->ipaddrv6;
+        if ($address !== '' && strpos($address, ':') === false) {
+            configd_run('bergfried identity', true);
+            return;
+        }
+    }
+}
+
 /**
  * refresh provider data and tables hourly, compilation itself happens on apply
  */

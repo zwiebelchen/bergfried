@@ -287,6 +287,24 @@ def scope(source, destination, home):
     return result
 
 
+NEGATED = re.compile(r'!(?:\$[A-Z0-9_]+|\[\s*\$[A-Z0-9_]+(?:\s*,\s*\$[A-Z0-9_]+)*\s*\])$')
+
+
+def outside(token, home):
+    """
+    "everything but the own networks" means nothing at all in IPv6 to Suricata, when all
+    own networks are IPv4, and that is what OPNsense has in HOME_NET: name ours, too
+    """
+    own = [x for x in home.strip('[]').split(',') if ':' in x]
+    if not own:
+        return token
+    if token == '$EXTERNAL_NET':
+        return '![$HOME_NET,%s]' % ','.join(own)
+    if NEGATED.match(token) and '$EXTERNAL_NET' not in token:
+        return '![%s,%s]' % (token.strip('![] '), ','.join(own))
+    return token
+
+
 def set_name(name):
     return 'bfips_%s' % name
 
@@ -305,7 +323,7 @@ def render(rule, group, home, action, helper=False, members=None, others=None, s
         options = re.sub(r'(msg\s*:\s*"(?:[^"\\]|\\.)*"\s*;)', lambda x: x.group(1) + ' flowbits:noalert;', options, count=1)
     result = []
     head = rule.head
-    pairs = [(src, head[3], dst, head[6], side) for src, dst, side in scope(head[2], head[5], home)]
+    pairs = [(outside(src, home), head[3], outside(dst, home), head[6], side) for src, dst, side in scope(head[2], head[5], home)]
     arrow = head[4]
     if arrow == '<>' and (members or others):
         # the lookup needs to know on which side the client is
@@ -651,7 +669,7 @@ def compile_ips(policy, resolver, state_dir, update=False, rules_file=None, memb
         note = 'rules not downloaded yet (%s)' % (archive.meta().get('error') or 'retry later')
         return {k: {'rules': 0, 'blocking': 0, 'warnings': v + [note]} for k, v in warnings.items()}, False
 
-    key = hashlib.sha256(json.dumps([archive.version(), 2, sets_dir, [[x['key'], x['home'], x['members'], x['others']] for x in groups]]).encode()).hexdigest()
+    key = hashlib.sha256(json.dumps([archive.version(), 3, sets_dir, [[x['key'], x['home'], x['members'], x['others']] for x in groups]]).encode()).hexdigest()
     try:
         with open(state_file) as handle:
             state = json.load(handle)

@@ -19,6 +19,12 @@
         <help>Users connected through OpenVPN, IPsec (mobile clients) or the captive portal count as logged on at their tunnel or portal address while they are connected, within a minute. Policies name them as user:name; groups are the groups under System: Access: Groups (group:name). No agent needed.</help>
     </field>
     <field>
+        <id>identity.radius_users</id>
+        <label>Users at switches and access points (802.1X)</label>
+        <type>checkbox</type>
+        <help>Who logs on with 802.1X counts as logged on at the addresses of the device. Needs os-freeradius on this firewall; it is started again once when you switch this on. Bergfried uses the name that FreeRADIUS has checked, not the one that a device shows to everybody. Let the switches and access points send accounting, too (port 1813), then a logoff counts at once. Computers and devices without 802.1X are no users. Switch on "Recognise devices" as well (Policies: Threat protection): most switches only tell the hardware address.</help>
+    </field>
+    <field>
         <type>header</type>
         <label>Microsoft Entra ID</label>
     </field>

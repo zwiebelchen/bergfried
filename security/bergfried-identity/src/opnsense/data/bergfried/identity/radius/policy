@@ -1,0 +1,28 @@
+# Written by Bergfried (User identification: Users at switches and access points).
+# Do not edit, Bergfried writes this file again.
+#
+# With PEAP and TTLS a device sends two names: one that everybody can read and
+# that nobody checks, and the real one inside of the encrypted tunnel, which the
+# password belongs to. Only the second one may decide about policies.
+# "-sql" is called after every logon, inside and outside of the tunnel. FreeRADIUS
+# lets a policy of the same name do something before; the module itself runs as usual.
+-sql.post-auth {
+	if (&outer.request) {
+		update {
+			&outer.session-state:User-Name := &request:User-Name
+		}
+	}
+	elsif (&reply:Packet-Type == Access-Accept) {
+		bergfried_logon
+		# the switch gets one name, and the right one
+		if (&session-state:User-Name) {
+			update reply {
+				&User-Name !* ANY
+			}
+			update reply {
+				&User-Name := &session-state:User-Name
+			}
+		}
+	}
+	-sql
+}

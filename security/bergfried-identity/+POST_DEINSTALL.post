@@ -1,0 +1,2 @@
+# the two files next to those of os-freeradius
+rm -f /usr/local/etc/raddb/policy.d/bergfried /usr/local/etc/raddb/mods-enabled/bergfried

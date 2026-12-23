@@ -30,6 +30,10 @@
             <Default>1</Default>
             <Required>Y</Required>
         </local_users>
+        <radius_users type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </radius_users>
         <timeout type="IntegerField">
             <Default>480</Default>
             <Required>Y</Required>
