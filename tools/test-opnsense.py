@@ -10,7 +10,10 @@ The client is a network namespace of its own. This computer is also the web serv
 its own CA. Afterwards the protection is switched on part by part, and the client tries whether it really works. "pair" starts two firewalls: central management, then high availability with
 a virtual address (CARP) and the failure of the first one.
 """
+import base64
+import http.server
 import os
+import urllib.parse
 import json
 import hashlib
 import random
@@ -130,6 +133,51 @@ class Site(benchmark.Handler):
         self.wfile.write(body)
 
 
+class Provider(http.server.BaseHTTPRequestHandler):
+    """ a small provider for the sign-in (OpenID Connect), where everybody is already signed in as "user" """
+    key, user, seen = '', 'max@example.com', {}
+    issuer = 'https://shop.example.test:9443'
+
+    def log_message(self, *args):
+        pass
+
+    def answer(self, value):
+        body = json.dumps(value).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    @staticmethod
+    def b64(data):
+        return base64.urlsafe_b64encode(data).rstrip(b'=').decode()
+
+    def do_GET(self):
+        where = urllib.parse.urlsplit(self.path)
+        if where.path.endswith('/openid-configuration'):
+            self.answer({'issuer': self.issuer, 'authorization_endpoint': self.issuer + '/authorize', 'token_endpoint': self.issuer + '/token', 'jwks_uri': self.issuer + '/keys'})
+        elif where.path == '/authorize':
+            query = dict(urllib.parse.parse_qsl(where.query))
+            self.seen.update(query)
+            self.send_response(302)
+            self.send_header('Location', query['redirect_uri'] + '?' + urllib.parse.urlencode({'code': 'c0de', 'state': query['state']}))
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+        else:
+            modulus = subprocess.run(['openssl', 'rsa', '-in', self.key, '-noout', '-modulus'], capture_output=True, text=True).stdout.strip().split('=')[1]
+            self.answer({'keys': [{'kty': 'RSA', 'use': 'sig', 'kid': 'k1', 'n': self.b64(bytes.fromhex(modulus)), 'e': 'AQAB'}]})
+
+    def do_POST(self):
+        form = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers['Content-Length'])).decode()))
+        if form.get('client_secret') != 'test-secret' or self.b64(hashlib.sha256(form.get('code_verifier', '').encode()).digest()) != self.seen.get('code_challenge'):
+            return self.answer({'error': 'invalid_grant'})
+        text = '.'.join(self.b64(json.dumps(x).encode()) for x in ({'alg': 'RS256', 'kid': 'k1'}, {
+            'iss': self.issuer, 'aud': 'test-client', 'exp': time.time() + 600, 'nonce': self.seen.get('nonce'), 'sub': '1', 'preferred_username': Provider.user}))
+        signature = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', self.key], input=text.encode(), capture_output=True).stdout
+        return self.answer({'id_token': text + '.' + self.b64(signature)})
+
+
 class Server6(benchmark.Server):
     address_family = socket.AF_INET6
 
@@ -151,6 +199,10 @@ openssl x509 -req -in web.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 
             server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
         threading.Thread(target=server.serve_forever, daemon=True).start()
     subprocess.Popen(['/opt/quic/bin/python', os.path.join(HERE, 'quic.py'), 'server', folder + '/web.crt', folder + '/web.key', '11.11.11.1', 'fd11::1'])
+    Provider.key = folder + '/web.key'
+    provider = http.server.ThreadingHTTPServer(('11.11.11.1', 9443), Provider)
+    provider.socket = context.wrap_socket(provider.socket, server_side=True, do_handshake_on_connect=False)
+    threading.Thread(target=provider.serve_forever, daemon=True).start()
     os.makedirs(folder + '/intern')
     with open(folder + '/intern/index.html', 'w') as handle:
         handle.write('internal application')
@@ -456,7 +508,7 @@ def protection(fw, ca, certificate, key):
     fw.post('/api/trust/cert/add', {'cert': {'action': 'import', 'descr': 'intern', 'crt_payload': certificate, 'prv_payload': key}})
     refid = [x['refid'] for x in fw.get('/api/trust/cert/search').json()['rows'] if x['descr'] == 'intern']
     fw.post('/api/bergfried/waf/set', {'waf': {'enabled': '1', 'interfaces': 'wan'}})
-    fw.post('/api/bergfried/waf/add_site', {'site': {'enabled': '1', 'name': 'intern', 'hosts': 'intern.example.test', 'backend': 'http://192.168.1.50:8000',
+    web_site = fw.post('/api/bergfried/waf/add_site', {'site': {'enabled': '1', 'name': 'intern', 'hosts': 'intern.example.test', 'backend': 'http://192.168.1.50:8000',
                                                      'certificates': refid[0] if refid else '', 'mode': 'block', 'answers': 'block'}})
     fw.post('/api/bergfried/waf/reconfigure')
     outside = lambda path: sh("curl -sSk -m 15 --resolve intern.example.test:443:11.11.11.10 'https://intern.example.test/%s'" % path)[1]  # noqa: E731
@@ -466,6 +518,24 @@ def protection(fw, ca, certificate, key):
 
     broken = sh("curl -sSk -m 15 --resolve intern.example.test:443:11.11.11.10 -w ' %{http_code}' https://intern.example.test/broken.html")[1]
     result('message of the database in an answer', broken.endswith('403') and 'SQL syntax' not in broken, broken[-300:])
+
+    section('sign-in in front of an internal site')
+    fw.post('/api/bergfried/waf/set', {'waf': {'provider': 'custom', 'oidc_issuer': Provider.issuer, 'oidc_client': 'test-client', 'oidc_secret': 'test-secret'}})
+    fw.post('/api/bergfried/waf/set_site/' + web_site.get('uuid', ''), {'site': {'login': '1', 'allow': 'user:max@example.com'}})
+    fw.post('/api/bergfried/waf/reconfigure')
+
+    def browse(jar, follow='-L'):
+        return sh("curl -sSk %s -m 15 -c /tmp/jar%s -b /tmp/jar%s -H 'Accept: text/html' --resolve intern.example.test:443:11.11.11.10 --resolve shop.example.test:9443:11.11.11.1 "
+                  "-w ' %%{http_code} %%{url_effective}' https://intern.example.test/" % (follow, jar, jar))[1]
+    result('nobody gets in without a sign-in', *until(lambda: (lambda x: ('internal application' not in x and ' 302 ' in x, x[-300:]))(browse('0', '')), 120))
+    result('signed in: the internal site', *(lambda x: ('internal application' in x and x.endswith('https://intern.example.test/'), x[-600:]))(browse('1')))
+    result('and it stays that way', 'internal application' in browse('1', ''))
+    Provider.user = 'eve@example.com'
+    result('somebody else is signed in, but not allowed', *(lambda x: ('internal application' not in x, x[-300:]))(browse('2')))
+    Provider.user = 'max@example.com'
+    print('        %s' % fw.get('/api/bergfried/waf/status').text[:700], flush=True)
+    fw.post('/api/bergfried/waf/set_site/' + web_site.get('uuid', ''), {'site': {'login': '0'}})
+    fw.post('/api/bergfried/waf/reconfigure')
 
     section('vulnerabilities')
     token = re.search(r'X-CSRFToken", "([^"]+)"', fw.web.get(fw.site + '/ui/bergfried/', timeout=60).text)
@@ -1108,6 +1178,8 @@ def more(image):
             print('---- dnsdist')
             for command in ('sockstat -l | grep dnsdist', 'cat /usr/local/etc/dnsdist/dnsdist.conf', 'ls -l /usr/local/etc/dnsdist; dnsdist --check-config -C /usr/local/etc/dnsdist/dnsdist.conf',
                             'pfctl -vsn | grep -A2 -e 5358 -e 5359', 'pfctl -ss | grep -e 5358 -e 5359 -e 5354 | tail', 'sockstat -l | grep 5354 | head -4',
+                            'drill -p 5356 @127.0.0.1 shop.example.test 2>&1 | tail -12', 'drill -t -p 5356 @127.0.0.1 shop.example.test 2>&1 | tail -12',
+                            '(tcpdump -c 12 -w /tmp/x.pcap -i lo0 port 5354 or port 5358 2>/dev/null & sleep 1; drill -p 5356 @127.0.0.1 shop.example.test > /dev/null; sleep 2; pkill tcpdump; sleep 1; tcpdump -nr /tmp/x.pcap)',
                             'grep -h dnsdist /var/log/system/latest.log | tail -15', 'sysctl net.inet.ip | grep -e loopback -e source_address -e check_interface'):
                 print('-- %s\n%s' % (command, fw.run(command, 60)[1][-4000:]), flush=True)
         for way in ('DoT', 'DoH', 'DoH3', 'DoQ'):

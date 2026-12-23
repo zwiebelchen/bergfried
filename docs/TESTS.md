@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 23. Dezember 2026, `os-bergfried` 0.54; auf der echten OPNsense zuletzt 0.50 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 23. Dezember 2026, `os-bergfried` 0.55; auf der echten OPNsense zuletzt 0.50 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -49,6 +49,9 @@ dieselben Schnittstellen wie von der Oberfläche; danach probiert der Client, ob
 | Datenvolumen | mit eingeschalteter Entschlüsselung: 40 MB geladen, 42 MB gezählt; über der Grenze gehen HTTP und HTTPS nicht mehr, HTTP zeigt die Seite mit dem Grund, DNS und eigenes Netz gehen weiter; nach dem Anheben der Grenze ist das Internet wieder da |
 | Zentrale Verwaltung, zwei Firewalls | nur prüfen, verteilen, bestätigen, wieder entfernen: alles richtig; die zweite Firewall sperrt nach dem Verteilen und lässt nach dem Entfernen durch |
 | Hochverfügbarkeit, zwei Firewalls mit CARP | alle elf Bereiche werden abgeglichen; nach dem Ausfall des Hauptknotens ist das Internet nach 6 Sekunden wieder da; nicht angewendete Einstellungen meldet der zweite Knoten; der erste übernimmt nach der Rückkehr wieder |
+| Lastverteilung nach Netzen, zwei virtuelle Adressen | **0.54:** Jede Hälfte der Geräte geht über ihre eigene Firewall ins Internet, beide sperren; fällt eine aus, übernimmt die andere nach 6 Sekunden, danach teilen sie sich die Arbeit wieder; Quarantäne und Freigabe gleichen sich in beide Richtungen ab |
+| Verschlüsseltes DNS, Unbound auf allen Schnittstellen | **0.54:** DoT und DoH antworten und sperren; DoQ und DoH3 antworten im Test **nicht**, die Ursache ist noch offen |
+| YARA und eigene Prüfsummen | **0.54:** eigene YARA-Regel hält die Datei auf; die Prüfsumme griff nicht für eine Datei, die der Webproxy schon im Speicher hatte (siehe unten) |
 | Dreimal hin und her in einer Minute, danach beide Knoten ohne Verbindung zueinander (Split Brain) | **0.53:** keine messbare Unterbrechung, Sperren gelten durchgehend, danach ist wieder genau ein Knoten aktiv; Quarantäne und Freigabe gelten auf beiden Knoten |
 
 Durchsatz durch diese virtuelle Maschine (4 Kerne, 6 bis 8 GB, Client, Firewall und Server auf **demselben** Rechner). Die Zahlen taugen nur zum
@@ -197,10 +200,12 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * Allow- und Pass-Regeln beendeten in Suricata auch die Angriffserkennung.
 * URL-Regeln für Benutzer wirkten nicht, wenn die Policy zusätzlich ein Netz nannte.
 * Policies nur mit URL-Regeln bekamen An- und Abmeldungen nicht mit.
-* **TLS-Inspection, bis 0.52:** Die Umleitung zum Webproxy ging am Filter von pf vorbei. In entschlüsselten Netzen griffen Quarantäne, Freigabe neuer Geräte, Policies nach Adresse oder Land und das Datenvolumen bei Webverkehr nicht. Aufgefallen, weil das Datenvolumen auf der echten OPNsense nichts zählte. Seit 0.53 geändert. Für das Datenvolumen auf der echten OPNsense bestätigt, für Quarantäne und Policies nach Adresse steht die Bestätigung aus.
+* **TLS-Inspection, bis 0.52:** Die Umleitung zum Webproxy ging am Filter von pf vorbei. In entschlüsselten Netzen griffen Quarantäne, Freigabe neuer Geräte, Policies nach Adresse oder Land und das Datenvolumen bei Webverkehr nicht. Aufgefallen, weil das Datenvolumen auf der echten OPNsense nichts zählte. Seit 0.53 geändert. Mit 0.54 auf der echten OPNsense bestätigt: Policy nach Adresse, Quarantäne und Datenvolumen sperren HTTP und HTTPS auch bei eingeschalteter Entschlüsselung.
 * Datenvolumen, bis 0.52: Grenzen für Benutzer und Geräte hingen an einem zweiten Eintrag mit der Adresse `10.0.0.5/32` statt an der Person und griffen nie. Der nachgebaute Test lieferte die Adressen in einer anderen Schreibweise als das echte Programm. Außerdem wurde nicht gezählt, was vor dem Einschalten schon lief.
 * Zeitpläne, gemeinsames Ereignis-Log, Wazuh und Google Workspace, bis 0.53: Die regelmäßigen Aufgaben dafür begannen erst nach dem nächsten Neustart oder Update der Firewall, weil OPNsense seine Aufgabenliste nur dann neu schreibt. Behoben in 0.54.
 * Ausfälle, bis 0.53: Beendet sich Squid, ClamAV oder c-icap, wurde das nach 40 bis 90 Sekunden gemeldet, aber niemand startete den Dienst neu. Und startete c-icap, bevor ClamAV seine Signaturen geladen hatte, ließ es Schadsoftware ohne Meldung durch. Seit 0.54 startet Bergfried diese Dienste selbst, in der richtigen Reihenfolge.
+* **Virenprüfung, bis 0.54:** Eine Datei, die der Webproxy schon im Speicher hatte, kam auch dann noch von dort, wenn ClamAV sie inzwischen als Schadsoftware kannte. Selbst wenn Squid beim Server neu nachfragte, zog es die alte Kopie der Sperrseite vor. Ab 0.55 behält der Webproxy bei eingeschalteter Virenprüfung nichts mehr im Speicher.
+* TLS-Ausnahme pro Gerät, 0.54: Sie griff nicht für Namen, die auf der Firewall selbst eingetragen sind (*Host Overrides*). Ab 0.55 fragt Bergfried die Adressen zusätzlich selbst ab, dadurch wirken neue Ausnahmen auch schneller.
 * **Verschlüsseltes DNS (DoT, DoH, DoQ, DoH3) und der ECH-Filter, bis 0.53:** Stand Unbound auf *All interfaces*, der Vorgabe von OPNsense, öffnete es die zusätzlichen Ports nicht: Mit `interface-automatic` übergeht es jede weitere `interface`-Zeile, ohne Meldung. Mit ausgewählten Schnittstellen ging es. Seit 0.54 bekommt Unbound die Ports über `interface-automatic-ports`; den internen Port zwischen dnsdist und Unbound sperrt die Firewall für alle anderen.
 * **Neue Signaturen für ClamAV (eigene YARA-Regeln, Prüfsummen, MISP, Sandbox), bis 0.53:** Kamen zwei Änderungen kurz nacheinander, konnte die zweite wirkungslos bleiben, bis ClamAV das nächste Mal alles neu las. Seit 0.54 prüft Bergfried mit einem Testtext, ob ClamAV die neuen Signaturen wirklich benutzt, und fordert es sonst jede Minute erneut auf.
 * Listen mit Adressen: Ein Eintrag `0.0.0.0/0` wäre angenommen worden und hätte alles gesperrt. Zu große Netze werden jetzt übergangen.

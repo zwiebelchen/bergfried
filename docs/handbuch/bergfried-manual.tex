@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.54 and extensions\\
+      Packages & \texttt{os-bergfried} 0.55 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,13 +208,13 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.54\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.55\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.5\\
 os-bergfried-appcontrol & 217 applications (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.8\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.20\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.21\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.20\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.6\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.7\\
@@ -298,10 +298,10 @@ Data loss prevention & \textsf{\textbf{O}} & passes, your choice\\
 Cloud services (rules) & \textsf{\textbf{O}} & passes\\
 Web application firewall & \textsf{\textbf{O}} & site not reachable, your choice\\
 Central management, high availability & \textsf{\textbf{O}} & last settings stay\\
-Malware scan, YARA & \textsf{\textbf{A}} & blocked, your choice\\
+Malware scan, YARA & \textsf{\textbf{O}} & blocked, your choice\\
 Deep packet inspection (nDPI) & \textsf{\textbf{O}} & passes\\
 Incidents per device & \textsf{\textbf{A}} & passes\\
-Data volume and time & \textsf{\textbf{A}} & passes\\
+Data volume and time & \textsf{\textbf{O}} & passes\\
 802.1X, sign-in in front of sites (ZTNA) & \textsf{\textbf{A}} & no access\\
 YouTube by channel & \textsf{\textbf{N}} & passes\\
 Sandbox (CAPEv2) & \textsf{\textbf{N}} & your choice\\
@@ -2450,6 +2450,26 @@ Events, incidents, versions & are on the firewall that has seen them\\
 \end{tabularx}
 \end{center}
 Nothing has to be set up for the exchange of what was learned: it uses the account with which OPNsense synchronises the settings.
+
+\subsection*{Let both firewalls work}\label{sec:lastverteilung}
+Usually one firewall works and the other one waits. You can also share the work \emph{by network}, for example the office over the first one,
+guests and servers over the second one. When one fails, the other one takes everything.
+
+\begin{enumerate}
+\item At \menu{System\gt High Availability\gt Settings} remove the \emph{Virtual IPs} from the synchronisation. Otherwise the first firewall overwrites the
+  order of the second one.
+\item Every network has a virtual address (CARP) with a \feld{VHID Group} of its own, as before. For the networks of the first firewall: \feld{skew} 0 there, 100 on the second one.
+  For the networks of the second one the other way round: 100 on the first one, 0 on the second one. Enter these values by hand on \emph{both} firewalls.
+\item Every firewall needs a public address of its own and uses it for the internet (\menu{Firewall\gt NAT\gt Outbound}, automatic rules).
+\item With DHCP every network gets its virtual address as gateway and DNS server.
+\end{enumerate}
+All policies count on both. Quarantine, logons and data volume are exchanged in both directions. When one fails, the public address changes for its networks,
+so open connections begin again there.
+
+\begin{achtung}[Do not plan with the double speed]
+One firewall alone has to be able to carry everything, otherwise it is of no help when the other one fails. A single network or a single download
+does not become faster.
+\end{achtung}
 
 \subsection*{Updating a cluster}
 \begin{enumerate}

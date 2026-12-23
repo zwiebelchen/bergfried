@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.54 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.55 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -209,13 +209,13 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.54\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.55\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.5\\
 os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.8\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.20\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.21\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.20\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.6\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
@@ -302,10 +302,10 @@ Data Loss Prevention & \textsf{\textbf{O}} & läuft durch, wählbar\\
 Cloud-Dienste (Regeln) & \textsf{\textbf{O}} & läuft durch\\
 Web Application Firewall & \textsf{\textbf{O}} & Seite nicht erreichbar, wählbar\\
 Zentrale Verwaltung, Hochverfügbarkeit & \textsf{\textbf{O}} & letzte Einstellungen gelten\\
-Malware-Prüfung, YARA & \textsf{\textbf{A}} & gesperrt, wählbar\\
+Malware-Prüfung, YARA & \textsf{\textbf{O}} & gesperrt, wählbar\\
 Deep Packet Inspection (nDPI) & \textsf{\textbf{O}} & läuft durch\\
 Vorfälle pro Gerät & \textsf{\textbf{A}} & läuft durch\\
-Datenvolumen und Zeit & \textsf{\textbf{A}} & läuft durch\\
+Datenvolumen und Zeit & \textsf{\textbf{O}} & läuft durch\\
 802.1X, Anmeldung vor Webseiten (ZTNA) & \textsf{\textbf{A}} & kein Zugang\\
 YouTube nach Kanal & \textsf{\textbf{N}} & läuft durch\\
 Sandbox (CAPEv2) & \textsf{\textbf{N}} & wählbar\\
@@ -2522,6 +2522,26 @@ Ereignisse, Vorfälle, Versionen & liegen auf der Firewall, die sie gesehen hat\
 \end{tabularx}
 \end{center}
 Für den Austausch der gelernten Daten ist nichts einzurichten: Er nutzt die Anmeldung, mit der OPNsense die Einstellungen abgleicht.
+
+\subsection*{Beide Firewalls arbeiten lassen}\label{sec:lastverteilung}
+Üblich ist: Eine Firewall arbeitet, die andere wartet. Sie können die Arbeit auch \emph{nach Netzen} aufteilen, zum Beispiel Büro über die erste,
+Gäste und Server über die zweite. Fällt eine aus, übernimmt die andere alles.
+
+\begin{enumerate}
+\item Unter \menu{System\gt High Availability\gt Settings} die \emph{Virtual IPs} aus der Synchronisation nehmen. Sonst überschreibt die erste Firewall die
+  Rangfolge der zweiten.
+\item Jedes Netz bekommt wie bisher eine virtuelle Adresse (CARP) mit eigener \feld{VHID Group}. Für die Netze der ersten Firewall: \feld{skew} dort 0, auf der zweiten 100.
+  Für die Netze der zweiten umgekehrt: auf der ersten 100, auf der zweiten 0. Diese Werte auf \emph{beiden} Firewalls von Hand eintragen.
+\item Jede Firewall braucht eine eigene öffentliche Adresse und geht mit ihr ins Internet (\menu{Firewall\gt NAT\gt Outbound}, automatische Regeln).
+\item Per DHCP bekommt jedes Netz seine virtuelle Adresse als Gateway und DNS-Server.
+\end{enumerate}
+Alle Policies gelten auf beiden. Quarantäne, Anmeldungen und Datenvolumen gleichen sich in beide Richtungen ab. Beim Ausfall wechselt für die betroffenen Netze die
+öffentliche Adresse, offene Verbindungen beginnen dort also neu.
+
+\begin{achtung}[Nicht auf Dauer mehr Leistung einplanen]
+Eine Firewall allein muss die ganze Last tragen können, sonst hilft sie beim Ausfall der anderen nicht. Ein einzelnes Netz oder ein einzelner Download wird
+durch die Aufteilung nicht schneller.
+\end{achtung}
 
 \subsection*{Aktualisieren im Verbund}
 \begin{enumerate}
