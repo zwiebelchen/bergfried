@@ -6,7 +6,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [tls, divert, inline, dpi, waf, waf-freebsd, rollback, quota]
+        options: [tls, divert, inline, dpi, waf, waf-freebsd, rollback, quota, detection]
 
 permissions:
   contents: read
@@ -40,8 +40,17 @@ jobs:
           sudo apt-get update -q; sudo apt-get install -y -q php-cli php-xml squid-openssl curl
           pip install pytest jinja2
           python3 -m pytest -q -rs security/bergfried-tls/tests
+  # how much of today's malware the free sources know; loads lists only, no malware
+  detection:
+    if: inputs.what == 'detection'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/detection-rate.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
   inline:
-    if: inputs.what != 'waf' && inputs.what != 'tls'
+    if: inputs.what != 'waf' && inputs.what != 'tls' && inputs.what != 'detection'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
