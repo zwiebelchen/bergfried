@@ -146,6 +146,8 @@ openssl x509 -req -in web.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 
     os.makedirs(folder + '/intern')
     with open(folder + '/intern/index.html', 'w') as handle:
         handle.write('internal application')
+    with open(folder + '/intern/broken.html', 'w') as handle:
+        handle.write("<html><body>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '1' at line 1</body></html>")
     subprocess.Popen(['ip', 'netns', 'exec', 'client', 'python3', '-m', 'http.server', '8000', '-d', folder + '/intern'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return [open('%s/%s' % (folder, x)).read() for x in ('ca.crt', 'web.crt', 'web.key')]
 
@@ -417,12 +419,15 @@ def protection(fw, ca, certificate, key):
     refid = [x['refid'] for x in fw.get('/api/trust/cert/search').json()['rows'] if x['descr'] == 'intern']
     fw.post('/api/bergfried/waf/set', {'waf': {'enabled': '1', 'interfaces': 'wan'}})
     fw.post('/api/bergfried/waf/add_site', {'site': {'enabled': '1', 'name': 'intern', 'hosts': 'intern.example.test', 'backend': 'http://192.168.1.50:8000',
-                                                     'certificates': refid[0] if refid else '', 'mode': 'block'}})
+                                                     'certificates': refid[0] if refid else '', 'mode': 'block', 'answers': 'block'}})
     fw.post('/api/bergfried/waf/reconfigure')
     outside = lambda path: sh("curl -sSk -m 15 --resolve intern.example.test:443:11.11.11.10 'https://intern.example.test/%s'" % path)[1]  # noqa: E731
     result('internal site from outside', *until(lambda: ('internal application' in outside(''), outside('')[-300:]), 120))
     result('internal site from outside, over IPv6', *until(lambda: (lambda x: ('internal application' in x, x[-300:]))(sh("curl -sSk -m 15 --resolve 'intern.example.test:443:[fd11::10]' https://intern.example.test/")[1])))
     result('attack on the internal site', 'internal application' not in outside('?q=%3Cscript%3Ealert(1)%3C/script%3E'), outside('?q=%3Cscript%3Ealert(1)%3C/script%3E')[-200:])
+
+    broken = sh("curl -sSk -m 15 --resolve intern.example.test:443:11.11.11.10 -w ' %{http_code}' https://intern.example.test/broken.html")[1]
+    result('message of the database in an answer', broken.endswith('403') and 'SQL syntax' not in broken, broken[-300:])
 
     section('vulnerabilities')
     token = re.search(r'X-CSRFToken", "([^"]+)"', fw.web.get(fw.site + '/ui/bergfried/', timeout=60).text)
