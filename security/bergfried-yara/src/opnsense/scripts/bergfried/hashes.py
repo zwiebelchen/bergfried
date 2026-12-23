@@ -181,7 +181,8 @@ def apply(settings, now=None, run=subprocess.run):
             changed = True
     _write_changed(state_file, json.dumps({'sources': sources, 'notes': notes, 'count': len(found), 'good': len(good)}))
     if changed and os.path.exists(CLAMDSCAN):
-        run([CLAMDSCAN, '--reload'], capture_output=True)
+        from lib import clamav
+        clamav.reload()
     return changed
 
 

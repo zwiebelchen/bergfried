@@ -217,12 +217,12 @@ os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.8\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.20\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.20\\
-os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.5\\
+os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.6\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
-os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
+os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.4\\
 os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.16\\
-os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.8\\
-os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.3\\
+os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.9\\
+os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.4\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -303,7 +303,7 @@ Cloud-Dienste (Regeln) & \textsf{\textbf{O}} & läuft durch\\
 Web Application Firewall & \textsf{\textbf{O}} & Seite nicht erreichbar, wählbar\\
 Zentrale Verwaltung, Hochverfügbarkeit & \textsf{\textbf{O}} & letzte Einstellungen gelten\\
 Malware-Prüfung, YARA & \textsf{\textbf{A}} & gesperrt, wählbar\\
-Deep Packet Inspection (nDPI) & \textsf{\textbf{A}} & läuft durch\\
+Deep Packet Inspection (nDPI) & \textsf{\textbf{O}} & läuft durch\\
 Vorfälle pro Gerät & \textsf{\textbf{A}} & läuft durch\\
 Datenvolumen und Zeit & \textsf{\textbf{A}} & läuft durch\\
 802.1X, Anmeldung vor Webseiten (ZTNA) & \textsf{\textbf{A}} & kein Zugang\\

@@ -339,7 +339,8 @@ def apply(settings):
             meta.pop('public', None)
     _write_changed(meta_file, json.dumps(meta))
     if changed and os.path.exists(CLAMDSCAN):
-        subprocess.run([CLAMDSCAN, '--reload'], capture_output=True)
+        from lib import clamav
+        clamav.reload()
     return changed
 
 

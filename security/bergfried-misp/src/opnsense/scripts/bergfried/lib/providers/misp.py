@@ -199,7 +199,8 @@ def install_signatures(signatures, directory=None, run=subprocess.run):
             os.unlink(filename)
             changed = True
     if changed and os.path.exists(CLAMDSCAN):
-        run([CLAMDSCAN, '--reload'], capture_output=True)
+        from .. import clamav
+        clamav.reload()
     return changed
 
 

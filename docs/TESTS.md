@@ -45,8 +45,11 @@ dieselben Schnittstellen wie von der Oberfläche; danach probiert der Client, ob
 | Web Application Firewall | interne Seite von außen erreichbar, `<script>` in der Adresse abgewiesen |
 | IPv4: HTTP, TLS 1.2, TLS 1.3 und QUIC | Erlaubtes geht, gesperrte Namen und der Trojaner nicht; mit Entschlüsselung ist QUIC gesperrt |
 | IPv6: dasselbe | **0.48:** HTTP, TLS 1.2, TLS 1.3, QUIC, DNS-Umleitung und entschlüsselte Seiten bestanden, gesperrte Namen gesperrt. Trojaner-Regeln griffen nur im entschlüsselten Verkehr, **0.49: alles bestanden**, auch die Trojaner-Regeln und die Web Application Firewall über IPv6. |
+| nDPI im Datenpfad | BitTorrent erkannt und getrennt, eine andere Verbindung auf demselben Port geht |
+| Datenvolumen | **0.53:** wird gezählt (42 MB nach 40 MB Übertragung); ob danach gesperrt ist, prüfte der Test falsch, wird mit 0.54 wiederholt |
 | Zentrale Verwaltung, zwei Firewalls | nur prüfen, verteilen, bestätigen, wieder entfernen: alles richtig; die zweite Firewall sperrt nach dem Verteilen und lässt nach dem Entfernen durch |
 | Hochverfügbarkeit, zwei Firewalls mit CARP | alle elf Bereiche werden abgeglichen; nach dem Ausfall des Hauptknotens ist das Internet nach 6 Sekunden wieder da; nicht angewendete Einstellungen meldet der zweite Knoten; der erste übernimmt nach der Rückkehr wieder |
+| Dreimal hin und her in einer Minute, danach beide Knoten ohne Verbindung zueinander (Split Brain) | **0.53:** keine messbare Unterbrechung, Sperren gelten durchgehend, danach ist wieder genau ein Knoten aktiv; Quarantäne und Freigabe gelten auf beiden Knoten |
 
 Durchsatz durch diese virtuelle Maschine (4 Kerne, 6 bis 8 GB, Client, Firewall und Server auf **demselben** Rechner). Die Zahlen taugen nur zum
 Vergleich untereinander:
@@ -198,6 +201,8 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * Datenvolumen, bis 0.52: Grenzen für Benutzer und Geräte hingen an einem zweiten Eintrag mit der Adresse `10.0.0.5/32` statt an der Person und griffen nie. Der nachgebaute Test lieferte die Adressen in einer anderen Schreibweise als das echte Programm. Außerdem wurde nicht gezählt, was vor dem Einschalten schon lief.
 * Zeitpläne, gemeinsames Ereignis-Log, Wazuh und Google Workspace, bis 0.53: Die regelmäßigen Aufgaben dafür begannen erst nach dem nächsten Neustart oder Update der Firewall, weil OPNsense seine Aufgabenliste nur dann neu schreibt. Behoben in 0.54.
 * Ausfälle, bis 0.53: Beendet sich Squid, ClamAV oder c-icap, wurde das nach 40 bis 90 Sekunden gemeldet, aber niemand startete den Dienst neu. Und startete c-icap, bevor ClamAV seine Signaturen geladen hatte, ließ es Schadsoftware ohne Meldung durch. Seit 0.54 startet Bergfried diese Dienste selbst, in der richtigen Reihenfolge.
+* **Verschlüsseltes DNS (DoT, DoH, DoQ, DoH3) und der ECH-Filter, bis 0.53:** Stand Unbound auf *All interfaces*, der Vorgabe von OPNsense, öffnete es die zusätzlichen Ports nicht: Mit `interface-automatic` übergeht es jede weitere `interface`-Zeile, ohne Meldung. Mit ausgewählten Schnittstellen ging es. Seit 0.54 bekommt Unbound die Ports über `interface-automatic-ports`; den internen Port zwischen dnsdist und Unbound sperrt die Firewall für alle anderen.
+* **Neue Signaturen für ClamAV (eigene YARA-Regeln, Prüfsummen, MISP, Sandbox), bis 0.53:** Kamen zwei Änderungen kurz nacheinander, konnte die zweite wirkungslos bleiben, bis ClamAV das nächste Mal alles neu las. Seit 0.54 prüft Bergfried mit einem Testtext, ob ClamAV die neuen Signaturen wirklich benutzt, und fordert es sonst jede Minute erneut auf.
 * Listen mit Adressen: Ein Eintrag `0.0.0.0/0` wäre angenommen worden und hätte alles gesperrt. Zu große Netze werden jetzt übergangen.
 * DLP: Die Speichergrenze galt nicht fürs Entpacken, und ein Gerät konnte sie allein ausschöpfen.
 * Die Überwachung hielt die Suricata von OPNsense für lebendig, solange nur die zweite lief.
@@ -213,7 +218,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 
 ## 5. Offen
 
-* Echte OPNsense: Anmeldung vor Webseiten, Freigabe neuer Geräte, nDPI im Datenpfad, Trennung privater Konten bei Microsoft und Google,
+* Echte OPNsense: Anmeldung vor Webseiten, Freigabe neuer Geräte, Trennung privater Konten bei Microsoft und Google,
   Mailberichte, YARA, MISP, IPS mit vielen echten Clients.
 * Schwachstellen: Bericht einer echten Greenbone-Installation (getestet: nachgebauter Bericht im selben Format, echtes Verzeichnis der CISA).
 * 802.1X mit einem echten Switch oder Access Point (getestet: echter FreeRADIUS mit der Konfiguration von os-freeradius, PEAP, TTLS, EAP-TLS mit `eapol_test`).

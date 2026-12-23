@@ -405,8 +405,8 @@ def protection(fw, ca, certificate, key):
     # pf translates before it filters: what goes to the web proxy must not go past these rules
     both = lambda: (curl(tls + 'https://shop.example.test/x', 6)[1][:5], curl('http://shop.example.test/x', 6)[1][:5])  # noqa: E731
     result('before', *until(lambda: (both() == ('hello', 'hello'), both())))
-    fw.post('/api/bergfried/policy/add_object', {'object': {'enabled': '1', 'name': 'server', 'networks': '11.11.11.1/32'}})
-    rule = fw.post('/api/bergfried/policy/add_policy', {'policy': {'enabled': '1', 'action': 'block', 'traffic': 'outbound', 'interfaces': 'lan', 'network': 'any', 'selectors': 'custom:server', 'description': 'address'}})
+    server = fw.post('/api/bergfried/policy/add_object', {'object': {'enabled': '1', 'name': 'server', 'networks': '11.11.11.1/32'}})
+    rule = fw.post('/api/bergfried/policy/add_policy', {'policy': {'enabled': '1', 'action': 'block', 'traffic': 'outbound', 'interfaces': 'lan', 'network': 'any', 'selectors': 'custom:' + server.get('uuid', ''), 'description': 'address'}})
     fw.post('/api/bergfried/service/reconfigure')
     result('policy with an address', *until(lambda: ('hello' not in both(), (both(), fw.run('pfctl -sn | grep "no rdr"; pfctl -sr | grep "Bergfried" | head; ls /var/db/bergfried/pf_tables')[1][-900:]))))
     fw.post('/api/bergfried/policy/del_policy/' + rule.get('uuid', ''))
@@ -414,7 +414,7 @@ def protection(fw, ca, certificate, key):
     result('allowed again', *until(lambda: (both() == ('hello', 'hello'), both())))
     fw.post('/api/bergfried/settings/set', {'bergfried': {'quarantine': {'enabled': '1', 'interfaces': 'lan', 'triggers': 'av', 'minutes': '600'}}})
     fw.post('/api/bergfried/service/reconfigure')
-    fw.run("python3 -c \"import json,time; t=time.time(); json.dump({'192.168.1.50': {'since': t, 'until': t+36000, 'reason': 'test', 'user': None}}, open('/var/db/bergfried/quarantine.json','w'))\"")
+    fw.run("python3 -c \"import json,time; t=time.time(); json.dump({'192.168.1.50': {'since': t, 'until': t+36000, 'reason': 'test', 'user': None}}, open('/var/db/bergfried/quarantine.json','w'))\"; pfctl -t bergfried_quarantine -T add 192.168.1.50")
     result('quarantine', *until(lambda: ('hello' not in both(), (both(), fw.run('pfctl -t bergfried_quarantine -T show')[1])), 150))
     fw.post('/api/bergfried/events/release', {'address': '192.168.1.50'}, form=True, check=False)
     result('released', *until(lambda: (both() == ('hello', 'hello'), both())))
@@ -483,11 +483,13 @@ def protection(fw, ca, certificate, key):
     fw.post('/api/bergfried/quota/reconfigure')
     status = lambda: fw.get('/api/bergfried/quota/status').json()  # noqa: E731
     result('counter in the firewall', *until(lambda: (lambda x: (bool(x.get('running')), x))(status())))
-    page = lambda: client('curl -s -m 10 http://shop.example.test/')[0] == 0  # noqa: E731
+    # not the page that says why, that one comes instead
+    page = lambda: 'hello' in client('curl -s -m 10 http://shop.example.test/x')[1] or 'hello' in curl(tls + 'https://shop.example.test/x', 10)[1]  # noqa: E731
     # the addresses are in the table after the next minute
     time.sleep(70)
     client('curl -s -m 60 -o /dev/null http://shop.example.test/40000000', 70)
     result('no internet after the limit', *until(lambda: (not page(), status().get('rows')), 150))
+    result('the page that says why', *(lambda x: ('hello' not in x and len(x) > 100, x[:300]))(client('curl -s -m 10 http://shop.example.test/x')[1]))
     result('every device once', not [x for x in status().get('rows') or [] if '/' in x['who']], status().get('rows'))
     result('own network and DNS still work', bool(client('dig +short +time=5 @192.168.1.1 shop.example.test')[1]))
     fw.post('/api/bergfried/quota/set', {'quota': {'enabled': '0'}})
@@ -655,7 +657,7 @@ def pair(image):
             fw.post('/api/bergfried/service/reconfigure')
         isolated = lambda fw: fw.run('pfctl -t bergfried_quarantine -T show')[1].split()  # noqa: E731
         # as if a virus had been found at a device that does not exist
-        first.run("python3 -c \"import json,time; t=time.time(); json.dump({'192.168.1.77': {'since': t, 'until': t+36000, 'reason': 'test', 'user': None}}, open('/var/db/bergfried/quarantine.json','w'))\"")
+        first.run("python3 -c \"import json,time; t=time.time(); json.dump({'192.168.1.77': {'since': t, 'until': t+36000, 'reason': 'test', 'user': None}}, open('/var/db/bergfried/quarantine.json','w'))\"; pfctl -t bergfried_quarantine -T add 192.168.1.77")
         result('isolated on both firewalls', *until(lambda: ('192.168.1.77' in isolated(first) and '192.168.1.77' in isolated(second), (isolated(first), isolated(second), first.run(
             'echo {} | /usr/local/opnsense/scripts/bergfried/peer.php; ls -l /var/db/bergfried/peer*')[1][-600:])), 240))
         second.post('/api/bergfried/events/release', {'address': '192.168.1.77'}, form=True, check=False)

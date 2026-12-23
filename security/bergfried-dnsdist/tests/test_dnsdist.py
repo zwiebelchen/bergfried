@@ -144,3 +144,28 @@ include: "{d}/proxy.conf"
         for server in servers:
             server.terminate()
             server.wait(timeout=10)
+
+
+@pytest.mark.skipif(not shutil.which('php'), reason='php not installed')
+def test_unbound_opens_the_ports(tmp_path):
+    """ with all interfaces Unbound ignores "interface" lines, only interface-automatic-ports counts """
+    code = r"""namespace OPNsense\Core { class Config { static function getInstance() { return new self(); }
+        function object() { return simplexml_load_string('<o><OPNsense><unboundplus><general><port>5353</port></general></unboundplus></OPNsense></o>'); } } }
+        namespace { foreach (array_slice($argv, 2) as $x) { require_once $x; } bergfried_unbound_ports($argv[1]); }"""
+    script = tmp_path / 'x.php'
+    script.write_text('<?php\n' + code)
+    plugins = [os.path.join(HERE, '..', '..', x, 'src/etc/inc/plugins.inc.d', x.replace('-', '_') + '.inc') for x in ('bergfried-dnsdist', 'bergfried-encdns')]
+    folder = tmp_path / 'unbound'
+    folder.mkdir()
+
+    def ports():
+        subprocess.run(['php', str(script), str(folder)] + plugins, check=True)
+        return (folder / 'bergfried_ports.conf').read_text() if (folder / 'bergfried_ports.conf').exists() else ''
+    assert ports() == ''
+    (folder / 'bergfried_dnsdist.conf').write_text(render('unbound.conf'))
+    assert 'interface-automatic-ports: "5353 5354"' in ports()
+    (folder / 'bergfried_encdns.conf').write_text('server:\n  interface: 0.0.0.0@853\n  interface: ::0@853\n  interface: 0.0.0.0@4443\n')
+    assert 'interface-automatic-ports: "5353 5354 853 4443"' in ports()
+    for name in ('dnsdist', 'encdns'):
+        (folder / ('bergfried_%s.conf' % name)).write_text('# not in use\n')
+    assert ports() == ''

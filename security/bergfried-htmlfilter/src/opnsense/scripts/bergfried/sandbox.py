@@ -276,7 +276,8 @@ def signatures(files, settings, run=subprocess.run):
     else:
         os.unlink(filename)
     if os.path.exists(CLAMDSCAN):
-        run([CLAMDSCAN, '--reload'], capture_output=True)
+        from lib import clamav
+        clamav.reload()
 
 
 def process(settings, now=None, server=None):

@@ -11,10 +11,10 @@
     it is only started when ClamAV answers, and started again when the test
     virus comes through although both run.
 """
-import socket
 import time
 import xml.etree.ElementTree as ET
 
+from . import clamav
 from .selftest import running, suricata_runs
 
 # name, switch in the settings, command of configd, program
@@ -29,19 +29,9 @@ SERVICES = (
 TRIES = (1, 2, 4, 8, 16, 32)
 
 
-def clamav_answers(address=('127.0.0.1', 3310)):
-    try:
-        with socket.create_connection(address, 3) as connection:
-            connection.settimeout(3)
-            connection.sendall(b'zPING\0')
-            return connection.recv(16).startswith(b'PONG')
-    except OSError:
-        return False
-
-
 class Services:
-    def __init__(self, config, runner, configctl, answers=clamav_answers, sleep=time.sleep):
-        self.run, self.configctl, self.answers, self.sleep = runner, configctl, answers, sleep
+    def __init__(self, config, runner, configctl, answers=clamav.answers, confirm=clamav.confirm, sleep=time.sleep):
+        self.run, self.configctl, self.answers, self.confirm, self.sleep = runner, configctl, answers, confirm, sleep
         try:
             self.root = ET.parse(config).getroot().find('OPNsense')
         except (OSError, ET.ParseError):
@@ -59,6 +49,7 @@ class Services:
         :param scan_failed: the test virus comes through
         :return: names of the services that were started
         """
+        self.confirm()
         started, missing = [], [x for x in SERVICES if self.enabled(x[1]) and not self.runs(x[3])]
         if missing:
             # just being started again by somebody else?

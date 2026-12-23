@@ -202,7 +202,7 @@ class Box:
         config = tmp_path / 'config.xml'
         config.write_text('<opnsense><OPNsense>%s</OPNsense></opnsense>' % ''.join('<%s><general><enabled>%d</enabled></general></%s>' % (x[1].split('/')[0], x[1].split('/')[0] not in off, x[1].split('/')[0]) for x in SERVICES))
         self.calls, self.state, self.loaded, self.works = [], {}, True, True
-        self.make = lambda: Services(str(config), self.run, self.configctl, lambda: 'clamd' in self.programs and self.loaded, lambda x: None)
+        self.make = lambda: Services(str(config), self.run, self.configctl, lambda: 'clamd' in self.programs and self.loaded, sleep=lambda x: None, confirm=lambda: True)
 
     def run(self, args):
         return '1' if (args[-1] if '-x' in args else 'suricata') in self.programs else ''
