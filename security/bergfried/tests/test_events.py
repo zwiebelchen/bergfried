@@ -230,6 +230,14 @@ def test_selftest_sees_unused_redirection(tmp_path):
         test.check_extensions()
         result = [x for x in test.results if x['name'] == 'TLS inspection'][0]
         assert result['status'] == status and text in result['detail'], result
+    # after Apply the counter starts again, but pages came through a moment ago
+    (tmp_path / 'stats').mkdir()
+    (tmp_path / 'stats' / 'stats.json').write_text(json.dumps({'clients': {'10.10.12.2': {'last': 9000}}}))
+    for now, status in ((9100, 'ok'), (20000, 'warn')):
+        test = SelfTest({'extensions': {}}, str(tmp_path), runner=lambda args: rule % 0 if args[-1] == '-vsn' else '1', now=now)
+        test.html_state = str(tmp_path)
+        test.check_extensions()
+        assert [x['status'] for x in test.results if x['name'] == 'TLS inspection'] == [status]
 
 
 def test_collect_dns(logs):

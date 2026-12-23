@@ -249,6 +249,9 @@ class SelfTest:
                 if redirected is None:
                     status = 'fail'
                     detail.append('the redirection to the web proxy is not loaded in pf, press Apply on the page TLS inspection')
+                elif redirected == 0 and self.now - max([0] + [float(x.get('last') or 0) for x in (self.filter_stats().get('clients') or {}).values()]) < 3600:
+                    # every Apply sets the counter of pf to zero, the filter behind the proxy remembers
+                    detail.append('the last page was decrypted within the last hour')
                 elif redirected == 0:
                     status = 'warn'
                     detail.append('no connection was redirected since the last filter reload: do the devices send all their traffic '
