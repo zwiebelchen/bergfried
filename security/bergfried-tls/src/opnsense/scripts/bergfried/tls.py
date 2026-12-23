@@ -445,16 +445,16 @@ def collect_refused(now=None):
         text = ''
     for line in text.splitlines():
         parts = line.split()
-        if len(parts) != 5 or not parts[0].isdigit():
+        if len(parts) != 6 or not parts[0].isdigit() or parts[4] != 'ERR_SECURE_ACCEPT_FAIL':
             continue
-        host = (parts[2] if parts[2] != '-' else re.sub(r':\d+$', '', parts[3])).lower().strip('[]').rstrip('.')
+        host = (parts[2] if parts[2] != '-' else parts[3]).lower().strip('[]').rstrip('.')
         if not re.fullmatch(r'[a-z0-9:._-]{1,253}', host):
             continue
         item = hosts.setdefault(host, {'host': host, 'count': 0, 'clients': [], 'last': 0, 'sure': False})
         item['count'] += 1
         item['last'] = max(item['last'], min(int(parts[0]), int(now)))
         # alerts of TLS: bad or unknown certificate, unknown authority. Without one the program only hung up
-        item['sure'] = item['sure'] or bool(re.search(r'TLS_LIB_ERR=A00041[2-8]', parts[4]))
+        item['sure'] = item['sure'] or bool(re.search(r'TLS_LIB_ERR=A00041[2-8]', parts[5]))
         if parts[1] not in item['clients']:
             item['clients'] = (item['clients'] + [parts[1]])[-20:]
     result = sorted(hosts.values(), key=lambda x: -x['last'])[:500]
@@ -478,6 +478,7 @@ def main(argv):
     command = argv[1] if len(argv) > 1 else 'status'
     if command in ('apply', 'update'):
         status = apply(load_settings(), update=(command == 'update'))
+        collect_refused()
         print('OK %s, %d sources, %d sites not decrypted%s%s' % (
             'active' if status['active'] else 'inactive', status['sources'], status['bypass'],
             ', acl changed' if status['acl_changed'] else '', ', rules changed' if status['rules_changed'] else ''))

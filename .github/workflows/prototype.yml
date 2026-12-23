@@ -6,7 +6,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [divert, inline, dpi, waf, waf-freebsd, rollback]
+        options: [tls, divert, inline, dpi, waf, waf-freebsd, rollback]
 
 permissions:
   contents: read
@@ -30,8 +30,18 @@ jobs:
       - run: |
           pip install pytest jinja2 duckdb
           BERGFRIED_WAFD=$PWD/security/bergfried-waf/contrib/bergfried-wafd python3 -m pytest -q -rP security/bergfried-waf/tests
+  # only the TLS inspection with the Squid of the runner
+  tls:
+    if: inputs.what == 'tls'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q; sudo apt-get install -y -q php-cli php-xml squid-openssl curl
+          pip install pytest jinja2
+          python3 -m pytest -q -rs security/bergfried-tls/tests
   inline:
-    if: inputs.what != 'waf'
+    if: inputs.what != 'waf' && inputs.what != 'tls'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

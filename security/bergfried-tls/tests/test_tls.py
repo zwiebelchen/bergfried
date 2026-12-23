@@ -185,9 +185,9 @@ def test_refused_certificates(env, monkeypatch):
     assert tls.refused() == []
     run()
     now = int(time.time())
-    unsure, sure = 'SQUID_TLS_ERR_ACCEPT+TLS_IO_ERR=5', 'SQUID_TLS_ERR_ACCEPT+TLS_LIB_ERR=A000416+TLS_IO_ERR=1'
-    log.write_bytes(b'\0' * 50 + ('%d 10.10.12.2 gql-fed.reddit.com 1.2.3.4:443 %s\n%d 10.10.12.3 gql-fed.reddit.com 1.2.3.4:443 %s\n%d 10.10.12.2 - 5.6.7.8:443 %s\n'
-                                   '%d 10.10.12.2 app.mybank.de 1.1.1.1:443 %s\n%d 10.10.12.2 <script> 1.1.1.1:443 x\nhalf a line' % (
+    unsure, sure = 'ERR_SECURE_ACCEPT_FAIL SQUID_TLS_ERR_ACCEPT+TLS_IO_ERR=5', 'ERR_SECURE_ACCEPT_FAIL SQUID_TLS_ERR_ACCEPT+TLS_LIB_ERR=A000416+TLS_IO_ERR=1'
+    log.write_bytes(b'\0' * 50 + ('%d 10.10.12.2 gql-fed.reddit.com 1.2.3.4 %s\n%d 10.10.12.3 gql-fed.reddit.com 1.2.3.4 %s\n%d 10.10.12.2 - 5.6.7.8 %s\n'
+                                   '%d 10.10.12.2 app.mybank.de 1.1.1.1 %s\n%d 10.10.12.2 <script> 1.1.1.1:443 x\nhalf a line' % (
                                        now - 60, unsure, now - 30, sure, now - 40, unsure, now, sure, now)).encode())
     rows = tls.refused()
     # what is not decrypted anyway needs no attention any more
@@ -330,9 +330,15 @@ coredump_dir {d}
         assert received('news.example') == []
         # an app with authorities of its own hangs up, the browsers before are not in the list
         subprocess.run(['curl', '-s', '--max-time', '5', '-x', 'http://127.0.0.1:%d' % proxy_port, 'https://drive.google.com:%d/' % origin_port], capture_output=True)
-        time.sleep(1)
-        lines = [x.split() for x in (d / 'refused.log').read_text().splitlines()]
-        assert [x[1:3] for x in lines] == [['127.0.0.1', 'drive.google.com']] and 'TLS_LIB_ERR=A000418' in lines[0][4]
+        for _ in range(20):
+            lines = [x.split() for x in (d / 'refused.log').read_text().splitlines() if 'SECURE_ACCEPT' in x]
+            if lines:
+                break
+            time.sleep(0.5)
+        everything = subprocess.run(['squid', '-v'], capture_output=True, text=True).stdout[:60] + (d / 'refused.log').read_text() + (d / 'cache.log').read_text()[-3000:]
+        assert [x[1:3] for x in lines] == [['127.0.0.1', 'drive.google.com']] and 'TLS_LIB_ERR=A000418' in lines[0][5], everything
+        # nothing about connections that worked, no addresses of pages
+        assert 'setup.exe' not in (d / 'refused.log').read_text() and 'index.html' not in (d / 'refused.log').read_text()
     finally:
         squid.terminate()
         origin.shutdown()
