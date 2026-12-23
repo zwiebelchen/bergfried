@@ -28,8 +28,8 @@ import requests
 import benchmark
 
 requests.packages.urllib3.disable_warnings()
-PAGES = ['', 'assistant', 'overview', 'report', 'events', 'vulnerabilities', 'compliance', 'history', 'central', 'tls', 'htmlfilter', 'dlp', 'cloud', 'sandbox', 'waf', 'yara', 'misp', 'identity', 'm365', 'gworkspace', 'endpoints', 'dpi', 'encdns']
-STATUS = ['tls/refused', 'service/status', 'service/overview', 'service/selftest', 'service/report', 'central/status', 'history/list', 'm365/status', 'gworkspace/status', 'endpoints/status', 'compliance/report/30', 'events/firewalls', 'central/searchFirewall', 'htmlfilter/status', 'dlp/status',
+PAGES = ['', 'assistant', 'overview', 'report', 'events', 'quota', 'vulnerabilities', 'compliance', 'history', 'central', 'tls', 'htmlfilter', 'dlp', 'cloud', 'sandbox', 'waf', 'yara', 'misp', 'identity', 'm365', 'gworkspace', 'endpoints', 'dpi', 'encdns']
+STATUS = ['tls/refused', 'service/status', 'service/overview', 'service/selftest', 'service/report', 'central/status', 'history/list', 'quota/status', 'quota/searchItem', 'quota/get', 'm365/status', 'gworkspace/status', 'endpoints/status', 'compliance/report/30', 'events/firewalls', 'central/searchFirewall', 'htmlfilter/status', 'dlp/status',
           'dlp/searchRule', 'cloud/status', 'sandbox/status', 'cloud/searchRule', 'cloud/get', 'dlp/get', 'waf/status', 'waf/searchSite', 'waf/get', 'tls/status', 'identity/get', 'yara/status', 'misp/status', 'remote/status']
 # netmap needs whole packets with checksums
 PLAIN = ','.join(x + '=off' for x in ('csum', 'gso', 'guest_csum', 'guest_tso4', 'guest_tso6', 'guest_ecn', 'guest_ufo', 'host_tso4', 'host_tso6', 'host_ecn', 'host_ufo'))
@@ -437,6 +437,22 @@ def protection(fw, ca, certificate, key):
     found = fw.get('/api/bergfried/vulnerabilities/list').json()
     hole = ((found.get('hosts') or [{}])[0].get('findings') or [{}])[0]
     result('hole used by criminals, rule known', bool(hole.get('exploited')) and hole.get('cover') in ('block', 'alert', 'available'), found)
+
+    section('data volume')
+    fw.post('/api/bergfried/quota/set', {'quota': {'enabled': '1'}})
+    fw.post('/api/bergfried/quota/add_item', {'item': {'enabled': '1', 'name': 'test', 'limit': '20', 'period': 'day', 'action': 'block', 'networks': '192.168.1.0/24'}})
+    fw.post('/api/bergfried/quota/reconfigure')
+    status = lambda: fw.get('/api/bergfried/quota/status').json()  # noqa: E731
+    result('counter in the firewall', *until(lambda: (lambda x: (bool(x.get('running')), x))(status())))
+    page = lambda: client('curl -s -m 10 http://shop.example.test/')[0] == 0  # noqa: E731
+    # the addresses are in the table after the next minute
+    time.sleep(70)
+    client('curl -s -m 60 -o /dev/null http://shop.example.test/40000000', 70)
+    result('no internet after the limit', *until(lambda: (not page(), status().get('rows'))))
+    result('own network and DNS still work', bool(client('dig +short +time=5 @192.168.1.1 shop.example.test')[1]))
+    fw.post('/api/bergfried/quota/set', {'quota': {'enabled': '0'}})
+    fw.post('/api/bergfried/quota/reconfigure')
+    result('internet again', *until(lambda: (page(), status())))
 
     section('afterwards')
     time.sleep(130)

@@ -61,10 +61,11 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
 3. **Berichte per Mail** und **Verhaltensanalyse** (Beaconing, DNS-Tunnel, DGA) – gebaut. Offen: Praxistest,
    vor allem die Zahl der Fehlalarme.
 4. **WAF für eigene Webserver** (`os-bergfried-waf`) – gebaut: [Coraza](https://github.com/corazawaf/coraza) mit dem OWASP
-   Core Rule Set vor dem Reverse Proxy, Ausnahmen mit einem Klick. Offen: Praxistest, Prüfung der Antworten,
-   Anmeldung vor der Seite (Grundlage für ZTNA).
+   Core Rule Set vor dem Reverse Proxy, Ausnahmen mit einem Klick. Auch gebaut: Prüfung der Antworten,
+   Anmeldung vor der Seite (ZTNA). Offen: Praxistest.
 5. **Geräteerkennung** – gebaut: Name, Hersteller, Meldung bei neuen Geräten, Policies für einzelne Geräte
-   (`device:`), Arten wie Kameras und Drucker (`device:*camera`). Offen: Freigabe neuer Geräte, vorher nur eingeschränkter Zugang (Grundlage für NAC).
+   (`device:`), Arten wie Kameras und Drucker (`device:*camera`). Freigabe neuer Geräte,
+   vorher nur eingeschränkter Zugang.
 
 Die frühere Betriebsart des IPS im entschlüsselten Verkehr (nur lauschen) steckt noch in
 `mirror.rs` und entfällt nach dem Praxistest.
@@ -99,12 +100,12 @@ Stand Dezember 2026, nach der Funktionsliste von Sophos und dem Handbuch von For
 | Fremde Bedrohungsdaten | ja | ja | MISP und freie Listen |
 | Erkennung von DGA und auffälligem Verhalten | NDR in der Cloud | – | ja, aus dem DNS-Log |
 | WAF | ja | einfach, sonst FortiWeb | ja |
-| Sandbox | ja, Cloud | ja, mit eigenem CAPEv2-Server; auf Wunsch wartet der Browser auf das Ergebnis |
+| Sandbox | ja, Cloud | ja | ja, mit eigenem CAPEv2-Server; auf Wunsch wartet der Browser auf das Ergebnis |
 | DLP | in E-Mails | ja | ja, in Uploads |
 | ZTNA | ja | ja | ja, für Webseiten; Gerät über Zertifikat |
 | Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | ja, Nutzung und Hochladen im entschlüsselten Verkehr, dazu Microsoft 365 und Google Workspace über die Schnittstelle (nur lesend) |
-| YouTube nach Kanal filtern | – | ja | nein, nur eingeschränkter Modus |
-| Datenkontingente pro Benutzer | ja | – | nein |
+| YouTube nach Kanal filtern | – | ja | ja, im Browser; nicht in der App |
+| Datenkontingente pro Benutzer | ja | – | ja, pro Benutzer und Gerät |
 | NAC mit 802.1X | – | FortiNAC | ja, mit os-freeradius |
 | Zustand der Computer in Policies | Security Heartbeat | FortiClient/EMS | ja, aus Wazuh |
 | Mailschutz | ja | ja | nicht geplant, dafür gibt es eigene Gateways |

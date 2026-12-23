@@ -208,18 +208,18 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.51\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.52\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 217 applications (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.8\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.18\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.19\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.20\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.5\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
-os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.13\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.14\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.3\\
 \bottomrule
@@ -1070,6 +1070,35 @@ Name and MAC address can be forged. That is usually good enough to block somethi
 use users.
 \end{hinweis}
 
+% ---------------------------------------------------------------- data volume
+\section{Data volume – who uses how much?}\label{sec:quota}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Data volume}}
+{os-bergfried-identity for users and groups}
+{see who uses how much, and set limits}
+
+The page shows for every device and every user who is logged on how much goes through the internet connection, and sets limits on request: for
+guests, children or a connection with a limited volume. Traffic between your own networks does not count.
+
+\begin{enumerate}
+\item Switch on \feld{Count the data volume}, \btn{Apply}. The first numbers appear after a minute.
+\item Add a limit with \btn{+} at \feld{Quotas}: an amount in MB per day, week or month, and users, groups, devices or networks.
+\item Watch with \emph{Only report} first, then choose \emph{Block the internet}. \btn{Apply}.
+\end{enumerate}
+
+\begin{itemize}
+\item \textbf{Everybody has the whole amount}: every user of a group and every device. A user with several devices has one amount for all of
+  them.
+\item When the amount is used up, there is no internet until the next day, week or month begins. DNS and your own networks still work.
+  \btn{New volume} ends the block earlier.
+\item The firewall looks once a minute. A fast download can therefore go beyond the limit.
+\item In a high availability cluster every firewall counts on its own. After a switch the other one begins with its own numbers.
+\end{itemize}
+
+\begin{achtung}[Devices of employees]
+The usage of a single person is personal data. Talk to your works council and data protection officer first.
+\end{achtung}
+
 % ---------------------------------------------------------------- MISP
 \section{MISP – threat data from your own server}
 
@@ -1325,6 +1354,18 @@ with yes, it is off by default. The conditions are strict:
 This includes the tablet of the family. For children a security policy blocks the category for adults and
 enforces SafeSearch.
 \end{achtung}
+
+\subsection*{YouTube: only certain channels}\label{sec:youtube}
+On the page \menu{HTML filter} \feld{YouTube channels} permits only the listed channels (\emph{Only these channels}) or blocks them (\emph{All but
+these channels}). Enter one channel per line at \feld{Channels}: its address, its name with \texttt{@} or its ID beginning with \texttt{UC}.
+\feld{Channels: only for} limits the rule to networks, devices, users or groups.
+
+\begin{itemize}
+\item Searching and the start page still show all channels. A video of another channel does not play, the event log names the channel.
+\item This works in browsers whose traffic is decrypted, also when the ad blocking is off for the device. The YouTube app on telephones and
+  televisions does not let itself be decrypted: block YouTube on these devices with \texttt{app:youtube}.
+\item YouTube often changes its pages. With \emph{Only these channels} a video does not play either when Bergfried does not recognize the channel.
+\end{itemize}
 
 \subsection*{A site locks out visitors with an ad blocker}
 

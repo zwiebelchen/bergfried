@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 23. Dezember 2026, `os-bergfried` 0.51; auf der echten OPNsense zuletzt 0.49. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 23. Dezember 2026, `os-bergfried` 0.52; auf der echten OPNsense zuletzt 0.49. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -87,6 +87,8 @@ Die fünf übersprungenen brauchen Downloads oder Programme, die nur im Bau vorh
 In einer virtuellen Maschine mit den fertigen Paketen: IPS im entschlüsselten Verkehr mit echter Suricata, nDPI im Datenpfad (ipfw divert), Web
 Application Firewall zwischen zwei Jails, DLP für PDF in Capsicum, Zurückgehen auf eine ältere Version. Letzter vollständiger Bau: `d33b954`, alles
 bestanden.
+* **Datenvolumen** (0.52): 17 Prüfungen mit dem echten pf, alle bestanden. IPv4, IPv6 und Verkehr über den Proxy der Firewall werden gezählt, der im eigenen Netz
+  nicht; Regeln und Zähler überstehen ein Neuladen der Firewall; nach der Grenze ist das Internet gesperrt, auch für laufende Übertragungen.
 
 ### Besondere Prüfungen
 

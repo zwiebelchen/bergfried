@@ -209,18 +209,18 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.51\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.52\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
 os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.8\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.18\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.19\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.20\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.5\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
-os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.13\\
+os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.14\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.3\\
 \bottomrule
@@ -1107,6 +1107,36 @@ Name und MAC-Adresse lassen sich fälschen. Für Sperren reicht das meist, für 
 Sie besser Benutzer.
 \end{hinweis}
 
+% ---------------------------------------------------------------- Datenvolumen
+\section{Datenvolumen – wer verbraucht wie viel?}\label{sec:quota}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Data volume}}
+{für Benutzer und Gruppen os-bergfried-identity}
+{sehen, wer wie viel verbraucht, und Grenzen setzen}
+
+Die Seite zeigt pro Gerät und pro angemeldetem Benutzer, wie viel über die Internetverbindung geht, und setzt auf Wunsch Grenzen: für
+Gäste, Kinder oder einen Anschluss mit begrenztem Volumen. Verkehr zwischen den eigenen Netzen zählt nicht.
+
+\begin{enumerate}
+\item \feld{Count the data volume} einschalten, \btn{Apply}. Nach einer Minute erscheinen die ersten Zahlen.
+\item Unter \feld{Quotas} mit \btn{+} eine Grenze anlegen: Menge in MB, pro Tag, Woche oder Monat, dazu Benutzer, Gruppen, Geräte oder
+  Netze.
+\item Erst mit \emph{Only report} beobachten, dann auf \emph{Block the internet} stellen. \btn{Apply}.
+\end{enumerate}
+
+\begin{itemize}
+\item \textbf{Jeder hat die ganze Menge}: jeder Benutzer einer Gruppe und jedes Gerät. Ein Benutzer mit mehreren Geräten hat eine Menge für
+  alle zusammen.
+\item Ist die Menge verbraucht, geht bis zum nächsten Tag, zur nächsten Woche oder zum nächsten Monat kein Internet mehr. DNS und die
+  eigenen Netze funktionieren weiter. \btn{New volume} hebt die Sperre vorher auf.
+\item Die Firewall sieht einmal pro Minute nach. Ein schneller Download kann deshalb über die Grenze hinausgehen.
+\item Im Hochverfügbarkeitsverbund zählt jede Firewall für sich. Nach einem Wechsel beginnt die andere mit ihrem eigenen Stand.
+\end{itemize}
+
+\begin{achtung}[Geräte von Mitarbeitern]
+Der Verbrauch einzelner Personen ist ein personenbezogenes Datum. Sprechen Sie vorher mit Betriebsrat und Datenschutzbeauftragten.
+\end{achtung}
+
 % ---------------------------------------------------------------- MISP
 \section{MISP – Bedrohungsdaten vom eigenen Server}
 
@@ -1366,6 +1396,18 @@ beantwortet diese Frage mit Ja, normalerweise ist es ausgeschaltet. Es gelten st
 Das gilt auch für das Tablet der Familie. Für Kinder sperrt eine Security policy die Kategorie für Erwachsene
 und erzwingt SafeSearch.
 \end{achtung}
+
+\subsection*{YouTube: nur bestimmte Kanäle}\label{sec:youtube}
+Auf der Seite \menu{HTML filter} erlaubt \feld{YouTube channels} nur die eingetragenen Kanäle (\emph{Only these channels}) oder sperrt sie
+(\emph{All but these channels}). Tragen Sie unter \feld{Channels} einen Kanal pro Zeile ein: seine Adresse, seinen Namen mit \texttt{@} oder
+seine ID, die mit \texttt{UC} beginnt. \feld{Channels: only for} begrenzt die Regel auf Netze, Geräte, Benutzer oder Gruppen.
+
+\begin{itemize}
+\item Suche und Startseite zeigen weiterhin alle Kanäle. Ein Video eines anderen Kanals startet nicht, im Ereignis-Log steht der Name des Kanals.
+\item Das wirkt in Browsern, deren Verkehr entschlüsselt wird, auch wenn der Werbefilter für das Gerät aus ist. Die YouTube-App auf Telefonen und Fernsehern lässt
+  sich nicht entschlüsseln: Sperren Sie YouTube auf diesen Geräten mit \texttt{app:youtube}.
+\item YouTube ändert seine Seiten oft. Mit \emph{Only these channels} startet ein Video auch dann nicht, wenn Bergfried den Kanal nicht erkennt.
+\end{itemize}
 
 \subsection*{Eine Seite sperrt Besucher mit Werbeblocker aus}
 
