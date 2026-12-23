@@ -462,8 +462,11 @@ def protection(fw, ca, certificate, key):
     result('hole used by criminals, rule known', bool(hole.get('exploited')) and hole.get('cover') in ('block', 'alert', 'available'), found)
 
     section('data volume')
+    # for a device, not for a network: it is found over the same way as a user
+    fw.run('/usr/local/opnsense/scripts/bergfried/bergfried.py devices now')
+    mine = [x['value'] for x in fw.get('/api/bergfried/devices/choices').json().get('devices') or [] if x.get('address') == '192.168.1.50']
     fw.post('/api/bergfried/quota/set', {'quota': {'enabled': '1'}})
-    fw.post('/api/bergfried/quota/add_item', {'item': {'enabled': '1', 'name': 'test', 'limit': '20', 'period': 'day', 'action': 'block', 'networks': '192.168.1.0/24'}})
+    fw.post('/api/bergfried/quota/add_item', {'item': {'enabled': '1', 'name': 'test', 'limit': '20', 'period': 'day', 'action': 'block', 'users': ','.join(mine)}})
     fw.post('/api/bergfried/quota/reconfigure')
     status = lambda: fw.get('/api/bergfried/quota/status').json()  # noqa: E731
     result('counter in the firewall', *until(lambda: (lambda x: (bool(x.get('running')), x))(status())))
@@ -471,7 +474,8 @@ def protection(fw, ca, certificate, key):
     # the addresses are in the table after the next minute
     time.sleep(70)
     client('curl -s -m 60 -o /dev/null http://shop.example.test/40000000', 70)
-    result('no internet after the limit', *until(lambda: (not page(), status().get('rows'))))
+    result('no internet after the limit', *until(lambda: (not page(), status().get('rows')), 150))
+    result('every device once', not [x for x in status().get('rows') or [] if '/' in x['who']], status().get('rows'))
     result('own network and DNS still work', bool(client('dig +short +time=5 @192.168.1.1 shop.example.test')[1]))
     fw.post('/api/bergfried/quota/set', {'quota': {'enabled': '0'}})
     fw.post('/api/bergfried/quota/reconfigure')

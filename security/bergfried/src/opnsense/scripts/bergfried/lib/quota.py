@@ -295,6 +295,12 @@ class Usage:
         self.db.close()
 
 
+def _hosts(addresses):
+    """ the sources of users and devices write 10.0.0.5/32, everything here knows 10.0.0.5 """
+    networks = [ipaddress.ip_network(x, strict=False) for x in addresses]
+    return {str(x.network_address) for x in networks if x.num_addresses == 1}
+
+
 def _inside(address, networks):
     address = ipaddress.ip_address(address)
     return any(address.version == x.version and address in x for x in networks)
@@ -324,15 +330,15 @@ class Quota:
         result = {}
         people = [x for x in quota['users'] if x.startswith(('user:', 'group:'))]
         things = [x for x in quota['users'] if x.startswith('device:')]
-        away = set(self.lookup(quota['exempt'])[0]) if quota['exempt'] else set()
+        away = _hosts(self.lookup(quota['exempt'])[0]) if quota['exempt'] else set()
         for value in quota['networks']:
             nets = [ipaddress.ip_network(x, strict=False) for x in self.networks(value) or []]
             for address in self.addresses:
                 if _inside(address, nets):
                     result[address] = self.device(address)
-        for address in self.lookup(things)[0] if things else ():
+        for address in _hosts(self.lookup(things)[0]) if things else ():
             result[address] = self.device(address)
-        for address in self.lookup(people)[0] if people else ():
+        for address in _hosts(self.lookup(people)[0]) if people else ():
             # more than one device, one quota
             result[address] = 'user:%s' % self.users[address] if address in self.users else self.device(address)
         return {k: v for k, v in result.items() if k not in away}
@@ -393,11 +399,13 @@ class Quota:
 
     def judge(self, store, speeds=()):
         known, found, blocked, events, counted = store.over(), {}, set(), [], set(self.addresses)
-        slow, people = {}, {}
+        slow, people, limited = {}, {}, set()
         for quota in self.wanted['quotas']:
             first, until = period(quota['period'], self.today)
             total, members = store.total(first), self.members(quota)
             counted.update(members)
+            if quota['action'] != 'report':
+                limited.update(members)
             for who in sorted(set(members.values())):
                 used = total.get(who, [0, 0, 0])
                 if used[0] + used[1] - used[2] < quota['limit']:
@@ -415,13 +423,14 @@ class Quota:
                                    'user': who[5:] if who.startswith('user:') else None, 'detail': '%s has used %s MB, quota "%s"' % (self.name(who), round((used[0] + used[1]) / 1e6), quota['name'])})
         events += self.clock(store, known, found, counted)
         store.set_over(found)
-        before = {x: self.pf.table(x) for x in ['over'] + ['slow%d' % y for y in speeds]}
+        before = {x: self.pf.table(x) for x in ['usage', 'over'] + ['slow%d' % y for y in speeds]}
         self.pf.replace('usage', counted)
         self.pf.replace('over', blocked)
         self.pf.main(self.state_dir, 'near', set(PRIVATE) | set(self.own) | {'127.0.0.0/8', PROXIES[1]})
         self.pf.main(self.state_dir, 'over', blocked)
         self.pf.notice(people)
-        cut = blocked - before['over']
+        # a connection that is older than the counter would never be counted: begin it again, only where a limit depends on it
+        cut = blocked - before['over'] | limited - before['usage']
         for speed in speeds:
             now = {k for k, v in slow.items() if v == speed}
             self.pf.replace('slow%d' % speed, now)

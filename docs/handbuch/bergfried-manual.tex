@@ -1191,6 +1191,7 @@ guests, children or a connection with a limited volume. Traffic between your own
 \item With \emph{Block the internet} telephones and computers usually show a page by themselves that explains why nothing works any more and when it works again. In a
   browser it only appears for addresses without encryption (\texttt{http://}).
 \item The firewall looks once a minute. A fast download can therefore go beyond the limit.
+\item When somebody gets a limit, Bergfried cuts his open connections once: what was running before could not be counted otherwise.
 \item In a high availability cluster both firewalls tell each other every five minutes. After a switch the other one goes on counting with hardly a gap.
 \end{itemize}
 

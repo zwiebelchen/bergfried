@@ -85,7 +85,8 @@ def world(tmp_path):
 
     def lookup(entries):
         found = {'user:max': {'10.0.0.5', '10.0.0.6'}, 'user:eva': {'10.9.0.2'}, 'group:all': {'10.0.0.5', '10.0.0.6', '10.9.0.2'}, 'device:tablet': {'10.0.0.6'}}
-        return set().union(*[found[x] for x in entries]), []
+        # with the length of the network, as lib/sources write them
+        return {x + '/32' for x in set().union(*[found[x] for x in entries])}, []
 
     def make(quotas, day='2026-12-23', enabled=True, users=None, times=()):
         return quota.Quota({'enabled': enabled, 'quotas': quotas, 'times': list(times)}, str(tmp_path), KNOWN, USERS if users is None else users, lookup, lambda x: [x], ['203.0.113.0/24'], pf, datetime.date.fromisoformat(day))
@@ -105,6 +106,11 @@ def test_block(world):
     pf, make = world
     quotas = [one(users=['user:max']), one('all', 150, action='report', users=['group:all'])]
     assert make(quotas).run() == [] and pf.tables['usage'] == set(KNOWN) | set(USERS) and '203.0.113.0/24' in pf.rules
+    # a download that runs already would never be counted: it has to begin again, but only once and only where a limit depends on it
+    assert sorted(pf.cuts) == ['10.0.0.5', '10.0.0.6']
+    pf.cuts.clear()
+    # nobody twice, once as a user and once as an address
+    assert sorted(x['who'] for x in make(quotas).status()['rows']) == ['user:eva', 'user:max']
     # both devices of the user, sent and received
     pf.move('10.0.0.5', 10, 50)
     pf.move('10.0.0.6', 0, 39)
@@ -127,6 +133,7 @@ def test_slow(world):
     pf, make = world
     quotas = [one(users=['user:max'], action='slow'), one('b', 200, users=['device:tablet'], action='slow', speed=500)]
     make(quotas).run()
+    pf.cuts.clear()
     assert pf.speeds == [500, 1000] and 'match in inet6 from <slow1000> to ! <inside> dnpipe (64006, 64007)' in pf.rules and set(quota.Pf.pipes(pf.speeds)) == set(range(64000, 64008))
     pf.move('10.0.0.6', 0, 150)
     assert [x['action'] for x in make(quotas).run()] == ['alert'] and pf.tables['slow1000'] == {'10.0.0.5', '10.0.0.6'} and not pf.tables['over'] and len(pf.cuts) == 2
