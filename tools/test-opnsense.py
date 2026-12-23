@@ -545,9 +545,9 @@ def main(image):
             model = 'bergfried' if name == 'settings' else name
             fields = answer.json().get(model, {}) if answer.status_code == 200 else {}
             result('form ' + name, bool(fields) and model not in fields, answer.text[:200])
-        fw.run("""php -r 'require_once("config.inc"); $config["system"]["language"] = "de_DE"; write_config("test");'""")
+        fw.run("""php -r 'require_once("config.inc"); require_once("util.inc"); $config["system"]["language"] = "de_DE"; write_config("test");'""")
         result('page in German', 'Was möchten Sie einrichten?' in fw.get('/ui/bergfried/assistant').text and 'Wer braucht den Speicher?' in fw.get('/ui/bergfried/overview').text)
-        fw.run("""php -r 'require_once("config.inc"); $config["system"]["language"] = "en_US"; write_config("test");'""")
+        fw.run("""php -r 'require_once("config.inc"); require_once("util.inc"); $config["system"]["language"] = "en_US"; write_config("test");'""")
         protection(fw, *material)
         errors = fw.run('cat /tmp/PHP_errors.log /var/lib/php/tmp/PHP_errors.log 2>/dev/null | grep -v "^$" | sort | uniq -c | tail -20')[1]
         result('no errors of PHP', not errors, errors)
