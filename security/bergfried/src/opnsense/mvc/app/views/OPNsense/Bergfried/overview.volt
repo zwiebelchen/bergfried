@@ -81,19 +81,80 @@
                 $("#ov_approval_text").text(a.approved === 0 ? "{{ lang._('New devices are not restricted yet: first approve the devices you know, your own computer included.') }}" :
                     a.waiting + " {{ lang._('devices wait for your approval') }}, " + a.approved + " {{ lang._('approved') }}");
                 $("#ov_checks tbody").html((data.checks || []).map(x => '<tr><td><i class="fa fa-fw ' + icons[x.failed ? 'broken' : 'on'][0] + '"></i> <b>' +
-                    esc(x.name) + '</b></td><td>' + (x.failed ? '<span class="text-danger">' + "{{ lang._('does not work') }}" + '</span>' : "{{ lang._('works') }}") +
+                    (pages[x.name] ? '<a href="' + pages[x.name][0] + '">' + esc(x.name) + '</a>' : esc(x.name)) + '</b></td><td>' + (x.failed ? '<span class="text-danger">' + "{{ lang._('does not work') }}" + '</span>' : "{{ lang._('works') }}") +
                     ' <small>' + "{{ lang._('since') }} " + esc(new Date(x.since * 1000).toLocaleString()) + '</small></td><td>' + esc(x.detail) + '</td><td>' +
-                    (x.passes === true ? "{{ lang._('traffic passes without it') }}" : x.passes === false ? "{{ lang._('connections are blocked') }}" : '') +
+                    (x.passes === true ? "{{ lang._('traffic passes without it') }}" : x.passes === false ? "{{ lang._('connections are blocked') }}" : esc((pages[x.name] || [])[1] || '')) +
+                    (choices[x.name] ? ' <button type="button" class="btn btn-default btn-xs ov_fail" data-name="' + esc(x.name) + '" data-passes="' + (x.passes ? 1 : 0) + '">' +
+                        "{{ lang._('change') }}" + '</button>' : '') +
                     '</td></tr>').join('') || '<tr><td colspan="4">' + "{{ lang._('not checked yet, comes within a minute') }}" + '</td></tr>');
+                $("#ov_refused").toggle(data.refused > 0).find('b').text(Number(data.refused));
                 const m = data.memory || {};
                 $("#ov_memory tbody").html((m.services || []).map(x => '<tr><td>' + esc(x.name) + '</td><td class="text-right">' + Number(x.mb) + ' MB</td><td>' +
-                    esc(x.advice) + '</td></tr>').join(''));
+                    esc(x.advice) + '</td></tr>').join('') || '<tr><td colspan="3">' + "{{ lang._('The processes could not be read.') }}" + '</td></tr>');
                 $("#ov_total").text(m.total ? Number(m.total) + ' MB' : '');
                 $("#ov_checked").text(data.checked ? "{{ lang._('last checked') }} " + new Date(data.checked * 1000).toLocaleString() : '');
                 $("#ov_bypassed").toggle(!!data.bypassed);
                 $("#ov_since").text(data.since ? "{{ lang._('counted since') }} " + new Date(data.since * 1000).toLocaleString() : '');
             });
         }
+        /* page of a check; what happens when it fails, where there is no choice */
+        const pages = {
+            'TLS inspection': ['/ui/bergfried/tls'], 'Malware scan': ['/ui/bergfried/tls'], 'HTML filter': ['/ui/bergfried/htmlfilter'],
+            'Intrusion prevention in decrypted traffic': ['/ui/bergfried/tls'], 'Data loss prevention': ['/ui/bergfried/dlp'], 'Web application firewall': ['/ui/bergfried/waf'],
+            'Deep packet inspection': ['/ui/bergfried/dpi'],
+            'Encrypted DNS': ['/ui/bergfried/encdns', "{{ lang._('devices with encrypted DNS find no names') }}"],
+            'dnsdist (DoQ/DoH3, ECH filter)': ['/ui/bergfried/encdns', "{{ lang._('devices with encrypted DNS find no names') }}"],
+            'Users': ['/ui/bergfried/identity', "{{ lang._('rules for users do not apply, the others do') }}"],
+            'Users (Active Directory)': ['/ui/bergfried/identity', "{{ lang._('rules for users do not apply, the others do') }}"],
+            'Groups (LDAP)': ['/ui/bergfried/identity', "{{ lang._('the groups known last go on') }}"],
+            'DNS policies': ['/ui/bergfried/', "{{ lang._('without Unbound no device finds names') }}"],
+            'TLS/QUIC layer': ['/ui/bergfried/', "{{ lang._('blocking by DNS goes on') }}"],
+            'Intrusion prevention': ['/ui/bergfried/#security', "{{ lang._('depends on Suricata: usually connections pass without it') }}"]
+        };
+        /* where there is a choice: the name in the settings of the TLS inspection */
+        const choices = {
+            'TLS inspection': 'proxy', 'Malware scan': 'malware', 'Intrusion prevention in decrypted traffic': 'attacks', 'HTML filter': 'urls',
+            'Data loss prevention': 'data', 'Web application firewall': 'waf'
+        };
+        const post = (url, data) => $.ajax({url: url, type: 'POST', dataType: 'json', timeout: 600000, global: false, contentType: 'application/json', data: JSON.stringify(data)});
+        function store(name, pass) {
+            const key = choices[name];
+            const saved = answer => answer.result === 'saved' ? answer : $.Deferred().reject({statusText: Object.values(answer.validations || {}).join(' ') || 'not saved'});
+            if (key === 'waf') {
+                return post('/api/bergfried/waf/set', {waf: {fail_open: pass ? '1' : '0'}}).then(saved).then(() => post('/api/bergfried/waf/reconfigure', {}));
+            }
+            return $.ajax({url: '/api/bergfried/tls/get', dataType: 'json', global: false}).then(function (data) {
+                const all = data.tls.fail_closed;
+                const blocked = Object.keys(all).filter(x => x && Number(all[x].selected) === 1 && x !== key).concat(pass ? [] : [key]);
+                return post('/api/bergfried/tls/set', {tls: {fail_closed: blocked.join(',')}});
+            }).then(saved).then(() => post('/api/bergfried/tls/reconfigure', {}));
+        }
+        $(document).on('click', '.ov_fail', function () {
+            const name = $(this).data('name'), passes = Number($(this).data('passes')) === 1;
+            const choice = (value, title, text) => '<div class="radio"><label><input type="radio" name="ov_choice" value="' + value + '"' + ((value === 'pass') === passes ? ' checked' : '') +
+                '/> <b>' + title + '</b><br/>' + text + '</label></div>';
+            BootstrapDialog.show({
+                title: esc(name) + ': ' + "{{ lang._('what shall happen when it fails?') }}",
+                message: $('<div/>').html(choice('block', "{{ lang._('Block the connections') }}", "{{ lang._('Nothing passes without this protection. Until it works again pages do not open.') }}") +
+                    choice('pass', "{{ lang._('Let the traffic pass without it') }}", "{{ lang._('Nobody is disturbed. The other protections go on.') }}") +
+                    '<p class="text-muted">' + "{{ lang._('Either way you see the failure here and among the events after two to three minutes, and Bergfried tries to start it again.') }}" + '</p>' +
+                    '<div class="text-danger ov_fail_error"></div>'),
+                buttons: [{
+                    label: "{{ lang._('Save') }}", cssClass: 'btn-primary', autospin: true,
+                    action: function (dialog) {
+                        dialog.enableButtons(false);
+                        store(name, dialog.$modalBody.find('input[name=ov_choice]:checked').val() === 'pass').done(function () {
+                            dialog.close();
+                            load();
+                        }).fail(function (xhr) {
+                            dialog.enableButtons(true);
+                            dialog.getModalFooter().find('.icon-spin').remove();
+                            dialog.$modalBody.find('.ov_fail_error').text(xhr.statusText || 'error');
+                        });
+                    }
+                }, {label: "{{ lang._('Cancel') }}", action: dialog => dialog.close()}]
+            });
+        });
         function approval(settings, x) {
             if (!settings.mode || settings.mode === 'off' || !x.mac || !(settings.interfaces || []).includes(x.interface)) {
                 return '';
@@ -156,10 +217,12 @@
     <div class="ov_scroll">
         <table class="table table-condensed table-striped" id="ov_checks">
             <thead><tr><th>{{ lang._('Protection') }}</th><th>{{ lang._('State') }}</th><th>{{ lang._('Test result') }}</th>
-                <th>{{ lang._('If it fails') }} (<a href="/ui/bergfried/tls">{{ lang._('change') }}</a>)</th></tr></thead>
+                <th>{{ lang._('If it fails') }}</th></tr></thead>
             <tbody></tbody>
         </table>
     </div>
+    <p id="ov_refused" class="text-warning" style="display: none;"><i class="fa fa-exclamation-triangle fa-fw"></i>
+        {{ lang._('An app does not work? Programs refused the certificate of the firewall today, servers:') }} <b></b>. <a href="/ui/bergfried/tls#refused">{{ lang._('Show and exempt') }}</a></p>
     <p class="text-muted" id="ov_checked"></p>
 </div>
 

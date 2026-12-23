@@ -38,3 +38,9 @@ def _ips(enabled, first, tmp_path):
 def test_the_second_suricata_does_not_hide_the_first(tmp_path):
     """ both have the same name """
     assert (_ips(True, True, tmp_path), _ips(True, False, tmp_path), _ips(False, False, tmp_path)) == ('ok', 'fail', 'warn')
+
+
+def test_ps_of_freebsd():
+    """ -o "pid=,rss=" would print one column with the heading ",rss=" """
+    assert all(',' not in x for x in memory.PS) and memory.PS.count('-o') == 3
+    assert len(memory.usage()['services']) > 0 or not os.path.exists('/bin/ps')

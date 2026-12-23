@@ -110,6 +110,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * Die Überwachung hielt die Suricata von OPNsense für lebendig, solange nur die zweite lief.
 * Die Übersicht zeigte Schutzarten als aktiv, die nur einen Teil des Verkehrs sehen.
 * URL-Regeln ließen sich nicht speichern: OPNsense verlangt, dass das Muster den ganzen Text trifft. Gefunden auf der echten OPNsense.
+* Die Anzeige *Who needs the memory?* war unter FreeBSD leer, `ps` liest seine Optionen dort anders. Gefunden im Praxistest.
 * Das Formular der Web Application Firewall zeigte gespeicherte Einstellungen nicht an. Gefunden auf der echten OPNsense.
 
 ## 5. Offen

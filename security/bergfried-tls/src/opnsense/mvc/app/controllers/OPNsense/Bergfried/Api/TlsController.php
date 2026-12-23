@@ -73,6 +73,34 @@ class TlsController extends ApiMutableModelControllerBase
         return ['status' => strpos($output, 'OK') === 0 ? 'ok' : 'failed', 'message' => $output];
     }
 
+    /**
+     * servers whose programs do not accept the certificate of the firewall
+     */
+    public function refusedAction()
+    {
+        $data = json_decode((new Backend())->configdRun('bergfried_tls refused'), true);
+        return is_array($data) ? $data : ['hosts' => []];
+    }
+
+    /**
+     * no longer decrypt these servers, the caller applies the settings afterwards
+     */
+    public function exemptAction()
+    {
+        $wanted = array_filter(
+            explode(',', strtolower((string)$this->request->getPost('hosts'))),
+            fn($x) => preg_match('/^[a-z0-9]([a-z0-9.-]{0,250}[a-z0-9])?$/', $x) && strpos($x, '.') !== false && !filter_var($x, FILTER_VALIDATE_IP)
+        );
+        if (!$this->request->isPost() || empty($wanted)) {
+            return ['result' => 'failed'];
+        }
+        Config::getInstance()->lock();
+        $model = $this->getModel();
+        $domains = array_filter(explode(',', (string)$model->bypass_domains));
+        $model->bypass_domains = implode(',', array_unique(array_merge($domains, $wanted)));
+        return $this->save();
+    }
+
     public function statusAction()
     {
         $data = json_decode((new Backend())->configdRun('bergfried_tls status'), true);

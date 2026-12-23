@@ -71,6 +71,7 @@ class Overview:
         self.members = _json(members)
         extensions = policy.get('extensions', {})
         self.html = extensions.get('BergfriedHtmlFilter') or {}
+        self.waf = extensions.get('BergfriedWaf') or {}
         # the service writes its statistics every 30 seconds
         self.html_runs = self.now - float(self.stats.get('updated') or 0) < 180
         self.known = inventory.by_address(state_dir)
@@ -275,9 +276,19 @@ class Overview:
         effect = {
             'TLS inspection': 'proxy' in allowed, 'Malware scan': 'malware' in allowed, 'HTML filter': 'urls' in allowed,
             'Intrusion prevention in decrypted traffic': 'attacks' in allowed, 'Deep packet inspection': True, 'Data loss prevention': 'data' in allowed,
+            'Web application firewall': str(self.waf.get('fail_open')) == '1',
         }
         return [{'name': k, 'failed': bool(v.get('failed')), 'detail': v.get('detail', ''), 'since': v.get('since'),
                  'passes': effect.get(k)} for k, v in (self.health.get('checks') or {}).items()]
+
+    def refused(self):
+        """ servers whose programs did not accept the certificate of the firewall within the last day """
+        try:
+            with open(os.path.join(self.state_dir, 'tls_refused.json')) as handle:
+                hosts = json.load(handle).get('hosts') or []
+        except (OSError, ValueError, AttributeError):
+            return 0
+        return sum(1 for x in hosts if self.now - x['last'] < 86400)
 
     def build(self):
         networks = self.networks()
@@ -308,5 +319,6 @@ class Overview:
         return {'enabled': self.policy['enabled'], 'memory': memory.usage(tunnels), 'keys': KEYS, 'networks': rows, 'devices': devices[:200],
                 'approval': {'mode': settings['approval'], 'approved': len(settings['approved']), 'interfaces': settings['approval_interfaces'],
                              'waiting': len({x['mac'] for x in waiting.values()}), 'known': len({x['mac'] for x in self.known.values()})},
+                'refused': self.refused() if self.tls.get('active') else 0,
                 'checks': self.checks(), 'checked': self.health.get('updated'), 'bypassed': bool(self.health.get('bypassed')),
                 'since': self.stats.get('started') if self.html_runs else None}

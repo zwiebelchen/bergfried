@@ -110,6 +110,10 @@ class ServiceController extends ApiControllerBase
      */
     public function overviewAction()
     {
+        if (is_file('/usr/local/opnsense/scripts/bergfried/tls.py')) {
+            /* adds up which programs refused the certificate */
+            (new Backend())->configdRun('bergfried_tls refused');
+        }
         $data = json_decode((new Backend())->configdRun('bergfried overview'), true);
         return is_array($data) ? $data : [];
     }

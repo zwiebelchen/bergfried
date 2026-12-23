@@ -214,7 +214,7 @@ os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.6\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.14\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.15\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.13\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.3\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.4\\
@@ -1160,9 +1160,20 @@ certificate. The self test gives the number of redirected packets.
 \begin{hinweis}[Original certificates everywhere?]
 Then the traffic does not reach the web proxy. With VPN clients \emph{all} traffic has to go through the
 tunnel (\menu{VPN\gt OpenVPN\gt Instances}, \feld{Redirect gateway}), IPv6 included: if the phone has IPv6
-in the mobile network and the tunnel does not, it goes past it. On Android most apps do not trust a CA you
-installed yourself; Chrome does.
+in the mobile network and the tunnel does not, it goes past it.
 \end{hinweis}
+
+\subsection*{An app does not work, the browser does}
+Many apps, on Android nearly all, do not accept a CA that you installed yourself. They hang up themselves then, the firewall does not block
+them. Which servers are affected is listed at \menu{TLS inspection}, section \feld{Programs that refuse the certificate}:
+\begin{enumerate}
+\item Open the app, so that it tries. Then press the button at the top right of the section.
+\item Tick the servers of the app and press \btn{Do not decrypt the ticked servers any more}. They go to \feld{Never decrypt domains}.
+\item Close the app completely and open it again. Often more servers appear; repeat this until the app works.
+\end{enumerate}
+Only exempt the servers shown, not the whole domain. The app of Reddit for example uses some servers of its own; Bergfried goes on
+filtering the others in the browser. If app and browser use the same server, only one of the two is possible. If nearly all addresses of a
+device are listed, the CA certificate is missing on it.
 
 % ---------------------------------------------------------------- Overview page
 \section{Overview – which protection applies to which device?}
@@ -1648,7 +1659,8 @@ checks is at \menu{Firewall\gt Bergfried\gt Overview}, section \feld{Does it rea
 minutes after a restart of the firewall there are no messages, because all services are still loading.
 
 \subsection*{Block or let pass?}
-You choose this on the page \menu{TLS inspection} at \feld{Block traffic when these fail}. What is selected blocks
+You choose this on the page Overview, section \feld{Does it really work?}, with \btn{change} in every line. The same setting is on the page
+\menu{TLS inspection} at \feld{Block traffic when these fail}. What is selected blocks
 the connections of the decrypted devices until the protection works again. Everything else continues without this
 protection.
 

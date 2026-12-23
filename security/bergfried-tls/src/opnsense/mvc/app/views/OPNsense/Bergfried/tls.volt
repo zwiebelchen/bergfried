@@ -202,6 +202,39 @@
         loadForm().done(updateStatus);
         updateInspection();
 
+        function updateRefused() {
+            quiet('/api/bergfried/tls/refused').done(function (data) {
+                const hosts = data.hosts || [];
+                $("#refused_none").toggle(!hosts.length);
+                $("#refused_table, #refused_all").toggle(hosts.length > 0);
+                $("#refused_table tbody").html(hosts.map(x => '<tr><td>' + (/[a-z]/i.test(x.host) && !x.host.includes(':') ? '<input type="checkbox" class="refused_pick" value="' + esc(x.host) + '"/>' : '') + '</td><td><b>' + esc(x.host) +
+                    '</b></td><td>' + esc(x.clients.join(', ')) + '</td><td class="text-right">' + Number(x.count) + '</td><td>' + esc(new Date(x.last * 1000).toLocaleString()) +
+                    '</td><td>' + (x.sure ? "{{ lang._('does not accept the certificate') }}" : "{{ lang._('hung up when it saw the certificate') }}") + '</td></tr>').join(''));
+            });
+        }
+        $("#refused_all").click(function () {
+            const hosts = $(".refused_pick:checked").map(function () { return $(this).val(); }).get();
+            const note = text => $("#refused_error").text(text);
+            note(hosts.length ? '' : "{{ lang._('Tick the servers first.') }}");
+            if (!hosts.length) {
+                return;
+            }
+            const button = $(this).prop('disabled', true);
+            button.find('i').attr('class', 'fa fa-spinner fa-pulse fa-fw');
+            $.ajax({url: '/api/bergfried/tls/exempt', type: 'POST', dataType: 'json', global: false, data: {hosts: hosts.join(',')}}).then(function (data) {
+                if (data.result !== 'saved') {
+                    return $.Deferred().reject({statusText: Object.values(data.validations || {}).join(' ') || 'not saved'});
+                }
+                return quiet('/api/bergfried/tls/reconfigure', {});
+            }).fail(xhr => note(xhr.statusText || 'error')).always(function () {
+                button.prop('disabled', false).find('i').attr('class', 'fa fa-unlock-alt fa-fw');
+                loadForm().done(updateStatus);
+                updateRefused();
+            });
+        });
+        $("#refused_refresh").click(updateRefused);
+        updateRefused();
+
         $("#reconfigureAct").SimpleActionButton({
             onPreAction: function () {
                 const dfObj = new $.Deferred();
@@ -269,6 +302,22 @@
     <p><button type="button" class="btn btn-sm btn-default" id="ips_switch"></button></p>
     <div id="ips_error" class="text-danger"></div>
     <p class="text-muted">{{ lang._('The decrypted requests and answers go through a second Suricata, with the profiles of the security policies. Works on OpenVPN and WireGuard too. Content only arrives after it was permitted. Needs 0.5 to 1 GB of memory.') }}</p>
+</div>
+
+<div class="content-box" style="padding: 10px;" id="refused">
+    <button class="btn btn-default btn-sm pull-right" id="refused_refresh" type="button"><i class="fa fa-refresh fa-fw"></i></button>
+    <h3 style="font-size: 16px;">{{ lang._('An app does not work? Programs that refuse the certificate') }}</h3>
+    <p>{{ lang._('Many apps, on Android nearly all, do not accept a CA that you installed yourself, although the browser does. The firewall does not block them, they hang up themselves. Try the app, press the button at the top right, tick its servers and exempt them. The browser is still inspected at all other servers.') }}</p>
+    <p id="refused_none" class="text-muted">{{ lang._('Nobody refused the certificate within the last seven days.') }}</p>
+    <div style="overflow-x: auto;">
+        <table class="table table-condensed table-striped" id="refused_table" style="display: none;">
+            <thead><tr><th></th><th>{{ lang._('Server') }}</th><th>{{ lang._('Devices') }}</th><th class="text-right">{{ lang._('How often') }}</th><th>{{ lang._('Last') }}</th><th>{{ lang._('What happened') }}</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" id="refused_all" style="display: none;"><i class="fa fa-unlock-alt fa-fw"></i> {{ lang._('Do not decrypt the ticked servers any more') }}</button>
+    <span id="refused_error" class="text-danger"></span>
+    <p class="text-muted" style="margin-top: 8px;">{{ lang._('Is nearly everything of one device in the list? Then the CA certificate is missing on it, see below.') }}</p>
 </div>
 
 <div class="content-box" style="padding: 10px;">

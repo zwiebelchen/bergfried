@@ -27,7 +27,7 @@ import benchmark
 
 requests.packages.urllib3.disable_warnings()
 PAGES = ['', 'assistant', 'overview', 'report', 'events', 'central', 'tls', 'htmlfilter', 'dlp', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns']
-STATUS = ['service/status', 'service/overview', 'service/selftest', 'service/report', 'central/status', 'central/searchFirewall', 'htmlfilter/status', 'dlp/status',
+STATUS = ['tls/refused', 'service/status', 'service/overview', 'service/selftest', 'service/report', 'central/status', 'central/searchFirewall', 'htmlfilter/status', 'dlp/status',
           'dlp/searchRule', 'dlp/get', 'waf/status', 'waf/searchSite', 'waf/get', 'tls/status', 'identity/get', 'yara/status', 'misp/status', 'remote/status']
 # netmap needs whole packets with checksums
 PLAIN = ','.join(x + '=off' for x in ('csum', 'gso', 'guest_csum', 'guest_tso4', 'guest_tso6', 'guest_ecn', 'guest_ufo', 'host_tso4', 'host_tso6', 'host_ecn', 'host_ufo'))
@@ -257,10 +257,19 @@ def protection(fw, ca, certificate, key):
     issuer = lambda name: curl(tls + '-kv https://%s/ 2>&1 | grep "issuer:"' % name)[1]  # noqa: E731
     result('page decrypted', *until(lambda: (lambda x: ('hello' in x, x[-300:]))(curl(tls + 'https://shop.example.test/x')[1]), 120))
     result('bank is not decrypted', 'issuer' in issuer('www.sparkasse.de') and issuer('www.sparkasse.de') != issuer('shop.example.test'), issuer('www.sparkasse.de'))
+    client('curl -s -m 9 https://shop.example.test/x')
+    refused = fw.get('/api/bergfried/tls/refused').json()
+    result('a program that refuses the certificate is listed', any(x['host'] == 'shop.example.test' and x['sure'] for x in refused.get('hosts') or []), refused)
     fw.post('/api/bergfried/htmlfilter/set', {'htmlfilter': {'enabled': '1', 'ads': '1', 'cookies': '1', 'ips': '1'}})
     fw.post('/api/bergfried/htmlfilter/reconfigure')
-    page = lambda: curl(tls + 'https://shop.example.test/page')[1]  # noqa: E731
-    result('HTML filter: page without advertisement', *until(lambda: ('Welcome' in page() and ('display' in page() or 'Buy now' not in page()), page()[-900:]), 180))
+    # only what a browser opens is changed
+    browser = tls + "-H 'Accept: text/html' -A 'Mozilla/5.0' "
+
+    def page():
+        text = curl(browser + 'https://shop.example.test/page')[1]
+        style = re.search(r'<link[^>]*href="?([^" >]*bergfried[^" >]*)', text)
+        return text + (curl(browser + "'https://shop.example.test%s' | grep -o -m3 -e '[.#]ad_banner[^,{]*' -e '#onetrust-consent-sdk'" % style.group(1))[1] if style else '')
+    result('HTML filter: page without advertisement', *until(lambda: (lambda x: ('Welcome' in x and 'bergfried' in x and ('Buy now' not in x or 'ad_banner' in x.split('</html>')[-1]), x[-900:]))(page()), 180))
     print('        HTML filter:', fw.get('/api/bergfried/htmlfilter/status').text[:2500], fw.run('tail -5 /var/log/squid/access.log; tail -5 /var/log/bergfried*/*.log 2>/dev/null')[1][-1500:], flush=True)
     result('URL rule', *until(lambda: (lambda x: ('hello' not in x and 'ergfried' in x, x[-200:]))(curl(tls + 'https://shop.example.test/secret')[1])))
     result('the rest of the site', 'hello' in curl(tls + 'https://shop.example.test/public')[1])
@@ -303,7 +312,9 @@ def protection(fw, ca, certificate, key):
         print('        self test, %s: %s, %s' % (item['name'], item['status'], item['detail']), flush=True)
         if item['status'] == 'fail':
             failed.append('self test, ' + item['name'])
-    print(json.dumps(fw.get('/api/bergfried/service/overview').json())[:3000], flush=True)
+    overview = fw.get('/api/bergfried/service/overview').json()
+    result('memory of the services', len((overview.get('memory') or {}).get('services') or []) > 4, overview.get('memory'))
+    print(json.dumps(overview)[:3000], flush=True)
     print(fw.run('top -b -o res 12 | cut -c1-100')[1], flush=True)
 
 

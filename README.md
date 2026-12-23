@@ -31,7 +31,7 @@ dass sich alles wie ein Teil von OPNsense anfühlt.
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.4 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.5 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`); auf Wunsch im Datenpfad | 0.6 |
-| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.14 |
+| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.15 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (mehrere Domänen, nach dem Vorbild von FortiGate FSSO), Entra ID und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.7 |
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.13 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.2 |
@@ -356,6 +356,9 @@ Squid, dass eine `.exe` in einer entschlüsselten Verbindung abgewiesen wird.
 Konten der eigenen und ausgewählter anderer Organisationen zulassen, private Microsoft-Konten sperren.
 Squid trägt das in die Anmeldung ein und entfernt, was der Browser selbst dazu behauptet; die Ablehnung
 kommt von Microsoft und Google.
+
+Apps, die eine eigene CA ablehnen (unter Android fast alle), legen selbst auf. Die Seite nennt ihre Server und nimmt
+sie auf Knopfdruck von der Entschlüsselung aus.
 
 Entschlüsseln ist rechtlich heikel (Fernmeldegeheimnis bei erlaubter
 Privatnutzung, Mitbestimmung des Betriebsrats, DSGVO). Die Hinweise stehen

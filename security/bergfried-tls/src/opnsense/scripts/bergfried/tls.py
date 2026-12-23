@@ -30,6 +30,7 @@
         tls.py apply    write sources table, firewall settings, no-bump list
         tls.py update   refresh the categories of the no-bump list
         tls.py status   print the last result
+        tls.py refused  programs that did not accept the certificate of the firewall
 
     The redirect rules (rdr to the intercept ports of Squid) and the QUIC
     block are registered by bergfried_tls_firewall() from tls_rules.json.
@@ -38,6 +39,7 @@ import ipaddress
 import grp
 import json
 import os
+import re
 import stat
 import sys
 import time
@@ -50,6 +52,8 @@ STATE_DIR = os.environ.get('BERGFRIED_STATE_DIR', '/var/db/bergfried')
 ACL_FILE = os.environ.get('BERGFRIED_TLS_ACL', '/usr/local/etc/squid/bergfried_nobump.acl')
 DATA_DIR = os.environ.get('BERGFRIED_TLS_DATA', '/usr/local/opnsense/data/bergfried/tls')
 TABLE = 'bergfried_tls_src'
+REFUSED_LOG = os.environ.get('BERGFRIED_TLS_REFUSED', '/var/log/squid/bergfried_refused.log')
+REFUSED_DAYS = 7
 SQUID_DIR = os.environ.get('BERGFRIED_TLS_SQUID_DIR', '/usr/local/etc/squid')
 SQUID_GROUP = os.environ.get('BERGFRIED_TLS_SQUID_GROUP', 'squid')
 FILE_TYPES = {
@@ -418,6 +422,58 @@ def apply(settings, resolver=None, providers=None, update=False):
     return status
 
 
+def collect_refused(now=None):
+    """
+    Android and many programs with an own list of authorities break the connection off when they see the certificate of the
+    firewall. Squid writes a line for each (squid.conf), here they are added up for each server and removed from the log.
+    """
+    now = now or time.time()
+    filename = os.path.join(STATE_DIR, 'tls_refused.json')
+    try:
+        data = json.loads(_read(filename) or '{}')
+    except ValueError:
+        data = {}
+    hosts = {x['host']: x for x in data.get('hosts') or [] if now - x['last'] < REFUSED_DAYS * 86400}
+    try:
+        with open(REFUSED_LOG, 'r+b') as handle:
+            size = handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, size - (1 << 20)))
+            # Squid may go on writing at its old place, then there are zeros in front
+            text = handle.read().replace(b'\0', b'').decode(errors='replace')
+            handle.truncate(0)
+    except OSError:
+        text = ''
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) != 5 or not parts[0].isdigit():
+            continue
+        host = (parts[2] if parts[2] != '-' else re.sub(r':\d+$', '', parts[3])).lower().strip('[]').rstrip('.')
+        if not re.fullmatch(r'[a-z0-9:._-]{1,253}', host):
+            continue
+        item = hosts.setdefault(host, {'host': host, 'count': 0, 'clients': [], 'last': 0, 'sure': False})
+        item['count'] += 1
+        item['last'] = max(item['last'], min(int(parts[0]), int(now)))
+        # alerts of TLS: bad or unknown certificate, unknown authority. Without one the program only hung up
+        item['sure'] = item['sure'] or bool(re.search(r'TLS_LIB_ERR=A00041[2-8]', parts[4]))
+        if parts[1] not in item['clients']:
+            item['clients'] = (item['clients'] + [parts[1]])[-20:]
+    result = sorted(hosts.values(), key=lambda x: -x['last'])[:500]
+    if result != data.get('hosts'):
+        _write_atomic(filename, json.dumps({'hosts': result}))
+    return result
+
+
+def refused():
+    """ without the servers that are no longer decrypted """
+    exempt = {x.strip().lstrip('.') for x in (_read(ACL_FILE) or '').splitlines() if x.startswith('.')}
+    rows = []
+    for item in collect_refused():
+        parts = item['host'].split('.')
+        if not any('.'.join(parts[i:]) in exempt for i in range(len(parts))):
+            rows.append(item)
+    return rows
+
+
 def main(argv):
     command = argv[1] if len(argv) > 1 else 'status'
     if command in ('apply', 'update'):
@@ -430,6 +486,9 @@ def main(argv):
         return 0
     if command == 'permissions':
         print('OK %d corrected' % squid_permissions())
+        return 0
+    if command == 'refused':
+        print(json.dumps({'hosts': refused()}))
         return 0
     if command == 'status':
         print(_read(os.path.join(STATE_DIR, 'tls_status.json')) or '{}')

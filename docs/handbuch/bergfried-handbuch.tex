@@ -215,7 +215,7 @@ os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.6\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.14\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.15\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.13\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.3\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.4\\
@@ -1204,9 +1204,19 @@ umgeleiteten Pakete.
 Dann kommt der Verkehr nicht beim Webproxy an. Bei VPN-Clients muss \emph{aller} Verkehr
 durch den Tunnel gehen (\menu{VPN\gt OpenVPN\gt Instances}, \feld{Redirect gateway}),
 auch IPv6: Hat das Handy im Mobilfunk IPv6 und der Tunnel nicht, geht es daran vorbei.
-Unter Android vertrauen die meisten Apps einer selbst installierten CA nicht; Chrome
-schon.
 \end{hinweis}
+
+\subsection*{Eine App geht nicht, der Browser schon}
+Viele Apps, unter Android fast alle, nehmen eine selbst installierte CA nicht an. Sie legen dann selbst auf, die Firewall sperrt sie nicht.
+Welche Server das betrifft, steht unter \menu{TLS inspection}, Abschnitt \feld{Programs that refuse the certificate}:
+\begin{enumerate}
+\item App öffnen, damit sie es versucht. Dann im Abschnitt den Knopf oben rechts drücken.
+\item Die Server der App anhaken und \btn{Do not decrypt the ticked servers any more} drücken. Sie landen unter \feld{Never decrypt domains}.
+\item App ganz schließen und neu öffnen. Oft kommen weitere Server dazu; wiederholen, bis die App läuft.
+\end{enumerate}
+Nehmen Sie nur die gezeigten Server aus, nicht die ganze Domain. Bei Reddit etwa benutzt die App zum Teil eigene Server; die übrigen
+filtert Bergfried im Browser weiter. Benutzen App und Browser denselben Server, geht nur eines von beiden. Stehen fast alle Adressen eines
+Geräts in der Liste, fehlt auf ihm das CA-Zertifikat.
 
 % ---------------------------------------------------------------- HTML-Filter
 \section{Übersicht – welcher Schutz gilt für welches Gerät?}
@@ -1712,7 +1722,8 @@ Bergfried\gt Overview}, Abschnitt \feld{Does it really work?}. In den ersten zeh
 Minuten nach einem Neustart der Firewall bleibt es still, dann laden alle Dienste noch.
 
 \subsection*{Sperren oder durchlassen?}
-Das wählen Sie auf der Seite \menu{TLS inspection} unter \feld{Block traffic when these fail}.
+Das wählen Sie in der Übersicht, Abschnitt \feld{Does it really work?}, in jeder Zeile mit \btn{change}. Dieselbe Einstellung steht auf der
+Seite \menu{TLS inspection} unter \feld{Block traffic when these fail}.
 Was ausgewählt ist, sperrt die Verbindungen der entschlüsselten Geräte, bis der Schutz wieder
 arbeitet. Alles andere läuft ohne diesen Schutz weiter.
 

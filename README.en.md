@@ -31,7 +31,7 @@ everything feels like a part of OPNsense.
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.4 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.5 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`); optionally in the data path | 0.6 |
-| `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.14 |
+| `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.15 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal | 0.7 |
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; data loss prevention in uploads; ICAP service with adblock-rust | 0.13 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.2 |
@@ -328,6 +328,9 @@ is rejected.
 **Separate private and business accounts:** at Microsoft 365 and Google Workspace only accounts of your own and
 chosen other organisations can be permitted, private Microsoft accounts can be blocked. Squid adds this to the
 sign-in and removes what the browser itself claims about it; Microsoft and Google do the refusing.
+
+Apps that refuse a CA of your own (on Android nearly all) hang up themselves. The page names their servers and exempts
+them from decryption at the push of a button.
 
 Decryption is legally sensitive (secrecy of telecommunications if private use is permitted, rights of a works
 council, GDPR). The notes are on the settings page and have to be confirmed.

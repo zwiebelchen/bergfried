@@ -178,6 +178,27 @@ def test_accounts_of_others(env):
     assert [x for x in status['notes'] if 'accounts.google.com is never decrypted because of the exception google.com' in x]
 
 
+def test_refused_certificates(env, monkeypatch):
+    run, tmp_path = env
+    log = tmp_path / 'refused.log'
+    monkeypatch.setattr(tls, 'REFUSED_LOG', str(log))
+    assert tls.refused() == []
+    run()
+    now = int(time.time())
+    unsure, sure = 'SQUID_TLS_ERR_ACCEPT+TLS_IO_ERR=5', 'SQUID_TLS_ERR_ACCEPT+TLS_LIB_ERR=A000416+TLS_IO_ERR=1'
+    log.write_bytes(b'\0' * 50 + ('%d 10.10.12.2 gql-fed.reddit.com 1.2.3.4:443 %s\n%d 10.10.12.3 gql-fed.reddit.com 1.2.3.4:443 %s\n%d 10.10.12.2 - 5.6.7.8:443 %s\n'
+                                   '%d 10.10.12.2 app.mybank.de 1.1.1.1:443 %s\n%d 10.10.12.2 <script> 1.1.1.1:443 x\nhalf a line' % (
+                                       now - 60, unsure, now - 30, sure, now - 40, unsure, now, sure, now)).encode())
+    rows = tls.refused()
+    # what is not decrypted anyway needs no attention any more
+    assert rows == [{'host': 'gql-fed.reddit.com', 'count': 2, 'clients': ['10.10.12.2', '10.10.12.3'], 'last': now - 30, 'sure': True},
+                    {'host': '5.6.7.8', 'count': 1, 'clients': ['10.10.12.2'], 'last': now - 40, 'sure': False}]
+    assert log.read_bytes() == b'' and tls.refused() == rows
+    run(CONFIG.replace('example-health.de,', 'gql-fed.reddit.com,example-health.de,', 1))
+    assert [x['host'] for x in tls.refused()] == ['5.6.7.8']
+    assert tls.collect_refused(now + 8 * 86400) == []
+
+
 def _free_port():
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
@@ -215,6 +236,7 @@ def test_squid_splices_listed_sites(tmp_path):
     (d / 'mimetypes.acl').write_text('\n'.join(mimes) + '\n')
     (d / 'include.conf').write_text(render(tmp_path, RESTRICTED, 'squid.conf')
                                     .replace('/usr/local/etc/squid/bergfried_nobump.acl', str(d / 'bergfried.acl'))
+                                    .replace('/var/log/squid/bergfried_refused.log', str(d / 'refused.log'))
                                     .replace('/usr/local/etc/squid/bergfried_src.acl', str(d / 'src.acl'))
                                     .replace('/usr/local/etc/squid/bergfried_filetypes.acl', str(d / 'filetypes.acl'))
                                     .replace('/usr/local/etc/squid/bergfried_mimetypes.acl', str(d / 'mimetypes.acl')))
@@ -306,6 +328,11 @@ coredump_dir {d}
         assert received('login.live.com') == ['sec-Restrict-Tenant-Access-Policy: restrict-msa']
         assert received('drive.google.com') == ['X-GoogApps-Allowed-Domains: example.com,gserviceaccounts.com']
         assert received('news.example') == []
+        # an app with authorities of its own hangs up, the browsers before are not in the list
+        subprocess.run(['curl', '-s', '--max-time', '5', '-x', 'http://127.0.0.1:%d' % proxy_port, 'https://drive.google.com:%d/' % origin_port], capture_output=True)
+        time.sleep(1)
+        lines = [x.split() for x in (d / 'refused.log').read_text().splitlines()]
+        assert [x[1:3] for x in lines] == [['127.0.0.1', 'drive.google.com']] and 'TLS_LIB_ERR=A000418' in lines[0][4]
     finally:
         squid.terminate()
         origin.shutdown()

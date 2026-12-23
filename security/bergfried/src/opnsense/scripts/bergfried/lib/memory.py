@@ -6,7 +6,8 @@
 """
 import subprocess
 
-PS = ['/bin/ps', '-axww', '-o', 'pid=,rss=,command=']
+# one -o for each: FreeBSD takes everything behind the first "=" for the heading
+PS = ['/bin/ps', '-axww', '-o', 'pid=', '-o', 'rss=', '-o', 'command=']
 PHYSMEM = ['/sbin/sysctl', '-n', 'hw.physmem']
 # part of the command line: (name, advice), the first match counts
 SERVICES = (
