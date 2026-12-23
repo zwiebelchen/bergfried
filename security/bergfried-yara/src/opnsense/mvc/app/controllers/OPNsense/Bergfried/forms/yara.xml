@@ -26,4 +26,40 @@
         <height>16</height>
         <help>One or more YARA rules. ClamAV supports no modules (pe, hash, math ...) and no references between rules, every rule needs strings of at least two bytes. Rules it can not use are listed below after Apply.</help>
     </field>
+    <field>
+        <type>header</type>
+        <label>Known files</label>
+    </field>
+    <field>
+        <id>yara.hashes</id>
+        <label>Compare checksums</label>
+        <type>checkbox</type>
+        <help>Downloads whose checksum is in one of the lists are blocked by the malware scan. The lists are downloaded and compared here, nothing about your files goes to anybody.</help>
+    </field>
+    <field>
+        <id>yara.hash_sources</id>
+        <label>Lists</label>
+        <type>select_multiple</type>
+        <help>ESET and signature-base hold files of investigated attacks, refreshed daily, free for companies, too. MalwareBazaar holds the malware of every day and is refreshed hourly, but abuse.ch may ask companies for a paid contract: read its terms first.</help>
+    </field>
+    <field>
+        <id>yara.bazaar_secret</id>
+        <label>Auth-Key for MalwareBazaar</label>
+        <type>password</type>
+        <help>Free of charge from auth.abuse.ch, only needed for this list. Empty: unchanged.</help>
+    </field>
+    <field>
+        <id>yara.hash_block</id>
+        <label>Always block these files</label>
+        <type>textbox</type>
+        <height>8</height>
+        <help>One checksum (SHA-256, SHA-1 or MD5) per line, with a remark behind it if you like.</help>
+    </field>
+    <field>
+        <id>yara.hash_allow</id>
+        <label>These files are harmless</label>
+        <type>textbox</type>
+        <height>8</height>
+        <help>One checksum per line. The file then passes all signatures of the malware scan, YARA rules included: only for files you know.</help>
+    </field>
 </form>

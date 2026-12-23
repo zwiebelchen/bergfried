@@ -33,6 +33,7 @@ function bergfried_yara_cron()
 {
     $jobs = [];
     $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_yara update', '51', '4'];
+    $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_yara hashes', '23'];
     return $jobs;
 }
 
@@ -44,8 +45,8 @@ function bergfried_yara_services()
     $services = [];
     $cnf = \OPNsense\Core\Config::getInstance()->object();
     /* switched off on the other node of a cluster, but still active here: must be applied once more */
-    $active = !empty(glob('/var/db/clamav/bergfried-yara*.yar'));
-    if ($active || (string)($cnf->OPNsense->BergfriedYara->enabled ?? '') == '1') {
+    $active = !empty(glob('/var/db/clamav/bergfried-yara*.yar')) || !empty(glob('/var/db/clamav/bergfried-known.*'));
+    if ($active || (string)($cnf->OPNsense->BergfriedYara->enabled ?? '') == '1' || (string)($cnf->OPNsense->BergfriedYara->hashes ?? '') == '1') {
         $services[] = [
             'description' => gettext('Bergfried YARA rules'),
             'configd' => ['restart' => ['bergfried_yara apply'], 'start' => ['bergfried_yara apply']],

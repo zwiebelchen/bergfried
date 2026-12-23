@@ -49,6 +49,14 @@
                         Number(pub.unlicensed) + " {{ lang._('without a license') }}, " + (pub.false_positives || []).length +
                         " {{ lang._('false alarms') }}" : '') + '</div>';
                 }
+                const known = data.hashes || {};
+                (known.notes || []).forEach(p => html += '<div class="text-warning"><i class="fa fa-exclamation-triangle fa-fw"></i> ' + esc(p) + '</div>');
+                if (known.enabled) {
+                    html += '<div class="text-muted">' + Number(known.count) + " {{ lang._('checksums of known malware') }}, " + Number(known.good) + " {{ lang._('of harmless files') }}" + '</div>';
+                }
+                $("#yara_hashes").html((known.sources || []).map(x => '<tr><td><a href="' + esc(x.home) + '" target="_blank" rel="noopener noreferrer">' + esc(x.name) + '</a></td><td>' + esc(x.license) + '</td><td>' +
+                    Number(x.count) + '</td><td>' + (x.updated ? esc(new Date(x.updated * 1000).toLocaleString()) : '') + '</td><td class="text-danger">' + esc(x.error) + '</td></tr>').join(''));
+                $("#yara_hashes_box").toggle((known.sources || []).length > 0);
                 $("#yara_messages").html(html);
                 $("#yara_sources").html((pub.sources || []).map(x => '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.license) + '</td><td>' +
                     Number(x.rules) + '</td></tr>').join(''));
@@ -66,9 +74,7 @@
         $("#reconfigureAct").SimpleActionButton({
             onPreAction: function () {
                 const dfObj = new $.Deferred();
-                saveFormToEndpoint('/api/bergfried/yara/set', 'frm_yara', function () {
-                    dfObj.resolve();
-                });
+                saveFormToEndpoint('/api/bergfried/yara/set', 'frm_yara', dfObj.resolve, true, dfObj.reject);
                 return dfObj;
             },
             onAction: function () {
@@ -98,6 +104,14 @@
         </div>
     </div>
 </section>
+
+<div class="content-box" id="yara_hashes_box" style="padding: 10px; display: none;">
+    <h3 style="font-size: 16px;">{{ lang._('Known files') }}</h3>
+    <table class="table table-condensed">
+        <thead><tr><th>{{ lang._('Source') }}</th><th>{{ lang._('License') }}</th><th>{{ lang._('Checksums') }}</th><th>{{ lang._('Updated') }}</th><th></th></tr></thead>
+        <tbody id="yara_hashes"></tbody>
+    </table>
+</div>
 
 <div class="content-box" id="yara_sources_box" style="padding: 10px; display: none;">
     <h3 style="font-size: 16px;">{{ lang._('Sources of the collection') }}</h3>

@@ -38,7 +38,7 @@ everything feels like a part of OPNsense.
 | `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal | 0.10 |
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; cloud services (CASB); data loss prevention in uploads; ICAP service with adblock-rust | 0.17 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.3 |
-| `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.4 |
+| `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.5 |
 | `security/bergfried-waf` | `os-bergfried-waf` | Web application firewall in front of own web servers: Coraza with the OWASP Core Rule Set, first report, then block; sign-in with Entra ID or OpenID Connect in front of internal sites (ZTNA) | 0.5 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT and DoH for clients, answered by the Unbound of the firewall itself | 0.8 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ and DoH over HTTP/3 for clients, ECH filter of the DNS enforcement; with dnsdist, which the CI builds unchanged from the OPNsense ports and ships in the Bergfried repository | 0.2 |

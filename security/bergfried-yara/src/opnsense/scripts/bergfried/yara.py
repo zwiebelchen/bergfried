@@ -369,7 +369,8 @@ def main(argv):
         print('OK%s' % (' changed' if apply(settings) else ''))
         return 0
     if command == 'status':
-        print(json.dumps(status(settings)))
+        import hashes
+        print(json.dumps(dict(status(settings), hashes=hashes.status(hashes.load_settings()))))
         return 0
     print('ERROR unknown command %s' % command)
     return 1

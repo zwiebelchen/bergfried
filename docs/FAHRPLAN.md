@@ -19,6 +19,7 @@ erprobt ist davon nur, was die README nennt.
 | IPS im entschlüsselten Verkehr | Klartext läuft durch eine zweite Suricata; weiter geht nur, was sie freigibt |
 | Ausfallverhalten | jede Minute geprüft, ob jeder Schutz wirkt; Meldung; Wahl „sperren oder durchlassen“ |
 | YARA | YARA Forge und eigene Regeln über ClamAV |
+| Bekannte Dateien | Prüfsummen von ESET, signature-base, auf Wunsch MalwareBazaar, eigene Listen und Ausnahmen |
 | MISP | Adressen, Domains, Datei-Hashes; Sightings |
 | HTML-Filter | Werbung, Cookie-Hinweise, YouTube (experimentell) |
 | Mehrere Domänen, Entra ID | mehrere LDAP-Server; Gruppen über Microsoft Graph; Anmeldeseite mit OpenID Connect |

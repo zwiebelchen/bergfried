@@ -1,3 +1,8 @@
 {# Settings for scripts/bergfried/yara.py #}
-{{ {'yara': OPNsense.BergfriedYara|default({}),
+{# the checksums and the key of abuse.ch are read by hashes.py itself #}
+{% set yara = {} %}
+{% for key, value in (OPNsense.BergfriedYara|default({})).items() if key in ('enabled', 'public', 'off', 'rules') %}
+{%   do yara.update({key: value}) %}
+{% endfor %}
+{{ {'yara': yara,
     'clamav': ((OPNsense.clamav|default({})).general|default({})).enabled|default('0')}|tojson }}

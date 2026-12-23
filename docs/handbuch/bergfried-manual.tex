@@ -216,7 +216,7 @@ os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.17\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.17\\
-os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.4\\
+os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.5\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.5\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
 os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.10\\
@@ -1473,6 +1473,23 @@ reports \texttt{YARA.Test\_Bergfried.UNOFFICIAL FOUND}.
 \end{pruefen}
 
 % ---------------------------------------------------------------- Identity
+\subsection*{Known files (checksums)}
+
+The same page compares downloads with the checksums of known malware (\feld{Compare checksums}). The firewall downloads the lists and
+compares by itself; nobody learns anything about your files.
+
+\begin{itemize}
+\item \textbf{ESET malware-ioc} (BSD) and \textbf{signature-base} by Florian Roth (DRL 1.1): together about 9,000 files of investigated
+  attacks, refreshed daily, without registration, free for companies, too.
+\item \textbf{MalwareBazaar} of abuse.ch: the malware of every day, hourly. Needs a free key from \texttt{auth.abuse.ch}. abuse.ch may ask
+  companies for a paid contract: read its terms first.
+\item \feld{Always block these files} and \feld{These files are harmless}: own checksums, one per line. This also ends a false alarm of the
+  malware scan without switching the scan off.
+\end{itemize}
+
+A checksum recognises exactly this one file. It does not find malware that is packed anew for every receiver. Hits are at \feld{Events} as
+\texttt{Known.Eset}, \texttt{Known.Sigbase}, \texttt{Known.Bazaar} or \texttt{Known.Own}.
+
 \section{Users and groups}
 
 \steckbrief{os-bergfried-identity}{\menu{Firewall\gt Bergfried\gt Users}}

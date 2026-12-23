@@ -217,7 +217,7 @@ os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.17\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.17\\
-os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.4\\
+os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.5\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.5\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
 os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer & 0.10\\
@@ -1520,6 +1520,23 @@ meldet \texttt{YARA.Test\_Bergfried.UNOFFICIAL FOUND}.
 \end{pruefen}
 
 % ---------------------------------------------------------------- Identity
+\subsection*{Bekannte Dateien (Prüfsummen)}
+
+Dieselbe Seite vergleicht Downloads mit den Prüfsummen bekannter Schadsoftware (\feld{Compare checksums}). Die Listen lädt die Firewall
+herunter und vergleicht selbst; über Ihre Dateien erfährt niemand etwas.
+
+\begin{itemize}
+\item \textbf{ESET malware-ioc} (BSD) und \textbf{signature-base} von Florian Roth (DRL 1.1): zusammen gut 9.000 Dateien aus untersuchten
+  Angriffen, täglich aktualisiert, ohne Anmeldung, auch für Firmen frei.
+\item \textbf{MalwareBazaar} von abuse.ch: die Schadsoftware jedes Tages, stündlich. Braucht einen kostenlosen Schlüssel von
+  \texttt{auth.abuse.ch}. abuse.ch kann von Firmen einen bezahlten Vertrag verlangen: Lesen Sie vorher die Bedingungen.
+\item \feld{Always block these files} und \feld{These files are harmless}: eigene Prüfsummen, eine pro Zeile. So bekommen Sie auch einen
+  Fehlalarm der Malware-Prüfung weg, ohne die Prüfung abzuschalten.
+\end{itemize}
+
+Eine Prüfsumme erkennt nur genau diese eine Datei. Schadsoftware, die für jeden Empfänger neu gepackt wird, findet sie nicht.
+Treffer stehen unter \feld{Events} als \texttt{Known.Eset}, \texttt{Known.Sigbase}, \texttt{Known.Bazaar} oder \texttt{Known.Own}.
+
 \section{Benutzer und Gruppen}
 
 \steckbrief{os-bergfried-identity}{\menu{Firewall\gt Bergfried\gt Users}}

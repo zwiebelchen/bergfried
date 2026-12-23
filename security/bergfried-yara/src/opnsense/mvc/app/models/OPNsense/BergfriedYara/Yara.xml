@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedYara</mount>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <description>Bergfried YARA rules for ClamAV</description>
     <items>
         <enabled type="BooleanField">
@@ -19,5 +19,24 @@
         <rules type="TextField">
             <AllowSpecial>N</AllowSpecial>
         </rules>
+        <hashes type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </hashes>
+        <hash_sources type="OptionField">
+            <Multiple>Y</Multiple>
+            <Default>eset,sigbase</Default>
+            <OptionValues>
+                <eset>ESET malware-ioc (BSD)</eset>
+                <sigbase>signature-base of Florian Roth (DRL 1.1)</sigbase>
+                <bazaar>MalwareBazaar of abuse.ch (needs a key)</bazaar>
+            </OptionValues>
+        </hash_sources>
+        <bazaar_secret type="UpdateOnlyTextField">
+            <Mask>/^[A-Za-z0-9_-]{16,128}$/</Mask>
+            <ValidationMessage>Enter the Auth-Key as auth.abuse.ch shows it.</ValidationMessage>
+        </bazaar_secret>
+        <hash_block type="TextField"/>
+        <hash_allow type="TextField"/>
     </items>
 </model>
