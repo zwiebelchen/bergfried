@@ -208,18 +208,18 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Einrichtungsassistent & 0.37\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.38\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.6\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.12\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.10\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.13\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.11\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.3\\
-os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.1\\
+os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.2\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
-os-bergfried-identity & Benutzer und Gruppen aus dem AD und lokale VPN-Benutzer & 0.5\\
+os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer & 0.6\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.7\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.2\\
 \bottomrule
@@ -1009,6 +1009,22 @@ was schon da ist. Handys denken sich für jedes WLAN eine eigene MAC-Adresse aus
 \emph{private address} und in jedem WLAN einmal als neu. VPN-Clients haben keine MAC-Adresse und tauchen nur
 in der Übersicht auf, wenn ihr Verkehr entschlüsselt wird. Nach 90 Tagen ohne Lebenszeichen vergisst Bergfried ein Gerät.
 
+\subsection*{Neue Geräte erst freigeben}
+
+Unter \feld{New devices may use} entscheiden Sie, was ein unbekanntes Gerät darf: alles, nur das Internet oder nichts.
+So gehen Sie vor:
+
+\begin{enumerate}
+\item \feld{Approval needed in} wählen, zuerst nur ein Netz, nicht das, in dem Sie gerade sitzen. \btn{Apply}.
+\item Auf der Seite \menu{Overview} mit \btn{Approve all known devices} alles freigeben, was Sie kennen. Solange noch \emph{kein} Gerät
+  freigegeben ist, sperrt Bergfried nichts, damit Sie sich nicht selbst aussperren.
+\item Neue Geräte stehen danach oben in der Übersicht mit dem Knopf \btn{Approve}. Auf Wunsch kommt eine Mail
+  (\feld{Mail for new devices}).
+\end{enumerate}
+
+Ein neues Gerät ist nach höchstens 15 Sekunden eingeschränkt. DHCP und DNS der Firewall bleiben erreichbar.
+Verbindungen innerhalb desselben Netzes laufen nicht über die Firewall und lassen sich hier nicht sperren.
+
 \subsection*{Policies für einzelne Geräte}
 
 In jeder Policy können Sie unter \feld{Users, groups and devices} auch Geräte eintragen: \texttt{device:drucker} mit dem Namen
@@ -1229,6 +1245,51 @@ Sie \texttt{youtubei.googleapis.com} und \texttt{googlevideo.com} unter
 verstößt gegen die Nutzungsbedingungen von YouTube.
 \end{achtung}
 
+% ---------------------------------------------------------------- DLP
+\section{Data Loss Prevention – was das Netz nicht verlassen darf}\label{sec:dlp}
+
+\steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt Data loss prevention}}
+{aktive TLS-Inspection}
+{Kundenlisten, Kontodaten, Schlüssel und vertrauliche Dokumente in Uploads finden oder aufhalten}
+
+Bergfried hält Uploads, Formulare und Chat-Eingaben der entschlüsselten Geräte kurz an und sieht nach, was darin steht. Es
+liest Texte, Word, Excel, PowerPoint, LibreOffice, PDF, ZIP und per Base64 verpackte Dateien.
+
+\begin{achtung}[Mitarbeiter]
+Das ist eine Kontrolle von Beschäftigten. Klären Sie vorher Datenschutz und Mitbestimmung, wie bei der TLS-Inspection.
+\end{achtung}
+
+\begin{enumerate}
+\item Eine Regel anlegen, \feld{Action} auf \emph{Only report} lassen.
+\item \feld{Look for} wählen: IBAN, Kreditkarten, deutsche Steuer-ID, Rentenversicherungsnummer, private Schlüssel und
+  Zugangstoken, verschlüsselte Dateien. Nummern zählen nur mit richtiger Prüfziffer.
+\item \feld{From this number of hits}: Eine einzelne IBAN steht in jeder Bestellung, hundert sind eine Kundenliste. 10 oder 20
+  ist ein guter Anfang.
+\item Dazu nach Bedarf \feld{Words} (Projektnamen, \enquote{VS-NfD}), \feld{Own patterns} (etwa \texttt{KD-[0-9]\{6\}}) und
+  \feld{Documents}.
+\item \feld{Allowed destinations}: Server, die die Daten bekommen sollen, etwa der Steuerberater. \feld{Enable}, \btn{Apply}.
+\item Einige Tage die Tabelle \feld{Hits} ansehen, dann auf \emph{Block} stellen.
+\end{enumerate}
+
+\textbf{Dokumente:} Mit \btn{Add a document} laden Sie zum Beispiel einen Vertrag oder eine Preisliste hoch. Bergfried behält nur
+einen Fingerabdruck, aus dem sich der Text nicht lesen lässt. Es erkennt danach auch Teile davon, selbst in einem anderen
+Dateiformat. Umformulierten Text erkennt es nicht.
+
+\begin{pruefen}
+Schreiben Sie drei Test-IBAN aus dem Internet in eine Textdatei, stellen Sie die Zahl der Treffer auf 3 und laden Sie die Datei
+irgendwo hoch. Nach wenigen Sekunden steht der Treffer in der Tabelle. Mit \emph{Block} kommt die Datei nicht an.
+\end{pruefen}
+
+\begin{itemize}
+\item Das Protokoll nennt Gerät, Server, Regel, Zahl der Treffer und Dateinamen, nie die gefundenen Daten.
+\item \textbf{Nicht zu sehen} ist alles, was nicht entschlüsselt wird: Banken und andere Ausnahmen, Apps mit eigenem
+  Zertifikat, WhatsApp und Signal, dazu USB-Sticks, Ausdrucke und Fotos vom Bildschirm. Texte in Bildern und gescannte PDF werden
+  nicht gelesen.
+\item \textbf{Große Uploads} werden bis zur Grenze geprüft (Vorgabe 20\,MB). Manche Dienste schicken Dateien in Stücken, jedes
+  Stück wird dann für sich geprüft; Office-Dateien und PDF lassen sich so oft nicht lesen.
+\item Wer Daten absichtlich verschleiert, kommt durch. DLP verhindert Versehen, nicht Vorsatz.
+\end{itemize}
+
 % ---------------------------------------------------------------- YARA
 \section{YARA – eigene Muster gegen Malware}
 
@@ -1333,6 +1394,26 @@ powershell -ExecutionPolicy Bypass -File bergfried-agent.ps1 -Install `
   Beispiel \texttt{group:Marketing} oder \texttt{user:jdoe} eintragen.
 \end{enumerate}
 
+\subsubsection*{Mehrere Domänen}
+Wählen Sie unter \feld{Directories (LDAP servers)} für jede Domäne einen Server und installieren Sie den Agenten auf den
+Domänencontrollern aller Domänen. Gibt es eine Gruppe in mehreren Domänen, gilt sie für alle zusammen. Eine bestimmte
+nennen Sie mit \texttt{group:Marketing@intern.example.com} oder
+\texttt{group:INTERN\textbackslash Marketing}. Fällt ein Verzeichnis aus, gelten die zuletzt gelesenen Mitglieder weiter.
+
+\subsection*{Microsoft Entra ID}
+\begin{enumerate}
+\item In Entra unter \emph{App registrations} eine Anwendung anlegen, ein \emph{Client secret} erzeugen und unter
+  \emph{API permissions} die Anwendungsberechtigungen \texttt{GroupMember.Read.All} und \texttt{User.Read.All} mit
+  Administratorzustimmung geben.
+\item Reiter \menu{Settings}: \feld{Use Entra ID} einschalten, Mandant, Anwendungs-ID und Secret eintragen. \btn{Apply}.
+\item In Policies \texttt{group:Marketing} eintragen. Gibt es die Gruppe auch im AD, nehmen Sie
+  \texttt{group:Marketing@entra}.
+\end{enumerate}
+Damit kennt Bergfried die Gruppen, aber noch nicht, wer an welchem Gerät sitzt. Das meldet in hybriden Umgebungen der Agent
+auf den Domänencontrollern. Ohne eigenes AD nehmen Sie die \emph{Logon page} (Kapitel~\ref{sec:waf}): Wer sich dort anmeldet,
+ist an seiner Adresse bekannt.
+
+\subsection*{Hochverfügbarkeit und Log}
 Bei Hochverfügbarkeit beide Firewalls beim Agenten angeben. Das Log des
 Agenten liegt unter\\
 \texttt{C:\textbackslash ProgramData\textbackslash Bergfried\textbackslash agent.log}.
@@ -1390,6 +1471,43 @@ wenigen Sekunden in der Tabelle; mit \emph{Block} erscheint eine Seite \emph{For
   etwa zwei Minuten wieder Ihre Portweiterleitung, ohne Schutz.
 \item Eine Web Application Firewall ersetzt keine Updates der Webanwendungen.
 \end{itemize}
+
+\subsection*{Nur nach Anmeldung (ZTNA)}
+
+Eine interne Anwendung aus dem Internet erreichbar machen, ohne VPN und ohne dass Fremde sie sehen: Die Firewall verlangt zuerst
+eine Anmeldung, zum Beispiel bei Microsoft mit Mehr-Faktor-Anmeldung. Erst danach geht eine Anfrage an den Webserver.
+
+\begin{enumerate}
+\item \feld{Provider} wählen. Für Entra ID gilt die Anwendung von der Seite \menu{Users}. Für Keycloak, Authentik und andere
+  Anbieter mit OpenID Connect tragen Sie Adresse, Client-ID und Secret ein.
+\item In der Webseite \feld{Only after sign-in} anhaken und unter \feld{Allowed users and groups} eintragen, wer hinein darf,
+  etwa \texttt{group:Technik} oder \texttt{user:max@example.com}. Leer heißt: jedes Konto des Anbieters. \btn{Apply}.
+\item Die Seite zeigt unter \feld{Sign-ins} die Umleitungsadressen. Tragen Sie sie beim Anbieter ein, in Entra unter
+  \emph{Authentication}, Plattform \emph{Web}.
+\item Für Gruppen in Entra unter \emph{Token configuration} den \emph{groups claim} für das ID-Token hinzufügen, am besten
+  nur \emph{Groups assigned to the application}. Bei mehr als 200 Gruppen schickt Microsoft sonst keine.
+\end{enumerate}
+
+\begin{pruefen}
+Öffnen Sie die Seite in einem privaten Fenster: Zuerst kommt die Anmeldung. Wer angemeldet ist, aber nicht hinein darf,
+bekommt das gesagt; der Grund steht unter \feld{Sign-ins}.
+\end{pruefen}
+
+\begin{itemize}
+\item \textbf{Programme ohne Browser} (Nextcloud-Client, git, Handy-Apps) können sich so nicht anmelden. Für sie gibt es
+  \feld{No sign-in for these paths} und \feld{No sign-in from these networks}, oder ein VPN.
+\item Der Webserver erfährt den Benutzer in \texttt{X-Forwarded-User} und \texttt{Remote-User}. Er darf diesen Kopfzeilen nur
+  glauben, wenn er allein über die Firewall erreichbar ist.
+\item Wird jemand beim Anbieter gesperrt, wirkt das hier bei der nächsten Anmeldung (Vorgabe: nach 8 Stunden). Sofort geht es
+  mit \btn{End all sign-ins}. Änderungen an der Liste der Erlaubten gelten gleich.
+\item Für einen Platzhalter wie \texttt{*.example.com} muss jeder Name einzeln beim Anbieter stehen, Entra nimmt dort keine Sterne.
+\item Der Zustand des Geräts (Updates, Virenschutz) wird nicht geprüft. Bei Entra geht das mit \emph{Conditional Access}.
+\end{itemize}
+
+\textbf{Anmeldeseite für Policies:} Unter \feld{Logon page} geben Sie einen Namen wie \texttt{logon.example.com} an. Wer sich
+dort aus dem internen Netz anmeldet, gilt an seiner Adresse als bekannter Benutzer. Danach wirken Policies für Benutzer und
+Gruppen. Tragen Sie die internen Netze unter \feld{Also from these networks} ein. Die Seite sperrt niemanden aus, der
+sich nicht anmeldet: Für Unbekannte gelten die Policies ohne Benutzer. Machen Sie diese entsprechend streng.
 
 % ---------------------------------------------------------------- encdns
 \section{Verschlüsseltes DNS für Clients}
@@ -1524,6 +1642,7 @@ Decryption (web proxy) & gesperrt & nach etwa zwei Minuten gehen die Verbindunge
 Malware scan & gesperrt & Downloads kommen ungeprüft an\\
 Attack detection in decrypted traffic & läuft weiter & Inhalte kommen ungeprüft an\\
 HTML filter and URL rules & läuft weiter & Werbung erscheint, URL-Regeln wirken nicht\\
+Data loss prevention & läuft weiter & Uploads gehen ungeprüft hinaus\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -1548,6 +1667,46 @@ die Dienste auf dem Backup-Knoten die Einstellungen an: \menu{System\gt High Ava
 Nutzt eine Policy \emph{Limit} oder eigene Pipes, muss auch der \emph{Traffic
 Shaper} in der Synchronisation gewählt sein. Sonst fehlen die Pipes auf dem
 Backup-Knoten.
+\end{achtung}
+
+\section{Zentrale Verwaltung – mehrere Firewalls}\label{sec:zentral}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Central management}}
+{dieselben Versionen der Plugins auf allen Firewalls, Verbindung über ein VPN}
+{gleiche Regeln in Zentrale und Außenstellen}
+
+Eine Firewall ist die Zentrale. Sie ändern Ihre Policies nur dort und verteilen sie an die anderen.
+
+\subsection*{Einrichten}
+\begin{enumerate}
+\item Auf \emph{jeder anderen} Firewall unter \menu{System\gt Access\gt Users} einen Benutzer nur dafür anlegen, einziges Recht
+  \emph{Firewall: Bergfried: managed by a central firewall}, und einen API-Schlüssel erzeugen.
+\item In der Zentrale unter \feld{Firewalls} eintragen: Name, Adresse der Oberfläche, Schlüssel und Secret. Bei einem
+  selbst signierten Zertifikat \btn{Read the certificate} drücken und den Wert mit dem Zertifikat der anderen Firewall vergleichen.
+\item Heißen Schnittstellen dort anders, übersetzen Sie sie: \texttt{lan=opt2}.
+\item Unter \feld{Distribute} wählen, was verteilt wird. \btn{Only check} zeigt, ob alle Firewalls die Einstellungen annehmen
+  würden, ohne etwas zu ändern.
+\item \btn{Distribute}.
+\end{enumerate}
+
+\subsection*{Was dabei passiert}
+\begin{itemize}
+\item Policies und Objekte kommen zu den eigenen der Firewall \emph{hinzu}; die Reihenfolge ergibt sich aus \feld{Sequence}. Die
+  anderen Teile werden ersetzt. Schlüssel, Zertifikate, Webproxy und freigegebene Geräte bleiben immer örtlich.
+\item Zuerst prüfen alle erreichbaren Firewalls. Lehnt eine ab, etwa weil es eine Schnittstelle oder einen Alias dort nicht gibt,
+  ändert sich \emph{nirgends} etwas. Verwenden Sie in Policies lieber Objekte von Bergfried als Aliase: Objekte werden mitverteilt.
+\item Danach muss jede Firewall mit den neuen Regeln für die Zentrale erreichbar sein. Ist sie das fünf Minuten lang nicht, kehrt
+  sie von selbst zu den vorigen Einstellungen zurück.
+\item Jede Verteilung ist eine Version (die letzten 50). \btn{Compare} zeigt den Unterschied zu jetzt, \btn{Distribute again}
+  stellt eine ältere Version auf den Außenstellen wieder her.
+\end{itemize}
+
+Die Tabelle oben zeigt für jede Firewall, ob sie auf dem neuesten Stand ist, ob dort jemand etwas geändert hat, welcher Schutz
+nicht arbeitet und wie viel sie in 24 Stunden gesperrt hat.
+
+\begin{achtung}[Wer die Zentrale hat, hat alle]
+Öffnen Sie die Oberfläche der Außenstellen nie ins Internet, sondern verwalten Sie sie durch ein VPN. Der API-Schlüssel der
+Zentrale kann nur die genannten Teile ändern, damit aber auch Sperren aufheben.
 \end{achtung}
 
 \section{Fehlersuche}
@@ -1589,6 +1748,7 @@ Meldungen stehen unter \menu{Firewall\gt Bergfried\gt Log file} sowie unter
 127.0.0.1:5357 & lokal & ECH-Filter (dnsdist)\\
 127.0.0.1:5358, :5359 & lokal & DoQ, DoH3 (dnsdist)\\
 127.0.0.1:18443, :18080 & lokal & Web Application Firewall\\
+127.0.0.1:1345 & lokal & HTML-Filter, Data Loss Prevention, IPS im entschlüsselten Verkehr\\
 \verb|[::1]:1344| & lokal & ICAP zu c-icap (Virenprüfung)\\
 \bottomrule
 \end{tabularx}
@@ -1601,7 +1761,7 @@ behalten ihre Lizenz: UT1 (CC BY-SA 4.0), HaGeZi und DoH-IP-blocklists (GPL-3.0)
 v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats (ET Open),
 Spamhaus DROP (frei nutzbar), EasyList und
 uBlock-Listen (GPL-3.0), YARA Forge (je Quelle, die Seite nennt sie; Quellen ohne
-offene Lizenz bleiben außen vor), adblock-rust (MPL-2.0), nDPI (LGPL-3.0), Coraza und OWASP Core Rule Set (Apache-2.0), dnsdist (GPL-2.0), quiche
+offene Lizenz bleiben außen vor), adblock-rust (MPL-2.0), pdf-extract (MIT), nDPI (LGPL-3.0), Coraza und OWASP Core Rule Set (Apache-2.0), dnsdist (GPL-2.0), quiche
 (BSD-2-Clause), LLVM (Apache-2.0 mit LLVM-Ausnahme).
 
 \end{document}

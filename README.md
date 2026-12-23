@@ -26,17 +26,17 @@ dass sich alles wie ein Teil von OPNsense anfühlt.
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Einrichtungsassistent | 0.37 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Freigabe neuer Geräte, zentrale Verwaltung mehrerer Firewalls, Einrichtungsassistent | 0.38 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.1 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.3 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.5 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`); auf Wunsch im Datenpfad | 0.6 |
-| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.12 |
-| `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (nach dem Vorbild von FortiGate FSSO) und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.5 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; ICAP-Dienst mit adblock-rust | 0.10 |
+| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.13 |
+| `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (mehrere Domänen, nach dem Vorbild von FortiGate FSSO), Entra ID und lokale Benutzer von OpenVPN, IPsec und Captive Portal | 0.6 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.11 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.2 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.3 |
-| `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren | 0.1 |
+| `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren; Anmeldung mit Entra ID oder OpenID Connect vor internen Seiten (ZTNA) | 0.2 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.7 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ und DoH über HTTP/3 für Clients, ECH-Filter der DNS-Erzwingung; mit dnsdist, das die CI unverändert aus den OPNsense-Ports baut und im Bergfried-Repo mitliefert | 0.2 |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Widget „Access map“; liefert `country:` für Bergfried, läuft auch allein | 1.2 |
@@ -217,6 +217,11 @@ entschlüsselt mit den Zertifikaten von OPNsense, prüft jede Anfrage mit [Coraz
 *Only report*; Fehlalarme schaltet ein Klick ab, möglichst nur für einen Pfad. Eine vorhandene Portweiterleitung kann
 bleiben und gilt wieder, sobald die Prüfung aus ist. Antworten der Webserver werden nicht geprüft.
 
+**Nur nach Anmeldung (ZTNA):** Pro Seite lässt sich eine Anmeldung bei Microsoft Entra ID oder einem anderen Anbieter mit
+OpenID Connect davorschalten, mit dessen Mehr-Faktor-Anmeldung und nur für gewählte Benutzer und Gruppen. Wer nicht angemeldet
+ist, sieht nicht einmal die Login-Seite der Anwendung. Eine **Anmeldeseite** im internen Netz macht Entra-Benutzer für die
+Policies bekannt, ohne Agent auf einem Domänencontroller.
+
 ### Bedrohungsschutz und Quarantäne (Reiter „Threat protection“)
 
 Wie IP-Reputation und Botnetz-Sperre einer FortiGate, mit freien Listen ohne
@@ -252,6 +257,7 @@ Hinweise im Ereignis-Log, gesperrt wird nichts.
 Die Übersicht zeigt jedes Gerät der internen Netze mit Name (DHCP), Hersteller (MAC-Adresse) und Schutz. Ein neues
 Gerät wird zum Ereignis. Policies gelten auf Wunsch für einzelne Geräte (`device:drucker`) und folgen ihnen, wenn sich die
 Adresse ändert. Quelle ist nur, was OPNsense schon weiß; Bergfried sendet nichts ins Netz.
+Auf Wunsch dürfen neue Geräte nur ins Internet oder gar nichts, bis sie in der Übersicht freigegeben sind.
 
 ### Berichte per Mail
 
@@ -386,6 +392,22 @@ Security policies. Weiter geht nur, was sie freigibt: Schon die erste schädlich
 erreicht den Server nicht. Gemessen in einer FreeBSD-VM: 0,05 ms pro Anfrage, 0,5 ms für eine
 Seite mit 50 kB. Dafür 0,5 bis 1 GB Arbeitsspeicher zusätzlich einplanen.
 
+### Data Loss Prevention (os-bergfried-htmlfilter)
+
+Sucht in Uploads, Formularen und Chats entschlüsselter Seiten nach Daten, die das Netz nicht verlassen dürfen: IBAN,
+Kreditkarten, Steuer-ID und Rentenversicherungsnummer (nur mit richtiger Prüfziffer), private Schlüssel, eigene Wörter und
+Muster sowie Teile eigener Dokumente. Liest auch Office-Dateien, PDF und Archive. Erst melden, dann sperren. Das Protokoll
+nennt Regel, Zahl der Treffer und Dateinamen, nie die Daten selbst; von Dokumenten bleibt nur ein Fingerabdruck auf der
+Firewall. Nicht sichtbar ist, was nicht entschlüsselt wird, etwa Ende-zu-Ende verschlüsselte Messenger.
+
+### Zentrale Verwaltung
+
+Eine Firewall gibt Policies, Objekte, Schutzeinstellungen, HTML-Filter und DLP-Regeln an andere weiter, über deren API und
+mit einem Schlüssel, der sonst nichts darf. Zuerst prüfen alle, erst wenn alle zustimmen, wird übernommen. Verliert die
+Zentrale dadurch die Verbindung zu einer Firewall, kehrt diese von selbst zum vorigen Stand zurück. Jede Verteilung ist eine
+Version zum Vergleichen und erneuten Verteilen; die Seite zeigt auch, ob vor Ort etwas geändert wurde und ob alle Schutzarten
+arbeiten.
+
 ### Benutzer und Gruppen (os-bergfried-identity)
 
 Nach dem Vorbild von FortiGate FSSO im „DC Agent Mode“:
@@ -403,6 +425,12 @@ Nach dem Vorbild von FortiGate FSSO im „DC Agent Mode“:
 In einer Policy stehen Benutzer unter „Users and groups“ (`group:Marketing`,
 `user:jdoe`); die Policy gilt für die Adressen, an denen sie angemeldet sind.
 pf übernimmt An- und Abmeldungen ohne Filter-Reload.
+
+**Mehrere Domänen:** Es können mehrere LDAP-Server gewählt werden. Eindeutig wird eine Gruppe mit `group:Marketing@intern.example.com`
+oder `group:INTERN\Marketing`.
+
+**Entra ID:** Gruppen kommen über Microsoft Graph (`group:Marketing@entra`), nur mit Leserechten. Wer gerade an welchem Gerät
+sitzt, meldet entweder der Agent (hybride Umgebungen) oder die Anmeldeseite der Web Application Firewall.
 
 **Lokale Benutzer:** Wer sich mit einem lokalen OPNsense-Benutzer über
 OpenVPN, IPsec (mobile Clients) oder das Captive Portal anmeldet, gilt ohne
@@ -453,10 +481,11 @@ Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
 
 1. **Praxistest**: Security policies mit Benutzern, YARA, MISP, DoQ/DoH3, Hochverfügbarkeit,
    die Überwachung, nDPI im Datenpfad, Mailberichte und das IPS im entschlüsselten Verkehr in seiner heutigen Form sind bisher
-   nur automatisch getestet. Der DC-Agent ist unter Windows ungetestet.
-3. **Sandbox** (z. B. CAPEv2) für unbekannte Dateien.
-4. DLP, ZTNA, zentrale Verwaltung mehrerer Firewalls.
-5. Identity: Terminalserver, mehrere Domänen, RADIUS/802.1X, Geräteerkennung.
+   nur automatisch getestet, ebenso Entra ID, mehrere Domänen, die Anmeldung vor Webseiten, DLP und die zentrale Verwaltung.
+   Der DC-Agent ist unter Windows ungetestet.
+2. **Sandbox** (z. B. CAPEv2) für unbekannte Dateien.
+3. Zustand der Geräte beim Zugriff (ZTNA) und 802.1X (NAC); Kontrolle von Cloud-Diensten im Einzelnen (CASB).
+4. Identity: Terminalserver, RADIUS-Accounting.
 
 Reihenfolge und Lösungsweg: [docs/FAHRPLAN.md](docs/FAHRPLAN.md).
 

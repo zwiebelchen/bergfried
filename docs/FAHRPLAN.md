@@ -21,6 +21,11 @@ erprobt ist davon nur, was die README nennt.
 | YARA | YARA Forge und eigene Regeln über ClamAV |
 | MISP | Adressen, Domains, Datei-Hashes; Sightings |
 | HTML-Filter | Werbung, Cookie-Hinweise, YouTube (experimentell) |
+| Mehrere Domänen, Entra ID | mehrere LDAP-Server; Gruppen über Microsoft Graph; Anmeldeseite mit OpenID Connect |
+| Freigabe neuer Geräte | neue Geräte nur ins Internet oder gar nicht, bis sie freigegeben sind |
+| ZTNA | Anmeldung mit Entra ID oder OpenID Connect vor internen Webseiten, pro Benutzer und Gruppe |
+| DLP | Nummern, Wörter, Muster und eigene Dokumente in Uploads, auch in Office, PDF und Archiven |
+| Zentrale Verwaltung | Policies per API auf mehrere Firewalls, Versionen, Rückkehr bei Verbindungsverlust |
 
 ## Als Nächstes
 
@@ -71,10 +76,9 @@ Zustand an einer Stelle.
 | Sandbox | CAPEv2 auf eigenem Server; ICAP-Dienst reicht unbekannte Dateien weiter. Die Datei wird nicht aufgehalten, der Client kommt nach dem Befund in Quarantäne | groß |
 | Oberfläche mehrsprachig | Englisch bleibt die erste Sprache, Deutsch als zweite. Alle Texte stehen schon in `lang._()`; zu klären ist, wie ein Plugin eigene Übersetzungen neben denen von OPNsense mitbringt | mittel |
 | Tiefere Verkehrsanalyse | Zeek optional auf einem Spiegelport | mittel |
-| Identity | mehrere Domänen, RADIUS-Accounting (deckt 802.1X ab), Entra ID über OIDC am Captive Portal, Terminalserver-Agent | je mittel |
-| DLP | Muster (IBAN, Kreditkarten mit Prüfziffer, Schlüsselwörter, Fingerabdrücke eigener Dokumente) in Uploads, die `bergfried-icapd` schon sieht. Text aus Office und PDF braucht einen eigenen, abgeschotteten Prozess | mittel |
-| Zentrale Verwaltung | Policies und Objekte per API auf mehrere Firewalls verteilen, Stände in Git (Rollback, Audit); für große Umgebungen zusätzlich OPNsense-API und Ansible | groß |
-| ZTNA / NAC | NAC: 802.1X mit FreeRADIUS (os-freeradius), Zuordnung der Adressen über RADIUS-Accounting. ZTNA: Veröffentlichung interner Dienste hinter Anmeldung (OIDC) am Reverse Proxy, Gerätezustand über Zertifikat | groß |
+| Identity | RADIUS-Accounting (deckt 802.1X ab), Terminalserver-Agent | je mittel |
+| NAC, Gerätezustand | NAC: 802.1X mit FreeRADIUS (os-freeradius), Zuordnung der Adressen über RADIUS-Accounting. ZTNA: Client-Zertifikate als Nachweis eines eigenen Geräts | groß |
+| DLP pro Benutzergruppe | Regeln gelten bisher für Netze und Adressen | klein |
 
 ## Vergleich mit Sophos Firewall und FortiGate
 
@@ -90,13 +94,13 @@ Stand Dezember 2026, nach der Funktionsliste von Sophos und dem Handbuch von For
 | Erkennung von DGA und auffälligem Verhalten | NDR in der Cloud | – | ja, aus dem DNS-Log |
 | WAF | ja | einfach, sonst FortiWeb | ja |
 | Sandbox | ja, Cloud | ja, FortiSandbox | später (CAPEv2) |
-| DLP | in E-Mails | ja | später |
-| ZTNA | ja | ja | später |
+| DLP | in E-Mails | ja | ja, in Uploads |
+| ZTNA | ja | ja | ja, für Webseiten; ohne Prüfung des Geräts |
 | Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | nur als Anwendung |
 | YouTube nach Kanal filtern | – | ja | nein, nur eingeschränkter Modus |
 | Datenkontingente pro Benutzer | ja | – | nein |
 | Mailschutz | ja | ja | nicht geplant, dafür gibt es eigene Gateways |
-| Zentrale Verwaltung | ja, Cloud | FortiManager | später |
+| Zentrale Verwaltung | ja, Cloud | FortiManager | ja, für Policies und Schutzeinstellungen |
 
 „–“ heißt: in der gelesenen Quelle nicht gefunden.
 

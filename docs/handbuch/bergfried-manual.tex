@@ -207,18 +207,18 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, setup assistant & 0.37\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.38\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.3\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.6\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.12\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.10\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.13\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.11\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.3\\
-os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.1\\
+os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.2\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.2\\
-os-bergfried-identity & Users and groups from AD and local VPN users & 0.5\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.6\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.7\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.2\\
 \bottomrule
@@ -974,6 +974,22 @@ there already. Telephones make up a MAC address of their own for every wireless 
 address} and once as new in each network. VPN clients have no MAC address and only appear in the overview when their
 traffic is decrypted. After 90 days without a sign of life Bergfried forgets a device.
 
+\subsection*{Approving new devices first}
+
+At \feld{New devices may use} you decide what an unknown device may do: everything, only the internet, or nothing. How to
+start:
+
+\begin{enumerate}
+\item Choose \feld{Approval needed in}, at first a single network and not the one you are sitting in. \btn{Apply}.
+\item Approve everything you know with \btn{Approve all known devices} on the page \menu{Overview}. As long as \emph{no} device is approved
+  Bergfried blocks nothing, so that you do not lock yourself out.
+\item New devices are then at the top of the overview with a button \btn{Approve}. On request a mail is sent
+  (\feld{Mail for new devices}).
+\end{enumerate}
+
+A new device is restricted after at most 15 seconds. DHCP and DNS of the firewall stay available. Connections inside the same
+network do not pass the firewall and can not be blocked here.
+
 \subsection*{Policies for single devices}
 
 In every policy you can also enter devices at \feld{Users, groups and devices}: \texttt{device:printer} with the name or
@@ -1187,6 +1203,51 @@ domains}. Blocking advertisements violates the terms of service of YouTube.
 \end{achtung}
 
 % ---------------------------------------------------------------- YARA
+\section{Data loss prevention – what must not leave the network}\label{sec:dlp}
+
+\steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt Data loss prevention}}
+{active TLS inspection}
+{finding or stopping lists of customers, bank details, keys and confidential documents in uploads}
+
+Bergfried holds uploads, forms and chat input of the decrypted devices back for a moment and looks at what they contain. It
+reads text, Word, Excel, PowerPoint, LibreOffice, PDF, ZIP and files packed as Base64.
+
+\begin{achtung}[Employees]
+This monitors employees. Clarify data protection and the rights of a works council first, as with TLS inspection.
+\end{achtung}
+
+\begin{enumerate}
+\item Create a rule, leave \feld{Action} at \emph{Only report}.
+\item Choose what to \feld{Look for}: IBAN, credit cards, German tax IDs and pension insurance numbers, private keys and access
+  tokens, encrypted files. Numbers only count with a correct check digit.
+\item \feld{From this number of hits}: a single IBAN is in every order, a hundred are a list of customers. 10 or 20 is a good
+  start.
+\item Add \feld{Words} (names of projects, \enquote{confidential}), \feld{Own patterns} (such as \texttt{KD-[0-9]\{6\}}) and
+  \feld{Documents} as needed.
+\item \feld{Allowed destinations}: servers that are meant to get the data, such as your tax adviser. \feld{Enable}, \btn{Apply}.
+\item Look at the table \feld{Hits} for some days, then change to \emph{Block}.
+\end{enumerate}
+
+\textbf{Documents:} upload a contract or a price list, for example, with \btn{Add a document}. Bergfried only keeps a fingerprint
+from which the text can not be read. It then also recognises parts of it, even in another file format. It does not recognise
+text that was rephrased.
+
+\begin{pruefen}
+Write three test IBANs from the internet into a text file, set the number of hits to 3 and upload the file somewhere. After a few
+seconds the hit is in the table. With \emph{Block} the file does not arrive.
+\end{pruefen}
+
+\begin{itemize}
+\item The log names device, server, rule, number of hits and file name, never the data that was found.
+\item \textbf{Not visible} is everything that is not decrypted: banks and other exceptions, apps with their own certificate,
+  WhatsApp and Signal, and also USB sticks, printouts and photos of the screen. Text in pictures and scanned PDF files are not
+  read.
+\item \textbf{Large uploads} are checked up to the limit (20\,MB by default). Some services send files in pieces, every piece is
+  then checked on its own; office files and PDF can often not be read that way.
+\item Who disguises data on purpose gets through. Data loss prevention stops accidents, not intent.
+\end{itemize}
+
+% ---------------------------------------------------------------- YARA
 \section{YARA – your own patterns against malware}
 
 \steckbrief{os-bergfried-yara}{\menu{Firewall\gt Bergfried\gt YARA}}
@@ -1282,6 +1343,24 @@ powershell -ExecutionPolicy Bypass -File bergfried-agent.ps1 -Install `
   \texttt{group:Marketing} or \texttt{user:jdoe} at \feld{Users, groups and devices} of a policy.
 \end{enumerate}
 
+\subsubsection*{Several domains}
+Choose a server for every domain at \feld{Directories (LDAP servers)} and install the agent on the domain controllers of all domains. A group
+that exists in several domains applies to all of them together. You name a particular one with
+\texttt{group:Marketing@intern.example.com} or \texttt{group:INTERN\textbackslash Marketing}. When a directory fails, the
+members read last stay valid.
+
+\subsection*{Microsoft Entra ID}
+\begin{enumerate}
+\item Create an application at \emph{App registrations} in Entra, generate a \emph{client secret} and grant the application
+  permissions \texttt{GroupMember.Read.All} and \texttt{User.Read.All} at \emph{API permissions}, with admin consent.
+\item Tab \menu{Settings}: switch \feld{Use Entra ID} on, enter tenant, application ID and secret. \btn{Apply}.
+\item Enter \texttt{group:Marketing} in policies or, when the AD has a group with this name too, \texttt{group:Marketing@entra}.
+\end{enumerate}
+Bergfried now knows the groups, but not yet who sits at which device. In hybrid environments the agent on the domain controllers
+reports that. Without an AD of your own use the \emph{logon page} (chapter~\ref{sec:waf}): who signs in there is known at this
+address.
+
+\subsection*{High availability and log}
 With high availability give the agent both firewalls. The log of the agent is at\\
 \texttt{C:\textbackslash ProgramData\textbackslash Bergfried\textbackslash agent.log}.
 
@@ -1338,6 +1417,43 @@ with \emph{Block} a page \emph{Forbidden} appears.
   forward applies again after about two minutes, without protection.
 \item A web application firewall does not replace updates of the web applications.
 \end{itemize}
+
+\subsection*{Only after sign-in (ZTNA)}
+
+Make an internal application available from the internet, without VPN and without strangers seeing it: the firewall demands a
+sign-in first, for example at Microsoft with multi-factor authentication. Only then a request reaches the web server.
+
+\begin{enumerate}
+\item Choose the \feld{Provider}. For Entra ID the application of the page \menu{Users} is used. For Keycloak, Authentik and other
+  providers with OpenID Connect enter address, client ID and secret.
+\item Tick \feld{Only after sign-in} in the web site and enter at \feld{Allowed users and groups} who may come in, for example
+  \texttt{group:Engineering} or \texttt{user:max@example.com}. Empty means: every account of the provider. \btn{Apply}.
+\item The page shows the redirect addresses at \feld{Sign-ins}. Register them at the provider, in Entra at
+  \emph{Authentication}, platform \emph{Web}.
+\item For groups add the \emph{groups claim} for the ID token at \emph{Token configuration} in Entra, best only \emph{Groups
+  assigned to the application}. With more than 200 groups Microsoft otherwise sends none.
+\end{enumerate}
+
+\begin{pruefen}
+Open the site in a private window: the sign-in comes first. Who is signed in but not allowed is told so; the reason is listed at
+\feld{Sign-ins}.
+\end{pruefen}
+
+\begin{itemize}
+\item \textbf{Programs without a browser} (Nextcloud client, git, mobile apps) can not sign in this way. For them there are
+  \feld{No sign-in for these paths} and \feld{No sign-in from these networks}, or a VPN.
+\item The web server learns the user from \texttt{X-Forwarded-User} and \texttt{Remote-User}. It may only trust these headers when
+  it can be reached through the firewall alone.
+\item When somebody is locked at the provider, this takes effect here at the next sign-in (default: after 8 hours), or at once
+  with \btn{End all sign-ins}. Changes of the list of the allowed apply immediately.
+\item For a wildcard such as \texttt{*.example.com} every name has to be registered at the provider, Entra takes no asterisks there.
+\item The state of the device (updates, virus protection) is not checked. With Entra \emph{Conditional Access} does that.
+\end{itemize}
+
+\textbf{Logon page for policies:} enter a name such as \texttt{logon.example.com} at \feld{Logon page}. Who signs in there from
+the internal network counts as a known user at this address. Policies for users and groups then apply. Enter the internal
+networks at \feld{Also from these networks}. The page locks nobody out who does not sign in: policies without users apply to
+unknown people. Make these as strict as necessary.
 
 % ---------------------------------------------------------------- encrypted DNS
 \section{Encrypted DNS for clients}
@@ -1462,6 +1578,7 @@ Decryption (web proxy) & blocked & after about two minutes the connections go di
 Malware scan & blocked & downloads arrive unscanned\\
 Attack detection in decrypted traffic & continues & content arrives uninspected\\
 HTML filter and URL rules & continues & advertisements appear, URL rules have no effect\\
+Data loss prevention & passes & uploads leave without a check\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -1485,6 +1602,46 @@ everything you switch off.
 \begin{achtung}[Include the shaper]
 If a policy uses \emph{Limit} or pipes of your own, the \emph{Traffic Shaper} has to be selected for the synchronisation
 too. Otherwise the pipes are missing on the backup node.
+\end{achtung}
+
+\section{Central management – several firewalls}\label{sec:zentral}
+
+\steckbrief{os-bergfried}{\menu{Firewall\gt Bergfried\gt Central management}}
+{the same versions of the plugins on all firewalls, a connection through a VPN}
+{the same rules at headquarters and branches}
+
+One firewall is the central one. You change your policies only there and distribute them to the others.
+
+\subsection*{Setup}
+\begin{enumerate}
+\item On \emph{every other} firewall create a user for this purpose at \menu{System\gt Access\gt Users} with the single privilege
+  \emph{Firewall: Bergfried: managed by a central firewall}, and generate an API key.
+\item Enter it on the central firewall at \feld{Firewalls}: name, address of the web interface, key and secret. With a self-signed
+  certificate press \btn{Read the certificate} and compare the value with the certificate of the other firewall.
+\item If interfaces have other names there, translate them: \texttt{lan=opt2}.
+\item Choose at \feld{Distribute} what is distributed. \btn{Only check} shows whether all firewalls would accept the settings,
+  without changing anything.
+\item \btn{Distribute}.
+\end{enumerate}
+
+\subsection*{What happens}
+\begin{itemize}
+\item Policies and objects are \emph{added} to the own ones of the firewall; \feld{Sequence} decides about the order. The other
+  parts are replaced. Keys, certificates, web proxy and approved devices always stay local.
+\item All firewalls that can be reached check first. If one refuses, because it does not have an interface or alias for example,
+  \emph{nothing} changes anywhere. Better use objects of Bergfried than aliases in policies: objects are distributed as well.
+\item After that every firewall has to be reachable for the central one with the new rules. If it is not for five minutes, it goes
+  back to its previous settings by itself.
+\item Every distribution is a version (the last 50). \btn{Compare} shows the difference to now, \btn{Distribute again} brings an
+  older version back to the branches.
+\end{itemize}
+
+The table at the top shows for every firewall whether it is up to date, whether somebody has changed something there, which
+protection does not work and how much it has blocked in 24 hours.
+
+\begin{achtung}[Who has the central one has them all]
+Never open the web interface of the branches to the internet, manage them through a VPN. The API key of the central firewall can
+only change the parts named above, but that includes removing blocks.
 \end{achtung}
 
 \section{Troubleshooting}
@@ -1525,6 +1682,7 @@ Messages are at \menu{Firewall\gt Bergfried\gt Log file} and \menu{System\gt Log
 127.0.0.1:5357 & local & ECH filter (dnsdist)\\
 127.0.0.1:5358, :5359 & local & DoQ, DoH3 (dnsdist)\\
 127.0.0.1:18443, :18080 & local & web application firewall\\
+127.0.0.1:1345 & local & HTML filter, data loss prevention, IPS in decrypted traffic\\
 \verb|[::1]:1344| & local & ICAP to c-icap (malware scan)\\
 \bottomrule
 \end{tabularx}
@@ -1535,7 +1693,7 @@ Messages are at \menu{Firewall\gt Bergfried\gt Log file} and \menu{System\gt Log
 Bergfried itself is licensed under BSD-2-Clause. Data that are included or downloaded keep their licence: UT1
 (CC BY-SA 4.0), HaGeZi and DoH-IP-blocklists (GPL-3.0), v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats
 (ET Open), Spamhaus DROP (free to use), EasyList and uBlock lists (GPL-3.0), YARA Forge (per source, the page names
-it; sources without an open licence are left out), adblock-rust (MPL-2.0), nDPI (LGPL-3.0), Coraza and OWASP Core Rule Set (Apache-2.0), dnsdist (GPL-2.0), quiche
+it; sources without an open licence are left out), adblock-rust (MPL-2.0), pdf-extract (MIT), nDPI (LGPL-3.0), Coraza and OWASP Core Rule Set (Apache-2.0), dnsdist (GPL-2.0), quiche
 (BSD-2-Clause), LLVM (Apache-2.0 with LLVM exception).
 
 \end{document}

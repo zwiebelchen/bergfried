@@ -434,6 +434,20 @@ Ordnet das Abfrage-Log von Unbound dem App-Katalog zu. `broad` in
 Tests: `tests/test_waf.py` mit dem echten Dienst, `tools/test-waf-freebsd.sh` auf FreeBSD mit pf. Ohne Coraza baut
 `go build -tags nowaf` einen Ersatz, mit dem sich alles rundherum testen lässt.
 
+### Anmeldung davor (contrib/auth.go)
+
+OpenID Connect mit der Standardbibliothek von Go: Authorization Code mit PKCE und Client-Secret, Prüfung des ID-Tokens gegen die
+Schlüssel des Anbieters (RS256, ES256; `iss`, `aud`, `nonce`, Zeiten). Die Sitzung steht verschlüsselt (AES-GCM) im Cookie
+`__Host-bergfried`, gebunden an den Hostnamen und an die Liste der Erlaubten: Ändert sich die Liste, ist sie ungültig. Der Dienst
+merkt sich nichts. Pfade unter `/.bergfried/` gehören ihm.
+
+* Die Anmeldung kommt vor den Regeln: Unangemeldete erreichen weder Coraza noch den Webserver.
+* Kopfzeilen mit Benutzernamen (`Remote-User` …) und eigene Cookies werden aus jeder Anfrage entfernt, bevor sie weitergeht.
+* `waf.py` übersetzt Gruppennamen beim Anwenden in Objekt-IDs. Eine unbekannte Gruppe lässt niemanden hinein, nie alle.
+* Offene Pfade gelten nur, wenn kein Server sie anders lesen kann (kein `..`, `;`, `%2f`, `//`).
+* Die Anmeldeseite schreibt `logons.jsonl`; `identity.py process` übernimmt die Einträge wie die eines Agenten, nur für
+  private Adressen.
+
 ## YARA (os-bergfried-yara)
 
 `yara.py` zerlegt die Sammlung nach Quellen, prüft deren Lizenz und zerlegt in
@@ -468,6 +482,29 @@ durch. Listen und Einstellungen liest der Dienst bei Änderung neu ein.
   `(trusted-)set-local-storage-item`. Eingefügt wird die feste, eigene Datei `answers.js` mit den
   Regeln der Seite als Daten; Code aus Listen wird nie ausgeführt. Vorhandene Antworten
   überschreibt sie nicht. Ausgeliefert unter dem Namen der Seite, die CSP wird nur dafür ergänzt.
+
+## Data Loss Prevention (contrib/src/dlp.rs)
+
+Eigener ICAP-Dienst `data-request` in `bergfried-icapd`, in der Kette nach dem HTML-Filter und vor dem IPS. Ein Upload wird bis
+zur Grenze (`limit`) zurückgehalten, geprüft und dann unverändert weitergegeben; alle zusammen höchstens 384 MB.
+
+* Der Inhalt entscheidet über das Format, nicht der Name: multipart, Formular, JSON (auch JSON in JSON), Base64, gzip, ZIP,
+  Office, alte Office-Dateien (nur lesbare Zeichenketten). Entpackt wird höchstens 64 MB und vier Ebenen tief.
+* PDF liest ein eigener Prozess (`bergfried-icapd -pdf`) mit Grenzen für Zeit und Speicher, unter FreeBSD in Capsicum.
+* Fingerabdruck: Folgen von acht Wörtern, deren Hash durch 2^n teilbar ist, höchstens 3.000 pro Dokument.
+* `htmlfilter.py` liest die Regeln aus `config.xml` und schreibt `dlp.json` nur für `nobody` lesbar: Schon die Wörter können
+  vertraulich sein. Sie stehen in keinem Template und nicht in `policy.json`.
+
+## Zentrale Verwaltung (lib/central.py, Distribution.php, remote_apply.php)
+
+Die Zentrale (`central.py`) liest ihre Einstellungen aus `config.xml`, legt sie als Version in `/var/db/bergfried/central/versions`
+ab und ruft `api/bergfried/remote/{status,check,import,confirm}` der anderen Firewalls auf. Ein gemerktes Zertifikat wird
+verglichen, bevor der Schlüssel gesendet wird.
+
+Der Empfänger entscheidet: `Distribution::PARTS` legt fest, was von außen kommen darf. Er setzt die Teile in die Konfiguration im
+Speicher ein, prüft sie mit den Modellen von OPNsense und verwirft sie bei neuen Fehlern. Einträge behalten ihre UUID; beim
+nächsten Mal werden genau die ersetzt, die von der Zentrale kamen. `remote_apply.php` wendet an und wartet auf `confirm`, das erst
+danach gilt. Ohne Bestätigung nach 300 Sekunden kommt der vorige Stand zurück, nach einem Neustart über `collect`.
 
 ## Überwachung und Ausfallverhalten (lib/health.py)
 
