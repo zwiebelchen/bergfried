@@ -494,6 +494,9 @@ zur Grenze (`limit`) zurückgehalten, geprüft und dann unverändert weitergegeb
 * Fingerabdruck: Folgen von acht Wörtern, deren Hash durch 2^n teilbar ist, höchstens 3.000 pro Dokument.
 * `htmlfilter.py` liest die Regeln aus `config.xml` und schreibt `dlp.json` nur für `nobody` lesbar: Schon die Wörter können
   vertraulich sein. Sie stehen in keinem Template und nicht in `policy.json`.
+* Benutzer und Gruppen: `policy.json` enthält von den Regeln nur, für wen sie gelten. `lib/backends/dlp.py` schreibt die Adressen
+  nach `dlp_users.json`, bei jeder An- und Abmeldung und auch bei ausgeschalteten Policies. Fehlt die Datei, warten Regeln für
+  Benutzer, und Ausnahmen gelten nicht.
 
 ## Zentrale Verwaltung (lib/central.py, Distribution.php, remote_apply.php)
 

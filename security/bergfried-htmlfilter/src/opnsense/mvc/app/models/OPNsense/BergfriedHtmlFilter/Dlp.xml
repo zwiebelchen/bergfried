@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedDlp</mount>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <description>Bergfried data loss prevention in uploads</description>
     <items>
         <enabled type="BooleanField">
@@ -65,6 +65,16 @@
                     <MinimumValue>1</MinimumValue>
                     <MaximumValue>100</MaximumValue>
                 </share>
+                <users type="CSVListField">
+                    <Mask>/^(user|group|device):[^,:]{1,128}$/u</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter user:name, group:name or device:name.</ValidationMessage>
+                </users>
+                <users_exempt type="CSVListField">
+                    <Mask>/^(user|group|device):[^,:]{1,128}$/u</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter user:name, group:name or device:name.</ValidationMessage>
+                </users_exempt>
                 <clients type="NetworkField">
                     <AsList>Y</AsList>
                     <FieldSeparator>,</FieldSeparator>

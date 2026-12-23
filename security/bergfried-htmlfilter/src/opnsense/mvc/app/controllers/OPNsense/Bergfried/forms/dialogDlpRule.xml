@@ -71,8 +71,27 @@
         </grid_view>
     </field>
     <field>
+        <id>rule.users</id>
+        <label>Only for these users</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>user:jdoe, group:Employees (needs os-bergfried-identity) or device:printer. Empty: everybody. The rule follows them to the address where they are logged on; who is not logged on is not checked by it.</help>
+    </field>
+    <field>
+        <id>rule.users_exempt</id>
+        <label>Not for these users</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>For example group:Accounting. Who is not logged on is checked.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
         <id>rule.clients</id>
-        <label>Only for these clients</label>
+        <label>Only from these networks</label>
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
@@ -83,11 +102,11 @@
     </field>
     <field>
         <id>rule.clients_exempt</id>
-        <label>Not for these clients</label>
+        <label>Not from these networks</label>
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>For example the accounting.</help>
+        <help>Addresses or networks.</help>
         <grid_view>
             <visible>false</visible>
         </grid_view>

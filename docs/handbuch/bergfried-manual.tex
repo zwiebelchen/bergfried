@@ -207,18 +207,18 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.38\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.39\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.3\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.6\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.13\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.11\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.12\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.3\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.2\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.2\\
-os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.6\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.7\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.7\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.2\\
 \bottomrule
@@ -1227,6 +1227,12 @@ This monitors employees. Clarify data protection and the rights of a works counc
 \item \feld{Allowed destinations}: servers that are meant to get the data, such as your tax adviser. \feld{Enable}, \btn{Apply}.
 \item Look at the table \feld{Hits} for some days, then change to \emph{Block}.
 \end{enumerate}
+
+\textbf{Per group of users:} enter \texttt{group:Employees}, \texttt{user:max} or \texttt{device:printer} at \feld{Only for these
+users}, as in a policy. \feld{Not for these users} leaves somebody out, for example \texttt{group:Accounting}. The rule follows the
+users to the address where they are logged on. Who is not logged on is not covered by a rule that is \emph{only for} certain users.
+A rule for everybody with exceptions is therefore safer: unknown people are then checked. Several rules apply side by side, not only
+the first one.
 
 \textbf{Documents:} upload a contract or a price list, for example, with \btn{Add a document}. Bergfried only keeps a fingerprint
 from which the text can not be read. It then also recognises parts of it, even in another file format. It does not recognise

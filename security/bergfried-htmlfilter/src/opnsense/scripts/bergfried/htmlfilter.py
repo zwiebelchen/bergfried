@@ -51,6 +51,10 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from lib.events import load_users  # noqa: E402
+
 CONFIG = os.environ.get('BERGFRIED_CONFIG', '/conf/config.xml')
 ICAPD = os.environ.get('BERGFRIED_ICAPD', '/usr/local/sbin/bergfried-icapd')
 SETTINGS = os.environ.get('BERGFRIED_HTML_SETTINGS', '/usr/local/etc/bergfried/htmlfilter.json')
@@ -130,6 +134,7 @@ def dlp_settings(filename=None):
             continue
         lines = {x: [y.strip() for y in (item.findtext(x) or '').splitlines() if y.strip()] for x in ('words', 'patterns')}
         result['rules'].append({
+            'id': item.get('uuid') or '', 'users': _csv(item.findtext('users')), 'users_exempt': _csv(item.findtext('users_exempt')),
             'name': item.findtext('name') or '', 'block': item.findtext('action') == 'block', 'kinds': _csv(item.findtext('kinds')),
             'count': int(item.findtext('count') or 1), 'words': lines['words'], 'patterns': lines['patterns'],
             'documents': [documents[x] for x in _csv(item.findtext('documents')) if x in documents], 'share': int(item.findtext('share') or 10),
@@ -297,6 +302,11 @@ def _ips_required(settings):
     return settings['ips'] and settings['ips_required'] and bool(_read_json(os.path.join(INSPECTION, 'state.json')).get('rules'))
 
 
+def dlp_users_file():
+    """ written by lib/backends/dlp.py at every logon """
+    return os.path.join(STATE_DIR, 'dlp_users.json')
+
+
 def write_dlp(settings, stats):
     """ :return: file for bergfried-icapd, readable for nobody else """
     filename = os.path.join(STATE_DIR, 'dlp.json')
@@ -305,7 +315,9 @@ def write_dlp(settings, stats):
         if os.path.exists(filename):
             os.remove(filename)
         return ''
-    content = json.dumps({'rules': dlp['rules'], 'limit': dlp['limit'] << 20, 'required': settings['dlp_required'],
+    # who is meant stands in the other file, here only that somebody is
+    rules = [dict(x, users=bool(x['users']), users_exempt=bool(x['users_exempt'])) for x in dlp['rules']]
+    content = json.dumps({'rules': rules, 'limit': dlp['limit'] << 20, 'required': settings['dlp_required'],
                           'events': os.path.join(stats, 'dlp_events.jsonl')})
     try:
         with open(filename) as handle:
@@ -347,7 +359,7 @@ def fingerprint(name):
 
 def dlp_status(settings, is_running=None):
     dlp = settings['dlp']
-    problems = []
+    problems, notes = [], []
     seen = _read_json(os.path.join(STATE_DIR, 'stats', 'stats.json')).get('dlp') or {} if dlp['enabled'] else {}
     if dlp['enabled']:
         if not _read_json(TLS_STATUS).get('active'):
@@ -358,17 +370,24 @@ def dlp_status(settings, is_running=None):
             problems.append('the service (bergfried-icapd) does not run')
         elif dlp['rules'] and seen and not seen.get('rules'):
             problems.append('the service has no rules: press Apply')
+        members = _read_json(dlp_users_file())
+        for rule in dlp['rules']:
+            if rule['users'] or rule['users_exempt']:
+                notes += ['%s: %s' % (rule['name'], x) for x in (members.get(rule['id']) or {'notes': ['the users are not known yet: press Apply']})['notes']]
     rows = []
+    # who is logged on there now, the event log knows who it was then
+    users = load_users()
     try:
         with open(os.path.join(STATE_DIR, 'stats', 'dlp_events.jsonl'), errors='replace') as handle:
             for line in handle.readlines()[-100:]:
                 try:
-                    rows.append(json.loads(line))
+                    item = json.loads(line)
+                    rows.append(dict(item, user=(users.get(item.get('src')) or {}).get('user') or ''))
                 except ValueError:
                     continue
     except OSError:
         pass
-    return {'enabled': dlp['enabled'], 'active': dlp['enabled'] and not problems, 'problems': problems, 'stats': seen, 'hits': rows[::-1]}
+    return {'enabled': dlp['enabled'], 'active': dlp['enabled'] and not problems, 'problems': problems, 'notes': notes, 'stats': seen, 'hits': rows[::-1]}
 
 
 def service_wanted(settings):
@@ -412,6 +431,7 @@ def apply(settings, lists=None):
         'url_rules': url_rules_file(),
         'url_events': os.path.join(stats, 'url_events.jsonl'),
         'dlp': write_dlp(settings, stats),
+        'dlp_users': dlp_users_file(),
         'mirror': {
             'device': DEVICE,
             'output': OUTPUT,

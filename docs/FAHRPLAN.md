@@ -24,7 +24,7 @@ erprobt ist davon nur, was die README nennt.
 | Mehrere Domänen, Entra ID | mehrere LDAP-Server; Gruppen über Microsoft Graph; Anmeldeseite mit OpenID Connect |
 | Freigabe neuer Geräte | neue Geräte nur ins Internet oder gar nicht, bis sie freigegeben sind |
 | ZTNA | Anmeldung mit Entra ID oder OpenID Connect vor internen Webseiten, pro Benutzer und Gruppe |
-| DLP | Nummern, Wörter, Muster und eigene Dokumente in Uploads, auch in Office, PDF und Archiven |
+| DLP | Nummern, Wörter, Muster und eigene Dokumente in Uploads, auch in Office, PDF und Archiven; pro Benutzer und Gruppe |
 | Zentrale Verwaltung | Policies per API auf mehrere Firewalls, Versionen, Rückkehr bei Verbindungsverlust |
 
 ## Als Nächstes
@@ -78,7 +78,6 @@ Zustand an einer Stelle.
 | Tiefere Verkehrsanalyse | Zeek optional auf einem Spiegelport | mittel |
 | Identity | RADIUS-Accounting (deckt 802.1X ab), Terminalserver-Agent | je mittel |
 | NAC, Gerätezustand | NAC: 802.1X mit FreeRADIUS (os-freeradius), Zuordnung der Adressen über RADIUS-Accounting. ZTNA: Client-Zertifikate als Nachweis eines eigenen Geräts | groß |
-| DLP pro Benutzergruppe | Regeln gelten bisher für Netze und Adressen | klein |
 
 ## Vergleich mit Sophos Firewall und FortiGate
 

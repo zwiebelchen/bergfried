@@ -52,6 +52,8 @@ pub struct Config {
     pub url_events: String,
     /// data loss prevention, a file of its own that nobody else can read
     pub dlp: String,
+    /// addresses of the users in its rules
+    pub dlp_users: String,
     /// nothing passes while the intrusion prevention does not work
     pub ips_required: bool,
     /// intrusion prevention for decrypted traffic

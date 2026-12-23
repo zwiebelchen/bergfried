@@ -209,7 +209,7 @@ function group_members($link, $server, $name)
 
 function used_groups($cnf)
 {
-    $result = [];
+    $result = $lists = [];
     /* single policies and security policies */
     foreach (['policies', 'security'] as $section) {
         if (!isset($cnf->OPNsense->Bergfried->$section)) {
@@ -219,11 +219,21 @@ function used_groups($cnf)
             if ((string)$policy->enabled != '1') {
                 continue;
             }
-            foreach (explode(',', (string)$policy->users) as $entry) {
-                if (strpos($entry, 'group:') === 0 && trim(substr($entry, 6)) !== '') {
-                    $result[strtolower(trim(substr($entry, 6)))] = trim(substr($entry, 6));
-                }
+            $lists[] = (string)$policy->users;
+        }
+    }
+    /* rules of the data loss prevention (os-bergfried-htmlfilter) */
+    if (isset($cnf->OPNsense->BergfriedDlp->rules)) {
+        foreach ($cnf->OPNsense->BergfriedDlp->rules->children() as $rule) {
+            if ((string)$rule->enabled == '1') {
+                $lists[] = (string)$rule->users;
+                $lists[] = (string)$rule->users_exempt;
             }
+        }
+    }
+    foreach (explode(',', implode(',', $lists)) as $entry) {
+        if (strpos($entry, 'group:') === 0 && trim(substr($entry, 6)) !== '') {
+            $result[strtolower(trim(substr($entry, 6)))] = trim(substr($entry, 6));
         }
     }
     return $result;

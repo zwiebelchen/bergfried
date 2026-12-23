@@ -271,6 +271,11 @@ def load_policy(filename):
             'ips_off': [int(x) for x in _csv(policy.get('ips_off')) if x.isdigit()],
         })
     result['security'].sort(key=lambda x: (x['sequence'], x['uuid']))
+    # data loss prevention (os-bergfried-htmlfilter): for whom the rules are, the rest is not known here
+    dlp = result['extensions'].get('BergfriedDlp') or {}
+    result['dlp'] = [{'uuid': x['@uuid'], 'name': x.get('name') or '', 'users': _csv(x.get('users')), 'users_exempt': _csv(x.get('users_exempt'))}
+                     for x in _as_list((dlp.get('rules') or {}).get('rule')) if isinstance(x, dict) and x.get('@uuid') and _bool(x.get('enabled'), True)
+                     ] if _bool(dlp.get('enabled')) else []
     dpi = _bool((result['extensions'].get('BergfriedDpi') or {}).get('enabled'))
     result['policies'].extend(expand(result['security'], result['objects'], pipes, dpi))
     from .enforce import virtual_policy

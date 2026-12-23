@@ -419,7 +419,8 @@ def main(argv):
             print('OK switched off')
             return 0
         wanted = {x.split(':', 1)[1] for y in policy['policies'] + policy.get('security', []) if y['enabled']
-                  for x in y.get('users') or [] if x.startswith('device:')}
+                  for x in y.get('users') or [] if x.startswith('device:')} | {
+                      x for y in policy['dlp'] for x in y['users'] + y['users_exempt'] if x.startswith('device:')}
         if not wanted and policy['devices']['approval'] == 'off' and int(time.time() / 60) % 5 and len(argv) < 3:
             # every minute only while a policy follows a device or new ones are restricted
             print('OK not due')

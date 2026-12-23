@@ -75,7 +75,8 @@ class Backend:
             addresses, user_notes = policy['members_of'](item['users'])
             notes += user_notes
             nets = [ipaddress.ip_network(x, strict=False) for x in networks]
-            return sorted(x for x in addresses if not nets or any(ipaddress.ip_address(x) in n for n in nets))
+            hosts = {x: ipaddress.ip_network(x, strict=False) for x in addresses}
+            return sorted(x for x, h in hosts.items() if not nets or any(h.version == n.version and h.subnet_of(n) for n in nets))
         return networks or None
 
     def compile(self, policy, resolutions, resolver, state_dir):

@@ -483,10 +483,11 @@ def test_groups_of_security_policies_are_synchronised():
     function = source[source.index('function used_groups'):source.index('$mode = $argv[1]')]
     xml = ('<opnsense><OPNsense><Bergfried><policies><policy><enabled>1</enabled><users>group:Marketing,user:max</users></policy>'
            '<policy><enabled>0</enabled><users>group:Off</users></policy></policies>'
-           '<security><policy><enabled>1</enabled><users>group:Mitarbeiter</users></policy></security></Bergfried></OPNsense></opnsense>')
+           '<security><policy><enabled>1</enabled><users>group:Mitarbeiter</users></policy></security></Bergfried>'
+           '<BergfriedDlp><rules><rule><enabled>1</enabled><users>group:Lager</users><users_exempt>group:Buchhaltung,user:x</users_exempt></rule></rules></BergfriedDlp></OPNsense></opnsense>')
     result = subprocess.run(['php', '-r', function + " echo json_encode(used_groups(simplexml_load_string('%s')));" % xml],
                             capture_output=True, text=True)
-    assert json.loads(result.stdout) == {'marketing': 'Marketing', 'mitarbeiter': 'Mitarbeiter'}, result.stdout + result.stderr
+    assert json.loads(result.stdout) == {'marketing': 'Marketing', 'mitarbeiter': 'Mitarbeiter', 'lager': 'Lager', 'buchhaltung': 'Buchhaltung'}, result.stdout + result.stderr
 
 
 def test_logon_page(tmp_path):

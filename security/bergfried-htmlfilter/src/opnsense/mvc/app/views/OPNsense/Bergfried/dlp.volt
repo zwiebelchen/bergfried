@@ -37,9 +37,10 @@
                 const stats = data.stats || {};
                 $("#dlp_state").attr('class', 'label ' + label[0]).text(label[1]);
                 $("#dlp_problems").html((data.problems || []).map(x => '<li>' + esc(x) + '</li>').join(''));
+                $("#dlp_notes").html((data.notes || []).map(x => '<li>' + esc(x) + '</li>').join(''));
                 $("#dlp_stats").text(data.enabled ? "{{ lang._('Uploads checked') }}: " + Number(stats.uploads || 0) + ", {{ lang._('hits') }}: " + Number(stats.found || 0) +
                     ", {{ lang._('blocked') }}: " + Number(stats.blocked || 0) + ", {{ lang._('not or only partly checked') }}: " + Number(stats.unchecked || 0) : '');
-                $("#dlp_hits tbody").html((data.hits || []).map(x => '<tr><td>' + esc(new Date(x.time * 1000).toLocaleString()) + '</td><td>' + esc(x.src) + '</td><td>' +
+                $("#dlp_hits tbody").html((data.hits || []).map(x => '<tr><td>' + esc(new Date(x.time * 1000).toLocaleString()) + '</td><td>' + esc(x.src) + (x.user ? ' (' + esc(x.user) + ')' : '') + '</td><td>' +
                     esc(x.host) + '</td><td>' + esc(x.rule) + '</td><td>' + esc(x.what) + '</td><td>' + esc(x.file) + '</td><td class="' + (x.blocked ? 'text-danger' : '') + '">' +
                     (x.blocked ? "{{ lang._('blocked') }}" : "{{ lang._('reported') }}") + '</td></tr>').join('') ||
                     '<tr><td colspan="7">' + "{{ lang._('no hits yet') }}" + '</td></tr>');
@@ -112,6 +113,7 @@
     <p>{{ lang._('Looks for data that must not leave the network: in uploads, forms and chats of web sites, also inside of office files, PDF files and archives. The log says how much was found, never what.') }}</p>
     <p><span class="label label-default" id="dlp_state">...</span> <span id="dlp_stats"></span></p>
     <ul id="dlp_problems" class="text-danger"></ul>
+    <ul id="dlp_notes"></ul>
 </div>
 <div class="content-box">
     {{ partial("layout_partials/base_form", ['fields': formDlp, 'id': 'frm_dlp']) }}

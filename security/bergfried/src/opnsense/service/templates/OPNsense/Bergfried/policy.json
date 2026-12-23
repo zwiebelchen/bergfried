@@ -37,6 +37,15 @@
 {%     for name, item in (value or {}).items() if not name.endswith('_secret') and (key != 'BergfriedDlp' or name == 'enabled') %}
 {%       do seen.update({name: item}) %}
 {%     endfor %}
+{%     if key == 'BergfriedDlp' and value.rules is mapping and value.rules.rule %}
+{#       only for whom: users have to become addresses #}
+{%       set rules = [] %}
+{%       for item in ([value.rules.rule] if value.rules.rule is mapping else value.rules.rule) %}
+{%         do rules.append({'@uuid': item['@uuid'], 'enabled': item.enabled|default('1'), 'name': item.name|default(''),
+                           'users': item.users|default(''), 'users_exempt': item.users_exempt|default('')}) %}
+{%       endfor %}
+{%       do seen.update({'rules': {'rule': rules}}) %}
+{%     endif %}
 {%     do extensions.update({key: seen}) %}
 {%   endif %}
 {% endfor %}

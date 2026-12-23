@@ -9,7 +9,7 @@ use crate::icap::Head;
 use crate::urls::{contains, parse_network};
 use flate2::write::{DeflateDecoder, MultiGzDecoder};
 use regex::{Regex, RegexBuilder};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, Read, Write};
 use std::net::IpAddr;
 use std::process::{Command, Stdio};
@@ -30,6 +30,10 @@ const MAX_PRINTS: usize = 3000;
 #[derive(Default, Clone, serde::Deserialize)]
 #[serde(default)]
 struct RuleText {
+    id: String,
+    /// is it only for some users, or not for some? The addresses are in a file of their own.
+    users: bool,
+    users_exempt: bool,
     name: String,
     block: bool,
     kinds: Vec<String>,
@@ -62,7 +66,17 @@ pub struct Settings {
     pub required: bool,
 }
 
+/// where the users of a rule are logged on
+#[derive(Default, Clone, serde::Deserialize)]
+#[serde(default)]
+struct Members {
+    users: Vec<String>,
+    users_exempt: Vec<String>,
+}
+
 struct Rule {
+    users: Vec<Network>,
+    users_exempt: Vec<Network>,
     text: RuleText,
     clients: Vec<Network>,
     clients_exempt: Vec<Network>,
@@ -102,11 +116,11 @@ struct Pieces {
 }
 
 impl Dlp {
-    pub fn load(filename: &str) -> Dlp {
+    pub fn load(filename: &str, members: &str) -> Dlp {
         if filename.is_empty() {
             return Dlp::default();
         }
-        match std::fs::read_to_string(filename).map_err(|e| e.to_string()).and_then(|x| Dlp::parse(&x)) {
+        match std::fs::read_to_string(filename).map_err(|e| e.to_string()).and_then(|x| Dlp::parse(&x, &std::fs::read_to_string(members).unwrap_or_default())) {
             Ok(x) => x,
             Err(e) => {
                 eprintln!("{filename}: {e}");
@@ -115,7 +129,9 @@ impl Dlp {
         }
     }
 
-    pub fn parse(text: &str) -> Result<Dlp, String> {
+    pub fn parse(text: &str, members: &str) -> Result<Dlp, String> {
+        // without the file nobody is known: rules for users wait, exceptions do not apply
+        let members: HashMap<String, Members> = serde_json::from_str(members).unwrap_or_default();
         let mut settings: Settings = serde_json::from_str(text).map_err(|e| e.to_string())?;
         let mut rules = Vec::new();
         for text in std::mem::take(&mut settings.rules) {
@@ -130,7 +146,10 @@ impl Dlp {
                     Err(e) => eprintln!("data rule {}: {x}: {e}", text.name),
                 }
             }
+            let who = members.get(&text.id).cloned().unwrap_or_default();
             rules.push(Rule {
+                users: networks(&who.users),
+                users_exempt: networks(&who.users_exempt),
                 // a word starts and ends where something else than a letter or digit is; words may start with a sign, too
                 words: if words.is_empty() { None } else { build(&format!(r"(?:^|[^\p{{L}}\p{{N}}])(?:{})(?:$|[^\p{{L}}\p{{N}}])", words.join("|"))).ok() },
                 patterns,
@@ -154,6 +173,7 @@ impl Dlp {
         let client = client.to_canonical();
         let inside = |x: &[Network]| x.iter().any(|n| contains(n, client));
         self.rules.iter().filter(|x| (x.text.clients.is_empty() || inside(&x.clients)) && !inside(&x.clients_exempt)
+            && (!x.text.users || inside(&x.users)) && !(x.text.users_exempt && inside(&x.users_exempt))
             && !x.text.allowed.iter().any(|a| host == a || host.strip_suffix(a.as_str()).is_some_and(|h| h.ends_with('.')))).collect()
     }
 
@@ -939,7 +959,7 @@ mod tests {
     }
 
     fn check(rule: &str, kind: &str, body: &[u8]) -> Vec<Finding> {
-        let dlp = Dlp::parse(&format!(r#"{{"rules": [{rule}]}}"#)).unwrap();
+        let dlp = Dlp::parse(&format!(r#"{{"rules": [{rule}]}}"#), "").unwrap();
         let mut head = Head { start: String::new(), fields: vec![] };
         head.set("Content-Type", kind);
         dlp.check("192.168.1.5".parse().unwrap(), "upload.example", &head, "/up/list.csv?x", body)
@@ -961,10 +981,23 @@ mod tests {
 
     #[test]
     fn who_and_where() {
-        let dlp = Dlp::parse(r#"{"rules": [{"name": "a", "clients": ["192.168.1.0/24"], "clients_exempt": ["192.168.1.9"], "allowed": ["bank.example"]}]}"#).unwrap();
+        let dlp = Dlp::parse(r#"{"rules": [{"name": "a", "clients": ["192.168.1.0/24"], "clients_exempt": ["192.168.1.9"], "allowed": ["bank.example"]}]}"#, "").unwrap();
         let wanted = |c: &str, h| dlp.wanted(c.parse().unwrap(), h);
         assert!(wanted("192.168.1.5", "x.example") && wanted("::ffff:192.168.1.5", "notbank.example"));
         assert!(!wanted("192.168.1.9", "x.example") && !wanted("192.168.2.1", "x.example") && !wanted("192.168.1.5", "www.bank.example"));
+    }
+
+    #[test]
+    fn users() {
+        let rules = r#"{"rules": [{"id": "r1", "users": true, "users_exempt": true, "clients_exempt": ["10.0.0.9"]}]}"#;
+        let check = |members: &str, c: &str| Dlp::parse(rules, members).unwrap().wanted(c.parse().unwrap(), "x.example");
+        let members = r#"{"r1": {"users": ["10.0.0.0/30", "10.0.0.9/32", "fd00::1/128"], "users_exempt": ["10.0.0.2/32"], "notes": []}, "r2": {}}"#;
+        assert!(check(members, "10.0.0.1") && check(members, "fd00::1") && check(members, "::ffff:10.0.0.1"));
+        assert!(!check(members, "10.0.0.2") && !check(members, "10.0.0.7") && !check(members, "10.0.0.9"));
+        assert!(!check("", "10.0.0.1") && !check("broken", "10.0.0.1"));
+        // everybody but some: who is not known is checked
+        let all = r#"{"rules": [{"id": "r1", "users_exempt": true}]}"#;
+        assert!(Dlp::parse(all, "").unwrap().wanted("10.0.0.2".parse().unwrap(), "x") && !Dlp::parse(all, members).unwrap().wanted("10.0.0.2".parse().unwrap(), "x"));
     }
 
     #[test]

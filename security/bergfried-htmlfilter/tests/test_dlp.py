@@ -6,19 +6,22 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 import zipfile
 import zlib
 
 import pytest
 
-from test_htmlfilter import CONFIG, CORE, ICAPD, SRC, Collector, _wait, env, htmlfilter, proxy, render, render_policy  # noqa: F401
+from test_htmlfilter import CONFIG, CORE, ICAPD, SRC, Collector, NetworkResolver, _wait, compiler, env, load_policy, htmlfilter, proxy, render, render_policy  # noqa: F401
 
+sys.path.insert(0, os.path.join(CORE, '..', 'bergfried-identity', 'tests'))
 IBANS = 'DE89 3704 0044 0532 0130 00', 'AT61 1904 3002 3457 3201', 'NL91 ABNA 0417 1643 00'
 RULES = """<BergfriedDlp><enabled>1</enabled><limit>5</limit><rules>
 <rule uuid="r1"><enabled>1</enabled><name>Customers</name><action>block</action><kinds>iban,card</kinds><count>3</count><words>Projekt Titan
 
-VS-NfD</words><patterns>KD-[0-9]{6}</patterns><documents>d1,gone</documents><share>20</share><clients>192.168.1.0/24</clients><allowed>*.Datev.de</allowed></rule>
+VS-NfD</words><patterns>KD-[0-9]{6}</patterns><documents>d1,gone</documents><share>20</share><clients>192.168.1.0/24</clients><allowed>*.Datev.de</allowed>
+<users>group:Staff,device:printer</users><users_exempt>group:Accounting</users_exempt></rule>
 <rule uuid="r2"><enabled>0</enabled><name>Off</name></rule></rules>
 <documents><document uuid="d1"><name>Plan.docx</name><print>1:AAAAAAAA</print></document></documents></BergfriedDlp>"""
 
@@ -58,17 +61,49 @@ def test_settings(env, monkeypatch):  # noqa: F811
     assert oct(file.stat().st_mode)[-3:] == '600'
     data = json.loads(file.read_text())
     assert (data['limit'], data['required']) == (5 << 20, True)
-    assert data['rules'] == [{'name': 'Customers', 'block': True, 'kinds': ['iban', 'card'], 'count': 3, 'words': ['Projekt Titan', 'VS-NfD'],
+    assert data['rules'] == [{'id': 'r1', 'users': True, 'users_exempt': True, 'name': 'Customers', 'block': True, 'kinds': ['iban', 'card'], 'count': 3, 'words': ['Projekt Titan', 'VS-NfD'],
                               'patterns': ['KD-[0-9]{6}'], 'documents': [{'name': 'Plan.docx', 'print': '1:AAAAAAAA'}], 'share': 20,
                               'clients': ['192.168.1.0/24'], 'clients_exempt': [], 'allowed': ['datev.de']}]
     # the words are nowhere where others can read them
     assert 'Titan' not in (tmp_path / 'state' / 'icapd.json').read_text() + render(xml, 'htmlfilter.json')
     policy = open(render_policy(tmp_path, xml.replace('<BergfriedTls>', '<BergfriedWaf><oidc_secret>geheim</oidc_secret><enabled>1</enabled></BergfriedWaf><BergfriedTls>'))).read()
     assert 'Titan' not in policy and 'geheim' not in policy and 'BergfriedDlp' in policy and 'BergfriedWaf' in policy
+    assert 'Accounting' in policy
     # switched off
     config.write_text(CONFIG)
     htmlfilter.apply(settings(CONFIG))
     assert not file.exists() and json.loads((tmp_path / 'state' / 'icapd.json').read_text())['dlp'] == ''
+
+
+@pytest.mark.parametrize('enabled', ['1', '0'])
+def test_users(tmp_path, monkeypatch, enabled):
+    """ from the settings to the addresses, also while the policies are switched off """
+    class Logons:
+        prefixes = ('user', 'group', 'device')
+        where = {'group:Staff': '192.168.1.5/32', 'group:Accounting': '192.168.1.6/32', 'device:printer': '192.168.1.7'}
+
+        def resolve(self, entries):
+            return {self.where[x] for x in entries if x in self.where}, ['%s unknown' % x for x in entries if x not in self.where]
+    monkeypatch.setattr(compiler, 'load_sources', lambda _: dict.fromkeys(Logons.prefixes, Logons()))
+    monkeypatch.setenv('BERGFRIED_URL_RULES', str(tmp_path / 'url_rules.json'))
+    output = tmp_path / 'html' / 'dlp_users.json'
+    monkeypatch.setenv('BERGFRIED_DLP_USERS', str(output))
+    xml = '<opnsense><OPNsense><Bergfried><general><enabled>%s</enabled></general></Bergfried>%s</OPNsense></opnsense>' % (enabled, RULES)
+
+    def run(text=xml):
+        filename = render_policy(tmp_path, text)
+        compiler.compile_policy(filename, str(tmp_path / 'state'), dns_resolver=NetworkResolver({}))
+        return load_policy(filename), json.loads(output.read_text())
+    policy, result = run()
+    assert result == {'r1': {'users': ['192.168.1.5/32', '192.168.1.7/32'], 'users_exempt': ['192.168.1.6/32'], 'notes': []}}
+    # logons of these users matter
+    from test_identity import cli
+    assert cli.policy_entries(str(tmp_path / 'policy.json')) == [('device:printer', 'group:Staff'), ('group:Accounting',)]
+    Logons.where = {}
+    assert run()[1]['r1']['users'] == [] and any('none of the chosen' in x for x in run()[1]['r1']['notes'])
+    # one rule or several, with and without users
+    assert run(xml.replace('<rule uuid="r2"><enabled>0</enabled><name>Off</name></rule>', ''))[1].keys() == {'r1'}
+    assert run(xml.replace('<BergfriedDlp><enabled>1', '<BergfriedDlp><enabled>0'))[1] == {}
 
 
 def test_squid():
@@ -102,9 +137,9 @@ def test_model(tmp_path):
             raise AssertionError(result.stdout + result.stderr)
     # the switched off rule looks for nothing
     assert check()['stored'] == ['kinds']
-    good = {'name': 'A', 'kinds': 'iban,card', 'documents': 'd1', 'allowed': 'datev.de', 'clients': '192.168.1.0/24', 'patterns': 'KD-[0-9]{6}\n\\bX\\b'}
+    good = {'name': 'A', 'users': 'group:Staff,user:max', 'users_exempt': 'device:printer', 'kinds': 'iban,card', 'documents': 'd1', 'allowed': 'datev.de', 'clients': '192.168.1.0/24', 'patterns': 'KD-[0-9]{6}\n\\bX\\b'}
     for rule, wrong in ((good, []), (dict(good, patterns='('), ['patterns']), (dict(good, patterns='(?=a)b'), ['patterns']), (dict(good, patterns=r'(a)\1'), ['patterns']),
-                        (dict(good, patterns='a*'), ['patterns']), (dict(good, clients='any'), ['clients']), (dict(good, documents='xx'), ['documents']), ({'name': 'B'}, ['kinds']),
+                        (dict(good, patterns='a*'), ['patterns']), (dict(good, clients='any'), ['clients']), (dict(good, documents='xx'), ['documents']), (dict(good, users='max'), ['users']), ({'name': 'B'}, ['kinds']),
                         (dict(good, name=''), ['name'])):
         assert check(rule)['new'] == wrong, rule
 
@@ -203,6 +238,23 @@ def test_uploads(proxy):  # noqa: F811
     headers, answer = send('/echo', '--data-binary', '@%s' % (folder / 'big'), '-H', 'Expect:')
     strict = proxy.mode in ('strict', 'waiting')
     assert answer == big if not strict else ' 403' in headers.split('\r\n')[0]
+
+
+@pytest.mark.parametrize('proxy', ['alone'], indirect=True)
+def test_users_come_and_go(proxy):  # noqa: F811
+    rules = json.loads((proxy.folder / 'dlp.json').read_text())
+    rules['rules'] = [{'id': 'r1', 'name': 'Staff', 'block': True, 'words': ['geheim'], 'users': True}]
+
+    def blocked():
+        return ' 403' in proxy.get('news.example', '/upload', 'empty', '-d', 'geheim')[0].split('\r\n')[0]
+    members = proxy.folder / 'dlp_users.json'
+    (proxy.folder / 'dlp.json').write_text(json.dumps(rules))
+    time.sleep(6)
+    assert not blocked()
+    members.write_text('{"r1": {"users": ["127.0.0.1/32"], "users_exempt": []}}')
+    assert _wait(blocked)
+    members.write_text('{"r1": {"users": [], "users_exempt": []}}')
+    assert _wait(lambda: not blocked())
 
 
 def test_uploads_when_the_service_fails(proxy):  # noqa: F811

@@ -461,7 +461,7 @@ def proxy(request):
         'listen': '127.0.0.1:%d' % icap_port, 'token': 'test', 'youtube': True, 'exempt': ['shop.example'],
         'answer_clients': ['127.0.0.0/8'] if request.param == 'chained' else ['192.0.2.1'],
         'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True, 'answer': True}], 'stats': str(d / 'stats.json'),
-        'dlp': str(d / 'dlp.json'), 'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
+        'dlp': str(d / 'dlp.json'), 'dlp_users': str(d / 'dlp_users.json'), 'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
         'mirror': {'device': 'tap:bftest0', 'socket': str(d / 'alerts.sock'), 'events': str(d / 'ips_events.jsonl'),
                    'output': 'tap:bftest1' if waiting else ''}
         if inspected else {}, 'ips_required': strict}))
@@ -774,7 +774,8 @@ block exa mple</urls></policy>
 def test_url_rules_of_policies(tmp_path, monkeypatch):
     class Logons:
         prefixes = ('user', 'group')
-        addresses = {'192.168.40.7', '10.0.0.1'}
+        # as os-bergfried-identity returns them
+        addresses = {'192.168.40.7/32', '10.0.0.1/32', 'fd00::1/128'}
 
         def resolve(self, entries):
             return set(self.addresses), []
@@ -788,7 +789,7 @@ def test_url_rules_of_policies(tmp_path, monkeypatch):
             load_policy(filename)['interfaces']))[0]
     status = run()
     policies = json.loads(output.read_text())['policies']
-    assert policies[0]['networks'] == ['192.168.40.7'] and policies[0]['log']
+    assert policies[0]['networks'] == ['192.168.40.7/32'] and policies[0]['log']
     assert policies[0]['rules'] == [['block', 'example.com', '/games'], ['allow', 'example.com', '/x'],
                                     ['block', '*.example.net', '/*.exe']]
     assert policies[1] == {'name': 'Alle', 'networks': ['0.0.0.0/0', '::/0'], 'log': False, 'rules': [['block', 'example.org', '']]}

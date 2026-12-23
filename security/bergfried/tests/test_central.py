@@ -206,8 +206,9 @@ def test_confirmation_only_when_applied(world):
 
 
 def test_other_parts(world):
-    dlp = ('<BergfriedDlp version="0.1.0"><enabled>1</enabled><limit>20</limit><rules><rule uuid="%s"><enabled>1</enabled><name>Customers</name><action>block</action><kinds>iban</kinds>'
-           '<count>5</count><words/><patterns/><documents/><share>10</share><clients/><clients_exempt/><allowed/></rule></rules><documents/></BergfriedDlp>' % uuid(50))
+    version = ET.parse(os.path.join(SRC, '../../../bergfried-htmlfilter/src/opnsense/mvc/app/models/OPNsense/BergfriedHtmlFilter/Dlp.xml')).findtext('version')
+    dlp = ('<BergfriedDlp version="%s"><enabled>1</enabled><limit>20</limit><rules><rule uuid="%s"><enabled>1</enabled><name>Customers</name><action>block</action><kinds>iban</kinds>'
+           '<count>5</count><words/><patterns/><documents/><share>10</share><clients/><clients_exempt/><allowed/></rule></rules><documents/></BergfriedDlp>' % (version, uuid(50)))
     main, (a,) = world('', config(), parts='dlp,rules', extra=dlp)
     result = main.push('new', pause=0)
     assert result['done'], result

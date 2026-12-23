@@ -827,8 +827,8 @@ fn main() {
     let mut last = stamp(&filename, &config);
     let listen = config.listen.clone();
     let mut last_urls = file_stamp(&config.url_rules);
-    let mut last_dlp = file_stamp(&config.dlp);
-    let data = Dlp::load(&config.dlp);
+    let mut last_dlp = (file_stamp(&config.dlp), file_stamp(&config.dlp_users));
+    let data = Dlp::load(&config.dlp, &config.dlp_users);
     let urls = UrlRules::load(&config.url_rules);
     let inspect = config.mirror.clone();
     let rules = Rules::load(config);
@@ -873,10 +873,10 @@ fn main() {
                         last_urls = current;
                         *service.urls.write().unwrap() = Arc::new(UrlRules::load(&config.url_rules));
                     }
-                    let current = file_stamp(&config.dlp);
+                    let current = (file_stamp(&config.dlp), file_stamp(&config.dlp_users));
                     if current != last_dlp {
                         last_dlp = current;
-                        *service.dlp.write().unwrap() = Arc::new(Dlp::load(&config.dlp));
+                        *service.dlp.write().unwrap() = Arc::new(Dlp::load(&config.dlp, &config.dlp_users));
                     }
                     let current = stamp(&filename, &config);
                     if current != last {

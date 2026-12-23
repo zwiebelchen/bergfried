@@ -52,6 +52,10 @@ class ServiceController extends ApiControllerBase
         $backend = new Backend();
         $backend->configdRun('template reload OPNsense/Bergfried');
         $output = trim($backend->configdRun('bergfried compile'));
+        if (is_file('/usr/local/opnsense/service/conf/actions.d/actions_bergfried_identity.conf')) {
+            /* a group named for the first time is read now, not with the next regular run */
+            $backend->configdRun('bergfried_identity groups', true);
+        }
         if (
             strpos($output, 'enforce changed') !== false &&
             is_file('/usr/local/opnsense/service/conf/actions.d/actions_bergfried_dnsdist.conf')

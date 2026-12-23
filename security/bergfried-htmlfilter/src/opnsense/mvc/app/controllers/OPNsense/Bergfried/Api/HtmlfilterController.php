@@ -55,10 +55,16 @@ class HtmlfilterController extends ApiMutableModelControllerBase
         $wanted = (string)$html->enabled == '1' || (string)$html->ips == '1' || (string)(new Dlp())->enabled == '1';
         $before = @md5_file(self::SQUID_INCLUDE);
         $backend->configdRun('template reload OPNsense/BergfriedHtmlFilter');
+        /* rules for users: the compiler finds their addresses */
+        $backend->configdRun('template reload OPNsense/Bergfried');
         /* downloads missing lists, may take a while */
         $output = trim($backend->configdRun('bergfried_htmlfilter apply', false, 600));
         /* the compiler selects the rules for decrypted traffic */
         $backend->configdRun('bergfried compile', false, 300);
+        if (is_file('/usr/local/opnsense/service/conf/actions.d/actions_bergfried_identity.conf')) {
+            /* a group named for the first time is read now, not with the next regular run */
+            $backend->configdRun('bergfried_identity groups', true);
+        }
         if ($wanted) {
             /* does nothing when it runs, settings are read again within seconds */
             $backend->configdRun('bergfried_htmlfilter start');
