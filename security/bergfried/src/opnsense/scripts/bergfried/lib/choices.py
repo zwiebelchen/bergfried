@@ -12,6 +12,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from . import devices as inventory
+from .devicetype import GROUPS, NAMES
 
 CONFIG = os.environ.get('BERGFRIED_CONFIG', '/conf/config.xml')
 IDENTITY = os.environ.get('BERGFRIED_IDENTITY_DIR', '/var/db/bergfried/identity')
@@ -95,6 +96,11 @@ def collect(policy, resolver, state_dir, sessions, stats=HTML_STATS, identity=ID
     except (OSError, ET.ParseError):
         root = ET.Element('opnsense')
     users, groups = _people(sessions, identity, root)
+    count = {}
+    for item in ((inventory.load(state_dir) or {}).get('devices') or {}).values():
+        for kind in [item.get('type')] + [k for k, v in GROUPS.items() if item.get('type') in v]:
+            count[kind] = count.get(kind, 0) + 1
+    kinds = [{'value': 'device:*%s' % k, 'text': v, 'info': str(count.get(k, 0))} for k, v in NAMES.items()]
     known = str((policy.get('extensions', {}).get('BergfriedIdentity') or {}).get('enabled')) == '1'
     # without the page Users nobody is known to be logged on, a rule for a user would do nothing
-    return {'identity': known, 'networks': _networks(policy, resolver, root), 'users': users, 'groups': groups, 'devices': _devices(state_dir, sessions, _json(stats))}
+    return {'identity': known, 'networks': _networks(policy, resolver, root), 'kinds': kinds, 'users': users, 'groups': groups, 'devices': _devices(state_dir, sessions, _json(stats))}

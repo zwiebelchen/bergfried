@@ -13,7 +13,7 @@
     function bergfriedChoices(fields) {
         const titles = {
             networks: "{{ lang._('Networks') }}", hosts: "{{ lang._('Devices') }}", devices: "{{ lang._('Devices') }}",
-            users: "{{ lang._('Users') }}", groups: "{{ lang._('Groups') }}"
+            kinds: "{{ lang._('Kinds of devices') }}", users: "{{ lang._('Users') }}", groups: "{{ lang._('Groups') }}"
         };
         $.ajax({url: '/api/bergfried/devices/choices', dataType: 'json', global: false}).done(function (data) {
             const rows = function (kind, kinds) {
@@ -29,7 +29,7 @@
                     return;
                 }
                 const picker = $('<select multiple class="bergfried-choices"/>');
-                fields[id].forEach(function (kind) {
+                fields[id].flatMap(x => x === 'devices' ? ['devices', 'kinds'] : [x]).forEach(function (kind) {
                     const off = (kind === 'users' || kind === 'groups') && !data.identity;
                     const found = titles[kind] ? rows(kind, fields[id]) : [];
                     if (!found.length) {

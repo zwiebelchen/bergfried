@@ -54,7 +54,7 @@
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>Only for these users: user:jdoe, group:Marketing (needs os-bergfried-identity), or for these devices: device:printer, device:00-1b-a9-11-22-33 (names and addresses are on the page Overview). Users of the Active Directory, or local users of this firewall while they are connected through OpenVPN, IPsec or the captive portal; groups from the directory or from System: Access: Groups. The policy then applies to the addresses where they are logged on, inside the local network above. Empty: everyone.</help>
+        <help>Only for these users: user:jdoe, group:Marketing (needs os-bergfried-identity), or for these devices: device:printer, device:00-1b-a9-11-22-33, all of a kind with device:*camera (names and addresses are on the page Overview). Users of the Active Directory, or local users of this firewall while they are connected through OpenVPN, IPsec or the captive portal; groups from the directory or from System: Access: Groups. The policy then applies to the addresses where they are logged on, inside the local network above. Empty: everyone.</help>
     </field>
     <field>
         <id>policy.schedule</id>

@@ -15,6 +15,7 @@ import os
 import time
 
 from . import devices as inventory
+from .devicetype import NAMES
 from . import memory
 
 HTML_STATS = '/var/db/bergfried-htmlfilter/stats/stats.json'
@@ -312,7 +313,7 @@ class Overview:
             fits = [x for x in networks if x[1].version == address.version and address in x[1]]
             interface = max(fits, key=lambda x: x[1].prefixlen)[0] if fits else ''
             devices.append(dict({k: seen.get(k, 0) for k in ('pages', 'blocked', 'denied', 'requests', 'last')}, address=text,
-                                name=self.known.get(text, {}).get('name', ''), maker=self.known.get(text, {}).get('maker', ''),
+                                name=self.known.get(text, {}).get('name', ''), maker=self.known.get(text, {}).get('maker', ''), type=NAMES.get(self.known.get(text, {}).get('type'), ''), why=self.known.get(text, {}).get('why', ''),
                                 mac=self.known.get(text, {}).get('mac', ''),
                                 approved=self.known[text]['mac'] in settings['approved'] if text in self.known else None,
                                 waiting=text in waiting,

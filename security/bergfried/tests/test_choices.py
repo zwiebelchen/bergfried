@@ -27,7 +27,7 @@ def test_collect(tmp_path, monkeypatch):
     mac = '00:1b:a9:11:22:%02x'
     device = {'maker': 'Brother', 'last': 1, 'first': 1}
     (tmp_path / 'devices.json').write_text(json.dumps({'devices': {
-        mac % 1: dict(device, name='printer', addresses=['192.168.1.20']), mac % 2: dict(device, name='tv', addresses=['192.168.1.21']),
+        mac % 1: dict(device, name='printer', type='printer', addresses=['192.168.1.20']), mac % 2: dict(device, name='tv', addresses=['192.168.1.21']),
         mac % 3: dict(device, name='TV', addresses=['192.168.1.22']), mac % 4: dict(device, name='', addresses=[])}}))
     (tmp_path / 'groups.json').write_text(json.dumps({'staff': {'name': 'Staff'}, 'admins': {'name': 'Admins'}}))
     (tmp_path / 'stats.json').write_text(json.dumps({'clients': {'10.10.12.2': {}, '192.168.1.20': {}}}))
@@ -37,6 +37,7 @@ def test_collect(tmp_path, monkeypatch):
     # the internet is not offered, neither are link-local networks
     assert found['networks'] == [{'value': '192.168.1.0/24', 'text': 'Office <b>', 'info': '192.168.1.0/24'},
                                  {'value': '10.10.12.0/24', 'text': 'OpenVPN', 'info': '10.10.12.0/24'}]
+    assert {x['value']: x['info'] for x in found['kinds']}['device:*printer'] == '1'
     # one that is called like another one goes by its hardware address, a VPN client by its address
     assert sorted(x['value'] for x in found['devices']) == ['10.10.12.2', 'device:00-1b-a9-11-22-02', 'device:00-1b-a9-11-22-03', 'device:00-1b-a9-11-22-04', 'device:printer']
     assert next(x for x in found['devices'] if x['value'] == '10.10.12.2')['info'] == 'Lars'
@@ -47,4 +48,4 @@ def test_collect(tmp_path, monkeypatch):
 def test_nothing_known(tmp_path, monkeypatch):
     monkeypatch.setattr(choices, 'CONFIG', str(tmp_path / 'missing'))
     assert choices.collect({}, Resolver(), str(tmp_path), None, stats=str(tmp_path / 'x'), identity=str(tmp_path)) == {
-        'identity': False, 'networks': [], 'devices': [], 'users': [], 'groups': []}
+        'identity': False, 'networks': [], 'devices': [], 'users': [], 'groups': [], 'kinds': [dict(x, info='0') for x in choices.collect({}, Resolver(), str(tmp_path), None)['kinds']]}

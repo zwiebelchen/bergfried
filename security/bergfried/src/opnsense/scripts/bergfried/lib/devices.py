@@ -19,6 +19,8 @@ import re
 import subprocess
 import time
 
+from . import devicetype
+
 HOSTS = ['/usr/local/opnsense/scripts/interfaces/list_hosts.py', '-v', '-n']
 LEASES = (['/usr/local/opnsense/scripts/dnsmasq/get_dnsmasq_leases.py'], ['/usr/local/opnsense/scripts/kea/get_kea_leases.py'])
 FORGET = 90 * 86400
@@ -80,7 +82,7 @@ def _epoch(text, default):
         return default
 
 
-def refresh(networks, state_dir, runner=run, now=None):
+def refresh(networks, state_dir, runner=run, now=None, asked=devicetype.asked):
     """
     :param networks: [(interface, ip_network)] of the internal side
     :return: devices seen for the first time
@@ -116,12 +118,20 @@ def refresh(networks, state_dir, runner=run, now=None):
         # nothing to learn from yet, otherwise everything would be new the next time
         return []
     new = []
+    # the names a day has seen: once an hour is enough
+    look = now - (state or {}).get('typed', 0) >= 3600
+    servers = asked() if look else {}
     for mac, item in seen.items():
         before = known.get(mac)
         # one IPv4 address and the newest of the many temporary ones of IPv6
         recent = [x[0] for x in sorted(item['addresses'].items(), key=lambda x: (':' in x[0], -x[1])) if item['last'] - x[1] < 86400][:8]
         entry = {'name': names.get(mac) or (before or {}).get('name', ''), 'maker': 'private address' if private_mac(mac) else item['maker'],
                  'interface': item['interface'], 'addresses': recent, 'first': before['first'] if before else now, 'last': item['last']}
+        kind, why = devicetype.kind_of(entry['name'], entry['maker'], {y for x in recent for y in servers.get(x, ())})
+        # what it asked for once says more than its maker, and it does not ask every hour
+        if (before or {}).get('why', '').startswith('asks for') and not why.startswith(('asks for', 'its name')):
+            kind, why = before['type'], before['why']
+        entry.update(type=kind, why=why)
         if before is None:
             new.append(dict(entry, mac=mac))
         known[mac] = entry
@@ -129,7 +139,7 @@ def refresh(networks, state_dir, runner=run, now=None):
     known = dict(sorted(known.items(), key=lambda x: -x[1]['last'])[:LIMIT])
     path = os.path.join(state_dir, 'devices.json')
     with open(path + '.tmp', 'w') as handle:
-        json.dump({'updated': now, 'devices': known}, handle)
+        json.dump({'updated': now, 'devices': known, 'typed': now if look else (state or {}).get('typed', 0)}, handle)
     os.replace(path + '.tmp', path)
     return [] if state is None else new
 
