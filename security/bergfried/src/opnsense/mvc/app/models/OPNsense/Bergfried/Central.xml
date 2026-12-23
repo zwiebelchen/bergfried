@@ -1,0 +1,55 @@
+<model>
+    <mount>//OPNsense/BergfriedCentral</mount>
+    <version>0.1.0</version>
+    <description>Bergfried central management of several firewalls</description>
+    <items>
+        <parts type="OptionField">
+            <Required>Y</Required>
+            <Multiple>Y</Multiple>
+            <Default>rules</Default>
+            <OptionValues>
+                <rules>Policies and objects</rules>
+                <protection>DNS enforcement, threat protection, quarantine, logging</protection>
+                <htmlfilter>HTML filter</htmlfilter>
+                <dlp>Data loss prevention</dlp>
+            </OptionValues>
+        </parts>
+        <firewalls>
+            <firewall type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <name type="TextField">
+                    <Required>Y</Required>
+                    <Mask>/^[\p{L}\p{N}_\-. ]{1,64}$/u</Mask>
+                    <Constraints>
+                        <check001>
+                            <ValidationMessage>There is already a firewall with this name.</ValidationMessage>
+                            <type>UniqueConstraint</type>
+                        </check001>
+                    </Constraints>
+                </name>
+                <url type="TextField">
+                    <Required>Y</Required>
+                    <Mask>/^https:\/\/([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(:[0-9]{1,5})?\/?$/</Mask>
+                    <ValidationMessage>Enter an address like https://firewall2.example.com:8443</ValidationMessage>
+                </url>
+                <key type="TextField">
+                    <Required>Y</Required>
+                    <Mask>/^[A-Za-z0-9+\/=]{20,200}$/</Mask>
+                </key>
+                <secret type="UpdateOnlyTextField"/>
+                <fingerprint type="TextField">
+                    <Mask>/^[0-9a-f]{64}$/</Mask>
+                    <ValidationMessage>Use the button to read the certificate.</ValidationMessage>
+                </fingerprint>
+                <interfaces type="CSVListField">
+                    <Mask>/^[a-z0-9_]+=[a-z0-9_]+$/</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter pairs like lan=opt2.</ValidationMessage>
+                </interfaces>
+            </firewall>
+        </firewalls>
+    </items>
+</model>

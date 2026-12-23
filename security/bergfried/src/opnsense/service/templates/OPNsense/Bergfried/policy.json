@@ -31,7 +31,7 @@
 {# settings of other Bergfried plugins: every OPNsense/Bergfried<Name> model #}
 {% set extensions = {} %}
 {% for key, value in (OPNsense|default({})).items() %}
-{%   if key.startswith('Bergfried') and key != 'Bergfried' %}
+{%   if key.startswith('Bergfried') and key not in ('Bergfried', 'BergfriedCentral') %}
 {#     secrets and the words of the data loss prevention stay in config.xml #}
 {%     set seen = {} %}
 {%     for name, item in (value or {}).items() if not name.endswith('_secret') and (key != 'BergfriedDlp' or name == 'enabled') %}

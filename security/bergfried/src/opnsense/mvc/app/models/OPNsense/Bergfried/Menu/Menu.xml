@@ -9,6 +9,7 @@
             <Policies order="10" url="/ui/bergfried/"/>
             <Dashboard order="20" url="/ui/bergfried/report"/>
             <Events order="22" url="/ui/bergfried/events"/>
+            <Central VisibleName="Central management" order="80" url="/ui/bergfried/central"/>
             <Log VisibleName="Log file" order="90" url="/ui/diagnostics/log/core/bergfried"/>
         </Bergfried>
     </Firewall>

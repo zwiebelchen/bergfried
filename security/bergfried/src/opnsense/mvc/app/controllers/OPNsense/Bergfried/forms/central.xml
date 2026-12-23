@@ -1,0 +1,8 @@
+<form>
+    <field>
+        <id>central.parts</id>
+        <label>Distribute</label>
+        <type>select_multiple</type>
+        <help>These settings of this firewall go to all firewalls below. Policies and objects are added to the own ones of each firewall, everything else is replaced. Keys, certificates, the proxy and approved devices always stay local.</help>
+    </field>
+</form>

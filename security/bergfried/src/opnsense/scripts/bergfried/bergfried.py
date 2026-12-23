@@ -38,6 +38,8 @@
       collect  event log and quarantine (cron, every minute)
       quarantine        list quarantined hosts (JSON)
       release <address> end a quarantine
+      central <status|check|push|diff|certificate>  other firewalls that get the policies of this one
+      summary           events of a day in numbers, for a central firewall
       selftest          check that everything generated is active (JSON)
 """
 import fcntl
@@ -383,6 +385,10 @@ def main(argv):
         print('ERROR Unbound did not start with SafeSearch, the change was taken back')
         return 1
     if command == 'collect':
+        pending = os.path.join(STATE_DIR, 'central', 'pending.json')
+        if os.path.exists(pending):
+            # settings of a central firewall that was never heard of again, even after a restart
+            subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), 'remote_apply.php'), 'check'], capture_output=True)
         events = collect(load_policy(POLICY_FILE))
         print('OK %d events' % len(events))
         return 0
@@ -448,6 +454,26 @@ def main(argv):
         state['failed'] = [dict(name=k, detail=v['detail'], since=v['since']) for k, v in (state.get('checks') or {}).items() if v['failed']]
         state['age'] = time.time() - state['updated'] if state.get('updated') else None
         print(json.dumps(state))
+        return 0
+    if command == 'summary':
+        # for a central firewall: numbers only
+        store = EventStore(EVENTS_DB)
+        rows = store.summary(24)['by_layer']
+        store.close()
+        print(json.dumps({x: sum(y['count'] for y in rows if y['action'] == x) for x in ('block', 'alert')}))
+        return 0
+    if command == 'central':
+        from lib.central import Central, RemoteError, certificate
+        try:
+            if argv[2] == 'certificate':
+                print(json.dumps({'fingerprint': certificate(argv[3])}))
+                return 0
+            central = Central(STATE_DIR)
+            result = {'status': central.status, 'check': lambda: {'results': central.check()},
+                      'push': lambda: central.push(*argv[3:6]), 'diff': lambda: central.diff(argv[3])}[argv[2]]()
+        except (RemoteError, OSError, ValueError) as exc:
+            result = {'error': str(exc)}
+        print(json.dumps(result))
         return 0
     if command == 'overview':
         from lib.overview import Overview

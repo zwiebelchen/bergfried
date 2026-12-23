@@ -6,4 +6,10 @@
             <pattern>api/bergfried/*</pattern>
         </patterns>
     </page-firewall-bergfried>
+    <page-firewall-bergfried-remote>
+        <name>Firewall: Bergfried: managed by a central firewall (only for its API key)</name>
+        <patterns>
+            <pattern>api/bergfried/remote/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-remote>
 </acl>

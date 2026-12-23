@@ -452,7 +452,7 @@ def test_no_redirection_to_a_dead_proxy():
 
 def test_what_passes_when_something_fails(tmp_path):
     file = tmp_path / 'tls.json'
-    for choice, passes in ((None, ['proxy', 'malware', 'attacks', 'urls']), ('proxy,malware', ['attacks', 'urls'])):
+    for choice, passes in ((None, ['proxy', 'malware', 'attacks', 'urls', 'data']), ('proxy,malware', ['attacks', 'urls', 'data'])):
         file.write_text(json.dumps({'tls': {} if choice is None else {'fail_closed': choice}}))
         assert tls.load_settings(str(file))['fail_open'] == passes
 

@@ -1,0 +1,60 @@
+<form>
+    <field>
+        <id>firewall.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <grid_view>
+            <width>6em</width>
+            <type>boolean</type>
+            <formatter>rowtoggle</formatter>
+        </grid_view>
+        <help></help>
+    </field>
+    <field>
+        <id>firewall.name</id>
+        <label>Name</label>
+        <type>text</type>
+        <help></help>
+    </field>
+    <field>
+        <id>firewall.url</id>
+        <label>Address</label>
+        <type>text</type>
+        <help>Of the web interface, for example https://10.0.2.1:8443. Reach it through a VPN, never through an open web interface in the internet.</help>
+    </field>
+    <field>
+        <id>firewall.key</id>
+        <label>API key</label>
+        <type>text</type>
+        <grid_view>
+            <ignore>true</ignore>
+        </grid_view>
+        <help>Create on the other firewall a user of its own under System: Access: Users, give it only the privilege "Firewall: Bergfried: managed by a central firewall" and create an API key for it.</help>
+    </field>
+    <field>
+        <id>firewall.secret</id>
+        <label>API secret</label>
+        <type>password</type>
+        <grid_view>
+            <ignore>true</ignore>
+        </grid_view>
+        <help>Empty: unchanged.</help>
+    </field>
+    <field>
+        <id>firewall.fingerprint</id>
+        <label>Certificate (SHA-256)</label>
+        <type>text</type>
+        <grid_view>
+            <ignore>true</ignore>
+        </grid_view>
+        <help>Empty: the certificate has to be valid for the name. For the usual self-signed certificate read it with the button and compare it with System: Trust: Certificates on the other firewall.</help>
+    </field>
+    <field>
+        <id>firewall.interfaces</id>
+        <label>Interfaces</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Only when interfaces have other names there: lan=opt2 means that policies for lan apply to opt2 on that firewall.</help>
+    </field>
+</form>
