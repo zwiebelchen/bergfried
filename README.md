@@ -544,8 +544,9 @@ Alle Plugins melden sich bei *System ▸ High Availability* zur
 Synchronisation an. Auf dem Backup-Knoten wenden die Dienste „Bergfried
 policies“, „Bergfried TLS inspection“, „HTML filter“, „Encrypted DNS“, WAF, YARA, Benutzer, GeoBlock und
 dnsdist die Einstellungen danach an, auch wenn etwas abgeschaltet wurde. Ein Test prüft, dass jede
-Einstellung abgeglichen und jedes Template dort neu geschrieben wird. Mit zwei echten Knoten ist
-das noch nicht erprobt.
+Einstellung abgeglichen und jedes Template dort neu geschrieben wird. Nach jedem Bau
+läuft das auf zwei OPNsense mit CARP in virtuellen Maschinen, samt Ausfall und Rückkehr des
+Hauptknotens. Auf echter Hardware ist es noch nicht erprobt.
 
 ### Rückkehr zur vorigen Version
 

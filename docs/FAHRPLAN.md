@@ -1,8 +1,8 @@
 # Fahrplan zur NGFW
 
 Stand: Dezember 2026. Nur Open Source, Originalsoftware unverändert.
-„Fertig“ heißt: gebaut und automatisch getestet. Auf einer echten OPNsense
-erprobt ist davon nur, was die README nennt.
+„Fertig“ heißt: gebaut und automatisch getestet. Wie gut jede Funktion erprobt ist, steht
+im Handbuch unter *Wie gut ist was erprobt?*, die Ergebnisse in [TESTS.md](TESTS.md).
 
 ## Fertig
 

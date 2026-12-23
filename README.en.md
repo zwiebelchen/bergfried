@@ -497,7 +497,9 @@ minutes; all layers are only reloaded when a schedule begins or ends.
 All plugins register for synchronisation at *System ▸ High Availability*. On the backup node the services "Bergfried
 policies", "Bergfried TLS inspection", "HTML filter", "Encrypted DNS", WAF, YARA, users, GeoBlock and dnsdist then apply the
 settings, also when something was switched off. A test checks that every setting is synchronised and every template is
-written there again. This has not been tried with two real nodes yet.
+written there again. After every build this runs
+on two OPNsense with CARP in virtual machines, with failure and return of the main node. It has not
+been tried on real hardware yet.
 
 ### Going back to the previous version
 
