@@ -50,6 +50,8 @@ The table shows the state of the repository. What can be installed is shown here
 Only `os-bergfried` is required, all other packages are extensions. They install the
 plugins of OPNsense they need (os-squid, os-c-icap, os-clamav) themselves.
 
+How well every function is tested and what happens when it fails is in the [manual](docs/handbuch/bergfried-manual.pdf) at *How well is what tested?*
+
 ## Installation and setup
 
 Add the package repository ([docs/INSTALLATION.md](docs/INSTALLATION.md), German; in English

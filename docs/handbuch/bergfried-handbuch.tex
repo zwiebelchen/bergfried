@@ -275,6 +275,49 @@ dpi:, dpicat: & os-bergfried-dpi & \texttt{dpi:bittorrent}, \texttt{dpicat:vpn}\
 \end{center}
 
 % ================================================================ 2 Installation
+\section{Wie gut ist was erprobt?}\label{sec:reife}
+Bergfried ist jung. Nicht jede Funktion ist gleich gut erprobt. Die Stufen, von der besten zur schwächsten:
+
+\begin{description}
+\item[P] \textbf{Praxis}: läuft auf einer echten Firewall mit einem echten Gerät, dazu alle Stufen darunter.
+\item[O] \textbf{Echte OPNsense}: wird nach jedem Bau auf dem offiziellen Image von OPNsense installiert und ausprobiert.
+\item[A] \textbf{Automatisch}: mit den echten Programmen geprüft, auch auf FreeBSD, aber nicht auf einer kompletten OPNsense.
+\item[N] \textbf{Nachgebaut}: nur gegen eine nachgebaute Gegenstelle geprüft. Rechnen Sie mit Überraschungen und melden Sie sie bitte.
+\end{description}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L l p{5.2cm}@{}}
+\toprule
+\textbf{Funktion} & \textbf{Stufe} & \textbf{Wenn der Dienst ausfällt}\\
+\midrule
+Policies nach Adresse und Land (pf) & \textsf{\textbf{P}} & bleibt aktiv\\
+Anwendungen, Werbung, Kategorien (DNS) & \textsf{\textbf{P}} & keine Namensauflösung\\
+Servernamen (TLS/QUIC), IPS & \textsf{\textbf{P}} & siehe Kapitel Betrieb\\
+DNS erzwingen & \textsf{\textbf{P}} & bleibt aktiv\\
+TLS-Inspection & \textsf{\textbf{P}} & gesperrt, wählbar\\
+IPS im entschlüsselten Verkehr & \textsf{\textbf{P}} & läuft durch, wählbar\\
+HTML-Filter & \textsf{\textbf{P}} & läuft durch, wählbar\\
+URL-Regeln, SafeSearch & \textsf{\textbf{O}} & läuft durch, wählbar\\
+Data Loss Prevention & \textsf{\textbf{O}} & läuft durch, wählbar\\
+Cloud-Dienste (Regeln) & \textsf{\textbf{O}} & läuft durch\\
+Web Application Firewall & \textsf{\textbf{O}} & Seite nicht erreichbar, wählbar\\
+Zentrale Verwaltung, Hochverfügbarkeit & \textsf{\textbf{O}} & letzte Einstellungen gelten\\
+Malware-Prüfung, YARA & \textsf{\textbf{A}} & gesperrt, wählbar\\
+Deep Packet Inspection (nDPI) & \textsf{\textbf{A}} & läuft durch\\
+Datenvolumen und Zeit & \textsf{\textbf{A}} & läuft durch\\
+802.1X, Anmeldung vor Webseiten (ZTNA) & \textsf{\textbf{A}} & kein Zugang\\
+YouTube nach Kanal & \textsf{\textbf{N}} & läuft durch\\
+Sandbox (CAPEv2) & \textsf{\textbf{N}} & wählbar\\
+MISP, Schwachstellen (Greenbone) & \textsf{\textbf{N}} & letzte Daten gelten\\
+Active Directory, Entra ID & \textsf{\textbf{N}} & letzte Gruppen gelten\\
+Microsoft 365, Google Workspace, Wazuh & \textsf{\textbf{N}} & letzter Stand gilt\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Einzelheiten und Messwerte stehen in \texttt{docs/TESTS.md}. Unterstützt wird OPNsense 26.7 auf 64-Bit-PCs (amd64); andere Versionen sind nicht geprüft. Noch nirgends
+nachgewiesen sind ein Betrieb über Wochen, Hochverfügbarkeit auf echter Hardware und viele Benutzer gleichzeitig.
+
 \chapter{Installation}
 
 \section{Voraussetzungen}

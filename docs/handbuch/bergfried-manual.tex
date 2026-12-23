@@ -271,6 +271,49 @@ dpi:, dpicat: & os-bergfried-dpi & \texttt{dpi:bittorrent}, \texttt{dpicat:vpn}\
 \end{center}
 
 % ================================================================ 2 Installation
+\section{How well is what tested?}\label{sec:reife}
+Bergfried is young. Not every function is tested equally well. The levels, from the best to the weakest:
+
+\begin{description}
+\item[P] \textbf{Practice}: runs on a real firewall with a real device, and all levels below.
+\item[O] \textbf{Real OPNsense}: installed and tried after every build on the official image of OPNsense.
+\item[A] \textbf{Automatic}: tested with the real programs, also on FreeBSD, but not on a complete OPNsense.
+\item[N] \textbf{Simulated}: only tested against a simulated other side. Expect surprises, and please report them.
+\end{description}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L l p{5.2cm}@{}}
+\toprule
+\textbf{Function} & \textbf{Level} & \textbf{When the service fails}\\
+\midrule
+Policies by address and country (pf) & \textsf{\textbf{P}} & stays active\\
+Applications, ads, categories (DNS) & \textsf{\textbf{P}} & no names are resolved\\
+Server names (TLS/QUIC), IPS & \textsf{\textbf{P}} & see the chapter Operation\\
+DNS enforcement & \textsf{\textbf{P}} & stays active\\
+TLS inspection & \textsf{\textbf{P}} & blocked, your choice\\
+IPS in decrypted traffic & \textsf{\textbf{P}} & passes, your choice\\
+HTML filter & \textsf{\textbf{P}} & passes, your choice\\
+URL rules, SafeSearch & \textsf{\textbf{O}} & passes, your choice\\
+Data loss prevention & \textsf{\textbf{O}} & passes, your choice\\
+Cloud services (rules) & \textsf{\textbf{O}} & passes\\
+Web application firewall & \textsf{\textbf{O}} & site not reachable, your choice\\
+Central management, high availability & \textsf{\textbf{O}} & last settings stay\\
+Malware scan, YARA & \textsf{\textbf{A}} & blocked, your choice\\
+Deep packet inspection (nDPI) & \textsf{\textbf{A}} & passes\\
+Data volume and time & \textsf{\textbf{A}} & passes\\
+802.1X, sign-in in front of sites (ZTNA) & \textsf{\textbf{A}} & no access\\
+YouTube by channel & \textsf{\textbf{N}} & passes\\
+Sandbox (CAPEv2) & \textsf{\textbf{N}} & your choice\\
+MISP, vulnerabilities (Greenbone) & \textsf{\textbf{N}} & last data stay\\
+Active Directory, Entra ID & \textsf{\textbf{N}} & last groups stay\\
+Microsoft 365, Google Workspace, Wazuh & \textsf{\textbf{N}} & last state stays\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Details and measurements are in \texttt{docs/TESTS.md} (German). OPNsense 26.7 on 64 bit PCs (amd64) is supported; other versions were not tested. Not proven anywhere yet are weeks of
+operation, high availability on real hardware and many users at the same time.
+
 \chapter{Installation}
 
 \section{Requirements}
