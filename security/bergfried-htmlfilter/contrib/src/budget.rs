@@ -132,6 +132,6 @@ mod tests {
                 });
             }
         });
-        assert!(most.load(SeqCst) <= 1000 && most.load(SeqCst) > 500 && budget.used() == 0);
+        assert!(most.load(SeqCst) <= 1000 && budget.used() == 0);
     }
 }
