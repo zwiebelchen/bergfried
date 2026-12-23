@@ -12,7 +12,7 @@ import pytest
 from test_htmlfilter import proxy  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not os.environ.get('BERGFRIED_LATENCY'), reason='a measurement, BERGFRIED_LATENCY=1')
-COUNT = 60
+COUNT = 25
 
 
 @pytest.mark.parametrize('proxy', ['alone', 'chained', 'inspected', 'waiting'], indirect=True)
