@@ -2391,7 +2391,9 @@ IPS, DPI, DNS, dnsdist & the service runs; for DPI also whether it evaluates con
 \end{center}
 
 If a check fails twice in a row, OPNsense shows a message at the top right and the event log gets an entry of the
-layer \emph{health}, which can also go to your SIEM. Bergfried starts its own services again. The state of all
+layer \emph{health}, which can also go to your SIEM. Bergfried starts
+services that ended again within a minute: its own, but also Squid, ClamAV, c-icap, Suricata and Unbound when they are switched on in the settings. If one of them should stay
+off, switch it off there; stopping it is not enough. ClamAV then needs about a minute for its signatures. The state of all
 checks is at \menu{Firewall\gt Bergfried\gt Overview}, section \feld{Does it really work?}. During the first ten
 minutes after a restart of the firewall there are no messages, because all services are still loading.
 

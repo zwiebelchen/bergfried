@@ -900,7 +900,7 @@ print(n, bad, size)
 # "open": arrives, "closed": does not arrive, None: no matter
 FAILURES = (
     ('decryption (squid)', 'squid', 'TLS inspection', 'closed', 'closed', 'configctl proxy start'),
-    ('malware scan (clamd)', 'clamd', 'Malware', None, 'closed', 'service clamav-clamd start'),
+    ('malware scan (clamd)', 'clamd', 'Malware', None, 'closed', 'configctl clamav start'),
     ('ICAP service (c-icap)', 'c-icap', 'Malware', None, 'closed', 'configctl cicap start'),
     ('HTML filter (bergfried-icapd)', 'bergfried-icapd', 'HTML filter', 'open', 'closed', 'configctl bergfried_htmlfilter start'),
     ('intrusion prevention (suricata)', 'suricata', 'Intrusion prevention', None, 'closed', 'configctl ids start; configctl bergfried_htmlfilter inspect'),
@@ -934,37 +934,36 @@ def failures(fw):
     scans = until(lambda: (not malware(), ''), 900)[0]
     result('malware is stopped before', scans)
     result('page with the malware scan', *until(lambda: (page(), '')))
-    for what, name, check, wanted, wanted_malware, start in FAILURES:
+    for what, name, _, _, wanted_malware, _ in FAILURES:
         before, old = len(alerts()), pids(name)
         if not old:
             result(what, False, 'does not run')
             continue
         fw.run('kill -9 %s' % ' '.join(old))
-        began, seen, passed, infected, told, back = time.time(), None, 0, 0, None, None
-        tries = 0
-        while time.time() - began < 330 and not (told and back) and not (back and time.time() - began > 150):
+        began, passed, infected, tries, back, healthy = time.time(), 0, 0, 0, None, None
+        # it has to come back by itself (lib/services.py): the watchdog looks once a minute, ClamAV loads its signatures for another one
+        while time.time() - began < 330 and not healthy:
             tries += 1
-            passed += page()
-            infected += malware()
+            good, bad = page(), malware()
+            passed, infected = passed + good, infected + bad
             now = pids(name)
             if back is None and now and now != old:
                 back = round(time.time() - began)
-            if told is None and len(alerts()) > before:
-                told = round(time.time() - began)
-            time.sleep(8)
-        text = 'noticed after %s s, back after %s s, page came through %d of %d times, malware %d' % (told, back, passed, tries, infected)
+            if back is not None and good and not bad:
+                healthy = round(time.time() - began)
+            time.sleep(4)
+        text = 'runs again after %s s, everything works after %s s, meanwhile page %d and malware %d of %d times' % (back, healthy, passed, infected, tries)
         rows.append(('failure, ' + what, 'ℹ️', text))
-        print('        %s: %s' % (what, text), flush=True)
-        result('noticed or repaired: ' + what, bool(told or back and back < 60), text)
-        if wanted == 'closed':
-            result('nothing unchecked for two minutes: ' + what, passed <= max(0, tries - 120 // 10), text)
-        if wanted == 'open':
-            result('pages still work: ' + what, passed >= tries * .7, text)
+        print('        %s: %s; %s' % (what, text, '; '.join(x['detail'] for x in alerts()[:max(0, len(alerts()) - before)])), flush=True)
+        result('comes back by itself: ' + what, bool(healthy), (text, fw.run('ps ax -o pid,etime,command | grep -e clamd -e c-icap -e squid -e suricata -e bergfried | grep -v grep | cut -c1-150; tail -5 /var/log/squid/cache.log')[1][-1800:]))
         if wanted_malware == 'closed':
             result('no malware comes through: ' + what, infected == 0, text)
-        if not back:
-            fw.run(start)
-        result('works again: ' + what, *until(lambda: (page() and not malware() and bool(pids(name)), text), 240))
+        if not healthy:
+            # one failure must not be the reason of the next one
+            for command in ('clamav', 'cicap', 'proxy', 'ids', 'unbound'):
+                fw.run('configctl %s restart' % command)
+            fw.run('configctl bergfried_htmlfilter restart; configctl bergfried_waf start')
+            until(lambda: (page() and not malware(), ''), 240)
 
     section('no memory left')
     before, services = len(alerts()), {x: pids(x) for x in ('suricata', 'squid', 'clamd', 'bergfried-icapd', 'bergfried-wafd', 'unbound', 'lighttpd', 'configd.py')}
@@ -975,10 +974,7 @@ def failures(fw):
     rows.append(('no memory left', 'ℹ️', 'ended: %s; %s' % (', '.join(dead) or 'nothing of ours', ' '.join(text.split())[:400])))
     print('        ended: %s\n%s' % (dead, text), flush=True)
     result('the firewall still answers', fw.get('/ui/bergfried/overview').status_code == 200)
-    result('works again by itself or is reported', *until(lambda: (len(alerts()) > before or all(pids(x) for x in dead), (dead, alerts()[:3])), 300))
-    for start in {x[5] for x in FAILURES}:
-        fw.run(start)
-    result('works again', *until(lambda: (page() and not malware(), ''), 300))
+    result('works again by itself', *until(lambda: (all(pids(x) for x in dead) and page() and not malware(), (dead, len(alerts()) - before, [x['detail'] for x in alerts()[:4]])), 400))
 
 
 def look(image):

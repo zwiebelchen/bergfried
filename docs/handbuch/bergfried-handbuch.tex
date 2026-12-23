@@ -2462,8 +2462,9 @@ IPS, DPI, DNS, dnsdist & der Dienst läuft; bei DPI zusätzlich, ob er Verbindun
 \end{center}
 
 Schlägt eine Prüfung zweimal hintereinander fehl, erscheint oben rechts in OPNsense eine Meldung
-und im Ereignis-Log ein Eintrag der Schicht \emph{health}, auf Wunsch auch im SIEM. Seine eigenen Dienste
-startet Bergfried neu. Der Zustand aller Prüfungen steht unter \menu{Firewall\gt
+und im Ereignis-Log ein Eintrag der Schicht \emph{health}, auf Wunsch auch im SIEM. Bergfried startet
+beendete Dienste innerhalb einer Minute neu: seine eigenen, aber auch Squid, ClamAV, c-icap, Suricata und Unbound, wenn sie in den Einstellungen eingeschaltet sind. Soll einer
+davon aus bleiben, schalten Sie ihn dort aus; nur anhalten genügt nicht. ClamAV braucht danach rund eine Minute für seine Signaturen. Der Zustand aller Prüfungen steht unter \menu{Firewall\gt
 Bergfried\gt Overview}, Abschnitt \feld{Does it really work?}. In den ersten zehn
 Minuten nach einem Neustart der Firewall bleibt es still, dann laden alle Dienste noch.
 

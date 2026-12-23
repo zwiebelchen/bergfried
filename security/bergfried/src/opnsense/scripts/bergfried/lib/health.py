@@ -20,6 +20,7 @@ import time
 import xml.etree.ElementTree as ET
 
 from .selftest import SelfTest, run
+from .services import Services
 
 STRIKES = 2
 # after a start everything loads its rules and signatures first
@@ -47,7 +48,8 @@ APPLIED = {
 
 
 class Health:
-    def __init__(self, policy, state_dir, configctl, runner=run, now=None, selftest=SelfTest, waf_state=WAF_STATE, config=CONFIG, generated=GENERATED):
+    def __init__(self, policy, state_dir, configctl, runner=run, now=None, selftest=SelfTest, waf_state=WAF_STATE, config=CONFIG, generated=GENERATED, services=None):
+        self.services = services or Services(config, runner, configctl)
         self.config, self.generated = config, generated
         self.policy = policy
         self.state_dir = state_dir
@@ -108,12 +110,21 @@ class Health:
             if failed and name in REPAIR and count >= STRIKES and (count - STRIKES) % REPAIR_EVERY == 0:
                 self.configctl(*REPAIR[name])
             checks[name] = entry
+        events.extend(self._revive(checks))
         self._unapplied()
         self.state.update(checks=checks, updated=self.now)
         self._proxy(checks.get('TLS inspection') or {})
         self._waf(checks.get('Web application firewall') or {})
         self._save()
         return events
+
+    def _revive(self, checks):
+        """ services that ended, also in the first minutes after a start """
+        started = self.services.revive(self.state.setdefault('services', {}), checks.get('Malware scan', {}).get('count', 0) > 0)
+        if {'ClamAV', 'C-ICAP'} & set(started):
+            # look again at once whether the test virus is found
+            self.state.pop('scan', None)
+        return [self._event('alert', x, 'did not run or did not work, started again') for x in started]
 
     def _unapplied(self):
         """

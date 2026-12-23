@@ -47,7 +47,7 @@ class Firewall:
 
         def selftest(*args, **kwargs):
             return SelfTest(*args, icapd=__file__, html_state=str(self.dir / 'html'), **kwargs)
-        health = Health(self.policy, str(self.dir), lambda *x: self.calls.append(' '.join(x)), self.run, self.now, selftest)
+        health = Health(self.policy, str(self.dir), lambda *x: self.calls.append(' '.join(x)), self.run, self.now, selftest, config=str(self.dir / 'none.xml'))
         events = [(x['action'], x['detail']) for x in health.check()]
         self.state = json.loads((self.dir / 'health.json').read_text())
         return events
@@ -191,3 +191,85 @@ def test_saved_but_not_applied(tmp_path):
     assert not minute() and not minute()
     save('c', '00:11:22:33:44:55')
     assert not minute()
+
+
+class Box:
+    """ a firewall with everything switched on, services can end and need a while to start """
+    def __init__(self, tmp_path, **off):
+        from lib.services import SERVICES, Services
+        self.programs = {x[3] or 'suricata' for x in SERVICES}
+        self.commands = {x[2]: x[3] or 'suricata' for x in SERVICES}
+        config = tmp_path / 'config.xml'
+        config.write_text('<opnsense><OPNsense>%s</OPNsense></opnsense>' % ''.join('<%s><general><enabled>%d</enabled></general></%s>' % (x[1].split('/')[0], x[1].split('/')[0] not in off, x[1].split('/')[0]) for x in SERVICES))
+        self.calls, self.state, self.loaded, self.works = [], {}, True, True
+        self.make = lambda: Services(str(config), self.run, self.configctl, lambda: 'clamd' in self.programs and self.loaded, lambda x: None)
+
+    def run(self, args):
+        return '1' if (args[-1] if '-x' in args else 'suricata') in self.programs else ''
+
+    def configctl(self, command, what):
+        self.calls.append('%s %s' % (command, what))
+        if self.works:
+            self.programs.add(self.commands[command])
+
+    def minute(self, scan_failed=False):
+        self.calls = []
+        self.make().revive(self.state, scan_failed)
+        return self.calls
+
+
+def test_services_are_started_again(tmp_path):
+    box = Box(tmp_path)
+    assert box.minute() == []
+    for program, command in (('squid', 'proxy'), ('unbound', 'unbound'), ('suricata', 'ids'), ('clamd', 'clamav')):
+        box.programs.discard(program)
+        assert box.minute() == [command + ' start'] and box.minute() == [] and not box.state
+    # switched off by the administrator: stays off
+    box = Box(tmp_path, proxy=True)
+    box.programs.discard('squid')
+    assert box.minute() == []
+
+
+def test_scanner_first(tmp_path):
+    """ c-icap without ClamAV lets everything pass """
+    box = Box(tmp_path)
+    box.programs -= {'clamd', 'c-icap'}
+    box.loaded = False
+    assert box.minute() == ['clamav start']
+    # it loads its signatures, that takes a minute
+    assert box.minute() == []
+    box.loaded = True
+    assert box.minute() == ['cicap start'] and box.minute() == []
+    # both run, but the test virus comes through: c-icap was too early, for example after a start of the firewall
+    assert box.minute(True) == ['cicap restart']
+    box.loaded = False
+    assert box.minute(True) == []
+
+
+def test_not_forever(tmp_path):
+    box = Box(tmp_path)
+    box.works = False
+    box.programs.discard('squid')
+    assert sum(len(box.minute()) for _ in range(120)) == 8
+    # back again: from the beginning
+    box.programs.add('squid')
+    box.minute()
+    box.programs.discard('squid')
+    assert box.minute() == ['proxy start']
+
+
+def test_somebody_else_starts_it(tmp_path):
+    box = Box(tmp_path)
+    box.programs.discard('squid')
+    services = box.make()
+    services.sleep = lambda x: box.programs.add('squid')
+    assert services.revive({}) == [] and box.calls == []
+
+
+def test_event_of_a_start(tmp_path):
+    class Stub:
+        def revive(self, state, scan_failed):
+            return ['ClamAV'] if state.setdefault('n', 0) == 0 else []
+    firewall = Firewall(tmp_path)
+    health = Health(POLICY, str(tmp_path), lambda *x: None, firewall.run, firewall.now, SelfTest, services=Stub())
+    assert [(x['action'], x['detail']) for x in health.check()] == [('alert', 'ClamAV: did not run or did not work, started again')]

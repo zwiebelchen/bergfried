@@ -87,6 +87,19 @@ Nicht gemessen ist die Erkennung von Dateien: Die bekannten Listen neuer Schadpr
 Zertifikat geprüft, Schlüssel verschlüsselt abgelegt und nur für SYSTEM und Administratoren lesbar, echte Anmeldungen über das Netz aus dem Sicherheitsprotokoll, Umlaute, keine Wiederholungen,
 Lebenszeichen, Nachliefern nach Ausfall der Firewall und Neustart des Agenten, Entfernen. Nachgebaut sind nur die Kerberos-Ereignisse 4768 und 4769, denn dort gibt es keine Domäne.
 
+### Ausfälle auf der echten OPNsense
+
+23. Dezember 2026, Version 0.52, zwei Durchläufe mit gleichem Ergebnis. Jeder Dienst wird einmal hart beendet (`kill -9`), dabei lädt ein Gerät laufend eine Seite und die harmlose
+EICAR-Testdatei. Voreinstellung: Entschlüsselung und Virenprüfung sperren bei Ausfall.
+
+| Beendet | gemeldet nach | Verhalten |
+|---|---:|---|
+| Webproxy (Squid) | 40 und 88 s | alles gesperrt, wie gewählt; startete nicht von selbst, nach Start von Hand alles in Ordnung |
+| Virenscanner (clamd) | 41 und 57 s | alles gesperrt, wie gewählt; startete nicht von selbst |
+
+Die folgenden Schritte (c-icap, HTML-Filter, Suricata) sagen nichts aus: Der Test startete ClamAV mit einem falschen Befehl, danach lief c-icap ohne Scanner und ließ die Testdatei durch.
+Der Test bricht nach 90 Minuten ab, den Speichermangel hat er nicht erreicht. Beides ist geändert, neue Ergebnisse folgen mit 0.54.
+
 ### Latenz der Prüfkette
 
 `BERGFRIED_LATENCY=1 pytest security/bergfried-htmlfilter/tests/test_latency.py`: echter Squid, Filter und Suricata auf einem Rechner mit zwei Kernen, Median einer kleinen Anfrage
@@ -184,6 +197,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * **TLS-Inspection, bis 0.52:** Die Umleitung zum Webproxy ging am Filter von pf vorbei. In entschlüsselten Netzen griffen Quarantäne, Freigabe neuer Geräte, Policies nach Adresse oder Land und das Datenvolumen bei Webverkehr nicht. Aufgefallen, weil das Datenvolumen auf der echten OPNsense nichts zählte. Seit 0.53 behoben, der Test auf der echten OPNsense prüft es bei eingeschalteter Entschlüsselung.
 * Datenvolumen, bis 0.52: Grenzen für Benutzer und Geräte hingen an einem zweiten Eintrag mit der Adresse `10.0.0.5/32` statt an der Person und griffen nie. Der nachgebaute Test lieferte die Adressen in einer anderen Schreibweise als das echte Programm. Außerdem wurde nicht gezählt, was vor dem Einschalten schon lief.
 * Zeitpläne, gemeinsames Ereignis-Log, Wazuh und Google Workspace, bis 0.53: Die regelmäßigen Aufgaben dafür begannen erst nach dem nächsten Neustart oder Update der Firewall, weil OPNsense seine Aufgabenliste nur dann neu schreibt. Behoben in 0.54.
+* Ausfälle, bis 0.53: Beendet sich Squid, ClamAV oder c-icap, wurde das nach 40 bis 90 Sekunden gemeldet, aber niemand startete den Dienst neu. Und startete c-icap, bevor ClamAV seine Signaturen geladen hatte, ließ es Schadsoftware ohne Meldung durch. Seit 0.54 startet Bergfried diese Dienste selbst, in der richtigen Reihenfolge.
 * Listen mit Adressen: Ein Eintrag `0.0.0.0/0` wäre angenommen worden und hätte alles gesperrt. Zu große Netze werden jetzt übergangen.
 * DLP: Die Speichergrenze galt nicht fürs Entpacken, und ein Gerät konnte sie allein ausschöpfen.
 * Die Überwachung hielt die Suricata von OPNsense für lebendig, solange nur die zweite lief.
