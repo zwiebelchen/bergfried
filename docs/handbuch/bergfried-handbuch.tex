@@ -221,7 +221,7 @@ os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.6\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.4\\
 os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.16\\
-os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.10\\
+os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.11\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.6\\
 \bottomrule
 \end{tabularx}
@@ -2381,7 +2381,7 @@ DoH über HTTP/3 & 4443/UDP & dnsdist → Unbound & + os-bergfried-dnsdist\\
 
 Mit \pkg{os-bergfried-dnsdist} erscheinen auf derselben Seite die Schalter für
 DoQ und DoH über HTTP/3, der Status steht neben \enquote{QUIC (dnsdist)}.
-DoQ und DoH3 gehen zuverlässig mit einem Zertifikat Ihrer eigenen CA. Mit einem öffentlichen Zertifikat samt Zwischenzertifikat kann der Aufbau hängen bleiben; DoT und DoH gehen auch damit.
+\textbf{Beide antworten zurzeit nicht:} dnsdist nimmt unter OPNsense die Verbindung an, kann die Antwort aber nicht senden. Lassen Sie beide Schalter aus; DoT und DoH gehen.
 dnsdist reicht jede Anfrage mit der echten Client-Adresse an Unbound weiter;
 Werbefilter, App-Sperren und Statistik gelten wie bei normalem DNS.
 

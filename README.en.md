@@ -43,7 +43,7 @@ The table shows the state of the repository. What can be installed is shown here
 | `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.4 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.6 |
 | `security/bergfried-waf` | `os-bergfried-waf` | Web application firewall in front of own web servers: Coraza with the OWASP Core Rule Set, first report, then block; sign-in with Entra ID or OpenID Connect in front of internal sites (ZTNA) | 0.7 |
-| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT and DoH for clients, answered by the Unbound of the firewall itself | 0.10 |
+| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT and DoH for clients, answered by the Unbound of the firewall itself | 0.11 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ and DoH over HTTP/3 for clients, ECH filter of the DNS enforcement; with dnsdist, which the CI builds unchanged from the OPNsense ports and ships in the Bergfried repository | 0.6 |
 | `security/geoblock` | `os-geoblock` | Country aliases, country map, widget "Access map"; provides `country:` for Bergfried, also works alone | 1.2 |
 
@@ -494,7 +494,8 @@ DoT and DoH for your own clients, answered by the Unbound of the firewall itself
 support, so no additional software is needed. Unbound sees the real address of the client, so ad blocking, blocked apps and
 statistics work for encrypted DNS too. If Unbound does not start with the new options, the plugin takes them back at once.
 
-`os-bergfried-dnsdist` adds DoQ and DoH over HTTP/3 (same page). OPNsense does not ship dnsdist; the CI builds it unchanged
+`os-bergfried-dnsdist` adds DoQ and DoH over HTTP/3 (same page), **but they do not answer at the moment**: dnsdist on
+OPNsense accepts the connection, but can not send the answer. DoT and DoH work. OPNsense does not ship dnsdist; the CI builds it unchanged
 from the OPNsense ports against the libraries of OPNsense 26.7 and puts it into the Bergfried repository with the missing
 libraries. dnsdist accepts QUIC and passes every query to Unbound with the address of the client (PROXY protocol).
 

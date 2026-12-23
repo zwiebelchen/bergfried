@@ -25,7 +25,8 @@ jobs:
           printf '\nADMIN_KEY=%s\nBASE_URL=https://localhost\n' "$KEY" >> .env
           grep -n -i ssl docker-compose.yml || true; mkdir -p ssl
           openssl req -x509 -newkey rsa:2048 -nodes -keyout ssl/key.pem -out ssl/cert.pem -days 30 -subj /CN=localhost 2>/dev/null; openssl dhparam -dsaparam -out ssl/dhparams.pem 2048 2>/dev/null; chmod 644 ssl/*
-          docker compose pull -q && docker compose up -d
+          for i in 1 2 3 4 5; do docker compose pull -q && break; sleep 20; done
+          docker compose up -d
           for i in $(seq 1 120); do
             curl -sk -m 10 -H "Authorization: $KEY" -H 'Accept: application/json' https://localhost/servers/getVersion | grep version && exit 0
             sleep 10

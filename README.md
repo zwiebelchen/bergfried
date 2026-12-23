@@ -43,7 +43,7 @@ Die Tabelle nennt den Stand im Repository. Installierbar ist, was hier als verö
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.4 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.6 |
 | `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren; Anmeldung mit Entra ID oder OpenID Connect vor internen Seiten (ZTNA) | 0.7 |
-| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.10 |
+| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.11 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ und DoH über HTTP/3 für Clients, ECH-Filter der DNS-Erzwingung; mit dnsdist, das die CI unverändert aus den OPNsense-Ports baut und im Bergfried-Repo mitliefert | 0.6 |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Widget „Access map“; liefert `country:` für Bergfried, läuft auch allein | 1.2 |
 
@@ -535,7 +535,8 @@ Zusatzsoftware. Unbound sieht die echte Client-Adresse, so gelten Werbefilter,
 App-Sperren und Statistik auch für verschlüsseltes DNS. Startet Unbound mit den
 neuen Optionen nicht, nimmt das Plugin sie sofort zurück.
 
-DoQ und DoH über HTTP/3 kommen mit `os-bergfried-dnsdist` dazu (gleiche Seite).
+DoQ und DoH über HTTP/3 kommen mit `os-bergfried-dnsdist` dazu (gleiche Seite), **antworten zurzeit aber nicht**:
+dnsdist nimmt unter OPNsense die Verbindung an, kann die Antwort aber nicht senden. DoT und DoH gehen.
 OPNsense liefert dnsdist nicht mit; die CI baut es unverändert aus den
 OPNsense-Ports gegen die Bibliotheken von OPNsense 26.7 und legt es mit den
 fehlenden Bibliotheken ins Bergfried-Repo. dnsdist nimmt QUIC an und reicht

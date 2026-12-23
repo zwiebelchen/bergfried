@@ -59,8 +59,7 @@ function unbound_running($wait = 10)
 }
 
 /**
- * certificate and intermediates, without a self-signed root: a client has to know it anyway, and dnsdist on FreeBSD
- * gets stuck in the handshake of DoQ and DoH3 when the chain does not fit into the first two packets
+ * certificate and intermediates, without a self-signed root: a client has to know it anyway
  */
 function certificate_chain($cert)
 {
