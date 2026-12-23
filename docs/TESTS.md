@@ -111,8 +111,8 @@ haben. Verglichen wird nur, was beide kennen.
 
 | Referenz | Anwendungen | Server | richtig | unbekannt | falsch |
 |---|---:|---:|---:|---:|---:|
-| aufgezeichneter Verkehr aus den Tests von nDPI | 63 | 193 | 93,3 % (vorher 90,7) | 6,7 % | 0 % (vorher 0,5) |
-| Namensliste in nDPI | 71 | 341 | 90 % (vorher 76,5) | 10 % | 0 % |
+| aufgezeichneter Verkehr aus den Tests von nDPI | 64 | 194 | 93,3 % (vorher 90,7) | 6,7 % | 0 % (vorher 0,5) |
+| Namensliste in nDPI | 73 | 368 | 91,6 % (vorher 76,5) | 8,4 % | 0 % |
 
 Die fehlenden Server der zweiten Zeile wurden zum Teil aus dieser Liste ergänzt, sie ist seitdem kein unabhängiger Maßstab mehr. Mehr als die Hälfte
 der unbekannten im aufgezeichneten Verkehr sind Zufallsnamen von Tor: Die erkennt nur nDPI im Datenpfad, kein Namenskatalog. Verwandte

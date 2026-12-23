@@ -6,6 +6,7 @@
 *.line-beta.me
 *.line-cdn.net
 *.line-scdn.net
+*.line-website.com
 *.line.biz
 *.line.me
 *.line.naver.jp

@@ -288,7 +288,12 @@ STEER_ONLY = {
 
 # servers missing in the list of v2fly, found with tools/app-quality.py. "=" in front: only this name.
 ADDED = {
-    'tiktok': ['byteoversea.com', 'ibyteimg.com', 'byteicdn.com', '=p16-va-default.akamaized.net'],
+    'goto': ['getgo.com', 'cdngetgo.com', 'getgocdn.com', 'getgoservices.com', 'getgoservices.net', 'expertcity.com', 'goto-rtc.com', 'gotoconference.com', 'gotomeet.at', 'gotomeet.me',
+             'gotoroom.com', 'gototraining.com', 'gotowebinar.com', 'joinwebinar.com', 'gotoassist.com', '=api-pub.mltree.net'],
+    'geforcenow': ['=gx.nvidia.com', '=kaizen.nvidia.com', '=nvgs.nvidia.com', '=userstore.nvidia.com'],
+    'salesforce': ['marketingcloudapis.com'],
+    'line': ['line-website.com'],
+    'tiktok': ['tik-tokcdn.com', '=tiktokcdn.liveplay.myqcloud.com', 'byteoversea.com', 'ibyteimg.com', 'byteicdn.com', '=p16-va-default.akamaized.net'],
     'snapchat': ['feelinsonice.com', 'sc-jpl.com', 'sc-prod.net', '=feelinsonice.appspot.com', '=feelinsonice-hrd.appspot.com'],
     'blizzard': ['blzstatic.com', '=blz-contentstack-assets.akamaized.net', '=blz-contentstack-images.akamaized.net', '=bnetaccount.akamaized.net',
                  '=blzprofile.akamaized.net', '=bnetstorefront.akamaized.net'],
@@ -309,7 +314,7 @@ ADDED = {
     'spotify': ['spotilocal.com', '=spotify-com.akamaized.net', '=spotify.edgekey.net'],
     'hulu': ['=assetshuluimcom-a.akamaihd.net', '=ibhuluimcom-a.akamaihd.net'],
     'facebook': ['=fbstatic-a.akamaihd.net'],
-    'gmail': ['=inbox.google.com'],
+    'gmail': ['=inbox.google.com', 'mail.google'],
     'googledrive': ['=docs.googleusercontent.com', '=drive-thirdparty.googleusercontent.com', '=drivefrontend-pa.googleapis.com'],
 }
 

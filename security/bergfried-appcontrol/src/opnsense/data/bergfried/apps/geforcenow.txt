@@ -1,2 +1,6 @@
 *.geforcenow.com
+gx.nvidia.com
+kaizen.nvidia.com
+nvgs.nvidia.com
 *.nvidiagrid.net
+userstore.nvidia.com

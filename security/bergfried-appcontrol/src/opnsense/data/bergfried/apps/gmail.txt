@@ -1,3 +1,4 @@
 *.gmail.com
 inbox.google.com
+*.mail.google
 *.mail.google.com

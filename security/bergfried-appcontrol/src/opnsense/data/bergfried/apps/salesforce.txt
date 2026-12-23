@@ -19,6 +19,7 @@
 *.heywire.com
 *.krux.com
 *.marketingcloud.com
+*.marketingcloudapis.com
 *.metamind.io
 *.pardot.com
 *.quotable.com

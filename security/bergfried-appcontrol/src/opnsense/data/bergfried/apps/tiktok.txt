@@ -12,6 +12,7 @@ roovza.inapps.appsflyersdk.com
 roovza.launches.appsflyersdk.com
 roovza.skadsdk.appsflyersdk.com
 *.tik-tokapi.com
+*.tik-tokcdn.com
 *.tiktok-minis.com
 *.tiktok-row.net
 *.tiktok.com
@@ -21,6 +22,7 @@ roovza.skadsdk.appsflyersdk.com
 *.tiktokcdn.com
 *.tiktokcdn.com.akamaized.net
 *.tiktokcdn.com.edgesuite.net
+tiktokcdn.liveplay.myqcloud.com
 *.tiktokd.net
 *.tiktokd.org
 *.tiktokeu-cdn.com
