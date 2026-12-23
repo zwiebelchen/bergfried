@@ -8,6 +8,9 @@
 
     A device seen for the first time becomes an event. The first run only
     learns what is there.
+
+    With "New devices may use" the addresses of devices without an approval are
+    in the pf table bergfried_newdevices, bergfried_firewall() has the rules.
 """
 import ipaddress
 import json
@@ -131,8 +134,50 @@ def refresh(networks, state_dir, runner=run, now=None):
     return [] if state is None else new
 
 
-def events(new, now=None):
+def events(new, settings=None, now=None):
     now = now or time.time()
+    settings = settings or {'approval': 'off', 'approval_interfaces': [], 'approved': []}
+
+    def note(device):
+        waits = settings['approval'] != 'off' and settings['approved'] and device['mac'] not in settings['approved'] and \
+            device['interface'] in settings['approval_interfaces']
+        return ', waits for approval' if waits else ''
     return [{'time': now, 'layer': 'device', 'action': 'alert', 'src': x['addresses'][0] if x['addresses'] else None, 'severity': 3,
-             'user': None, 'dst': None, 'detail': 'new device %s in %s' % (
-                 ' '.join(y for y in (x['name'], x['mac'], '(%s)' % x['maker'] if x['maker'] else '') if y), x['interface'])} for x in new]
+             'user': None, 'dst': None, 'detail': 'new device %s in %s%s' % (
+                 ' '.join(y for y in (x['name'], x['mac'], '(%s)' % x['maker'] if x['maker'] else '') if y), x['interface'], note(x))} for x in new]
+
+
+TABLE = 'bergfried_newdevices'
+PFCTL = '/sbin/pfctl'
+
+
+def waiting(settings, state_dir):
+    """ {address: device} of the devices that need an approval """
+    if settings['approval'] == 'off' or not settings['enabled'] or not settings['approved']:
+        # without a single approval the administrator would lock himself out
+        return {}
+    approved = set(settings['approved'])
+    return {k: v for k, v in by_address(state_dir).items()
+            if v['mac'] not in approved and v['interface'] in settings['approval_interfaces']}
+
+
+def restrict(settings, state_dir, pfctl=PFCTL):
+    """ :return: addresses that are restricted from now on """
+    path = os.path.join(state_dir, 'newdevices.txt')
+    try:
+        with open(path) as handle:
+            before = set(handle.read().split())
+    except OSError:
+        before = set()
+    found = set(waiting(settings, state_dir))
+    if found != before:
+        with open(path + '.tmp', 'w') as handle:
+            handle.write(''.join('%s\n' % x for x in sorted(found)))
+        os.replace(path + '.tmp', path)
+    if pfctl and (found != before or found):
+        # always: a reload of the filter may have come between
+        subprocess.run([pfctl, '-t', TABLE, '-T', 'replace', '-f', path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        for address in found - before:
+            # what is open already would go on
+            subprocess.run([pfctl, '-k', address], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    return found - before

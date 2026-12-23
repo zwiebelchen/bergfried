@@ -180,6 +180,49 @@ function bergfried_enforce_firewall($fw)
 }
 
 /**
+ * devices that wait for an approval (lib/devices.py)
+ * @param \OPNsense\Firewall\Plugin $fw
+ */
+function bergfried_newdevices_firewall($fw)
+{
+    $cnf = \OPNsense\Core\Config::getInstance()->object();
+    $d = $cnf->OPNsense->Bergfried->devices ?? null;
+    if ($d === null || (string)$cnf->OPNsense->Bergfried->general->enabled != '1' || (string)$d->enabled != '1') {
+        return;
+    }
+    $mode = (string)$d->approval;
+    if (!in_array($mode, ['internet', 'none']) || (string)$d->approval_interfaces === '') {
+        return;
+    }
+    $file = '/var/db/bergfried/newdevices.txt';
+    if (!is_file($file)) {
+        @touch($file);
+    }
+    $fw->registerTable('bergfried_newdevices', true, $file);
+    /* everything, or this firewall, all private networks and what else is connected here (public IPv6 addresses) */
+    $targets = $mode == 'none' ? ['any'] : array_unique(array_merge(
+        ['(self)', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'],
+        array_filter(bergfried_own_networks($fw), fn($x) => strpos($x, 'fe80:') !== 0 && !str_ends_with($x, '/0'))
+    ));
+    foreach (explode(',', (string)$d->approval_interfaces) as $intf) {
+        $fw->registerFilterRule(147010, [
+            'type' => 'pass', 'interface' => $intf, 'ipprotocol' => 'inet46', 'protocol' => 'tcp/udp',
+            'direction' => 'in', 'quick' => true, 'from' => '<bergfried_newdevices>', 'to' => '(self)',
+            'to_port' => '53', 'descr' => 'Bergfried new devices: DNS', 'label' => 'bergfried_newdevices_dns',
+            '#ref' => 'ui/bergfried/overview',
+        ], null, 'bergfried');
+        foreach ($targets as $target) {
+            $proto = strpos($target, '::') !== false ? 'inet6' : (strpos($target, '/') !== false ? 'inet' : 'inet46');
+            $fw->registerFilterRule(147011, [
+                'type' => 'block', 'interface' => $intf, 'ipprotocol' => $proto, 'direction' => 'in',
+                'quick' => true, 'log' => true, 'from' => '<bergfried_newdevices>', 'to' => $target,
+                'descr' => 'Bergfried new devices', 'label' => 'bergfried_newdevices', '#ref' => 'ui/bergfried/overview',
+            ], null, 'bergfried');
+        }
+    }
+}
+
+/**
  * quarantine: hosts isolated by the event log (lib/quarantine.py)
  * @param \OPNsense\Firewall\Plugin $fw
  */
@@ -218,6 +261,7 @@ function bergfried_firewall($fw)
 {
     bergfried_enforce_firewall($fw);
     bergfried_quarantine_firewall($fw);
+    bergfried_newdevices_firewall($fw);
     $filename = '/var/db/bergfried/pf_rules.json';
     if (!is_file($filename)) {
         return;

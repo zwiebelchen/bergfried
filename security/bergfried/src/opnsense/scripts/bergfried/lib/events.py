@@ -455,7 +455,7 @@ def label_map(state_dir):
     """ pf rule label -> (policy uuid, layer) """
     result = {
         'bergfried_enf_dot': (None, 'pf'), 'bergfried_enf_doh': (None, 'pf'), 'bergfried_enf_quic': (None, 'pf'),
-        'bergfried_quarantine': (None, 'quarantine'), 'bergfried_tls_quic': (None, 'pf'),
+        'bergfried_quarantine': (None, 'quarantine'), 'bergfried_newdevices': (None, 'device'), 'bergfried_tls_quic': (None, 'pf'),
     }
     for name, layer in (('pf_rules.json', 'pf'), ('dpi_rules.json', 'dpi')):
         try:

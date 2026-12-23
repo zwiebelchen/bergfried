@@ -111,6 +111,16 @@ def send(settings, mail, timeout=30):
     raise error or ValueError('no mail server, see Services: Monit: Settings')
 
 
+def new_devices(settings, events, hostname):
+    """ at once, None when nothing is to be sent """
+    if not events or problem(settings):
+        return None
+    german = settings['language'] == 'de'
+    title = 'Neue Geräte im Netz' if german else 'New devices in the network'
+    return message(settings, '%s: %s' % (hostname, title), [(title, [[x['src'] or '', x['detail']] for x in events])],
+                   'Freigabe unter Firewall, Bergfried, Overview.' if german else 'Approve them at Firewall, Bergfried, Overview.')
+
+
 def problem(settings):
     if not settings['recipients']:
         return 'no recipient'

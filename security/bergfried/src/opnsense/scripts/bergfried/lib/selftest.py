@@ -365,6 +365,12 @@ class SelfTest:
             crontab = None
         if crontab is not None and 'bergfried collect' not in crontab:
             self.add('Cron jobs', 'warn', 'Bergfried jobs missing in cron, save System: Settings: Cron once')
+        devices = self.policy['devices']
+        if self.policy['enabled'] and devices['enabled'] and devices['approval'] != 'off':
+            loaded = 'bergfried_newdevices' in self.run([PFCTL, '-sT'])
+            self.add('Approval of new devices', 'fail' if not loaded else 'ok' if devices['approved'] else 'warn',
+                     'table bergfried_newdevices not loaded, press Apply' if not loaded else '%d devices approved' % len(devices['approved'])
+                     if devices['approved'] else 'no device is approved yet, nothing is restricted: page Overview')
         quarantine = self.policy.get('quarantine', {})
         if self.policy['enabled'] and quarantine.get('enabled'):
             loaded = 'bergfried_quarantine' in self.run([PFCTL, '-sT'])

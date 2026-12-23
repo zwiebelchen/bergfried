@@ -7,15 +7,46 @@
     </field>
     <field>
         <id>identity.ldap_server</id>
-        <label>Directory (LDAP server)</label>
-        <type>dropdown</type>
-        <help>Active Directory as configured under System: Access: Servers (type LDAP), used to read group membership, nested groups included. A read-only account is enough. Empty: local users only.</help>
+        <label>Directories (LDAP servers)</label>
+        <type>select_multiple</type>
+        <style>selectpicker</style>
+        <help>Active Directory as configured under System: Access: Servers (type LDAP), used to read group membership, nested groups included. A read-only account is enough. One server per domain; the first one is the default for logons without a domain, for example at the VPN. Policies name users and groups of every domain (user:jdoe, group:Marketing) or of a certain one (user:INTERN\jdoe, group:Marketing@intern.example.com). Empty: local users only.</help>
     </field>
     <field>
         <id>identity.local_users</id>
         <label>Local users (VPN, captive portal)</label>
         <type>checkbox</type>
         <help>Users connected through OpenVPN, IPsec (mobile clients) or the captive portal count as logged on at their tunnel or portal address while they are connected, within a minute. Policies name them as user:name; groups are the groups under System: Access: Groups (group:name). No agent needed.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Microsoft Entra ID</label>
+    </field>
+    <field>
+        <id>identity.entra_enabled</id>
+        <label>Use Entra ID</label>
+        <type>checkbox</type>
+        <help>Groups of Microsoft Entra ID in policies: group:Marketing, or group:Marketing@entra when the Active Directory has a group of this name, too. Register an application in the Entra admin center with the application permissions GroupMember.Read.All and User.Read.All of Microsoft Graph and grant admin consent.</help>
+    </field>
+    <field>
+        <id>identity.entra_tenant</id>
+        <label>Directory (tenant) ID</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>identity.entra_client</id>
+        <label>Application (client) ID</label>
+        <type>text</type>
+    </field>
+    <field>
+        <id>identity.entra_secret</id>
+        <label>Client secret</label>
+        <type>password</type>
+        <help>The value of the secret, not its ID. It expires after the time chosen in the Entra admin center. Empty: unchanged.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Logons</label>
     </field>
     <field>
         <id>identity.timeout</id>

@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedIdentity</mount>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
     <description>Bergfried user identification (Active Directory, local VPN and portal users)</description>
     <items>
         <enabled type="BooleanField">
@@ -8,10 +8,24 @@
             <Required>Y</Required>
         </enabled>
         <ldap_server type="AuthenticationServerField">
+            <Multiple>Y</Multiple>
             <filters>
                 <type>/^ldap/</type>
             </filters>
         </ldap_server>
+        <entra_enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </entra_enabled>
+        <entra_tenant type="TextField">
+            <Mask>/^([0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+)$/</Mask>
+            <ValidationMessage>Enter the directory (tenant) ID or a domain of the tenant.</ValidationMessage>
+        </entra_tenant>
+        <entra_client type="TextField">
+            <Mask>/^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/</Mask>
+            <ValidationMessage>Enter the application (client) ID.</ValidationMessage>
+        </entra_client>
+        <entra_secret type="UpdateOnlyTextField"/>
         <local_users type="BooleanField">
             <Default>1</Default>
             <Required>Y</Required>

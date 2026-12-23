@@ -66,9 +66,15 @@
                 $("#ov_devices thead").html('<tr><th>' + "{{ lang._('Device') }}" + '</th><th>' + "{{ lang._('Last seen') }}" + '</th><th>' +
                     "{{ lang._('Pages filtered') }}" + '</th><th>' + "{{ lang._('Advertisements blocked') }}" + '</th>' + head + '</tr>');
                 $("#ov_devices tbody").html((data.devices || []).map(x => '<tr><td><b>' + esc(x.name || x.address) + '</b><small>' +
-                    esc([x.name ? x.address : '', names[x.interface] || x.interface, x.user, x.mac, x.maker].filter(y => y).join(', ')) + '</small></td><td>' + esc(new Date(x.last * 1000).toLocaleString()) +
+                    esc([x.name ? x.address : '', names[x.interface] || x.interface, x.user, x.mac, x.maker].filter(y => y).join(', ')) + '</small>' +
+                    approval(data.approval || {}, x) + '</td><td>' + esc(new Date(x.last * 1000).toLocaleString()) +
                     '</td><td>' + Number(x.pages) + '</td><td>' + (Number(x.blocked) + Number(x.denied)) + '</td>' + keys.map(k => mark(x.protection[k])).join('') +
                     '</tr>').join('') || '<tr><td colspan="' + (keys.length + 4) + '">' + "{{ lang._('No device yet. OPNsense is asked for the devices in the network every five minutes.') }}" + '</td></tr>');
+                const a = data.approval || {};
+                $("#ov_approval").toggle(!!a.mode && a.mode !== 'off').toggleClass('alert-warning', a.approved === 0 || a.waiting > 0)
+                    .toggleClass('alert-info', a.approved > 0 && !a.waiting);
+                $("#ov_approval_text").text(a.approved === 0 ? "{{ lang._('New devices are not restricted yet: first approve the devices you know, your own computer included.') }}" :
+                    a.waiting + " {{ lang._('devices wait for your approval') }}, " + a.approved + " {{ lang._('approved') }}");
                 $("#ov_checks tbody").html((data.checks || []).map(x => '<tr><td><i class="fa fa-fw ' + icons[x.failed ? 'part' : 'on'][0] + '"></i> <b>' +
                     esc(x.name) + '</b></td><td>' + (x.failed ? '<span class="text-danger">' + "{{ lang._('does not work') }}" + '</span>' : "{{ lang._('works') }}") +
                     ' <small>' + "{{ lang._('since') }} " + esc(new Date(x.since * 1000).toLocaleString()) + '</small></td><td>' + esc(x.detail) + '</td><td>' +
@@ -79,6 +85,36 @@
                 $("#ov_since").text(data.since ? "{{ lang._('counted since') }} " + new Date(data.since * 1000).toLocaleString() : '');
             });
         }
+        function approval(settings, x) {
+            if (!settings.mode || settings.mode === 'off' || !x.mac || !(settings.interfaces || []).includes(x.interface)) {
+                return '';
+            }
+            const button = (action, text, style) => ' <button type="button" class="btn btn-xs ' + style + ' ov_change" data-action="' + action +
+                '" data-mac="' + esc(x.mac) + '">' + text + '</button>';
+            return x.approved ? button('revoke', "{{ lang._('Withdraw approval') }}", 'btn-default') :
+                (x.waiting ? ' <span class="label label-warning">' + "{{ lang._('new') }}" + '</span>' : '') +
+                button('approve', "{{ lang._('Approve') }}", 'btn-primary');
+        }
+        function change(action, data) {
+            $(".ov_change, #ov_approve_all").prop('disabled', true);
+            ajaxCall('/api/bergfried/devices/' + action, data, function (result) {
+                if ((result || {}).result !== 'saved') {
+                    BootstrapDialog.alert({type: BootstrapDialog.TYPE_DANGER, message: "{{ lang._('The change could not be saved.') }}"});
+                }
+                $("#ov_approve_all").prop('disabled', false);
+                load();
+            });
+        }
+        $(document).on('click', '.ov_change', function () {
+            change($(this).data('action'), {mac: $(this).data('mac')});
+        });
+        $("#ov_approve_all").click(function () {
+            BootstrapDialog.confirm({
+                title: "{{ lang._('Approve all known devices?') }}",
+                message: "{{ lang._('Every device seen so far gets full access, also those that wait at the moment.') }}",
+                callback: yes => { if (yes) { change('approve_all', {}); } }
+            });
+        });
         /* names of the interfaces, as on every other page */
         ajaxGet('/api/bergfried/policy/get_policy', {}, function (data) {
             const all = ((data || {}).policy || {}).interfaces || {};
@@ -120,7 +156,11 @@
 </div>
 
 <div class="content-box" style="padding: 10px 15px; margin-top: 15px;">
-    <h2 style="font-size: 18px; margin-top: 5px;">{{ lang._('Devices whose traffic is decrypted') }}</h2>
+    <h2 style="font-size: 18px; margin-top: 5px;">{{ lang._('Devices') }}</h2>
+    <div class="alert" id="ov_approval" style="display: none;">
+        <span id="ov_approval_text"></span>
+        <button class="btn btn-default btn-xs" id="ov_approve_all" type="button">{{ lang._('Approve all known devices') }}</button>
+    </div>
     <div class="ov_scroll">
         <table class="table table-condensed table-striped" id="ov_devices"><thead></thead><tbody></tbody></table>
     </div>

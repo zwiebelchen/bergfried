@@ -31,7 +31,9 @@
     /var/db/bergfried/identity/
       spool/*.json     events written by the API (agents), processed here
       sessions.json    {address: {user, domain, dc, workstation, event, first, last}}
-      groups.json      {group (lower case): {name, dn, members: [user ...], synced}}
+      groups.json      {group (lower case): {name, dn, members: [user@domain ...], synced}}
+      entra_groups.json  the same from Microsoft Entra ID (lib/identity_entra.py)
+      domains.json     [{server, fqdn, netbios}] of the directories, the first is the default
       agents.json      {dc: {last_seen, version, events}}
       state.json       what was last handed to the policies
 """
@@ -40,6 +42,7 @@ import hashlib
 import ipaddress
 import json
 import os
+import re
 import time
 
 BASE = '/var/db/bergfried/identity'
@@ -77,6 +80,56 @@ def normalize_user(user):
     return user
 
 
+def split_domain(name):
+    """ DOMAIN\\name, name@domain.tld -> (name, domain), both in lower case """
+    name = (name or '').strip().lower()
+    if '\\' in name:
+        domain, name = name.split('\\', 1)
+        return name, domain
+    name, _, domain = name.partition('@')
+    return name, domain
+
+
+class Domains:
+    """
+    The same user name in two domains is two people. Logon events call a
+    domain by its short or its long name, here it always has the long one.
+    """
+
+    def __init__(self, entries):
+        self.known = [x for x in entries if isinstance(x, dict) and x.get('fqdn')]
+        self.names = {}
+        for x in self.known:
+            for key in (x['fqdn'], x.get('netbios')):
+                if key:
+                    self.names.setdefault(key.lower(), x['fqdn'].lower())
+        self.default = self.known[0]['fqdn'].lower() if self.known else ''
+
+    def long(self, domain):
+        return self.names.get((domain or '').lower(), (domain or '').lower())
+
+    def of(self, session):
+        """ domain of a session, without one (VPN) or with a single directory the default one """
+        domain = self.long(session.get('domain'))
+        if not domain or (len(self.known) == 1 and domain not in self.names.values() and '.' not in domain):
+            return self.default
+        return domain
+
+    def is_user(self, session, name):
+        """ user:name means every domain, user:DOMAIN\\name and user:name@domain only one """
+        user, domain = split_domain(name)
+        if session['user'] != user:
+            return False
+        return not domain or not self.of(session) or self.long(domain) == self.of(session)
+
+    def is_member(self, session, members):
+        domain = self.of(session)
+        if domain and '%s@%s' % (session['user'], domain) in members:
+            return True
+        # members without a domain: local groups, they mean local users when there are several domains
+        return session['user'] in members and (len(self.known) < 2 or not session.get('domain'))
+
+
 def normalize_address(address):
     """ ::ffff:192.0.2.1 -> 192.0.2.1; None for anything that is no client """
     try:
@@ -110,13 +163,34 @@ class IdentityStore:
     def groups(self):
         """ directory groups, merged with the local groups of OPNsense (local_groups.json) """
         merged = _read_json(self.path('groups.json'), {})
+        for key, group in _read_json(self.path('entra_groups.json'), {}).items():
+            other = merged.get(key)
+            if other is None or other.get('missing'):
+                # found in one directory is enough
+                merged[key] = other if other and group.get('missing') else group
+            elif not group.get('missing'):
+                error = other.get('error') or group.get('error')
+                merged[key] = dict(other, members=sorted(set(other.get('members') or []) | set(group.get('members') or [])),
+                                   **({'error': error} if error else {}))
         for key, group in _read_json(self.path('local_groups.json'), {}).items():
             if key in merged:
                 merged[key] = dict(merged[key], members=sorted(set(merged[key].get('members') or [])
                                                              | set(group.get('members') or [])))
+                if merged[key].pop('missing', None):
+                    merged[key].pop('error', None)
             else:
                 merged[key] = group
         return merged
+
+    def entra_groups(self):
+        return _read_json(self.path('entra_groups.json'), {})
+
+    def save_entra_groups(self, groups):
+        if groups != self.entra_groups():
+            _write_json(self.path('entra_groups.json'), groups)
+
+    def domains(self):
+        return Domains(_read_json(self.path('domains.json'), []))
 
     def save_local_groups(self, groups):
         if groups != _read_json(self.path('local_groups.json'), {}):
@@ -134,6 +208,7 @@ class IdentityStore:
         ignore = set(normalize_user(x) for x in ignore)
         sessions = self.sessions()
         old = {a: s for a, s in sessions.items() if s.get('source') in LOCAL_SOURCES}
+        domains = self.domains()
         for address in old:
             del sessions[address]
         count = 0
@@ -144,8 +219,10 @@ class IdentityStore:
                 continue
             before = old.get(address)
             first = before['first'] if before and before['user'] == user else now
+            # INTERN\\max or max@example.com at the VPN, when this is one of our directories
+            domain = domains.names.get(split_domain(logon.get('user'))[1], '')
             sessions[address] = {
-                'user': user, 'domain': '', 'workstation': '', 'event': 0,
+                'user': user, 'domain': domain, 'workstation': '', 'event': 0,
                 'dc': logon['source'], 'source': logon['source'], 'first': first, 'last': now,
             }
             count += 1
@@ -170,6 +247,7 @@ class IdentityStore:
         ignore = set(normalize_user(x) for x in ignore)
         sessions = self.sessions()
         agents = self.agents()
+        domains = self.domains()
         used = 0
         files = sorted(os.listdir(self.spool)) if os.path.isdir(self.spool) else []
         for name in files:
@@ -197,14 +275,15 @@ class IdentityStore:
                 if current and current.get('source') in LOCAL_SOURCES:
                     # a VPN or portal user is connected at this address right now
                     continue
-                if current and current['user'] == user:
+                domain = domains.long(re.sub(r'[^\w.-]', '', str(event.get('domain') or ''))[:64] or split_domain(event.get('user'))[1])
+                if current and current['user'] == user and domains.long(current.get('domain')) == domain:
                     current['last'] = max(current['last'], when)
                     current['dc'] = dc
                 elif current is None or when >= current['last']:
                     # a new user at this address replaces the old one
                     sessions[address] = {
                         'user': user,
-                        'domain': str(event.get('domain') or '')[:64].lower(),
+                        'domain': domain,
                         'workstation': str(event.get('workstation') or '')[:64].lower(),
                         'event': int(event.get('id') or 0),
                         'dc': dc,
@@ -239,12 +318,13 @@ class IdentityStore:
         """
         sessions = self.sessions()
         groups = self.groups()
-        users = set()
+        domains = self.domains()
+        users, members = [], set()
         warnings = []
         for entry in entries:
             prefix, _, name = entry.partition(':')
             if prefix == 'user':
-                users.add(normalize_user(name))
+                users.append(name)
             elif prefix == 'group':
                 group = groups.get(name.strip().lower())
                 if group is None:
@@ -252,10 +332,10 @@ class IdentityStore:
                     continue
                 if group.get('error'):
                     warnings.append('group "%s": %s' % (name, group['error']))
-                users.update(group.get('members') or [])
+                members.update(group.get('members') or [])
         addresses = []
         for address, session in sessions.items():
-            if session['user'] in users:
+            if any(domains.is_user(session, x) for x in users) or domains.is_member(session, members):
                 addresses.append('%s/%d' % (address, 128 if ':' in address else 32))
         return sorted(addresses), warnings
 

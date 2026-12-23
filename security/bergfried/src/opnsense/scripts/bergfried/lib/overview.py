@@ -58,6 +58,7 @@ class Overview:
         self.policy = policy
         self.resolver = resolver
         self.now = now or time.time()
+        self.state_dir = state_dir
         self.users = users or {}
         self.tls = _json(os.path.join(state_dir, 'tls_status.json'))
         self.health = _json(os.path.join(state_dir, 'health.json'))
@@ -193,6 +194,8 @@ class Overview:
         for name, network in networks:
             sample = next(iter(network.hosts()), network.network_address) if network.num_addresses > 2 else network.network_address
             rows.append({'interface': name, 'network': str(network), 'protection': self.protection(sample, name)})
+        settings = self.policy['devices']
+        waiting = inventory.waiting(settings, self.state_dir)
         devices = []
         # everything in the network, not only what the filter service has seen
         clients = {k: {'last': v['last']} for k, v in self.known.items() if self.now - v['last'] < 86400 and v['addresses'][0] == k}
@@ -206,8 +209,12 @@ class Overview:
             devices.append(dict({k: seen.get(k, 0) for k in ('pages', 'blocked', 'denied', 'requests', 'last')}, address=text,
                                 name=self.known.get(text, {}).get('name', ''), maker=self.known.get(text, {}).get('maker', ''),
                                 mac=self.known.get(text, {}).get('mac', ''),
+                                approved=self.known[text]['mac'] in settings['approved'] if text in self.known else None,
+                                waiting=text in waiting,
                                 user=self.name_of(text), interface=interface, protection=self.protection(address, interface)))
-        devices.sort(key=lambda x: -x['last'])
+        devices.sort(key=lambda x: (not x['waiting'], -x['last']))
         return {'enabled': self.policy['enabled'], 'keys': KEYS, 'networks': rows, 'devices': devices[:200],
+                'approval': {'mode': settings['approval'], 'approved': len(settings['approved']), 'interfaces': settings['approval_interfaces'],
+                             'waiting': len({x['mac'] for x in waiting.values()}), 'known': len({x['mac'] for x in self.known.values()})},
                 'checks': self.checks(), 'checked': self.health.get('updated'), 'bypassed': bool(self.health.get('bypassed')),
                 'since': self.stats.get('started') if self.html_runs else None}

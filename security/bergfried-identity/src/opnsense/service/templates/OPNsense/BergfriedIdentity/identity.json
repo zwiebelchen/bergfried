@@ -1,2 +1,4 @@
-{# settings for scripts/bergfried/identity.py #}
-{{ (OPNsense.BergfriedIdentity|default({}))|tojson }}
+{# settings for scripts/bergfried/identity.py, without the secret of Entra ID: that is only read from config.xml #}
+{% set settings = {} %}
+{% for key, value in (OPNsense.BergfriedIdentity|default({})).items() %}{% if key != 'entra_secret' %}{% set _ = settings.update({key: value}) %}{% endif %}{% endfor %}
+{{ settings|tojson }}

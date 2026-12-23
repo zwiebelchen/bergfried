@@ -313,6 +313,163 @@ def test_process_with_local_users(store, tmp_path):
     assert store.resolve(['group:VPN-Kinder'])[0] == []
 
 
+# ---------------------------------------------------------------- several domains, Entra ID
+
+from lib import identity_entra  # noqa: E402
+
+DOMAINS = [{'server': 'A', 'fqdn': 'intern.example.com', 'netbios': 'intern'}, {'server': 'B', 'fqdn': 'werk.example.net', 'netbios': 'werk'}]
+
+
+def write(store, name, data):
+    with open(store.path(name), 'w') as handle:
+        json.dump(data, handle)
+
+
+def test_same_name_in_two_domains(store):
+    write(store, 'domains.json', DOMAINS)
+    write(store, 'groups.json', {'chefs': {'name': 'Chefs', 'members': ['max@intern.example.com', 'eva@werk.example.net']}})
+    store.save_local_groups({'vpn': {'name': 'VPN', 'members': ['max'], 'local': True}})
+    spool(store, [event('max', '10.0.0.1'), event('max', '10.0.0.2', domain='WERK'), event('eva', '10.0.0.3', domain='WERK.EXAMPLE.NET'),
+                  event('max', '10.0.0.4', domain='FOREIGN')])
+    store.process(480, [], now=NOW)
+    store.sync_local([{'user': 'max', 'address': '10.8.0.1', 'source': 'openvpn'}, {'user': 'max@werk.example.net', 'address': '10.8.0.2', 'source': 'openvpn'}], now=NOW)
+
+    def who(*entries):
+        return [x.split('/')[0] for x in store.resolve(list(entries))[0]]
+    # the member of one domain is not the user with the same name in the other one; the VPN without a domain means the first
+    assert who('group:Chefs') == ['10.0.0.1', '10.0.0.3', '10.8.0.1']
+    assert who('user:max') == ['10.0.0.1', '10.0.0.2', '10.0.0.4', '10.8.0.1', '10.8.0.2']
+    assert who('user:WERK\\Max') == who('user:max@werk.example.net') == ['10.0.0.2', '10.8.0.2']
+    assert who('user:max@intern.example.com') == ['10.0.0.1', '10.8.0.1']
+    # local groups are for local users
+    assert who('group:VPN') == ['10.8.0.1']
+    report = {x['address']: x for x in cli.sessions_report(store, [])['sessions']}
+    assert report['10.0.0.2']['domain'] == 'werk.example.net' and report['10.0.0.3']['groups'] == ['Chefs'] and report['10.0.0.2']['groups'] == []
+    # long and short name are the same logon, another domain is not
+    spool(store, [event('max', '10.0.0.1', NOW + 10, domain='intern.example.com')])
+    store.process(480, [], now=NOW + 10)
+    assert store.sessions()['10.0.0.1']['first'] == NOW
+    spool(store, [event('max', '10.0.0.1', NOW + 20, domain='WERK')])
+    store.process(480, [], now=NOW + 20)
+    assert store.sessions()['10.0.0.1']['first'] == NOW + 20 and who('group:Chefs') == ['10.0.0.3', '10.8.0.1']
+
+
+def test_single_domain_with_unknown_short_name(store):
+    """ no right to read the short name: with one directory it can only be this one """
+    write(store, 'domains.json', [dict(DOMAINS[0], netbios='')])
+    write(store, 'groups.json', {'chefs': {'name': 'Chefs', 'members': ['max@intern.example.com']}})
+    spool(store, [event('max', '10.0.0.1')])
+    store.process(480, [], now=NOW)
+    assert store.resolve(['group:chefs'])[0] == ['10.0.0.1/32']
+
+
+@pytest.mark.skipif(shutil.which('php') is None or 'ldap' in subprocess.run(['php', '-m'], capture_output=True, text=True).stdout.split(),
+                    reason='php missing or with a real ldap extension')
+def test_groups_of_two_directories(store, tmp_path):
+    def server(host, base, netbios, **groups):
+        return {'type': 'ldap', 'host': host, 'ldap_basedn': base, 'ldap_attr_user': 'sAMAccountName', 'ldap_urltype': 'TCP - Standard', 'netbios': netbios,
+                'groups': {k: [{'samaccountname': x, 'userprincipalname': x + '@example.com'} for x in v] for k, v in groups.items()}}
+    data = {'servers': {'A': server('dc-a', 'OU=x,DC=intern,DC=example,DC=com', 'INTERN', Chefs=['Max'], Buero=['Ina']),
+                        'B': server('dc-b', 'dc=werk,dc=example,dc=net', 'WERK', Chefs=['Eva'], Lager=['Max'])},
+            'config': '<opnsense><OPNsense><BergfriedIdentity><enabled>1</enabled><ldap_server>A,B</ldap_server></BergfriedIdentity><Bergfried><policies><policy><enabled>1</enabled>'
+                      '<users>group:Chefs,group:WERK\\\\Chefs,group:Buero@intern.example.com,group:Lager,group:Nix,group:Cloud@entra</users></policy></policies></Bergfried></OPNsense></opnsense>'
+                      .replace('\\\\', '\\')}
+
+    def run(mode='sync'):
+        (tmp_path / 'data.json').write_text(json.dumps(data))
+        result = subprocess.run(['php', os.path.join(HERE, 'ldap_harness.php'), os.path.join(IDENTITY, 'scripts', 'bergfried', 'identity_groups.php'), store.base,
+                                 str(tmp_path / 'data.json'), mode], capture_output=True, text=True)
+        assert not result.stderr, result.stderr
+        return json.loads(result.stdout)
+    assert run()['status'] == 'ok'
+    groups = store.groups()
+    assert sorted(groups) == ['buero@intern.example.com', 'chefs', 'lager', 'nix', 'werk\\chefs']
+    assert groups['chefs']['members'] == ['eva@example.com', 'eva@werk.example.net', 'max@example.com', 'max@intern.example.com']
+    assert groups['werk\\chefs']['members'] == ['eva@example.com', 'eva@werk.example.net']
+    assert groups['nix']['missing'] and 'error' not in groups['buero@intern.example.com']
+    assert [(x['fqdn'], x['netbios']) for x in store.domains().known] == [('intern.example.com', 'intern'), ('werk.example.net', 'werk')]
+    assert run('list')['groups'] == ['Buero@intern.example.com', 'Chefs@intern.example.com', 'Chefs@werk.example.net', 'Lager@werk.example.net']
+    # one directory is down: its members stay, the others are read
+    data['servers']['B']['down'] = True
+    data['servers']['A']['groups']['Chefs'] = [{'samaccountname': 'neu'}]
+    result = run()
+    assert result['status'] == 'error' and result['message'].startswith('B: ')
+    groups = store.groups()
+    assert groups['chefs']['members'] == ['eva@werk.example.net', 'neu@intern.example.com'] and 'not reachable' in groups['chefs']['error']
+    assert groups['lager']['members'] == ['max@werk.example.net'] and store.domains().known[1]['netbios'] == 'werk'
+
+
+class Graph:
+    """ answers of Microsoft """
+    def __init__(self):
+        self.asked = []
+        self.broken = False
+
+    def __call__(self, request, timeout=30):
+        url = request.full_url
+        self.asked.append(url)
+        if 'oauth2' in url:
+            assert b'client_secret=s%26cret' in request.data and '/contoso.com/' in url
+            return {'access_token': 'T'}
+        assert request.headers['Authorization'] == 'Bearer T'
+        if self.broken:
+            raise identity_entra.EntraError('Microsoft can not be reached')
+        if 'transitiveMembers' in url:
+            if 'page2' in url:
+                return {'value': [{'userPrincipalName': 'Eva@contoso.com', 'accountEnabled': True}]}
+            return {'value': [{'userPrincipalName': 'max@contoso.com', 'onPremisesSamAccountName': 'Max', 'onPremisesDomainName': 'intern.example.com'},
+                              {'userPrincipalName': 'gone@contoso.com', 'accountEnabled': False}],
+                    '@odata.nextLink': identity_entra.GRAPH + '/groups/x/transitiveMembers?page2'}
+        for name, count in (('Marketing', 1), ('Double', 2), ("O%27%27Neil", 1)):
+            if "displayName+eq+%27" + name + "%27" in url:
+                return {'value': [{'id': 'ID%d' % i, 'displayName': name} for i in range(count)]}
+        return {'value': [{'displayName': 'b'}, {'displayName': 'A'}]} if 'filter' not in url else {'value': []}
+
+
+def test_entra_groups(store):
+    write(store, 'domains.json', DOMAINS[:1])
+    write(store, 'groups.json', {'marketing': {'name': 'Marketing', 'members': [], 'missing': True, 'error': 'group not found in the directory'},
+                                 'nowhere': {'name': 'Nowhere', 'members': [], 'missing': True, 'error': 'group not found in the directory'}})
+    graph, config = Graph(), {'enabled': True, 'tenant': 'contoso.com', 'client': 'c', 'secret': 's&cret'}
+    entries = [('group:Marketing', 'user:x'), ('group:Double@entra', "group:O'Neil"), ('group:Nowhere', 'group:Sales@intern.example.com')]
+    assert 'have this name' in cli.sync_entra(store, entries, config, identity_entra.Entra(config, graph))['message']
+    groups = store.entra_groups()
+    assert sorted(groups) == ['double@entra', 'marketing', 'nowhere', "o'neil"]
+    assert groups['marketing']['members'] == ['eva@contoso.com', 'max@contoso.com', 'max@intern.example.com'] and groups['marketing']['id'] == 'id0'
+    merged = store.groups()
+    assert 'error' not in merged['marketing'] and merged['nowhere']['missing']
+    # a logon at the domain controller counts for the group in the cloud
+    spool(store, [event('max', '10.0.0.1')])
+    store.process(480, [], now=NOW)
+    assert store.resolve(['group:Marketing']) == (['10.0.0.1/32'], [])
+    # Microsoft does not answer: the members stay
+    graph.broken = True
+    assert cli.sync_entra(store, entries, config, identity_entra.Entra(config, graph))['status'] == 'error'
+    assert store.resolve(['group:Marketing'])[0] == ['10.0.0.1/32'] and store.groups()['marketing']['error']
+    # switched off: nothing is left
+    assert cli.sync_entra(store, entries, dict(config, enabled=False)) == {'status': 'disabled'} and store.entra_groups() == {}
+
+
+def test_entra_token_stays_at_microsoft():
+    entra = identity_entra.Entra({'tenant': 't', 'client': 'c', 'secret': 's'}, lambda r, timeout=30: {'access_token': 'T'})
+    with pytest.raises(identity_entra.EntraError):
+        entra.get('https://evil.example/v1.0/groups')
+
+
+def test_group_list():
+    config = {'enabled': True, 'tenant': 'contoso.com', 'client': 'c', 'secret': 's&cret'}
+    result = cli.group_list(config, identity_entra.Entra(config, Graph()), {'groups': ['Chefs'], 'message': ''})
+    assert result == {'status': 'ok', 'groups': ['Chefs', 'A@entra', 'b@entra'], 'message': ''}
+
+
+def test_secret_not_in_template():
+    import jinja2
+    folder = os.path.join(IDENTITY, 'service', 'templates', 'OPNsense', 'BergfriedIdentity')
+    text = jinja2.Environment(extensions=['jinja2.ext.do']).from_string(open(os.path.join(folder, 'identity.json')).read()).render(
+        OPNsense={'BergfriedIdentity': {'enabled': '1', 'entra_secret': 'geheim', 'entra_client': 'c'}})
+    assert json.loads(text) == {'enabled': '1', 'entra_client': 'c'}
+
+
 def test_policy_users_field_is_a_list():
     """ the tokenizer of the policy dialog needs a list field (a text field broke the dialog) """
     xml = open(os.path.join(BERGFRIED, 'mvc', 'app', 'models', 'OPNsense', 'Bergfried', 'Bergfried.xml')).read()

@@ -40,7 +40,17 @@ class Identity extends BaseModel
     public function performValidation($validateFullModel = false)
     {
         $messages = parent::performValidation($validateFullModel);
-        if ((string)$this->enabled == '1' && empty((string)$this->ldap_server) && (string)$this->local_users != '1') {
+        if ((string)$this->entra_enabled == '1') {
+            foreach (['entra_tenant', 'entra_client', 'entra_secret'] as $name) {
+                if ((string)$this->$name == '') {
+                    $messages->appendMessage(new Message(gettext('Needed for Microsoft Entra ID.'), $this->$name->__reference));
+                }
+            }
+        }
+        if (
+            (string)$this->enabled == '1' && empty((string)$this->ldap_server) && (string)$this->local_users != '1' &&
+            (string)$this->entra_enabled != '1'
+        ) {
             $messages->appendMessage(new Message(
                 gettext('Select the LDAP server of your Active Directory or use local users.'),
                 $this->ldap_server->__reference

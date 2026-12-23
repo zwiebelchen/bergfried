@@ -29,6 +29,8 @@
                       the policies when an address of a relevant user changed
       sessions        JSON for the user monitor
       logoff <addr>   end a session by hand
+      entra           read the groups of Microsoft Entra ID used by policies
+      grouplist       names of all groups, for the settings page
 """
 import json
 import os
@@ -40,11 +42,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from lib import POLICY_FILE  # noqa: E402
 from lib.config import load_policy  # noqa: E402
-from lib import identity_local  # noqa: E402
+from lib import identity_entra, identity_local  # noqa: E402
 from lib.identity_store import IdentityStore  # noqa: E402
 
 SETTINGS = os.environ.get('BERGFRIED_IDENTITY_SETTINGS', '/usr/local/etc/bergfried/identity.json')
 CONFIGCTL = '/usr/local/sbin/configctl'
+DIRECTORY = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'identity_groups.php'), 'list']
 # do not recompile the policies more often than this
 MIN_APPLY_INTERVAL = 30
 
@@ -65,7 +68,7 @@ def load_settings(filename=SETTINGS):
         'ignore': [x.strip() for x in (raw.get('ignore_users') or '').split(',') if x.strip()],
         # users of OpenVPN, IPsec and the captive portal
         'local': raw.get('local_users', '1') == '1',
-        'directory': bool(raw.get('ldap_server')),
+        'directory': bool(raw.get('ldap_server')) or raw.get('entra_enabled') == '1',
     }
 
 
@@ -119,13 +122,12 @@ def sessions_report(store, entries):
     groups = store.groups()
     used = {name.lower() for entry in entries for prefix, _, name in (x.partition(':') for x in entry)
             if prefix == 'group'}
-    members = {}
-    for key, group in groups.items():
-        for user in group.get('members') or []:
-            members.setdefault(user, []).append(group.get('name') or key)
+    domains = store.domains()
+    names = {k: set(g.get('members') or []) for k, g in groups.items()}
     rows = []
     for address, session in sorted(sessions.items(), key=lambda x: (x[1]['user'], x[0])):
-        rows.append(dict(session, address=address, groups=sorted(members.get(session['user'], []))))
+        rows.append(dict(session, address=address, domain=domains.long(session.get('domain')),
+                         groups=sorted(groups[k].get('name') or k for k in names if domains.is_member(session, names[k]))))
     return {
         'now': time.time(),
         'sessions': rows,
@@ -136,7 +138,46 @@ def sessions_report(store, entries):
                    if not g.get('local') or k in used],
         'state': store.state(),
         'policies': len(entries),
+        'domains': domains.known,
     }
+
+
+def sync_entra(store, entries, config=None, entra=None):
+    """ :return: status for the settings page """
+    config = config or identity_entra.settings()
+    names = {x[6:].strip() for entry in entries for x in entry if x.startswith('group:') and x[6:].strip()}
+    if not config['enabled']:
+        store.save_entra_groups({})
+        return {'status': 'disabled'}
+    entra = entra or identity_entra.Entra(config)
+    domains = store.domains().names
+    try:
+        if not names:
+            # nothing to read, but the settings page wants to know whether it works
+            entra.group_id('Bergfried test of the connection')
+    except identity_entra.GroupMissing:
+        pass
+    except identity_entra.EntraError as exc:
+        return {'status': 'error', 'message': 'Entra ID: %s' % exc}
+    groups, message = identity_entra.sync(names, store.entra_groups(), entra, domains)
+    store.save_entra_groups(groups)
+    return {'status': 'error', 'message': 'Entra ID: %s' % message} if message else {'status': 'ok', 'groups': len(groups)}
+
+
+def group_list(config=None, entra=None, directory=None):
+    if directory is None:
+        try:
+            directory = json.loads(subprocess.run(DIRECTORY, capture_output=True, text=True, timeout=90).stdout)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            directory = {}
+    names, problems = directory.get('groups') or [], [directory['message']] if directory.get('message') else []
+    config = config or identity_entra.settings()
+    if config['enabled']:
+        try:
+            names = names + ['%s@entra' % x for x in (entra or identity_entra.Entra(config)).names() if ',' not in x and ':' not in x]
+        except identity_entra.EntraError as exc:
+            problems.append('Entra ID: %s' % exc)
+    return {'status': 'ok' if names or not problems else 'error', 'groups': names, 'message': '; '.join(problems)}
 
 
 def main(argv):
@@ -145,6 +186,12 @@ def main(argv):
     if command == 'process':
         result = process(store, load_settings(), policy_entries())
         print(json.dumps(result))
+        return 0
+    if command == 'entra':
+        print(json.dumps(sync_entra(store, policy_entries())))
+        return 0
+    if command == 'grouplist':
+        print(json.dumps(group_list()))
         return 0
     if command == 'sessions':
         settings = load_settings()

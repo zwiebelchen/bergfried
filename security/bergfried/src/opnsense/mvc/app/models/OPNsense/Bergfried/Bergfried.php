@@ -41,6 +41,12 @@ class Bergfried extends BaseModel
     public function performValidation($validateFullModel = false)
     {
         $messages = parent::performValidation($validateFullModel);
+        if ((string)$this->devices->approval != 'off' && (string)$this->devices->approval_interfaces == '') {
+            $messages->appendMessage(new Message(
+                gettext('Choose the networks in which new devices need an approval.'),
+                $this->devices->approval_interfaces->__reference
+            ));
+        }
         $targets = null;
         foreach ($this->policies->policy->iterateItems() as $policy) {
             if (!$validateFullModel && !$policy->isFieldChanged()) {

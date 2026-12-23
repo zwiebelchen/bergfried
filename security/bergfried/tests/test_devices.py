@@ -2,8 +2,12 @@
 import ipaddress
 import json
 import os
+import shutil
+import subprocess
 import sys
 import time
+
+import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'bergfried'))
@@ -41,7 +45,7 @@ def test_devices(tmp_path):
     new = devices.refresh(NETWORKS, str(tmp_path), runner(rows + phone, kea=lease), NOW + 300)
     assert [(x['mac'], x['name'], x['maker'], x['addresses']) for x in new] == [
         ('6e:00:00:00:00:07', 'pixel-9', 'private address', ['192.168.40.50', 'fd00:40::7'])]
-    event = devices.events(new, NOW)[0]
+    event = devices.events(new, now=NOW)[0]
     assert event['detail'] == 'new device pixel-9 6e:00:00:00:00:07 (private address) in lan' and event['src'] == '192.168.40.50'
     # known from now on, also without a lease
     assert devices.refresh(NETWORKS, str(tmp_path), runner(rows + phone), NOW + 600) == []
@@ -68,6 +72,85 @@ def test_policy_for_a_device(tmp_path):
         assert source.resolve([entry]) == ({'192.168.40.20', 'fd00:40::5'}, []), entry
     assert source.resolve(['device:6e-00-00-00-00-08']) == ({'fd00:40::8'}, [])
     assert source.resolve(['device:tv']) == ({'192.168.40.50', 'fd00:40::8'}, ['2 devices are called "tv"'])
+
+
+def test_approval(tmp_path):
+    item = {'maker': '', 'first': NOW, 'last': NOW, 'name': ''}
+    (tmp_path / 'devices.json').write_text(json.dumps({'devices': {
+        '00:00:00:00:00:01': dict(item, interface='lan', addresses=['192.168.40.20', 'fd00:40::5']),
+        '00:00:00:00:00:02': dict(item, interface='lan', addresses=['192.168.40.30', 'fd00:40::6']),
+        '00:00:00:00:00:03': dict(item, interface='opt1', addresses=['192.168.50.30'])}}))
+    pfctl = tmp_path / 'pfctl'
+    pfctl.write_text('#!/bin/sh\necho "$@" >> %s/calls\n' % tmp_path)
+    pfctl.chmod(0o755)
+
+    def calls():
+        text = (tmp_path / 'calls').read_text().splitlines() if (tmp_path / 'calls').exists() else []
+        (tmp_path / 'calls').write_text('')
+        return text
+    settings = {'enabled': True, 'approval': 'internet', 'approval_interfaces': ['lan'], 'approved': []}
+    # nobody is approved yet: nobody is locked out
+    assert devices.restrict(settings, str(tmp_path), str(pfctl)) == set() and calls() == []
+    settings['approved'] = ['00:00:00:00:00:01']
+    assert devices.restrict(settings, str(tmp_path), str(pfctl)) == {'192.168.40.30', 'fd00:40::6'}
+    assert sorted(calls()) == ['-k 192.168.40.30', '-k fd00:40::6', '-t bergfried_newdevices -T replace -f %s/newdevices.txt' % tmp_path]
+    assert (tmp_path / 'newdevices.txt').read_text() == '192.168.40.30\nfd00:40::6\n'
+    # the same again: connections stay, the table is only made sure of
+    assert devices.restrict(settings, str(tmp_path), str(pfctl)) == set() and len(calls()) == 1
+    new = [{'mac': '00:00:00:00:00:02', 'name': 'tv', 'maker': '', 'interface': 'lan', 'addresses': ['192.168.40.30']}]
+    assert devices.events(new, settings)[0]['detail'].endswith('in lan, waits for approval')
+    # approved: free again
+    settings['approved'].append('00:00:00:00:00:02')
+    devices.restrict(settings, str(tmp_path), str(pfctl))
+    assert (tmp_path / 'newdevices.txt').read_text() == '' and len(calls()) == 1
+    settings['approved'].pop()
+    devices.restrict(settings, str(tmp_path), None)
+    devices.restrict(dict(settings, approval='off'), str(tmp_path), None)
+    assert (tmp_path / 'newdevices.txt').read_text() == ''
+
+
+@pytest.mark.skipif(not shutil.which('php') or not os.environ.get('OPNSENSE_CORE') or not os.access('/var/db', os.W_OK), reason='PHP or OPNSENSE_CORE missing')
+def test_rules_of_pf(tmp_path):
+    """ the rules for devices without an approval, made by the original classes of OPNsense """
+    os.makedirs('/var/db/bergfried', exist_ok=True)
+
+    def rules(mode):
+        (tmp_path / 'config.xml').write_text('<opnsense><OPNsense><Bergfried><general><enabled>1</enabled></general><devices><enabled>1</enabled><approval>%s</approval>'
+                                             '<approval_interfaces>lan</approval_interfaces></devices></Bergfried></OPNsense></opnsense>' % mode)
+        result = subprocess.run(['php', os.path.join(HERE, 'rules_harness.php'), os.environ['OPNSENSE_CORE'],
+                                 os.path.join(HERE, '..', 'src/etc/inc/plugins.inc.d/bergfried.inc'), 'bergfried_newdevices_firewall', str(tmp_path / 'config.xml')],
+                                capture_output=True, text=True)
+        assert not result.stderr, result.stderr
+        return [y for x in result.stdout.splitlines() for y in [x.strip()] if y]
+    assert rules('off') == []
+    lines = rules('none')
+    assert lines[0] == 'table bergfried_newdevices' and any('port {53}' in x and 'pass' in x for x in lines)
+    assert [x for x in lines if 'block' in x and 'to {any}' in x]
+    lines = [x for x in rules('internet') if 'block' in x]
+    for target in ('(self)', '10.0.0.0/8', '192.168.40.0/24', 'fc00::/7', '2001:db8:40::/64'):
+        found = [x for x in lines if '{%s}' % target in x]
+        assert found and all('quick' in x and '<bergfried_newdevices>' in x for x in found), (target, lines)
+    assert not [x for x in lines if '{any}' in x.split(' to ')[1] or 'fe80' in x]
+
+
+def test_approval_settings(tmp_path):
+    from test_compiler import render
+    from lib.config import load_policy
+    xml = """<opnsense><OPNsense><Bergfried><general><enabled>1</enabled></general><devices><enabled>1</enabled><approval>%s</approval>
+      <approval_interfaces>lan</approval_interfaces><approved>00:1b:a9:11:22:33,6e:00:00:00:00:07</approved></devices></Bergfried></OPNsense></opnsense>"""
+    found = load_policy(render(tmp_path, xml % 'none'))['devices']
+    assert found == {'enabled': True, 'report': True, 'mail': False, 'approval': 'none', 'approval_interfaces': ['lan'],
+                     'approved': ['00:1b:a9:11:22:33', '6e:00:00:00:00:07']}
+    assert load_policy(render(tmp_path, xml % 'strange'))['devices']['approval'] == 'off'
+
+
+def test_mail_for_new_devices():
+    from lib import mail
+    settings = {'recipients': ['a@example.com'], 'sender': 'b@example.com', 'language': 'de', 'server': {'hosts': ['mx']}}
+    event = {'src': '192.168.40.30', 'detail': 'new device tv'}
+    letter = mail.new_devices(settings, [event], 'fw')
+    assert letter['Subject'] == 'fw: Neue Geräte im Netz' and '192.168.40.30' in letter.as_string()
+    assert mail.new_devices(settings, [], 'fw') is None and mail.new_devices(dict(settings, recipients=[]), [event], 'fw') is None
 
 
 def test_compiled_policy(tmp_path):

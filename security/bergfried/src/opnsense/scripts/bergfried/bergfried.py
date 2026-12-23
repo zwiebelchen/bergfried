@@ -183,6 +183,27 @@ def mail_failures(policy, events):
             syslog.syslog(syslog.LOG_ERR, 'bergfried: mail not sent (%s)' % exc)
 
 
+def find_devices(policy, followed):
+    """ :param followed: does a policy name a device?  :return: number of new devices """
+    from lib import devices, mail
+    from lib.overview import Overview
+    settings = policy['devices']
+    before = {k: v['mac'] for k, v in devices.by_address(STATE_DIR).items()}
+    new = devices.refresh(Overview(policy, NetworkResolver(policy.get('interfaces')), STATE_DIR).networks(), STATE_DIR)
+    devices.restrict(settings, STATE_DIR)
+    events = devices.events(new, settings)
+    store_events(policy, events if settings['report'] else [])
+    if followed and before != {k: v['mac'] for k, v in devices.by_address(STATE_DIR).items()}:
+        apply_identity()
+    letter = mail.new_devices(policy['mail'], events, policy['hostname']) if settings['mail'] else None
+    if letter is not None:
+        try:
+            mail.send(policy['mail'], letter)
+        except Exception as exc:
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: mail not sent (%s)' % exc)
+    return len(new)
+
+
 def mail_report(policy, test=False):
     """ :return: what happened, for the button on the page """
     from lib import mail
@@ -386,23 +407,36 @@ def main(argv):
         return 0
     if command == 'devices':
         from lib import devices
-        from lib.overview import Overview
         policy = load_policy(POLICY_FILE)
         if not (policy['enabled'] and policy['devices']['enabled']):
+            devices.restrict(dict(policy['devices'], enabled=False), STATE_DIR)
             print('OK switched off')
             return 0
         wanted = {x.split(':', 1)[1] for y in policy['policies'] + policy.get('security', []) if y['enabled']
                   for x in y.get('users') or [] if x.startswith('device:')}
-        if not wanted and int(time.time() / 60) % 5 and len(argv) < 3:
-            # every minute only while a policy follows a device
+        if not wanted and policy['devices']['approval'] == 'off' and int(time.time() / 60) % 5 and len(argv) < 3:
+            # every minute only while a policy follows a device or new ones are restricted
             print('OK not due')
             return 0
-        before = {k: v['mac'] for k, v in devices.by_address(STATE_DIR).items()}
-        new = devices.refresh(Overview(policy, NetworkResolver(policy.get('interfaces')), STATE_DIR).networks(), STATE_DIR)
-        store_events(policy, devices.events(new) if policy['devices']['report'] else [])
-        if wanted and before != {k: v['mac'] for k, v in devices.by_address(STATE_DIR).items()}:
-            apply_identity()
-        print('OK %d new' % len(new))
+        with open(os.path.join(STATE_DIR, 'devices.lock'), 'w') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | (0 if len(argv) > 2 else fcntl.LOCK_NB))
+            except OSError:
+                print('OK runs already')
+                return 0
+            count, end = 0, time.time() + 40
+            while True:
+                count += find_devices(policy, bool(wanted))
+                # with approvals a new device must not have a minute without restrictions
+                if policy['devices']['approval'] == 'off' or len(argv) > 2 or time.time() + 15 > end:
+                    break
+                time.sleep(15)
+                policy = load_policy(POLICY_FILE)
+        print('OK %d new' % count)
+        return 0
+    if command == 'known':
+        from lib import devices
+        print(json.dumps(sorted((devices.load(STATE_DIR) or {}).get('devices', {}))))
         return 0
     if command == 'mail':
         result = mail_report(load_policy(POLICY_FILE), test=len(argv) > 2 and argv[2] == 'test')

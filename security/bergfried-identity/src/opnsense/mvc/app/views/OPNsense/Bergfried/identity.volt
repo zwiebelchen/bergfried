@@ -79,8 +79,8 @@
             ajaxGet('/api/bergfried/identity/group_list', {}, function (data) {
                 const list = (data.groups || []).map(g => '<code>group:' + esc(g) + '</code>').join(' ');
                 BootstrapDialog.show({
-                    title: "{{ lang._('Groups in the directory') }}",
-                    message: list || esc(data.message || "{{ lang._('No groups found, check the LDAP server.') }}"),
+                    title: "{{ lang._('Groups in the directories') }}",
+                    message: (data.message ? '<p class="text-danger">' + esc(data.message) + '</p>' : '') + list || esc(data.message || "{{ lang._('No groups found, check the LDAP server.') }}"),
                     buttons: [{label: "{{ lang._('Close') }}", action: d => d.close()}]
                 });
             });
@@ -131,7 +131,7 @@
             <thead><tr><th>{{ lang._('Group') }}</th><th>{{ lang._('Members (nested)') }}</th><th>{{ lang._('Read') }}</th><th>{{ lang._('Error') }}</th></tr></thead>
             <tbody></tbody>
         </table>
-        <button class="btn btn-default btn-xs bf-ad" id="showGroups" type="button"><i class="fa fa-list"></i> {{ lang._('Show all groups of the Active Directory') }}</button>
+        <button class="btn btn-default btn-xs bf-ad" id="showGroups" type="button"><i class="fa fa-list"></i> {{ lang._('Show all groups of the directories') }}</button>
         <p class="text-muted" style="margin-top: 10px;">{{ lang._('Local groups are managed under System: Access: Groups.') }}</p>
     </div>
     <div id="settings" class="tab-pane fade in">

@@ -94,6 +94,17 @@ def _quarantine(raw):
     }
 
 
+def _devices(raw):
+    return {
+        'enabled': _bool(raw.get('enabled'), True),
+        'report': _bool(raw.get('report'), True),
+        'mail': _bool(raw.get('mail'), False),
+        'approval': raw.get('approval') if raw.get('approval') in ('internet', 'none') else 'off',
+        'approval_interfaces': _csv(raw.get('approval_interfaces')),
+        'approved': [x.lower() for x in _csv(raw.get('approved'))],
+    }
+
+
 def _logging(raw):
     return {
         'retention': _int(raw.get('retention'), 30, 1, 365),
@@ -192,7 +203,7 @@ def load_policy(filename):
         'quarantine': _quarantine(raw.get('quarantine') or {}),
         'logging': _logging(raw.get('logging') or {}),
         'behavior': _behavior(raw.get('behavior') or {}),
-        'devices': {k: _bool((raw.get('devices') or {}).get(k), True) for k in ('enabled', 'report')},
+        'devices': _devices(raw.get('devices') or {}),
         'mail': _mail(raw.get('mail') or {}, mailserver),
         'hostname': hostname,
         'schedules': parse_schedules(schedules),

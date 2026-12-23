@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.12.0</version>
+    <version>0.13.0</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -191,6 +191,27 @@
                 <Default>1</Default>
                 <Required>Y</Required>
             </report>
+            <mail type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </mail>
+            <approval type="OptionField">
+                <Default>off</Default>
+                <Required>Y</Required>
+                <OptionValues>
+                    <off>Everything, no approval needed</off>
+                    <internet>Only the internet, no internal network</internet>
+                    <none>Nothing</none>
+                </OptionValues>
+            </approval>
+            <approval_interfaces type="InterfaceField">
+                <Multiple>Y</Multiple>
+            </approval_interfaces>
+            <approved type="CSVListField">
+                <Mask>/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/</Mask>
+                <MaskPerItem>Y</MaskPerItem>
+                <ValidationMessage>Enter MAC addresses like 00:1b:a9:11:22:33.</ValidationMessage>
+            </approved>
         </devices>
         <mail>
             <enabled type="BooleanField">

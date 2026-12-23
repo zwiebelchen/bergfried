@@ -62,6 +62,24 @@
         <help>An event for every device seen for the first time (Events, layer New devices). Telephones make up an address of their own for every wireless network and appear once in each.</help>
     </field>
     <field>
+        <id>bergfried.devices.mail</id>
+        <label>Mail for new devices</label>
+        <type>checkbox</type>
+        <help>At once, to the recipients of the reports (tab Settings).</help>
+    </field>
+    <field>
+        <id>bergfried.devices.approval</id>
+        <label>New devices may use</label>
+        <type>dropdown</type>
+        <help>Until you approve them on the page Overview. DNS of this firewall always works. Nothing is restricted as long as no device at all is approved: approve the known ones first, your own computer included. This keeps order in the network, it is no proof of identity: a MAC address can be forged.</help>
+    </field>
+    <field>
+        <id>bergfried.devices.approval_interfaces</id>
+        <label>Approval needed in</label>
+        <type>select_multiple</type>
+        <help>Internal networks. VPN clients have no MAC address and are not affected.</help>
+    </field>
+    <field>
         <type>header</type>
         <label>Quarantine</label>
     </field>

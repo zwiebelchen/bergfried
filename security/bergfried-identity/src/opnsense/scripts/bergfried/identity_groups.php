@@ -31,6 +31,9 @@
  * Group membership for Bergfried policies with groups, read from the LDAP
  * server (Active Directory) selected for os-bergfried-identity, nested
  * groups included. Uses the connection settings of System: Access: Servers.
+ * Several directories: a group without a domain is looked for in all of them,
+ * DOMAIN\group and group@domain.tld only in this one. Members are written as
+ * user@domain.tld, the same name in two domains is two people.
  *
  *   identity_groups.php sync   groups used by policies -> groups.json
  *   identity_groups.php list   all group names (JSON), for the GUI
@@ -108,8 +111,61 @@ function first_value($entry, $attribute)
     return isset($entry[$attribute][0]) ? (string)$entry[$attribute][0] : null;
 }
 
+/**
+ * long name of the domain from the base DN: DC=intern,DC=example,DC=com
+ */
+function domain_of($server)
+{
+    preg_match_all('/(?:^|,)\s*dc=([^,]+)/i', $server['ldap_basedn'] ?? '', $m);
+    return strtolower(implode('.', array_map('trim', $m[1])));
+}
+
+/**
+ * short name of the domain (NetBIOS), logon events use it
+ */
+function netbios_of($link, $fqdn)
+{
+    try {
+        $root = @ldap_get_entries($link, @ldap_read($link, '', '(objectClass=*)', ['configurationNamingContext']));
+        $base = $root[0]['configurationnamingcontext'][0] ?? '';
+        if ($base !== '') {
+            $filter = '(&(nETBIOSName=*)(dnsRoot=' . ldap_escape($fqdn, '', LDAP_ESCAPE_FILTER) . '))';
+            foreach (ldap_search_all($link, 'CN=Partitions,' . $base, $filter, ['nETBIOSName'], 1) as $entry) {
+                return strtolower((string)first_value($entry, 'netbiosname'));
+            }
+        }
+    } catch (Throwable $e) {
+        /* no Active Directory */
+    }
+    return '';
+}
+
+/**
+ * @return array [name of the group, long name of the domain or '']
+ */
+function split_group($name, $domains)
+{
+    $parts = strpos($name, '\\') !== false ? explode('\\', $name, 2) : array_reverse(preg_split('/@(?=[^@]*$)/', $name));
+    if (count($parts) == 2) {
+        foreach ($domains as $domain) {
+            if (in_array(strtolower($parts[0]), array_filter([$domain['fqdn'], $domain['netbios']]))) {
+                return [$parts[1], $domain['fqdn']];
+            }
+        }
+        if (strtolower($parts[0]) == 'entra') {
+            return [$parts[1], 'entra'];
+        }
+    }
+    return [$name, ''];
+}
+
+class GroupMissing extends Exception
+{
+}
+
 function group_members($link, $server, $name)
 {
+    $fqdn = domain_of($server);
     $base = $server['ldap_basedn'] ?? '';
     $userattr = strtolower($server['ldap_attr_user'] ?? 'samaccountname');
     $escaped = ldap_escape($name, '', LDAP_ESCAPE_FILTER);
@@ -117,7 +173,7 @@ function group_members($link, $server, $name)
         "(&(|(objectClass=group)(objectClass=groupOfNames)(objectClass=posixGroup))(|(cn={$escaped})(sAMAccountName={$escaped})))",
         ['dn', 'cn', 'member', 'memberuid'], 2);
     if (empty($groups)) {
-        throw new Exception('group not found in the directory');
+        throw new GroupMissing('group not found in the directory');
     }
     $group = $groups[0];
     $dn = $group['dn'];
@@ -125,8 +181,12 @@ function group_members($link, $server, $name)
     try {
         /* Active Directory: nested membership in one query */
         $filter = '(&(objectClass=user)(memberOf:' . AD_IN_CHAIN . ':=' . ldap_escape($dn, '', LDAP_ESCAPE_FILTER) . '))';
-        foreach (ldap_search_all($link, $base, $filter, [$userattr]) as $entry) {
+        foreach (ldap_search_all($link, $base, $filter, [$userattr, 'userprincipalname']) as $entry) {
             if (($value = first_value($entry, $userattr)) !== null) {
+                $members[] = strtolower($value);
+            }
+            /* the same person at Microsoft Entra ID */
+            if (($value = first_value($entry, 'userprincipalname')) !== null && strpos($value, '@') !== false) {
                 $members[] = strtolower($value);
             }
         }
@@ -141,6 +201,7 @@ function group_members($link, $server, $name)
             }
         }
     }
+    $members = array_map(fn($x) => strpos($x, '@') === false && $fqdn !== '' ? $x . '@' . $fqdn : $x, $members);
     $members = array_values(array_unique($members));
     sort($members);
     return ['name' => first_value($group, 'cn') ?? $name, 'dn' => $dn, 'members' => $members];
@@ -172,56 +233,120 @@ $mode = $argv[1] ?? 'sync';
 $cnf = OPNsense\Core\Config::getInstance()->object();
 $settings = $cnf->OPNsense->BergfriedIdentity ?? null;
 if ($settings === null || (string)$settings->enabled != '1' || empty((string)$settings->ldap_server)) {
+    if ($mode == 'sync') {
+        @unlink(BASE_DIR . '/groups.json');
+        @unlink(BASE_DIR . '/domains.json');
+    }
     out(['status' => 'disabled']);
     exit(0);
 }
-$server = auth_get_authserver((string)$settings->ldap_server);
-if (empty($server) || strpos($server['type'] ?? '', 'ldap') !== 0) {
-    out(['status' => 'error', 'message' => 'LDAP server not found']);
-    exit(1);
-}
-
-try {
-    $link = ldap_open($server);
-} catch (Exception $e) {
-    out(['status' => 'error', 'message' => $e->getMessage()]);
-    if ($mode != 'sync') {
-        exit(1);
+/* in the order of the settings, the first one is the default for logons without a domain */
+$servers = [];
+$problems = [];
+foreach (array_filter(explode(',', (string)$settings->ldap_server)) as $name) {
+    $server = auth_get_authserver($name);
+    if (empty($server) || strpos($server['type'] ?? '', 'ldap') !== 0) {
+        $problems[] = "{$name}: LDAP server not found";
+        continue;
     }
-    $link = null;
+    $item = ['name' => $name, 'server' => $server, 'fqdn' => domain_of($server), 'link' => null];
+    try {
+        $item['link'] = ldap_open($server);
+    } catch (Exception $e) {
+        $problems[] = "{$name}: " . $e->getMessage();
+    }
+    $servers[] = $item;
 }
 
 if ($mode == 'list') {
     $names = [];
-    foreach (ldap_search_all($link, $server['ldap_basedn'] ?? '', '(|(objectClass=group)(objectClass=groupOfNames)(objectClass=posixGroup))', ['cn'], 5000) as $entry) {
-        if (($name = first_value($entry, 'cn')) !== null) {
-            $names[] = $name;
+    foreach ($servers as $item) {
+        if ($item['link'] === null) {
+            continue;
+        }
+        try {
+            $found = ldap_search_all($item['link'], $item['server']['ldap_basedn'] ?? '', '(|(objectClass=group)(objectClass=groupOfNames)(objectClass=posixGroup))', ['cn'], 5000);
+        } catch (Exception $e) {
+            $problems[] = $item['name'] . ': ' . $e->getMessage();
+            continue;
+        }
+        foreach ($found as $entry) {
+            if (($name = first_value($entry, 'cn')) !== null) {
+                $names[] = count($servers) > 1 && $item['fqdn'] !== '' ? "{$name}@{$item['fqdn']}" : $name;
+            }
         }
     }
     natcasesort($names);
-    out(['status' => 'ok', 'groups' => array_values($names)]);
+    out(['status' => empty($names) && $problems ? 'error' : 'ok', 'groups' => array_values(array_unique($names)), 'message' => implode('; ', $problems)]);
     exit(0);
 }
 
-/* sync: keep the last known members when the directory can not be reached */
+/* sync: keep the last known members when a directory can not be reached */
 @mkdir(BASE_DIR, 0750, true);
+$old = json_decode(@file_get_contents(BASE_DIR . '/domains.json') ?: '[]', true) ?: [];
+$domains = [];
+foreach ($servers as $item) {
+    if ($item['fqdn'] === '') {
+        continue;
+    }
+    $netbios = $item['link'] !== null ? netbios_of($item['link'], $item['fqdn']) : '';
+    foreach ($netbios === '' ? $old : [] as $before) {
+        if (($before['fqdn'] ?? '') == $item['fqdn']) {
+            $netbios = $before['netbios'] ?? '';
+        }
+    }
+    $domains[] = ['server' => $item['name'], 'fqdn' => $item['fqdn'], 'netbios' => $netbios];
+}
 $filename = BASE_DIR . '/groups.json';
 $previous = json_decode(@file_get_contents($filename) ?: '{}', true) ?: [];
 $groups = [];
 foreach (used_groups($cnf) as $key => $name) {
-    $item = $previous[$key] ?? ['name' => $name, 'members' => []];
-    try {
-        if ($link === null) {
-            throw new Exception('directory not reachable');
-        }
-        $item = group_members($link, $server, $name);
-        $item['synced'] = time();
-        unset($item['error']);
-    } catch (Exception $e) {
-        $item['error'] = $e->getMessage();
+    [$plain, $domain] = split_group($name, $domains);
+    if ($domain === 'entra') {
+        continue;
     }
-    $groups[$key] = $item;
+    $found = null;
+    $errors = [];
+    foreach ($servers as $item) {
+        if ($domain !== '' && $item['fqdn'] !== $domain) {
+            continue;
+        }
+        try {
+            if ($item['link'] === null) {
+                throw new Exception("directory {$item['name']} not reachable");
+            }
+            $group = group_members($item['link'], $item['server'], $plain);
+            $found = $found ?? ['name' => $domain !== '' ? $name : $group['name'], 'dn' => $group['dn'], 'members' => [], 'synced' => time()];
+            $found['members'] = array_values(array_unique(array_merge($found['members'], $group['members'])));
+        } catch (GroupMissing $e) {
+            continue;
+        } catch (Exception $e) {
+            $errors[] = $e->getMessage();
+            /* what this directory said the last time */
+            $suffix = '@' . $item['fqdn'];
+            $kept = array_filter($previous[$key]['members'] ?? [], fn($x) => $item['fqdn'] === '' || str_ends_with($x, $suffix) || count($servers) == 1);
+            if ($kept) {
+                $found = $found ?? array_merge($previous[$key], ['members' => []]);
+                $found['members'] = array_values(array_unique(array_merge($found['members'], $kept)));
+            }
+        }
+    }
+    unset($found['error'], $found['missing']);
+    if ($found === null) {
+        $found = ['name' => $name, 'members' => []];
+        if (!$errors) {
+            $found['missing'] = true;
+            $errors[] = 'group not found in the directory';
+        }
+    }
+    if ($errors) {
+        $found['error'] = implode('; ', $errors);
+    }
+    sort($found['members']);
+    $groups[$key] = $found;
 }
-file_put_contents($filename . '.tmp', json_encode($groups));
-rename($filename . '.tmp', $filename);
-out(['status' => 'ok', 'groups' => count($groups)]);
+foreach (['groups.json' => $groups, 'domains.json' => $domains] as $name => $data) {
+    file_put_contents(BASE_DIR . "/{$name}.tmp", json_encode($data));
+    rename(BASE_DIR . "/{$name}.tmp", BASE_DIR . "/{$name}");
+}
+out(['status' => $problems ? 'error' : 'ok', 'groups' => count($groups), 'message' => implode('; ', $problems)]);
