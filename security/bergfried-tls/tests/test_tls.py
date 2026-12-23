@@ -4,6 +4,7 @@ repository. With squid and openssl installed, a real Squid checks that the
 Bergfried ACL extends the no-bump list of os-squid: a listed site is passed
 through (spliced), any other site is decrypted (bumped).
 """
+import re
 import http.server
 import json
 import os
@@ -234,7 +235,10 @@ def test_squid_splices_listed_sites(tmp_path):
     regex, mimes = tls.file_type_lists({'block_filetypes': ['executables']})
     (d / 'filetypes.acl').write_text('\n'.join(regex) + '\n')
     (d / 'mimetypes.acl').write_text('\n'.join(mimes) + '\n')
-    (d / 'include.conf').write_text(render(tmp_path, RESTRICTED, 'squid.conf')
+    rendered = render(tmp_path, RESTRICTED, 'squid.conf')
+    # the target of redirected IPv6, see bergfried_loopback6(); this computer may have no IPv6
+    assert 'http_port [fd62:6572:6766::1]:3128 intercept ssl-bump' in rendered and 'https_port [fd62:6572:6766::1]:3129 intercept ssl-bump' in rendered
+    (d / 'include.conf').write_text(re.sub(r'(?m)^https?_port .*\n', '', rendered)
                                     .replace('/usr/local/etc/squid/bergfried_nobump.acl', str(d / 'bergfried.acl'))
                                     .replace('/var/log/squid/bergfried_refused.log', str(d / 'refused.log'))
                                     .replace('/usr/local/etc/squid/bergfried_src.acl', str(d / 'src.acl'))

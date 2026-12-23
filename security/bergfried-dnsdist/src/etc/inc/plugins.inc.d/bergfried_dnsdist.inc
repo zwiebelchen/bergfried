@@ -77,7 +77,7 @@ function bergfried_dnsdist_firewall($fw)
     }
     foreach (array_filter(explode(',', (string)$mdl->interfaces)) as $interface) {
         foreach ($ports as list($port, $local, $name)) {
-            foreach (['inet' => '127.0.0.1', 'inet6' => '::1'] as $proto => $target) {
+            foreach (['inet' => '127.0.0.1', 'inet6' => function_exists('bergfried_loopback6') ? bergfried_loopback6() : '::1'] as $proto => $target) {
                 $fw->registerDestinationNatRule(250, [
                     'interface' => $interface,
                     'pass' => 'pass',

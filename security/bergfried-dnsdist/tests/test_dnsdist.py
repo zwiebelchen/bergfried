@@ -96,7 +96,7 @@ def test_https_record_filter(tmp_path):
     conf = render('dnsdist.conf', xml).replace('127.0.0.1:5354', '127.0.0.1:%d' % backend) \
         .replace('127.0.0.1:5356', '127.0.0.1:%d' % console).replace(':5357', ':%d' % strip)
     # the test machine may have no IPv6
-    conf = re.sub(r'addLocal\("\[::1\]:\d+"\)\n', '', conf)
+    conf = re.sub(r'addLocal\("\[(::1|fd62:6572:6766::1)\]:\d+"\)\n', '', conf)
     (d / 'dnsdist.conf').write_text(conf)
     unbound = render('unbound.conf', xml).replace('5354', str(backend))
     (d / 'proxy.conf').write_text(unbound)

@@ -33,7 +33,9 @@ DAEMON = os.environ.get('BERGFRIED_WAFD', '/usr/local/sbin/bergfried-wafd')
 RC = os.environ.get('BERGFRIED_WAF_RC', '/usr/local/etc/rc.d/bergfried_wafd')
 PIDFILE = os.environ.get('BERGFRIED_WAF_PID', '/var/run/bergfried_wafd.pid')
 CONFIGCTL = os.environ.get('BERGFRIED_CONFIGCTL', '/usr/local/sbin/configctl')
-HTTPS_PORT, HTTP_PORT = 18443, 18080        # only on 127.0.0.1 and ::1, pf redirects to them
+HTTPS_PORT, HTTP_PORT = 18443, 18080        # only on the loopback interface, pf redirects to them
+# bergfried_loopback6() of os-bergfried: packets from the network can not be redirected to ::1
+LOOPBACK6 = 'fd62:6572:6766::1'
 WEEK = 7 * 86400
 LOGIN = 'https://login.microsoftonline.com/%s/v2.0'
 CALLBACK = '/.bergfried/callback'
@@ -270,7 +272,7 @@ class Settings:
                 'key': pem(node.findtext('prv')) + '\n', 'names': names, 'expires': expires}
 
     def daemon(self):
-        return {'https': ['127.0.0.1:%d' % HTTPS_PORT, '[::1]:%d' % HTTPS_PORT], 'http': ['127.0.0.1:%d' % HTTP_PORT, '[::1]:%d' % HTTP_PORT],
+        return {'https': ['127.0.0.1:%d' % HTTPS_PORT, '[::1]:%d' % HTTPS_PORT] + loopback6(HTTPS_PORT), 'http': ['127.0.0.1:%d' % HTTP_PORT, '[::1]:%d' % HTTP_PORT] + loopback6(HTTP_PORT),
                 'user': 'nobody', 'events': path('events.jsonl'), 'stats': path('stats.json'), 'logons': path('logons.jsonl'),
                 'provider': self.provider,
                 'certificates': [{k: x[k] for k in ('name', 'cert', 'key')} for x in self.certificates.values()], 'sites': self.sites}
@@ -278,6 +280,12 @@ class Settings:
     def rules(self):
         return {'active': self.active, 'interfaces': self.interfaces, 'internal': self.internal, 'fail_open': self.fail_open,
                 'https_port': HTTPS_PORT, 'http_port': HTTP_PORT}
+
+
+def loopback6(port):
+    """ [address and port] when it is there, the service would not start otherwise """
+    run(['/sbin/ifconfig', 'lo0', 'inet6', LOOPBACK6, 'prefixlen', '128', 'alias'])
+    return ['[%s]:%d' % (LOOPBACK6, port)] if LOOPBACK6 + ' ' in str(run(['/sbin/ifconfig', 'lo0', 'inet6']).stdout or '') else []
 
 
 def running():

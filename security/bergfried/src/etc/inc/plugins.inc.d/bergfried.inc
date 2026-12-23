@@ -49,6 +49,21 @@ function bergfried_network($address, $bits)
 }
 
 /**
+ * Where redirected IPv6 connections go to. FreeBSD drops packets from the network whose destination was changed to ::1
+ * ("violated scope rules"), an address of our own on lo0 works. The services listen on both.
+ * @return string
+ */
+function bergfried_loopback6()
+{
+    $address = 'fd62:6572:6766::1';
+    exec('/sbin/ifconfig lo0 inet6 2>/dev/null', $lines, $code);
+    if ($code == 0 && strpos(implode("\n", $lines), $address . ' ') === false) {
+        exec('/sbin/ifconfig lo0 inet6 ' . $address . ' prefixlen 128 alias 2>/dev/null');
+    }
+    return $address;
+}
+
+/**
  * own networks and gateways that Bergfried policies must never match
  * @param \OPNsense\Firewall\Plugin $fw
  * @return array
@@ -118,7 +133,7 @@ function bergfried_enforce_firewall($fw)
     foreach ($rules['interfaces'] as $intf) {
         if (!empty($rules['redirect_dns'])) {
             /* plain DNS to any other server ends up at the own resolver */
-            foreach (['inet' => '127.0.0.1', 'inet6' => '::1'] as $proto => $target) {
+            foreach (['inet' => '127.0.0.1', 'inet6' => bergfried_loopback6()] as $proto => $target) {
                 $nat = [
                     'interface' => $intf,
                     'pass' => 'pass',

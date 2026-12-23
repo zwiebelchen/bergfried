@@ -317,6 +317,8 @@ def protection(fw, ca, certificate, key):
     result('another DNS server is redirected', ask('www.tiktok.com', '8.8.8.8') in ('0.0.0.0', ''), ask('www.tiktok.com', '8.8.8.8'))
     result('SafeSearch', 'forcesafesearch' in ask('www.google.de') or '216.239.38.120' in ask('www.google.de'), ask('www.google.de'))
     result('application blocked by name, over IPv6', ask('www.tiktok.com', 'fd00:1::1', 'AAAA') in ('::', '') and ask('www.tiktok.com', 'fd00:1::1') in ('0.0.0.0', ''), ask('www.tiktok.com', 'fd00:1::1', 'AAAA'))
+    result('another DNS server is redirected, over IPv6', ask('www.tiktok.com', 'fd11::1') in ('0.0.0.0', ''), ask('www.tiktok.com', 'fd11::1'))
+    result('names over IPv6', bool(re.match(r'[0-9.]+', ask('www.example.org', 'fd11::1'))), ask('www.example.org', 'fd11::1'))
     result('canary of Firefox', 'NXDOMAIN' in client('dig @192.168.1.1 use-application-dns.net')[1])
     result('other names go on', bool(re.match(r'[0-9.]+', ask('www.example.org'))), ask('www.example.org'))
 
@@ -416,6 +418,7 @@ def protection(fw, ca, certificate, key):
     fw.post('/api/bergfried/waf/reconfigure')
     outside = lambda path: sh("curl -sSk -m 15 --resolve intern.example.test:443:11.11.11.10 'https://intern.example.test/%s'" % path)[1]  # noqa: E731
     result('internal site from outside', *until(lambda: ('internal application' in outside(''), outside('')[-300:]), 120))
+    result('internal site from outside, over IPv6', *until(lambda: (lambda x: ('internal application' in x, x[-300:]))(sh("curl -sSk -m 15 --resolve 'intern.example.test:443:[fd11::10]' https://intern.example.test/")[1])))
     result('attack on the internal site', 'internal application' not in outside('?q=%3Cscript%3Ealert(1)%3C/script%3E'), outside('?q=%3Cscript%3Ealert(1)%3C/script%3E')[-200:])
 
     section('afterwards')

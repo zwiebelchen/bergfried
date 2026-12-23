@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 23. Dezember 2026, `os-bergfried` 0.44. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 23. Dezember 2026, `os-bergfried` 0.46. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -43,8 +43,10 @@ dieselben Schnittstellen wie von der Oberfläche; danach probiert der Client, ob
 | Entschlüsselung | fremde Seite entschlüsselt, Bank mit Original-Zertifikat |
 | Data Loss Prevention | Datei mit drei IBAN kommt nicht an, andere Datei schon |
 | Web Application Firewall | interne Seite von außen erreichbar, `<script>` in der Adresse abgewiesen |
+| IPv4: HTTP, TLS 1.2, TLS 1.3 und QUIC | Erlaubtes geht, gesperrte Namen und der Trojaner nicht; mit Entschlüsselung ist QUIC gesperrt |
+| IPv6: dasselbe | DNS-Sperre, Servernamen und QUIC greifen. **Gefunden mit 0.46:** Seiten in entschlüsselten Netzen öffnen sich nicht, weil FreeBSD Umleitungen auf `::1` verwirft; behoben in 0.48 (os-bergfried-tls 0.18), Nachweis im nächsten Lauf |
 | Zentrale Verwaltung, zwei Firewalls | nur prüfen, verteilen, bestätigen, wieder entfernen: alles richtig; die zweite Firewall sperrt nach dem Verteilen und lässt nach dem Entfernen durch |
-| Hochverfügbarkeit, zwei Firewalls mit CARP | alle elf Bereiche werden abgeglichen; nach dem Ausfall des Hauptknotens ist das Internet nach 6 Sekunden wieder da |
+| Hochverfügbarkeit, zwei Firewalls mit CARP | alle elf Bereiche werden abgeglichen; nach dem Ausfall des Hauptknotens ist das Internet nach 6 Sekunden wieder da; nicht angewendete Einstellungen meldet der zweite Knoten; der erste übernimmt nach der Rückkehr wieder |
 
 Durchsatz durch diese virtuelle Maschine (4 Kerne, 6 bis 8 GB, Client, Firewall und Server auf **demselben** Rechner). Die Zahlen taugen nur zum
 Vergleich untereinander:

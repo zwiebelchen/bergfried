@@ -208,20 +208,20 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.47\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.48\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.7\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.17\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.18\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.17\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.5\\
-os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.5\\
+os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.6\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
 os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.10\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.8\\
-os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.2\\
+os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.3\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -1057,6 +1057,10 @@ In every policy you can also enter devices at \feld{Users, groups and devices}: 
 \texttt{device:00-1b-a9-11-22-33} with the MAC address (both are in the overview). The policy follows the device when it gets a
 new address, within a minute. This way you block tracking and unknown services for the television, for example, without
 assigning fixed addresses.
+
+Instead of a single device you can also choose a \emph{kind}, e.g. \texttt{device:*camera} or \texttt{device:*iot} (cameras, televisions,
+speakers, smart home). Bergfried concludes it from the name, the maker and the servers that the device asks for; the page \feld{Overview} shows the
+kind and the reason for it. This is a guess: check there whether all devices are included.
 
 \begin{hinweis}[Not a passport]
 Name and MAC address can be forged. That is usually good enough to block something; for exceptions with special rights better

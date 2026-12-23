@@ -68,7 +68,7 @@ function bergfried_tls_firewall($fw)
             if (!ctype_digit($port[1])) {
                 continue;
             }
-            foreach (['inet' => '127.0.0.1', 'inet6' => '::1'] as $proto => $target) {
+            foreach (['inet' => '127.0.0.1', 'inet6' => function_exists('bergfried_loopback6') ? bergfried_loopback6() : '::1'] as $proto => $target) {
                 $fw->registerDestinationNatRule(250, [
                     'interface' => $intf,
                     'pass' => 'pass',

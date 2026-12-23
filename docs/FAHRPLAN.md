@@ -63,7 +63,7 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
    Core Rule Set vor dem Reverse Proxy, Ausnahmen mit einem Klick. Offen: Praxistest, Prüfung der Antworten,
    Anmeldung vor der Seite (Grundlage für ZTNA).
 5. **Geräteerkennung** – gebaut: Name, Hersteller, Meldung bei neuen Geräten, Policies für einzelne Geräte
-   (`device:`). Offen: Freigabe neuer Geräte, vorher nur eingeschränkter Zugang (Grundlage für NAC).
+   (`device:`), Arten wie Kameras und Drucker (`device:*camera`). Offen: Freigabe neuer Geräte, vorher nur eingeschränkter Zugang (Grundlage für NAC).
 
 Die frühere Betriebsart des IPS im entschlüsselten Verkehr (nur lauschen) steckt noch in
 `mirror.rs` und entfällt nach dem Praxistest.

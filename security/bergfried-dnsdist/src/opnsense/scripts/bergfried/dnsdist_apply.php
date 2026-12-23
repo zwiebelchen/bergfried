@@ -114,6 +114,8 @@ if (($argv[1] ?? '') == 'stop') {
     exit(0);
 }
 
+/* see bergfried_loopback6() of os-bergfried: dnsdist does not start without the address */
+exec('/sbin/ifconfig lo0 inet6 fd62:6572:6766::1 prefixlen 128 alias 2>/dev/null');
 $backend->configdRun('template reload OPNsense/BergfriedDnsdist');
 $need = strpos((string)@file_get_contents(RC_FILE), 'YES') !== false;
 $conf = (string)@file_get_contents(CONF_FILE);

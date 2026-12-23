@@ -50,7 +50,7 @@ function bergfried_waf_firewall($fw)
     $internal = array_filter($rules['internal'] ?? [], fn($x) => preg_match('/^(wan|lan|opt\d+)$/', $x));
     foreach (array_unique(array_merge($public, $internal)) as $intf) {
         foreach ([['443', $rules['https_port'], 'HTTPS'], ['80', $rules['http_port'], 'HTTP']] as $port) {
-            foreach (['inet' => '127.0.0.1', 'inet6' => '::1'] as $proto => $target) {
+            foreach (['inet' => '127.0.0.1', 'inet6' => function_exists('bergfried_loopback6') ? bergfried_loopback6() : '::1'] as $proto => $target) {
                 foreach (in_array($intf, $public) ? [$intf] : $public as $address) {
                     $fw->registerDestinationNatRule(250, [
                         'interface' => $intf,

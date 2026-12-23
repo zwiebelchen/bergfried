@@ -133,7 +133,7 @@ echo json_encode(['tables' => $fw->tables, 'nat' => $fw->nat, 'filter' => $fw->f
     assert nat['from'] == '<bergfried_enf_excl>' and nat['from_not'] is True
     assert nat['localport'] == '53' and nat['to'] == '(self)' and nat['to_not'] is True
     assert nat['to_port'] == '53' and nat['pass'] == 'pass'
-    assert {x['target'] for x in out['nat']} == {'127.0.0.1', '::1'}
+    assert {x['target'] for x in out['nat']} == {'127.0.0.1', 'fd62:6572:6766::1'}
     # HTTPS record filter wanted, but dnsdist does not run here: plain redirect to Unbound
     rules['redirect_port'] = 5357
     rules['redirect_self'] = True
