@@ -477,9 +477,9 @@ def main(argv):
         print(json.dumps(result))
         return 0
     if command == 'choices':
-        from lib.choices import collect
+        from lib import choices
         policy = load_policy(POLICY_FILE)
-        print(json.dumps(collect(policy, NetworkResolver(policy.get('interfaces')), STATE_DIR, load_users())))
+        print(json.dumps(choices.collect(policy, NetworkResolver(policy.get('interfaces')), STATE_DIR, load_users())))
         return 0
     if command == 'overview':
         from lib.overview import Overview
