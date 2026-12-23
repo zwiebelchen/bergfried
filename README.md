@@ -481,6 +481,7 @@ Zentrale dadurch die Verbindung zu einer Firewall, kehrt diese von selbst zum vo
 Version zum Vergleichen und erneuten Verteilen; die Seite zeigt auch, ob vor Ort etwas geändert wurde und ob alle Schutzarten
 arbeiten. Policies lassen sich auf Gruppen von Firewalls beschränken, eine Verteilung kann zuerst an eine Pilotgruppe gehen, und
 auf Wunsch muss ein zweiter Administrator sie freigeben. Zwei eigene Rechte erlauben nur Ansehen oder nur Verteilen.
+Die Listen mit Domains und Adressen lädt nur die Zentrale (bei Hochverfügbarkeit der Hauptknoten); wer fünf Stunden nichts von ihr hört, fragt selbst.
 
 ### Benutzer und Gruppen (os-bergfried-identity)
 

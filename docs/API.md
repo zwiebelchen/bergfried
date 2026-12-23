@@ -164,6 +164,7 @@ Called by a central firewall, with an API key of a user that only has the privil
 |---|---|---|
 | `status` | GET | state of this part, with problems and what they mean |
 | `events` | POST | the event log, from a number on; fields: `after` |
+| `lists` | POST | lists of domains and addresses that the central firewall has downloaded: offer, put (lib/share.py); fields: `command`, `data` |
 | `check` | POST | only check, change nothing |
 | `import` | POST | take over what was sent |
 | `confirm` | POST | confirm what was taken over; fields: `id` |

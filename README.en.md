@@ -445,6 +445,7 @@ to a firewall, that firewall goes back to its previous state by itself. Every di
 distributed again; the page also shows whether something was changed locally and whether all protections work.
 Policies can be limited to groups of firewalls, a distribution can go to a pilot group first, and on request a second administrator has to
 approve it. Two privileges of their own allow only looking or only distributing.
+Only the central firewall (or the first node of a pair) downloads the lists of domains and addresses; who does not hear from it for five hours asks the source itself.
 
 ### Users and groups (os-bergfried-identity)
 

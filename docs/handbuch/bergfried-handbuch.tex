@@ -2556,6 +2556,9 @@ Eine Firewall ist die Zentrale. Sie ändern Ihre Policies nur dort und verteilen
   sie von selbst zu den vorigen Einstellungen zurück.
 \item Jede Verteilung ist eine Version (die letzten 50). \btn{Compare} zeigt den Unterschied zu jetzt, \btn{Distribute again}
   stellt eine ältere Version auf den Außenstellen wieder her.
+\item \textbf{Nur eine lädt die Listen}: Mit \feld{Give the lists to all firewalls} (eingeschaltet) lädt nur die Zentrale die Listen mit Domains und Adressen und gibt sie weiter, gepackt
+  und nur bei neuem Inhalt. Hört eine Firewall fünf Stunden nichts von ihr (bei täglichen Listen 25 Stunden), fragt sie selbst bei der Quelle nach. Im Hochverfügbarkeitsverbund
+  geschieht dasselbe zwischen den beiden Knoten. YARA-Regeln, Datei-Prüfsummen, HTML-Filter und GeoIP lädt jede Firewall selbst.
 \end{itemize}
 
 Die Tabelle oben zeigt für jede Firewall, ob sie auf dem neuesten Stand ist, ob dort jemand etwas geändert hat, welcher Schutz

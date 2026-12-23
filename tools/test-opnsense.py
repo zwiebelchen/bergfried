@@ -568,6 +568,14 @@ def pair(image):
         result('the second firewall blocks', *until(lambda: (blocked(second.address), second.run('tail -3 /var/log/system/latest.log')[1])))
         settled = second.get('/api/bergfried/remote/status').json().get('distribution')
         result('confirmed by the central firewall', bool(settled) and not settled.get('pending'), settled)
+        # only one downloads the lists: something new here has to arrive there without a download
+        for fw in both:
+            fw.post('/api/bergfried/settings/set', {'bergfried': {'threat': {'enabled': '1', 'outbound_interfaces': 'lan', 'lists': 'drop'}}})
+            fw.post('/api/bergfried/service/reconfigure')
+        first.run("python3 -c \"import json,hashlib,time; b='/var/db/bergfried/lists/threat/drop'; t='203.0.112.0/24\\n'+open(b+'.txt').read(); open(b+'.txt','w').write(t); "
+                  "m=json.load(open(b+'.json')); m.update(digest=hashlib.sha256(t.encode()).hexdigest(), last_success=time.time()); json.dump(m,open(b+'.json','w'))\"; configctl bergfried update")
+        result('the list of the central firewall', *until(lambda: ('203.0.112.0/24' in second.run('head -1 /var/db/bergfried/lists/threat/drop.txt')[1],
+                                                                   second.run('cat /var/db/bergfried/lists/threat/drop.json; tail -2 /var/log/system/latest.log')[1])))
         first.post('/api/bergfried/security/del_policy/' + rule.get('uuid', ''))
         result('distribution of the removal', *push())
         result('the second firewall permits again', *until(lambda: (not blocked(second.address), '')))

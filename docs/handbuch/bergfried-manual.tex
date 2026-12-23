@@ -2481,6 +2481,9 @@ One firewall is the central one. You change your policies only there and distrib
   back to its previous settings by itself.
 \item Every distribution is a version (the last 50). \btn{Compare} shows the difference to now, \btn{Distribute again} brings an
   older version back to the branches.
+\item \textbf{Only one downloads the lists}: with \feld{Give the lists to all firewalls} (switched on) only the central firewall downloads the lists of domains and addresses and passes them on, compressed
+  and only when there is something new. A firewall that does not hear from it for five hours (daily lists: 25 hours) asks the source itself. The two nodes of a high availability
+  pair do the same. YARA rules, checksums of files, HTML filter and GeoIP are downloaded by every firewall itself.
 \end{itemize}
 
 The table at the top shows for every firewall whether it is up to date, whether somebody has changed something there, which

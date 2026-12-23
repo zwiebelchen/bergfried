@@ -44,6 +44,7 @@
       compliance <days> facts for an audit
       history [diff <version> <version|now>]  versions of the settings
       centrallog [fetch]  events of all firewalls in one log
+      lists <offer|put> <file>  lists of the central firewall
       eventsafter <id>  events behind this number, for a central firewall
       summary           events of a day in numbers, for a central firewall
       selftest          check that everything generated is active (JSON)
@@ -190,6 +191,24 @@ def exchange_state(policy):
     if policy['enabled'] and peer.wanted():
         quota = make_quota(policy) if int(time.time() / 60) % 5 == 0 else None
         peer.talk(STATE_DIR, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'peer.php'), quota if quota and quota.wanted['enabled'] else None)
+
+
+def share_lists():
+    """ only one firewall downloads the lists """
+    from lib import peer
+    from lib.central import Central
+    if peer.wanted():
+        peer.lists(STATE_DIR, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'peer.php'))
+    Central(STATE_DIR).give_lists(STATE_DIR)
+
+
+def serve_lists(command, data):
+    from lib.share import Shared, serve
+
+    def reload(seconds):
+        subprocess.Popen(['/bin/sh', '-c', 'sleep %d; %s -d bergfried update' % (seconds, CONFIGCTL)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    return serve(Shared(STATE_DIR), command, data, reload)
 
 
 def count_volume(policy):
@@ -441,6 +460,11 @@ def main(argv):
             os.system('/usr/local/sbin/configctl -d ids reload > /dev/null')
         if command == 'update' and 'safesearch' in status.get('changed', []):
             activate_safesearch(STATE_DIR)
+        if command == 'update':
+            try:
+                share_lists()
+            except Exception as exc:
+                syslog.syslog(syslog.LOG_ERR, 'bergfried: lists not shared (%s)' % exc)
         print('OK %d policies, %d entries%s%s%s' % (
             status['active'], status['entries'], ', dns changed' if status['dns_changed'] else '',
             ', sni changed' if status['sni_changed'] else '',
@@ -504,6 +528,16 @@ def main(argv):
             syslog.syslog(syslog.LOG_WARNING, 'bergfried: no new version of the settings (%s)' % exc)
         events = collect(load_policy(POLICY_FILE))
         print('OK %d events' % len(events))
+        return 0
+    if command == 'lists' and len(argv) > 3 and argv[2] in ('offer', 'put'):
+        from lib import peer
+        if not peer.NAME.match(argv[3]):
+            return 1
+        filename = os.path.join('/tmp', argv[3])
+        with open(filename) as handle:
+            data = json.load(handle)
+        os.unlink(filename)
+        print(json.dumps(serve_lists(argv[2], data)))
         return 0
     if command == 'eventsafter' and len(argv) > 2:
         store = EventStore(EVENTS_DB)
@@ -607,6 +641,9 @@ def main(argv):
         with open(filename) as handle:
             data = json.load(handle)
         os.unlink(filename)
+        if data.get('lists'):
+            print(json.dumps(serve_lists(*data['lists'][:2])))
+            return 0
         policy = load_policy(POLICY_FILE)
         quota = make_quota(policy) if data.get('usage') is not None else None
         answer = peer.own(STATE_DIR, quota)

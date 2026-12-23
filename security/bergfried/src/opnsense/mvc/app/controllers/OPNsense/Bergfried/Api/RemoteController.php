@@ -71,6 +71,21 @@ class RemoteController extends ApiControllerBase
         return json_decode((new Backend())->configdpRun('bergfried eventsafter', [$after]), true) ?: ['status' => 'failed'];
     }
 
+    /**
+     * lists of domains and addresses that the central firewall has downloaded: offer, put (lib/share.py)
+     */
+    public function listsAction()
+    {
+        $command = (string)$this->request->getPost('command');
+        $data = (string)$this->request->getPost('data');
+        if (!$this->request->isPost() || !in_array($command, ['offer', 'put']) || !is_array(json_decode($data, true))) {
+            return ['status' => 'failed'];
+        }
+        $filename = tempnam('/tmp', 'bergfried_state_');
+        file_put_contents($filename, $data);
+        return json_decode((new Backend())->configdpRun('bergfried lists', [$command, basename($filename)], false, 120), true) ?: ['status' => 'failed'];
+    }
+
     public function checkAction()
     {
         $data = $this->data();

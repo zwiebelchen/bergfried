@@ -81,6 +81,20 @@ def accept(state_dir, data, quota=None, now=None):
     return True
 
 
+def lists(state_dir, script):
+    """ the lists of this firewall go to the other one """
+    from .share import Shared, give
+
+    def ask(command, data):
+        done = subprocess.run([script], input=json.dumps({'version': 1, 'lists': [command, data]}), capture_output=True, text=True, timeout=300)
+        answer = json.loads(done.stdout)
+        return answer if isinstance(answer, dict) else {}
+    try:
+        return give(Shared(state_dir), ask)
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return 0
+
+
 def inbox(state_dir):
     """ once """
     filename = os.path.join(state_dir, INBOX)

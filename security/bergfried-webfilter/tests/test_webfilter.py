@@ -193,7 +193,7 @@ def test_threat_lists(tmp_path, monkeypatch):
         if 'urlhaus' in url:
             return 200, b'# Title: Online Malicious Domains Blocklist\nbad.example.com\n203.0.114.7\n192.168.1.1\n', None
         if 'compromised' in url:
-            return 200, b'91.92.0.66\n10.1.1.1\n', None
+            return 200, b'91.92.0.66\n10.1.1.1\n0.0.0.0/0\n128.0.0.0/1\n::/0\n', None
         if 'tif' in url:
             return 200, b'# TIF\nevil.example\n', None
         raise OSError(url)

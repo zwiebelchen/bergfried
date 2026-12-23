@@ -135,6 +135,7 @@ class Central:
         node = root.find('./OPNsense/BergfriedCentral')
         self.parts = [x for x in ((node.findtext('parts') if node is not None else '') or 'rules').split(',') if x in PARTS]
         self.firewalls = [Firewall(x) for x in (node.findall('./firewalls/firewall') if node is not None else []) if x.findtext('enabled') == '1']
+        self.lists = node is not None and node.findtext('lists') != '0'
         self.approval = node is not None and node.findtext('approval') == '1'
         self.hostname = '%s.%s' % (root.findtext('./system/hostname') or '', root.findtext('./system/domain') or '')
 
@@ -203,6 +204,20 @@ class Central:
         """ from a version to the settings now, in lines a person can read """
         before, after = lines(self.load(version)['parts']), lines(self.current())
         return {'version': version, 'diff': [x for x in difflib.unified_diff(before, after, version, 'now', lineterm='', n=0) if not x.startswith('@@')][:2000]}
+
+    def give_lists(self, state_dir):
+        """ the managed firewalls do not have to download the lists themselves :return: {name: number or problem} """
+        from .share import Shared, give
+        if not self.lists or not self.firewalls:
+            return {}
+
+        def one(firewall):
+            try:
+                return firewall.name, give(Shared(state_dir), lambda command, data: firewall.ask('lists', timeout=300, command=command, data=json.dumps(data)))
+            except (RemoteError, OSError) as exc:
+                # away or older: it asks the sources itself
+                return firewall.name, str(exc)
+        return dict(self.every(one))
 
     # ------------------------------------------------------------ distribution
     def every(self, function, firewalls=None):

@@ -131,8 +131,10 @@ class ListStore:
         pause = min(DAY, RETRY_AFTER_FAILURE * 2 ** min(5, max(0, meta.get('failures', 1) - 1)))
         if now - meta.get('last_attempt', 0) < pause and meta.get('error'):
             return False
+        # another firewall downloads this list for us (lib/share.py of os-bergfried): only when it does not do so any more
+        patience = 3600 if meta.get('shared') else 0
         # the job runs once an hour, some seconds earlier or later
-        return now - meta.get('last_success', 0) >= self.interval - 300
+        return now - meta.get('last_success', 0) >= self.interval + patience - 300
 
     def refresh(self, key, url, parser=parse_plain, kind='domain'):
         """
@@ -148,7 +150,7 @@ class ListStore:
         try:
             status, payload, last_modified = fetch(url, meta.get('last_modified') if self.available(key) else None)
             if status == 304:
-                meta.update(last_success=time.time(), error=None, failures=0)
+                meta.update(last_success=time.time(), error=None, failures=0, shared=None)
                 self._save_meta(key, meta)
                 return False
             domains = set()
@@ -159,7 +161,8 @@ class ListStore:
                         network = ipaddress.ip_network(entry.split()[0] if entry else '', strict=False)
                     except ValueError:
                         continue
-                    if network.is_global:
+                    # half the internet in a list is a mistake, 0.0.0.0/0 would block everything
+                    if network.is_global and network.prefixlen >= (8 if network.version == 4 else 16):
                         domains.add(str(network))
                 elif DOMAIN.match(entry):
                     domains.add(entry[2:] if entry.startswith('*.') else entry)
@@ -176,7 +179,7 @@ class ListStore:
                 with open(tmp, 'w') as handle:
                     handle.write(text)
                 os.replace(tmp, self.path(key))
-            meta.update(last_success=time.time(), last_modified=last_modified, error=None, failures=0, count=len(domains), digest=digest)
+            meta.update(last_success=time.time(), last_modified=last_modified, error=None, failures=0, count=len(domains), digest=digest, shared=None)
             self._save_meta(key, meta)
             if same:
                 return False

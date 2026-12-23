@@ -24,6 +24,10 @@
             <Mask>/^[\p{L}\p{N}_\-. ]{1,64}$/u</Mask>
             <MaskPerItem>Y</MaskPerItem>
         </groups>
+        <lists type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </lists>
         <approval type="BooleanField">
             <Default>0</Default>
             <Required>Y</Required>
