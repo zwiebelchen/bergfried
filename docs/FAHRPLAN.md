@@ -99,14 +99,16 @@ Stand Dezember 2026, nach der Funktionsliste von Sophos und dem Handbuch von For
 | Fremde Bedrohungsdaten | ja | ja | MISP und freie Listen |
 | Erkennung von DGA und auffälligem Verhalten | NDR in der Cloud | – | ja, aus dem DNS-Log |
 | WAF | ja | einfach, sonst FortiWeb | ja |
-| Sandbox | ja, Cloud | ja, FortiSandbox | ja, mit eigenem CAPEv2-Server; der Download wartet nicht auf das Ergebnis |
+| Sandbox | ja, Cloud | ja, mit eigenem CAPEv2-Server; auf Wunsch wartet der Browser auf das Ergebnis |
 | DLP | in E-Mails | ja | ja, in Uploads |
-| ZTNA | ja | ja | ja, für Webseiten; Gerät über Zertifikat, ohne Prüfung von Updates und Virenschutz |
-| Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | ja, Nutzung und Hochladen im entschlüsselten Verkehr; keine Prüfung über die Schnittstellen der Anbieter |
+| ZTNA | ja | ja | ja, für Webseiten; Gerät über Zertifikat |
+| Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | ja, Nutzung und Hochladen im entschlüsselten Verkehr, dazu Microsoft 365 über die Schnittstelle (nur lesend) |
 | YouTube nach Kanal filtern | – | ja | nein, nur eingeschränkter Modus |
 | Datenkontingente pro Benutzer | ja | – | nein |
+| NAC mit 802.1X | – | FortiNAC | ja, mit os-freeradius |
+| Zustand der Computer in Policies | Security Heartbeat | FortiClient/EMS | ja, aus Wazuh |
 | Mailschutz | ja | ja | nicht geplant, dafür gibt es eigene Gateways |
-| Zentrale Verwaltung | ja, Cloud | FortiManager | ja, für Policies und Schutzeinstellungen |
+| Zentrale Verwaltung | ja, Cloud | FortiManager | ja, für Policies und Schutzeinstellungen, mit einem gemeinsamen Ereignis-Log |
 
 „–“ heißt: in der gelesenen Quelle nicht gefunden.
 
