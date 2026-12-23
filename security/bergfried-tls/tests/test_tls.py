@@ -264,6 +264,7 @@ http_access deny all
 hosts_file {d}/hosts
 pid_filename {d}/squid.pid
 cache_log {d}/cache.log
+debug_options ALL,1 33,3 83,3
 access_log none
 cache deny all
 pinger_enable off
@@ -329,13 +330,13 @@ coredump_dir {d}
         assert received('drive.google.com') == ['X-GoogApps-Allowed-Domains: example.com,gserviceaccounts.com']
         assert received('news.example') == []
         # an app with authorities of its own hangs up, the browsers before are not in the list
-        subprocess.run(['curl', '-s', '--max-time', '5', '-x', 'http://127.0.0.1:%d' % proxy_port, 'https://drive.google.com:%d/' % origin_port], capture_output=True)
+        said = subprocess.run(['curl', '-sv', '--max-time', '5', '-x', 'http://127.0.0.1:%d' % proxy_port, 'https://drive.google.com:%d/' % origin_port], capture_output=True, text=True).stderr
         for _ in range(20):
             lines = [x.split() for x in (d / 'refused.log').read_text().splitlines() if 'SECURE_ACCEPT' in x]
             if lines:
                 break
             time.sleep(0.5)
-        everything = subprocess.run(['squid', '-v'], capture_output=True, text=True).stdout[:60] + (d / 'refused.log').read_text() + (d / 'cache.log').read_text()[-3000:]
+        everything = subprocess.run(['squid', '-v'], capture_output=True, text=True).stdout[:60] + said + (d / 'refused.log').read_text() + (d / 'cache.log').read_text()[-7000:]
         assert [x[1:3] for x in lines] == [['127.0.0.1', 'drive.google.com']] and 'TLS_LIB_ERR=A000418' in lines[0][5], everything
         # nothing about connections that worked, no addresses of pages
         assert 'setup.exe' not in (d / 'refused.log').read_text() and 'index.html' not in (d / 'refused.log').read_text()
