@@ -3,6 +3,10 @@ name: opnsense
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'only this part: pair, or ipv6 to look closely at a problem'
+        default: ''
   workflow_run:
     workflows: [packages]
     types: [completed]
@@ -26,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ['', pair]
+        what: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["", "pair"]') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4

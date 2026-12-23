@@ -275,6 +275,13 @@ def matrix(label, names, trojan=False, decrypted=False):
             expect('trojan in decrypted traffic', lambda: fetch('shop.example.test', '-A BlackSun'), False)
 
 
+def ipv6(fw):
+    """ fixed addresses, the rules of OPNsense allow IPv6 from the LAN """
+    fw.run("php -r 'require_once(\"config.inc\"); require_once(\"util.inc\"); $config[\"interfaces\"][\"lan\"][\"ipaddrv6\"] = \"fd00:1::1\"; $config[\"interfaces\"][\"lan\"][\"subnetv6\"] = \"64\"; "
+           "$config[\"interfaces\"][\"wan\"][\"ipaddrv6\"] = \"fd11::10\"; $config[\"interfaces\"][\"wan\"][\"subnetv6\"] = \"64\"; write_config(\"IPv6\");'")
+    fw.run('configctl interface reconfigure lan; configctl interface reconfigure wan; configctl filter reload')
+
+
 def protection(fw, ca, certificate, key):
     """ from the first policy to the login in front of a web page, as chapter 6 of the manual describes it """
     def ask(name, server='192.168.1.1', kind='A'):
@@ -289,10 +296,7 @@ def protection(fw, ca, certificate, key):
     fw.run('configctl system trust configure; configctl unbound restart')
     result('client: internet without policies', *until(lambda: (curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1] == '200', curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1])))
     result('client: web server', *until(lambda: ('hello' in curl('http://shop.example.test/x')[1], curl('http://shop.example.test/x')[1])))
-    # IPv6 with fixed addresses, the rules of OPNsense allow it from the LAN
-    fw.run("php -r 'require_once(\"config.inc\"); require_once(\"util.inc\"); $config[\"interfaces\"][\"lan\"][\"ipaddrv6\"] = \"fd00:1::1\"; $config[\"interfaces\"][\"lan\"][\"subnetv6\"] = \"64\"; "
-           "$config[\"interfaces\"][\"wan\"][\"ipaddrv6\"] = \"fd11::10\"; $config[\"interfaces\"][\"wan\"][\"subnetv6\"] = \"64\"; write_config(\"IPv6\");'")
-    fw.run('configctl interface reconfigure lan; configctl interface reconfigure wan; configctl filter reload')
+    ipv6(fw)
     result('client: internet after the change', *until(lambda: (curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1] == '200', ''), 120))
     result('client: IPv6', *until(lambda: (lambda x: ('hello' in x, x[-200:]))(curl("--resolve 'shop.example.test:80:[fd11::1]' http://shop.example.test/x")[1])))
     matrix('no protection', names=False)
@@ -628,9 +632,54 @@ def main(image):
     return bool(failed)
 
 
+def look(image):
+    """ the parts between client and server for IPv4 and IPv6, to find out why something does not work """
+    network()
+    folder = tempfile.mkdtemp()
+    os.chmod(folder, 0o755)
+    material = servers(folder)
+    fw = Firewall(image)
+
+    def show(command, on=None):
+        print('---- %s\n%s' % (command, (on or fw.run)(command)[1][-6000:]), flush=True)
+    try:
+        install(fw)
+        fw.open_web()
+        ipv6(fw)
+        fw.post('/api/trust/ca/add', {'ca': {'action': 'existing', 'descr': 'Test CA', 'crt_payload': material[0]}})
+        fw.run('configctl system trust configure')
+        fw.post('/api/bergfried/settings/set', {'bergfried': {'general': {'enabled': '1', 'sni_layer': '1'}}})
+        fw.post('/api/bergfried/security/add_policy', {'security': {'enabled': '1', 'name': 'Devices', 'interfaces': 'lan', 'network': 'any', 'entries': 'app:tiktok=block', 'log': '1'}})
+        fw.post('/api/ids/settings/set', {'ids': {'general': {'enabled': '1', 'mode': 'netmap', 'interfaces': 'lan'}}})
+        fw.post('/api/ids/service/reconfigure')
+        fw.post('/api/bergfried/service/reconfigure')
+        time.sleep(30)
+        show('grep -h -i "tiktok.com" /usr/local/etc/suricata/opnsense.rules/bergfried.rules /usr/local/etc/suricata/rules/bergfried.rules | head -4')
+        show('grep -A14 "^stream" /usr/local/etc/suricata/suricata.yaml; ifconfig vtnet0; sysctl dev.netmap | head -40')
+        for address in ('11.11.11.1', '[fd11::1]'):
+            dump = subprocess.Popen('timeout 12 tcpdump -nvvi tap-lan1 -c 14 tcp port 443', shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            time.sleep(2)
+            show("curl -sSk -m 8 --resolve 'www.tiktok.com:443:%s' https://www.tiktok.com/x" % address, client)
+            print(dump.communicate()[0], flush=True)
+            show('suricatasc -c dump-counters /var/run/suricata/suricata-command.socket /var/run/suricata-command.socket 2>&1 | tr "," "\\n" | grep -i -e csum -e invalid -e "tcp.sessions" -e ipv6 -e "flow.tcp" -e "\\"tls" -e bypass | head -40')
+        show('tail -30 /var/log/suricata/latest.log')
+        fw.post('/api/bergfried/tls/set', {'tls': {'enabled': '1', 'legal_ack': '1', 'interfaces': 'lan'}})
+        fw.post('/api/bergfried/tls/setup', {'legal': '1', 'proxy': '1', 'malware': '0'}, form=True)
+        time.sleep(20)
+        show('pfctl -sn | grep -v "^no"; pfctl -t bergfried_tls_src -T show; sockstat -l | grep squid')
+        dump = subprocess.Popen('timeout 14 tcpdump -nvvi tap-lan1 -c 10 tcp port 80', shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        fw.run('netstat -sp ip6 > /tmp/before; (timeout 12 tcpdump -nei pflog0 -c 10 ip6 > /tmp/pflog 2>&1 &) ; (timeout 12 tcpdump -ni lo0 -c 10 ip6 > /tmp/lo 2>&1 &)')
+        show("curl -sS -m 6 --resolve 'shop.example.test:80:[fd11::1]' http://shop.example.test/x", client)
+        print(dump.communicate()[0], flush=True)
+        show('pfctl -ss | grep -e fd00 | head; netstat -sp ip6 | diff /tmp/before - ; sleep 8; cat /tmp/pflog /tmp/lo; pfctl -sr | grep -i -e "::1" -e loopback -e inet6 | head -30')
+    finally:
+        fw.console.terminate(True)
+    return False
+
+
 if __name__ == '__main__':
     try:
-        code = (pair if sys.argv[2:] == ['pair'] else main)(sys.argv[1])
+        code = {'pair': pair, 'ipv6': look}.get(''.join(sys.argv[2:]), main)(sys.argv[1])
     finally:
         report()
     sys.exit(code)
