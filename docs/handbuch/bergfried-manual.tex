@@ -1444,6 +1444,7 @@ seconds the hit is in the table. With \emph{Block} the file does not arrive.
 \section{Cloud services – what is used and what is allowed (CASB)}\label{sec:cloud}
 
 \steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt Cloud services}}
+{TLS inspection}
 {Shows which of 63 cloud services are used, by whom and how much is uploaded there, and controls it: reading files on Dropbox yes, uploading no.}
 
 \begin{enumerate}
@@ -1473,16 +1474,39 @@ types a short text into an AI chat does not upload anything. Data loss preventio
 \section{Sandbox – trying unknown files}\label{sec:sandbox}
 
 \steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt Sandbox}}
+{TLS inspection and a CAPEv2 server of your own (section \enquote{Setting up the CAPEv2 server})}
 {Runs downloaded programs and documents on a separate computer and watches what they do. Also finds malware that no list knows yet.}
 
-You need a \textbf{CAPEv2 server of your own} (open source, \texttt{github.com/kevoreilly/CAPEv2}): a Linux computer with KVM that runs Windows in
+The trying is done by a \textbf{CAPEv2 server of your own} (open source, \url{https://github.com/kevoreilly/CAPEv2}): a Linux computer that runs Windows in
 virtual machines. It belongs in a network of its own without access to your other devices, because real malware runs there. This is not
-possible on the firewall itself.
+possible on the firewall itself. The section \enquote{Setting up the CAPEv2 server} shows how to build it.
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw=stein,fill=steinhell,rounded corners=3pt,font=\sffamily\small,minimum height=1.1cm,align=center,inner sep=5pt},
+  vm/.style={draw=burg,fill=burg!7,rounded corners=3pt,font=\sffamily\small,minimum height=1.0cm,align=center,inner sep=5pt},
+  arr/.style={-{Latex[length=2.4mm]},thick,color=stein},
+  txt/.style={font=\sffamily\footnotesize,align=center}]
+  \node[box] (pc) {\textbf{Your network}\\ \footnotesize 192.168.1.0/24};
+  \node[box,right=2.3cm of pc] (fw) {\textbf{OPNsense}\\ \footnotesize Bergfried\\ \footnotesize 192.168.77.1};
+  \node[box,right=3.4cm of fw] (cape) {\textbf{CAPEv2}\\ \footnotesize Linux, KVM\\ \footnotesize 192.168.77.10};
+  \node[vm,below=1.0cm of cape] (win) {\textbf{Windows VM}\\ \footnotesize 192.168.55.101};
+  \draw[arr] (fw) -- node[txt,above]{file or\\waiting page} (pc);
+  \draw[arr] ([yshift=2mm]fw.east) -- node[txt,above]{copy of the file} ([yshift=2mm]cape.west);
+  \draw[arr] ([yshift=-2mm]cape.west) -- node[txt,below]{score, name} ([yshift=-2mm]fw.east);
+  \draw[arr] ([xshift=-2mm]cape.south) -- node[txt,left]{start} ([xshift=-2mm]win.north);
+  \draw[arr] ([xshift=2mm]win.north) -- node[txt,right]{watch} ([xshift=2mm]cape.south);
+\end{tikzpicture}
+\end{center}
 
 \begin{enumerate}
-\item Create a user with a token on the CAPEv2 server and set \texttt{token\_auth\_enabled = yes} in \texttt{api.conf}.
-\item Enter address and token, \btn{Save and test the connection}.
-\item Switch on \feld{Enable}, \btn{Apply}. After the next download the file appears in the table, the result after some minutes.
+\item Somebody downloads a file. Bergfried sees from the content whether it is a program, an office document or an archive, and makes a copy.
+\item When Bergfried knows the checksum already, the old result counts. Otherwise it asks CAPEv2 for it and only sends the copy when CAPEv2 does not know it
+  either. Then the copy on the firewall is deleted.
+\item CAPEv2 puts a Windows VM back to its clean state, opens the file in it and records what happens.
+\item CAPEv2 gives 0 to 10 points. From \feld{Malware from this score on} (7 by default) the file counts as malware.
+\item Then there is an event for every device that has downloaded the file, the malware scan blocks it for everybody, and the quarantine isolates the device if
+  you have set that.
 \end{enumerate}
 
 \subsection*{Holding files back until there is a result}
@@ -1510,6 +1534,247 @@ device is isolated at once.
   downloads are examined.
 \item Only what is decrypted is seen. The sandbox can not open archives with a password either.
 \item Some malware notices that it is watched and does nothing. \enquote{Inconspicuous} is no proof.
+\end{itemize}
+
+\subsection*{Setting up the CAPEv2 server}\label{sec:cape}
+Expect half a day to a whole day. CAPEv2 has no fixed versions and changes all the time: when something differs, the guide at
+\texttt{capev2.readthedocs.io} is right. The addresses here are examples that match the picture above.
+
+\begin{hinweis}[State of this guide]
+It is based on the documentation and the source code of CAPEv2 of December 2026. Bergfried was tested with simulated answers of CAPEv2, not yet with a real server.
+\end{hinweis}
+
+\subsubsection*{1. Computer}
+\begin{itemize}
+\item A computer of its own is best: a processor with VT-x or AMD-V and AVX (the database MongoDB needs it). As a rough guide 4 cores, 16\,GB of memory and a 250\,GB
+  SSD are enough to begin with. Every further Windows VM needs about 2 cores and 4\,GB. CAPEv2 stops when less than 50\,GB are free.
+\item \textbf{As a VM on Proxmox} it works, too, when the VM itself may virtualize: processor type \texttt{host}, and on the Proxmox computer
+  \texttt{cat /sys/module/kvm\_intel/parameters/nested} (\texttt{kvm\_amd} for AMD) has to show \texttt{Y} or \texttt{1}. The Windows VMs are slower then.
+\item Operating system: Ubuntu Server 24.04 LTS. The scripts of CAPEv2 are written for it.
+\item A licence for every Windows VM.
+\end{itemize}
+
+\subsubsection*{2. A network of its own on OPNsense}
+\begin{enumerate}
+\item Create an interface or VLAN, here \texttt{SANDBOX} with 192.168.77.1/24. The CAPEv2 server gets 192.168.77.10.
+\item Create these rules at \menu{Firewall\gt Rules\gt SANDBOX}, in this order:
+\end{enumerate}
+
+\begin{tabularx}{\linewidth}{@{}lllL@{}}
+\textbf{Action} & \textbf{Source} & \textbf{Destination} & \textbf{Port and purpose}\\\hline
+Block & SANDBOX net & 192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12 & everything: no way into your networks and to the firewall\\
+Pass & SANDBOX net & any & 53, 80, 443, 123: updates of the Linux server\\
+\end{tabularx}
+
+\begin{enumerate}
+\setcounter{enumi}{2}
+\item The server then asks a public DNS server, 9.9.9.9 for example. If it is to ask the firewall, permit port 53 to \texttt{SANDBOX address} before the block rule.
+\item From your network only the computer of the administrator may reach 192.168.77.10, ports 22 and 443. Bergfried itself needs no rule: the connection begins on
+  the firewall.
+\item Do \textbf{not} add the network SANDBOX to the TLS inspection, the security policies and the quarantine. Otherwise Bergfried inspects the traffic of its own
+  sandbox.
+\end{enumerate}
+
+\subsubsection*{3. Installing CAPEv2}
+On the Ubuntu server, with a user who may use \texttt{sudo}:
+
+\begin{lstlisting}
+wget https://raw.githubusercontent.com/kevoreilly/CAPEv2/master/installer/kvm-qemu.sh
+wget https://raw.githubusercontent.com/kevoreilly/CAPEv2/master/installer/cape2.sh
+nano kvm-qemu.sh     # replace <WOOT> with four characters
+nano cape2.sh        # PASSWD=... , NETWORK_IFACE=virbr1
+chmod +x kvm-qemu.sh cape2.sh
+sudo ./kvm-qemu.sh all $USER | tee kvm.log
+sudo reboot
+sudo ./kvm-qemu.sh virtmanager $USER | tee virt-manager.log
+sudo ./cape2.sh base 192.168.55.1 | tee cape.log
+sudo reboot
+\end{lstlisting}
+
+\begin{itemize}
+\item \texttt{<WOOT>} stands for identifiers of the hardware. Malware recognizes virtual machines by them. Any four characters are enough to begin with, those of a
+  real computer are better.
+\item \texttt{PASSWD} is the password of the database. Do not leave the default.
+\item Afterwards the services \texttt{cape}, \texttt{cape-processor}, \texttt{cape-web} and \texttt{cape-rooter} run. Do not update QEMU and libvirt with \texttt{apt}, that breaks the
+  installation.
+\end{itemize}
+
+\subsubsection*{4. Network for the Windows VM}
+In the Virtual Machine Manager at \emph{Edit, Connection Details} create a network \texttt{hostonly}: mode \emph{Isolated}, 192.168.55.0/24, without DHCP.
+\texttt{ip a} then shows \texttt{virbr1} with 192.168.55.1. Do not use 192.168.122.0/24, malware recognizes KVM by it.
+
+\subsubsection*{5. Windows VM}
+\begin{enumerate}
+\item Create a VM \texttt{win10a} with Windows 10 or 11 (23H2), 64 bit: 2 cores, 4\,GB, disk in the format \texttt{qcow2}. Install it in the network \texttt{default} with
+  internet first.
+\item Install \textbf{Python} 64 bit with \emph{Add Python to PATH}, then \texttt{python -m pip install Pillow}. Add 7-Zip, a PDF viewer and an office suite for office
+  documents. CAPEv2 recommends Office 2010 SP2 or 2016 (32 bit). Switch off the automatic updates of these programs.
+\item \textbf{Switch the protection off}: turn off tamper protection in Windows Security, then run \texttt{win10\_disabler.ps1} from the folder \texttt{installer} of CAPEv2 as
+  administrator. The script switches off Defender, firewall, UAC and SmartScreen. Set Windows Update to \emph{Disabled}.
+\item \textbf{Agent}: copy \texttt{agent.py} from the folder \texttt{agent} into the VM under an inconspicuous name that ends in \texttt{.pyw}. Create a task in the Task
+  Scheduler: \emph{When I log on}, \emph{Run with highest privileges}. Switch on the automatic logon.
+\item Shut the VM down, move its network card to \texttt{hostonly}, start it and give it a fixed address: 192.168.55.101, mask 255.255.255.0,
+  gateway 192.168.55.1.
+\item Restart, log on, wait until Windows is calm. From the server \texttt{curl http://192.168.55.101:8000} has to answer.
+\item Save the clean state while the VM and the agent are \textbf{running}, then switch the VM off:
+\end{enumerate}
+\begin{lstlisting}
+virsh -c qemu:///system snapshot-create-as --domain win10a --name clean
+virsh -c qemu:///system destroy win10a
+\end{lstlisting}
+
+There must be only this one snapshot. After a change of the VM delete the old one and create a new one.
+
+\subsubsection*{6. Settings}
+Your settings go to \texttt{/opt/CAPEv2/custom/conf/}, where they survive updates. Every block is a file of its own that belongs to the user \texttt{cape}:
+
+\begin{lstlisting}
+# /opt/CAPEv2/custom/conf/cuckoo.conf
+[cuckoo]
+machinery = kvm
+[resultserver]
+ip = 192.168.55.1
+
+# /opt/CAPEv2/custom/conf/kvm.conf
+[kvm]
+machines = win10a
+interface = virbr1
+[win10a]
+label = win10a
+platform = windows
+ip = 192.168.55.101
+arch = x64
+tags = win10
+snapshot = clean
+
+# /opt/CAPEv2/custom/conf/api.conf
+[api]
+token_auth_enabled = yes
+
+# /opt/CAPEv2/custom/conf/web.conf
+[web_auth]
+enabled = yes
+[general]
+max_sample_size = 40000000
+behind_proxy = yes
+
+# /opt/CAPEv2/custom/conf/cape-web.env
+GRANIAN_HOST=127.0.0.1
+\end{lstlisting}
+
+\begin{itemize}
+\item \texttt{web\_auth} is important: without this line everybody can use the web interface without signing in and see all downloads.
+\item \texttt{max\_sample\_size}: the default of CAPEv2 (30 million bytes) is smaller than the one of Bergfried (32\,MB).
+\item The VMs have no way to the internet by default (\texttt{route = none} in \texttt{routing.conf}). Leave it like that to begin with. Some malware does not show itself then,
+  because it does not reach its server. To change that, use a separate internet connection or a VPN for it, not the address of your company.
+\end{itemize}
+
+Then \texttt{sudo systemctl restart cape cape-processor cape-web cape-rooter}.
+
+\subsubsection*{7. Encryption and firewall of the server}
+Token and files should not cross the network in plain text. Issue a certificate for \texttt{cape.example.com} with your own CA on OPNsense at
+\menu{System\gt Trust\gt Certificates} and copy it to the server. Then \texttt{sudo apt install nginx} and:
+
+\begin{lstlisting}
+# /etc/nginx/conf.d/cape.conf
+server {
+    listen 443 ssl;
+    server_name cape.example.com;
+    ssl_certificate     /etc/ssl/certs/cape.crt;
+    ssl_certificate_key /etc/ssl/private/cape.key;
+    client_max_body_size 101M;
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_read_timeout 300;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+\end{lstlisting}
+
+The firewall of the server only permits what is needed. It also protects the server from the Windows VM:
+
+\begin{lstlisting}
+sudo ufw default deny incoming
+sudo ufw allow from 192.168.77.1 to any port 443 proto tcp    # Bergfried
+sudo ufw allow from 192.168.1.20 to any port 22,443 proto tcp # your computer
+sudo ufw allow in on virbr1 to 192.168.55.1 port 2042 proto tcp # results from the VM
+sudo ufw enable
+\end{lstlisting}
+
+Add the name with 192.168.77.10 on OPNsense at \menu{Services\gt Unbound DNS\gt Overrides}.
+
+\begin{hinweis}[Without encryption]
+Bergfried also takes \texttt{http://192.168.77.10:8000}, but only for addresses in your own network. Leave out \texttt{cape-web.env} and \texttt{behind\_proxy} then and permit port
+8000 instead of 443.
+\end{hinweis}
+
+\subsubsection*{8. User and token for Bergfried}
+\begin{lstlisting}
+cd /opt/CAPEv2/web
+sudo -u cape uv run --no-sync python manage.py createsuperuser        # admin
+# https://cape.example.com/admin/ : create the user bergfried
+sudo -u cape uv run --no-sync python manage.py drf_create_token bergfried
+\end{lstlisting}
+
+\begin{enumerate}
+\item In the administration (\texttt{/admin/}) use the first account to create a plain user \texttt{bergfried}, without \emph{Staff} and \emph{Superuser}.
+\item Change the field \emph{Subscription} of this user from \texttt{5/m} to \texttt{600/m}. Five requests per minute are not enough for Bergfried, it then
+  reports \enquote{too many requests}.
+\item The last command above shows the token.
+\end{enumerate}
+
+\subsubsection*{9. Connecting}
+\begin{enumerate}
+\item \menu{Firewall\gt Bergfried\gt Sandbox}: \feld{CAPEv2 server} \texttt{https://cape.example.com}, paste the \feld{Token}. \feld{Check the certificate} stays on, because OPNsense trusts its
+  own CA.
+\item \btn{Save and test the connection}, then \feld{Enable} and \btn{Apply}.
+\item If you like, switch on the trigger \enquote{Download found to be malware by the sandbox} at \feld{Quarantine}.
+\end{enumerate}
+
+\begin{pruefen}
+CAPEv2 alone first: upload a harmless program in its web interface, the installer of 7-Zip for example. After some minutes the task is \emph{reported}, with screenshots and
+a score. Then download the same program with the browser of an inspected device: it appears in the table of the page \menu{Sandbox} and becomes \emph{inconspicuous}. You do not need
+real malware for this test.
+\end{pruefen}
+
+\subsubsection*{When something does not work}
+\begin{lstlisting}
+curl http://192.168.55.101:8000                      # does the agent answer?
+curl -H 'Authorization: Token XXXX' https://cape.example.com/apiv2/tasks/list/
+journalctl -u cape -u cape-processor -f              # watch it
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{@{}p{5.6cm}L@{}}
+\textbf{Message or observation} & \textbf{Cause}\\\hline
+\enquote{the server refuses the token} & wrong token, or \texttt{token\_auth\_enabled} is missing\\
+\enquote{too many requests} & \emph{Subscription} of the user is still \texttt{5/m}\\
+\enquote{the server does not answer like CAPEv2} & wrong address, or another service answers\\
+Error with \enquote{certificate} & the name in the certificate does not match, or it is not from a CA that OPNsense trusts\\
+Task stays \emph{pending} & no free VM: the name in \texttt{kvm.conf} has to be exactly the one in \texttt{virsh list -{}-all}, the snapshot has to exist\\
+Task ends with \emph{failed\_analysis} & the agent does not answer: started without administrator rights, Windows firewall on, wrong address\\
+Everything has 0 points & signatures are missing: run \texttt{utils/community.py -waf -cr} (see maintenance)\\
+Result \emph{error} for large files & \texttt{max\_sample\_size} in \texttt{web.conf} is too small\\
+Waiting takes too long & add more VMs: \texttt{machines = win10a,win10b}, each with its own address and section\\
+\end{tabularx}
+
+\subsubsection*{Maintenance}
+\begin{lstlisting}
+cd /opt/CAPEv2
+sudo -u cape uv run --no-sync python utils/community.py -waf -cr
+sudo ./installer/cape2.sh update
+\end{lstlisting}
+
+\begin{itemize}
+\item The first command gets new signatures, best every week. The second one updates CAPEv2, upload a file as a test afterwards.
+\item \textbf{Space}: the section \texttt{[cleaner]} in \texttt{cuckoo.conf} cleans up (\texttt{enabled = yes}, \texttt{analysis = 30}, \texttt{binaries = 30}, \texttt{mongo = yes}: everything older than 30
+  days).
+\item \textbf{Confidentiality}: CAPEv2 keeps the files and reports until the cleaning. Treat the server like a file server with confidential documents.
+\item \textbf{Failure}: when CAPEv2 can not be reached, Bergfried tries again every minute and gives up after a day. Files that are held back follow the setting
+  \feld{Without a result}.
+\item Never use the server for anything else and never make it reachable from the internet.
 \end{itemize}
 
 \section{Vulnerabilities – which hole comes first?}\label{sec:vuln}

@@ -404,6 +404,9 @@ decrypted traffic.
 *Firewall ▸ Bergfried ▸ Sandbox* runs downloads on a [CAPEv2](https://github.com/kevoreilly/CAPEv2) server of your own.
 Malware is reported, blocked for everybody after that and can isolate the device. Public services are refused.
 
+CAPEv2 needs a computer of its own or a VM with nested virtualization, in a network of its own. The
+[manual](docs/handbuch/bergfried-manual.pdf) describes the complete setup in the chapter *Sandbox*: network, installation, Windows VM, token, test and maintenance.
+
 If you like, the browser waits on a page and only gets the file after the result. Without this option the first one gets the file at once.
 
 ### Data loss prevention (os-bergfried-htmlfilter)

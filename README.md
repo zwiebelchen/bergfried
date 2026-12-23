@@ -440,6 +440,9 @@ freigegebenen Dienste“. Wirkt im entschlüsselten Verkehr.
 *Firewall ▸ Bergfried ▸ Sandbox* führt Downloads auf einem eigenen [CAPEv2](https://github.com/kevoreilly/CAPEv2)-Server aus.
 Schadsoftware wird gemeldet, für alle Weiteren gesperrt und kann das Gerät in Quarantäne bringen. Öffentliche Dienste sind ausgeschlossen.
 
+CAPEv2 braucht einen eigenen Rechner oder eine VM mit durchgereichter Virtualisierung, in einem eigenen Netz. Das
+[Handbuch](docs/handbuch/bergfried-handbuch.pdf) beschreibt im Kapitel *Sandbox* die komplette Einrichtung: Netz, Installation, Windows-VM, Token, Test und Pflege.
+
 Auf Wunsch wartet der Browser auf einer Warteseite und bekommt die Datei erst nach dem Ergebnis. Ohne diese Option bekommt der Erste die Datei
 sofort.
 
