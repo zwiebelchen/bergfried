@@ -190,6 +190,8 @@ def test_threat_lists(tmp_path, monkeypatch):
             return 200, b'{"cidr":"45.9.148.0/24","sblid":"SBL1","rir":"ripencc"}\n{"type":"metadata","timestamp":1}\n', None
         if 'drop_v6' in url:
             return 200, b'{"cidr":"2a0e:fe40::/32","sblid":"SBL2","rir":"ripencc"}\n', None
+        if 'urlhaus' in url:
+            return 200, b'# Title: Online Malicious Domains Blocklist\nbad.example.com\n203.0.114.7\n192.168.1.1\n', None
         if 'compromised' in url:
             return 200, b'91.92.0.66\n10.1.1.1\n', None
         if 'tif' in url:
@@ -205,6 +207,38 @@ def test_threat_lists(tmp_path, monkeypatch):
     drop = provider.resolve('drop')
     assert drop.networks == {'45.9.148.0/24', '2a0e:fe40::/32'}
     assert provider.resolve('compromised').networks == {'91.92.0.66/32'}     # private address dropped
+    assert provider.resolve('malware-ip').networks == {'203.0.114.7/32'}
     malware = provider.resolve('malware')
     assert malware.domain_files[0]['sni'] and open(malware.domain_files[0]['path']).read() == 'evil.example\n'
     assert provider.resolve('unknown') is None
+    # threats every 4 hours, everything else once a day
+    now = time.time()
+    assert not provider.store.due('c2', now + 3 * 3600) and provider.store.due('c2', now + 4 * 3600)
+    assert not webfilter_lists.ListStore(str(tmp_path), 'threat').due('c2', now + 20 * 3600)
+
+
+def test_unchanged_lists(monkeypatch):
+    """ GitHub knows no time of the last change, only an ETag: 15 MB are not loaded again for nothing """
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.headers.get('If-None-Match') == '"abc"':
+                self.send_response(304)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header('ETag', '"abc"')
+            self.end_headers()
+            self.wfile.write(b'evil.example')
+    server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = 'http://127.0.0.1:%d/' % server.server_port
+    assert webfilter_lists.fetch(url) == (200, b'evil.example', 'etag "abc"')
+    assert webfilter_lists.fetch(url, 'etag "abc"') == (304, None, 'etag "abc"')
+    server.shutdown()
+

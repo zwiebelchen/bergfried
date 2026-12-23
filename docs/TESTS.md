@@ -61,6 +61,26 @@ Vergleich untereinander:
 Eine einzelne unverschlüsselte Übertragung bremst Suricata am stärksten, weil sie deren Inhalt mit allen Regeln vergleicht. Bei HTTPS sieht sie nur
 den Aufbau der Verbindung.
 
+### Wie viel wissen die freien Quellen?
+
+`tools/detection-rate.py`, 23. Dezember 2026, 17:46 Uhr. Geladen werden nur Listen, keine Schadsoftware. Verglichen wird, was andere Stellen als schädlich melden, mit der Liste,
+die der Bedrohungsschutz sperrt, und zwar so alt, wie sie auf einer Firewall wäre. Die Quellen sind nicht unabhängig: Die Liste sammelt unter anderem bei ihnen.
+
+| | Domains, die gerade Schadsoftware ausliefern (URLhaus) | neues Phishing (OpenPhish) |
+|---|---:|---:|
+| eigene Domains | 577 | 90 |
+| gesperrt, Liste einen Tag alt | 84,6 % | 38,9 % |
+| gesperrt, Liste 8 Stunden alt | 87,0 % | 44,4 % |
+| gesperrt, Liste gerade geladen | 88,0 % | 77,8 % |
+| mittlere Liste (weniger Speicher), einen Tag alt | 81,6 % | 25,6 % |
+| dazu Seiten unter großen Diensten | 117, davon 6,0 % gesperrt | 186, davon 4,8 % gesperrt |
+
+Folgen: Seit 0.53 sieht der Bedrohungsschutz alle 4 Stunden statt einmal am Tag nach neuen Listen, und 1.798 Adressen ohne Namen, die Schadsoftware ausliefern, sind eine eigene Liste.
+Offen: Seiten unter großen Diensten (Website-Baukästen, Dateiablagen) lassen sich nur im entschlüsselten Verkehr nach der ganzen Adresse sperren.
+Von den 10.000 meistbesuchten Domains sperrt die Liste 20, darunter `mybluehost.me` und `hikvision-cctv.su`.
+
+Nicht gemessen ist die Erkennung von Dateien. Dafür braucht es die Liste neuer Schadprogramme von abuse.ch, und die verlangt einen kostenlosen Schlüssel.
+
 ## 3. Automatisch geprüft
 
 ### Gesamtlauf unter Linux

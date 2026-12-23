@@ -25,7 +25,7 @@
         <id>bergfried.threat.lists</id>
         <label>Lists</label>
         <type>select_multiple</type>
-        <help>abuse.ch Feodo Tracker (CC0), The Spamhaus Project DROP list, Emerging Threats compromised IPs (ET Open), HaGeZi Threat Intelligence Feeds (GPL-3.0). abuse.ch lists that need an account (URLhaus, ThreatFox) are not used. With 4 GB of memory choose the medium list of malware domains instead of the full one, it needs about 230 MB less in Unbound.</help>
+        <help>abuse.ch Feodo Tracker (CC0), The Spamhaus Project DROP list, Emerging Threats compromised IPs (ET Open), HaGeZi Threat Intelligence Feeds (GPL-3.0). Addresses that deliver malware come from URLhaus of abuse.ch (CC0) by way of the project malware-filter, no account is needed. New versions are looked for every 4 hours. With 4 GB of memory choose the medium list of malware domains instead of the full one, it needs about 230 MB less in Unbound.</help>
     </field>
     <field>
         <type>header</type>

@@ -73,7 +73,7 @@ def _threat(raw):
         'enabled': _bool(raw.get('enabled')),
         'inbound_interfaces': _csv(raw.get('inbound_interfaces')),
         'outbound_interfaces': _csv(raw.get('outbound_interfaces')),
-        'lists': _csv(raw.get('lists') if raw.get('lists') is not None else 'c2,drop,compromised,malware'),
+        'lists': _csv(raw.get('lists') if raw.get('lists') is not None else 'c2,drop,compromised,malware-ip,malware'),
     }
 
 

@@ -26,9 +26,10 @@
     Download and cache domain lists for the Bergfried web filter providers.
 
     Rules for every list source (fair use, same spirit as os-geoblock):
-      - a list is downloaded at most once per 24 hours, also when forced
+      - a list is downloaded at most once per 24 hours, also when forced;
+        lists of threats every 4 hours, most phishing is new today
       - after a failure the next attempt follows at the earliest after 1 hour
-      - If-Modified-Since is sent, unchanged lists are not transferred again
+      - If-Modified-Since or If-None-Match is sent, unchanged lists are not transferred again
       - only lists used by an enabled policy are downloaded at all
 """
 import gzip
@@ -46,19 +47,23 @@ import urllib.request
 VERSION = '0.1'
 USER_AGENT = 'OPNsense-bergfried-webfilter/%s' % VERSION
 MIN_INTERVAL = 24 * 3600
+THREAT_INTERVAL = 4 * 3600
 RETRY_AFTER_FAILURE = 3600
 TIMEOUT = 60
 DOMAIN = re.compile(r'^(\*\.)?([a-z0-9_]([a-z0-9_-]{0,62}\.)+[a-z0-9-]{2,63})$')
 
 
 def fetch(url, last_modified=None):
-    """ :return: (status, payload, last_modified) """
+    """ :return: (status, payload, last_modified), or "etag <...>" from servers without the time (GitHub) """
     request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
-    if last_modified:
+    if (last_modified or '').startswith('etag '):
+        request.add_header('If-None-Match', last_modified[5:])
+    elif last_modified:
         request.add_header('If-Modified-Since', last_modified)
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-            return response.status, response.read(), response.headers.get('Last-Modified')
+            etag = response.headers.get('ETag')
+            return response.status, response.read(), response.headers.get('Last-Modified') or ('etag ' + etag if etag else None)
     except urllib.error.HTTPError as exc:
         if exc.code == 304:
             return 304, None, last_modified
@@ -84,7 +89,8 @@ def parse_ut1(category):
 
 
 class ListStore:
-    def __init__(self, state_dir, prefix):
+    def __init__(self, state_dir, prefix, interval=MIN_INTERVAL):
+        self.interval = interval
         self.base = os.path.join(state_dir, 'lists', prefix)
         self.prefix = prefix
 
@@ -116,7 +122,8 @@ class ListStore:
         meta = self.meta(key)
         if now - meta.get('last_attempt', 0) < RETRY_AFTER_FAILURE and meta.get('error'):
             return False
-        return now - meta.get('last_success', 0) >= MIN_INTERVAL
+        # the job runs once an hour, some seconds earlier or later
+        return now - meta.get('last_success', 0) >= self.interval - 300
 
     def refresh(self, key, url, parser=parse_plain, kind='domain'):
         """

@@ -212,7 +212,7 @@ lassen sich einzeln installieren.
 os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.53\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
-os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
+os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.5\\
 os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.8\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.18\\
@@ -1059,13 +1059,18 @@ domain}; mit ECH-Filter liefert \texttt{dig HTTPS cloudflare.com} keine Einträg
 {os-bergfried-webfilter für die Listen}
 {bekannte Angreifer abwehren, infizierte Geräte automatisch isolieren}
 
-Bergfried nutzt freie Listen, täglich aktualisiert:
+Bergfried nutzt freie Listen und sieht alle 4 Stunden nach neuen Fassungen:
 \begin{itemize}
 \item \textbf{abuse.ch Feodo Tracker} – Steuerserver von Botnetzen (ein- und ausgehend),
 \item \textbf{Spamhaus DROP} – gekaperte und kriminelle Netze (ein- und ausgehend),
 \item \textbf{Emerging Threats} – angreifende Hosts (eingehend),
+\item \textbf{URLhaus} – Adressen, die gerade Schadsoftware ausliefern (ausgehend),
 \item \textbf{HaGeZi Threat Intelligence} – Malware-, Phishing- und Betrugsdomains (ausgehend).
 \end{itemize}
+
+Keine Liste kennt alles: Bei einer Messung im Dezember 2026 kannten sie 88\,\% der Domains, die gerade Schadsoftware auslieferten, und von frisch gemeldeten
+Phishing-Domains 78\,\% mit einer frischen und 39\,\% mit einer einen Tag alten Liste. Zwei Drittel der Phishing-Seiten lagen bei großen Diensten, deren ganze Domain niemand sperren
+kann. Wer Phishing ernst nimmt, braucht zusätzlich die TLS-Inspection, Anmeldung in zwei Schritten und aufmerksame Benutzer.
 
 \begin{enumerate}
 \item \feld{Block known threats}; \feld{From the internet on} = WAN,

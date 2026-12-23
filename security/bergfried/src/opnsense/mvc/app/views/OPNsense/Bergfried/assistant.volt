@@ -642,7 +642,7 @@
                     general: Object.assign({enabled: '1', dns_forwarders: list($("#as_forwarders").val())}, inspect && wired.length ? {sni_layer: '1'} : {}),
                     threat: Object.assign({enabled: on('#as_threat') ? '1' : '0'},
                         on('#as_threat') ? {inbound_interfaces: wan.join(','), outbound_interfaces: clients.join(',')} : {},
-                        on('#as_threat') && small ? {lists: 'c2,drop,compromised,malware-medium'} : {}),
+                        on('#as_threat') && small ? {lists: 'c2,drop,compromised,malware-ip,malware-medium'} : {}),
                     enforce: Object.assign({enabled: on('#as_enforce') ? '1' : '0'}, on('#as_enforce') ? {
                         interfaces: clients.join(','),
                         exclude: chosen(have.settings.enforce.exclude).concat(list($("#as_exclude").val() || '').split(','))

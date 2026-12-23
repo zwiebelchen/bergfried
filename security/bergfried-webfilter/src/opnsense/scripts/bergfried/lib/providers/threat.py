@@ -32,18 +32,20 @@
                           (The Spamhaus Project, DROP list, free for any use)
       threat:compromised  compromised hosts seen attacking
                           (Emerging Threats, ET Open)
+      threat:malware-ip   addresses without a name that deliver malware right now
+                          (URLhaus of abuse.ch, CC0, by way of malware-filter)
       threat:malware      malware, phishing and scam domains
                           (HaGeZi Threat Intelligence Feeds, GPL-3.0)
       threat:malware-medium  the most important ones of them, for firewalls
                           with little memory
 
-    Every list is downloaded at most once per 24 hours by each firewall.
+    Each firewall asks for a new version of a list every 4 hours and only loads it when there is one.
 """
 import json
 import os
 
 from . import BaseProvider, Resolution
-from .webfilter_lists import ListStore, parse_plain, used_keys
+from .webfilter_lists import THREAT_INTERVAL, ListStore, used_keys
 
 PREFIX = 'threat'
 CATALOG = '/usr/local/opnsense/data/bergfried/catalog/threat.json'
@@ -52,6 +54,8 @@ SOURCES = {
     'drop': [('ip', 'https://www.spamhaus.org/drop/drop_v4.json'),
              ('ip', 'https://www.spamhaus.org/drop/drop_v6.json')],
     'compromised': [('ip', 'https://rules.emergingthreats.net/blockrules/compromised-ips.txt')],
+    # names and addresses in one list, the names are in the domain lists below
+    'malware-ip': [('ip', 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt')],
     'malware': [('domain', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif-onlydomains.txt')],
     # 0.3 instead of 0.9 million domains, Unbound needs about 230 MB less for them
     'malware-medium': [('domain', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.medium-onlydomains.txt')],
@@ -74,7 +78,7 @@ def parse_any(payload):
 class Provider(BaseProvider):
     def __init__(self, policy, state_dir):
         super().__init__(policy, state_dir)
-        self.store = ListStore(state_dir, PREFIX)
+        self.store = ListStore(state_dir, PREFIX, THREAT_INTERVAL)
         catalog = os.environ.get('BERGFRIED_CATALOG_THREAT', CATALOG)
         with open(catalog) as handle:
             self.known = set(json.load(handle)['items'])

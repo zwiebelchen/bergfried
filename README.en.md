@@ -34,7 +34,7 @@ The table shows the state of the repository. What can be installed is shown here
 |---|---|---|---|
 | `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.53 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.1 |
-| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.4 |
+| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.5 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 217 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.7 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`); optionally in the data path | 0.8 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.18 |
@@ -235,16 +235,18 @@ controller.
 ### Threat protection and quarantine (tab "Threat protection")
 
 Like the IP reputation and botnet blocking of a FortiGate, with free lists without an account
-(os-bergfried-webfilter, updated daily):
+(os-bergfried-webfilter, looks for news every 4 hours):
 
 | List | Content | Direction |
 |---|---|---|
 | abuse.ch Feodo Tracker (CC0) | control servers of botnets | inbound and outbound |
 | The Spamhaus Project, DROP | hijacked and criminal networks | inbound and outbound |
 | Emerging Threats, compromised IPs (ET Open) | attacking, compromised hosts | inbound |
+| URLhaus of abuse.ch (CC0), by way of malware-filter | addresses that deliver malware right now | outbound |
 | HaGeZi Threat Intelligence Feeds (GPL-3.0) | malware, phishing and scam domains | outbound (DNS, TLS/QUIC) |
 
-URLhaus and ThreatFox of abuse.ch need an account since 2025 and are therefore missing. The lists are
+ThreatFox of abuse.ch needs an account since 2025 and is therefore missing. How much the lists know
+was measured: [TESTS.md](docs/TESTS.md) (German). The lists are
 also available as `threat:` selectors for your own policies.
 
 The **quarantine** isolates a client automatically when an event points to an infection (contact with a

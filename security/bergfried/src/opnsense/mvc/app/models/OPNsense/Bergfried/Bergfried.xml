@@ -111,10 +111,11 @@
             </outbound_interfaces>
             <lists type="OptionField">
                 <Multiple>Y</Multiple>
-                <Default>c2,drop,compromised,malware</Default>
+                <Default>c2,drop,compromised,malware-ip,malware</Default>
                 <OptionValues>
                     <c2>Botnet servers (abuse.ch Feodo Tracker)</c2>
                     <drop>Hijacked and criminal networks (Spamhaus DROP)</drop>
+                    <malware_ip value="malware-ip">Addresses that deliver malware right now (URLhaus, outbound only)</malware_ip>
                     <compromised>Compromised hosts (Emerging Threats, inbound only)</compromised>
                     <malware>Malware and phishing domains (HaGeZi TIF, outbound only)</malware>
                     <malware_medium value="malware-medium">Malware and phishing domains, medium list for less memory (HaGeZi TIF Medium, outbound only)</malware_medium>

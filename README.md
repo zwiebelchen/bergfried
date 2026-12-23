@@ -34,7 +34,7 @@ Die Tabelle nennt den Stand im Repository. Installierbar ist, was hier als verö
 |---|---|---|---|
 | `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Freigabe neuer Geräte, zentrale Verwaltung mehrerer Firewalls, Einrichtungsassistent | 0.53 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.1 |
-| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.4 |
+| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.5 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 217 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.7 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`); auf Wunsch im Datenpfad | 0.8 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.18 |
@@ -246,17 +246,18 @@ Policies bekannt, ohne Agent auf einem Domänencontroller.
 ### Bedrohungsschutz und Quarantäne (Reiter „Threat protection“)
 
 Wie IP-Reputation und Botnetz-Sperre einer FortiGate, mit freien Listen ohne
-Account (os-bergfried-webfilter, täglich aktualisiert):
+Account (os-bergfried-webfilter, alle 4 Stunden auf Neues geprüft):
 
 | Liste | Inhalt | Richtung |
 |---|---|---|
 | abuse.ch Feodo Tracker (CC0) | Steuerserver von Botnetzen | ein- und ausgehend |
 | The Spamhaus Project, DROP | gekaperte und kriminelle Netze | ein- und ausgehend |
 | Emerging Threats, compromised IPs (ET Open) | angreifende, kompromittierte Hosts | eingehend |
+| URLhaus von abuse.ch (CC0), über malware-filter | Adressen, die gerade Schadsoftware ausliefern | ausgehend |
 | HaGeZi Threat Intelligence Feeds (GPL-3.0) | Malware-, Phishing- und Betrugs-Domains | ausgehend (DNS, TLS/QUIC) |
 
-URLhaus und ThreatFox von abuse.ch brauchen seit 2025 einen Account und
-fehlen deshalb. Die Listen stehen auch als `threat:`-Selektoren für eigene
+ThreatFox von abuse.ch braucht seit 2025 einen Account und fehlt deshalb.
+Wie viel die Listen kennen, ist gemessen: [TESTS.md](docs/TESTS.md). Die Listen stehen auch als `threat:`-Selektoren für eigene
 Policies bereit.
 
 Die **Quarantäne** isoliert einen Client automatisch, wenn ein Ereignis auf
