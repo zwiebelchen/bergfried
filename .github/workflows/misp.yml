@@ -1,0 +1,34 @@
+# The MISP connection against a real MISP server
+name: misp
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['security/bergfried-misp/src/**', 'tools/test-misp.py', '.github/workflows/misp.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  misp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq clamav
+      - name: MISP server, as its project ships it
+        run: |
+          git clone -q --depth 1 https://github.com/MISP/misp-docker /tmp/misp && cd /tmp/misp && git log -1 --format='misp-docker %H'
+          cp template.env .env
+          KEY=$(openssl rand -hex 20); echo "::add-mask::$KEY"; echo "KEY=$KEY" >> "$GITHUB_ENV"
+          printf '\nADMIN_KEY=%s\nBASE_URL=https://localhost\n' "$KEY" >> .env
+          docker compose pull -q && docker compose up -d
+          for i in $(seq 1 90); do
+            curl -sk -m 10 -H "Authorization: $KEY" -H 'Accept: application/json' https://localhost/servers/getVersion | grep version && exit 0
+            sleep 10
+          done
+          docker compose ps; docker compose logs --tail 80; exit 1
+      - run: python3 tools/test-misp.py https://localhost "$KEY"
+      - if: failure()
+        run: cd /tmp/misp && docker compose logs --tail 60 misp-core
