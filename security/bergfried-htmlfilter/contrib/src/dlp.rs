@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 type Network = (IpAddr, u8);
 
 /// text of one upload, more is not looked at
-const MAX_TEXT: usize = 64 * 1024 * 1024;
+const MAX_TEXT: usize = 48 * 1024 * 1024;
 const MAX_ENTRIES: usize = 3000;
 const MAX_DEPTH: u32 = 4;
 const PDF_TIME: Duration = Duration::from_secs(20);
@@ -896,7 +896,7 @@ pub fn pdf_process() -> ! {
         let x = libc::rlimit { rlim_cur: value as _, rlim_max: value as _ };
         unsafe { libc::setrlimit(what, &x) };
     };
-    limit(libc::RLIMIT_AS, 1 << 30);
+    limit(libc::RLIMIT_AS, 768 << 20);
     limit(libc::RLIMIT_CPU, PDF_TIME.as_secs());
     limit(libc::RLIMIT_CORE, 0);
     no_rights();

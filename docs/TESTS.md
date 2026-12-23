@@ -1,0 +1,102 @@
+# Tests und Ergebnisse
+
+Stand: 23. Dezember 2026, `os-bergfried` 0.40. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
+
+## 1. Auf einer echten OPNsense
+
+Firewall mit OPNsense 26.7, 4 GB Speicher, ein Android-Handy über OpenVPN (10.10.12.0/24). Quelle: Seite *Overview* vom 23.12.2026, 10:57 Uhr,
+mit einer Version vor 0.39.
+
+| Schutz | Ergebnis |
+|---|---|
+| TLS-Inspection | arbeitet, 5.881 Pakete umgeleitet |
+| HTML-Filter | arbeitet; 5 Seiten gefiltert, 2 Werbe-Anfragen gesperrt in sechs Minuten |
+| IPS im entschlüsselten Verkehr | arbeitet, 12.576 Regeln, Testanfrage gefunden |
+| Verschlüsseltes DNS, dnsdist | arbeiten |
+| DNS-Policies (Unbound), TLS/QUIC-Schicht, Suricata | arbeiten (29.067 Regeln) |
+| Werbefilter, 3 gesperrte Anwendungen, DNS-Erzwingung, bekannte Angreifer | aktiv für das VPN-Netz |
+| Benutzer | Anmeldung über OpenVPN erkannt |
+
+Speicher dabei: 3.476 von 4.045 MB. Das ist zu knapp, siehe *Speicher sparen* im Handbuch.
+
+## 2. Automatisch geprüft
+
+### Gesamtlauf unter Linux
+
+346 bestanden, 0 fehlgeschlagen, 5 übersprungen, 9 Minuten. Suricata 7.0.3 und Squid sind dabei echte Programme; die Modelle werden mit den
+Original-Klassen von OPNsense (Zweig 26.7) geprüft.
+
+| Paket | bestanden | übersprungen | Was geprüft wird |
+|---|---|---|---|
+| bergfried | 145 | 0 | Compiler, DNS, Servernamen, IPS-Profile, Geräte, Übersicht, Überwachung, Mail, HA-Anmeldung, zentrale Verwaltung |
+| htmlfilter | 74 | 2 | Seiten durch echten Squid, IPS über zweite Suricata, URL-Regeln, DLP, Last |
+| waf | 36 | 1 | Prüfung, Anmeldung mit OpenID Connect, Einstellungen, pf-Umleitung |
+| identity | 23 | 0 | mehrere Domänen, Entra-Gruppen, lokale Benutzer |
+| tls | 16 | 0 | Einrichtung, Ausnahmen, Ausfallverhalten |
+| dpi | 15 | 0 | Erkennung mit Mitschnitten von nDPI, Datenpfad |
+| webfilter, misp, geoblock | 7, 6, 6 | 0 | Listen, Indikatoren, Länder |
+| appcontrol, dnsdist, yara, encdns | 5, 5, 5, 3 | 0, 1, 1, 0 | Katalog, Weiterleitung, Regeln, Optionen |
+
+Die fünf übersprungenen brauchen Downloads oder Programme, die nur im Bau vorhanden sind; dort laufen sie. Dazu kommen 35 Tests in Rust für
+`bergfried-icapd`.
+
+### Auf FreeBSD 15.1, bei jedem Bau
+
+In einer virtuellen Maschine mit den fertigen Paketen: IPS im entschlüsselten Verkehr mit echter Suricata, nDPI im Datenpfad (ipfw divert), Web
+Application Firewall zwischen zwei Jails, DLP für PDF in Capsicum, Zurückgehen auf eine ältere Version. Letzter vollständiger Bau: `d33b954`, alles
+bestanden.
+
+### Besondere Prüfungen
+
+| Frage | Prüfung | Ergebnis |
+|---|---|---|
+| Schaltet *Allow* das IPS aus? | echte Suricata, 11 Servernamen, dazu eine IPS-Regel für alle | Nein. Alle 11 sieht das IPS, gesperrt sind genau die 6 richtigen |
+| Hält DLP die Last aus? | 300 Geräte laden gleichzeitig je 3 MB hoch | richtig entschieden, langsamster Upload 2,8 s, höchstens 523 MB |
+| Kann ein Gerät die anderen verdrängen? | ein Gerät hält 40 Uploads offen, 20 andere laden hoch | Nein, alle 20 geprüft |
+| Archive, die beim Entpacken explodieren | 24 gleichzeitig, je 800 MB entpackt | Dienst läuft weiter, langsamster 6,5 s, höchstens 838 MB |
+| Upload größer als die Grenze | mit *Block traffic when these fail* | gesperrt, nichts geht hinaus |
+| Gleicher Text, anderes Format | TXT, Word, PDF | derselbe Fingerabdruck |
+| Gefälschte Anmeldung an Webseiten | falsche Unterschrift, `alg: none`, fremder Empfänger, abgelaufen, vertauschter `state` | alle abgewiesen |
+| Zentrale Verwaltung | eine Firewall lehnt ab; Bestätigung bleibt aus; falsches Zertifikat | nirgends geändert; vorige Einstellungen zurück; Schlüssel nicht gesendet |
+| IPS fällt aus | Suricata angehalten | je nach Einstellung gesperrt oder ohne Prüfung weiter |
+
+### Messwerte
+
+Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
+
+| Messung | Wert |
+|---|---|
+| Zweite Suricata, zusätzliche Zeit pro Anfrage (FreeBSD-VM) | 0,05 ms, 0,5 ms für eine Seite mit 50 kB |
+| Web Application Firewall mit echtem Coraza | 1,3 ms pro Anfrage |
+| Speicher des HTML-Filters mit 193.058 Regeln | 76 MB |
+| Text von 20 MB lesen und Fingerabdruck bilden | 1,2 s |
+
+## 3. Dabei gefundene und behobene Fehler (23.12.2026)
+
+* Allow- und Pass-Regeln beendeten in Suricata auch die Angriffserkennung.
+* URL-Regeln für Benutzer wirkten nicht, wenn die Policy zusätzlich ein Netz nannte.
+* Policies nur mit URL-Regeln bekamen An- und Abmeldungen nicht mit.
+* DLP: Die Speichergrenze galt nicht fürs Entpacken, und ein Gerät konnte sie allein ausschöpfen.
+* Die Überwachung hielt die Suricata von OPNsense für lebendig, solange nur die zweite lief.
+* Die Übersicht zeigte Schutzarten als aktiv, die nur einen Teil des Verkehrs sehen.
+
+## 4. Offen
+
+* Echte OPNsense: DLP, Web Application Firewall, Anmeldung vor Webseiten, zentrale Verwaltung, Freigabe neuer Geräte, nDPI im Datenpfad,
+  Mailberichte, YARA, MISP, IPS in einem gewöhnlichen LAN.
+* Zwei Knoten mit Hochverfügbarkeit.
+* Echtes Active Directory mit dem Agenten unter Windows, mehrere Domänen, echtes Entra ID.
+* Durchsatz, neue Verbindungen pro Sekunde und Latenz auf echter Hardware, mit 1 GBit/s und mehr.
+* Dauerbetrieb über Wochen.
+
+## Selbst ausführen
+
+```sh
+export OPNSENSE_CORE=… OPNSENSE_PLUGINS=…        # Quellen von OPNsense, Zweig stable/26.7
+export BERGFRIED_ICAPD=security/bergfried-htmlfilter/contrib/target/release/bergfried-icapd
+python3 -m pytest -q -rs security/*/tests
+python3 -m pytest -q -rP security/bergfried-htmlfilter/tests/test_dlp_load.py    # Last, mit Messwerten
+```
+
+Der vollständige Aufbau steht in `.github/workflows/packages.yml`.

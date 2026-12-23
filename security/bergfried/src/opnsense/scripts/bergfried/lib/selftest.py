@@ -56,6 +56,11 @@ def running(name, runner=run):
     return bool(runner(['/bin/pgrep', '-x', name]).strip())
 
 
+def suricata_runs(runner=run):
+    """ the one of OPNsense: there is a second one for decrypted traffic with the same name """
+    return bool(runner(['/bin/pgrep', '-F', '/var/run/suricata.pid']).strip())
+
+
 def _json(path, default=None):
     try:
         with open(path) as handle:
@@ -161,11 +166,18 @@ class SelfTest:
         if not wanted:
             self.add('TLS/QUIC layer', 'info', 'off (Settings)')
             return
-        if not running('suricata', self.run):
+        if not self.network_ips():
+            self.add('TLS/QUIC layer', 'warn', 'switched off together with Services: Intrusion Detection')
+            return
+        if not suricata_runs(self.run):
             self.add('TLS/QUIC layer', 'fail', 'Suricata is not running (Services: Intrusion Detection)')
             return
         count = len([x for x in open(self.suricata_rules) if x.startswith(('drop', 'reject', 'alert'))])
         self.add('TLS/QUIC layer', 'ok', '%d Suricata rules, %d policies' % (count, len([x for x in layers if 'sni' in x])))
+
+    def network_ips(self):
+        """ is the Suricata of OPNsense switched on? With tunnels only the one for decrypted traffic is enough """
+        return bool((self.policy.get('ids') or {}).get('enabled'))
 
     def check_ips(self, status):
         profiles = status.get('ips') or {}
@@ -178,7 +190,9 @@ class SelfTest:
             warnings.append('logons reload all rules until Suricata is restarted once')
         if not rules:
             self.add('Intrusion prevention', 'fail', '; '.join(warnings) or 'no rules')
-        elif not running('suricata', self.run):
+        elif not self.network_ips():
+            self.add('Intrusion prevention', 'warn', 'only in decrypted traffic, Services: Intrusion Detection is switched off')
+        elif not suricata_runs(self.run):
             self.add('Intrusion prevention', 'fail', 'Suricata is not running (Services: Intrusion Detection)')
         else:
             self.add('Intrusion prevention', 'warn' if warnings else 'ok', '; '.join(
@@ -289,7 +303,10 @@ class SelfTest:
             agents = _json(os.path.join(base, 'agents.json'), {})
             sessions = _json(os.path.join(base, 'sessions.json'), {})
             late = [dc for dc, a in agents.items() if self.now - float(a.get('last_seen') or 0) > 300]
-            if not agents:
+            if not agents and not identity.get('ldap_server') and str(identity.get('entra_enabled')) != '1':
+                # users of VPN and captive portal need no agent
+                self.add('Users', 'ok', '%d users logged on' % len(sessions))
+            elif not agents:
                 self.add('Users (Active Directory)', 'warn', 'no domain controller agent has reported yet')
             else:
                 self.add('Users (Active Directory)', 'warn' if late else 'ok', '%d agents%s, %d users logged on' % (

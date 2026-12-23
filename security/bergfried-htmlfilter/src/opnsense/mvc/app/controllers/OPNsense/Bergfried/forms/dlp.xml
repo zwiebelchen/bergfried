@@ -9,6 +9,6 @@
         <id>dlp.limit</id>
         <label>Check the first (MB)</label>
         <type>text</type>
-        <help>More of an upload is passed on without a look at it. All uploads together never take more than 384 MB of memory. What happens to uploads that can not be checked is chosen on the page TLS inspection: Block traffic when these fail.</help>
+        <help>More of an upload is passed on without a look at it. All uploads together never take more than 256 MB of memory while they wait, those of one client 104 MB. What happens to uploads that can not be checked is chosen on the page TLS inspection: Block traffic when these fail.</help>
     </field>
 </form>

@@ -42,16 +42,21 @@
             html: ["{{ lang._('HTML filter, cookie notices') }}", '/ui/bergfried/htmlfilter'],
             malware: ["{{ lang._('Malware scan') }}", '/ui/bergfried/tls'],
             attacks: ["{{ lang._('Attacks (IPS)') }}", '/ui/bergfried/#security'],
+            dlp: ["{{ lang._('Data loss prevention') }}", '/ui/bergfried/dlp'],
             search: ["{{ lang._('SafeSearch') }}", '/ui/bergfried/#security']
         };
         const icons = {
-            on: ['fa-check-circle text-success', "{{ lang._('active') }}"],
-            part: ['fa-exclamation-triangle text-warning', "{{ lang._('switched on, but does not work') }}"],
-            off: ['fa-minus text-muted', "{{ lang._('off') }}"]
+            on: ['fa-check-circle text-success', "{{ lang._('active') }}", "{{ lang._('decided before anything passes') }}"],
+            partial: ['fa-adjust text-warning', "{{ lang._('partly') }}", "{{ lang._('works, but something passes without a look at it') }}"],
+            report: ['fa-eye text-info', "{{ lang._('only reports') }}", "{{ lang._('is seen and logged, not stopped') }}"],
+            broken: ['fa-exclamation-triangle text-danger', "{{ lang._('does not work') }}", "{{ lang._('switched on, but without effect') }}"],
+            exempt: ['fa-share text-muted', "{{ lang._('left out') }}", "{{ lang._('by an exception in the settings') }}"],
+            off: ['fa-minus text-muted', "{{ lang._('off') }}", "{{ lang._('or not for this network') }}"]
         };
         const cell = item => '<td><i class="fa fa-fw ' + icons[item[0]][0] + '" title="' + icons[item[0]][1] + '"></i><small>' + esc(item[1] || icons[item[0]][1]) + '</small></td>';
         const mark = item => '<td class="text-center"><i class="fa fa-fw ' + icons[item[0]][0] + '" title="' + esc(icons[item[0]][1] + (item[1] ? ': ' + item[1] : '')) + '"></i></td>';
         const names = {};
+        $("#ov_legend").html(Object.values(icons).map(x => '<span style="margin-right: 1.5em; white-space: nowrap;"><i class="fa fa-fw ' + x[0] + '"></i> <b>' + x[1] + '</b>: ' + x[2] + '</span>').join(' '));
 
         function load() {
             ajaxGet('/api/bergfried/service/overview', {}, function (data) {
@@ -75,11 +80,15 @@
                     .toggleClass('alert-info', a.approved > 0 && !a.waiting);
                 $("#ov_approval_text").text(a.approved === 0 ? "{{ lang._('New devices are not restricted yet: first approve the devices you know, your own computer included.') }}" :
                     a.waiting + " {{ lang._('devices wait for your approval') }}, " + a.approved + " {{ lang._('approved') }}");
-                $("#ov_checks tbody").html((data.checks || []).map(x => '<tr><td><i class="fa fa-fw ' + icons[x.failed ? 'part' : 'on'][0] + '"></i> <b>' +
+                $("#ov_checks tbody").html((data.checks || []).map(x => '<tr><td><i class="fa fa-fw ' + icons[x.failed ? 'broken' : 'on'][0] + '"></i> <b>' +
                     esc(x.name) + '</b></td><td>' + (x.failed ? '<span class="text-danger">' + "{{ lang._('does not work') }}" + '</span>' : "{{ lang._('works') }}") +
                     ' <small>' + "{{ lang._('since') }} " + esc(new Date(x.since * 1000).toLocaleString()) + '</small></td><td>' + esc(x.detail) + '</td><td>' +
                     (x.passes === true ? "{{ lang._('traffic passes without it') }}" : x.passes === false ? "{{ lang._('connections are blocked') }}" : '') +
                     '</td></tr>').join('') || '<tr><td colspan="4">' + "{{ lang._('not checked yet, comes within a minute') }}" + '</td></tr>');
+                const m = data.memory || {};
+                $("#ov_memory tbody").html((m.services || []).map(x => '<tr><td>' + esc(x.name) + '</td><td class="text-right">' + Number(x.mb) + ' MB</td><td>' +
+                    esc(x.advice) + '</td></tr>').join(''));
+                $("#ov_total").text(m.total ? Number(m.total) + ' MB' : '');
                 $("#ov_checked").text(data.checked ? "{{ lang._('last checked') }} " + new Date(data.checked * 1000).toLocaleString() : '');
                 $("#ov_bypassed").toggle(!!data.bypassed);
                 $("#ov_since").text(data.since ? "{{ lang._('counted since') }} " + new Date(data.since * 1000).toLocaleString() : '');
@@ -134,9 +143,8 @@
         <table class="table table-condensed table-striped" id="ov_networks"><thead></thead><tbody></tbody></table>
     </div>
     <p class="text-muted">
-        <i class="fa fa-check-circle fa-fw text-success"></i> {{ lang._('active') }} &nbsp;
-        <i class="fa fa-exclamation-triangle fa-fw text-warning"></i> {{ lang._('switched on, but does not work') }} &nbsp;
-        <i class="fa fa-minus fa-fw text-muted"></i> {{ lang._('off') }}. {{ lang._('Click a heading to change it.') }}
+<span id="ov_legend"></span><br/>
+        {{ lang._('Click a heading to change it.') }}
     </p>
 </div>
 
@@ -153,6 +161,17 @@
         </table>
     </div>
     <p class="text-muted" id="ov_checked"></p>
+</div>
+
+<div class="content-box" style="padding: 10px 15px; margin-top: 15px;">
+    <h2 style="font-size: 18px; margin-top: 5px;">{{ lang._('Who needs the memory?') }}</h2>
+    <div class="ov_scroll">
+        <table class="table table-condensed table-striped" id="ov_memory">
+            <thead><tr><th>{{ lang._('Service') }}</th><th class="text-right">{{ lang._('Memory') }}</th><th>{{ lang._('Can it be less?') }}</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    <p class="text-muted">{{ lang._('This firewall has') }} <span id="ov_total"></span>. {{ lang._('Memory shared by several processes of a service is counted for each of them.') }}</p>
 </div>
 
 <div class="content-box" style="padding: 10px 15px; margin-top: 15px;">

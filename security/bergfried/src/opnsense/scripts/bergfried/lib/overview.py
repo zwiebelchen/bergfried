@@ -15,10 +15,12 @@ import os
 import time
 
 from . import devices as inventory
+from . import memory
 
 HTML_STATS = '/var/db/bergfried-htmlfilter/stats/stats.json'
 TUNNELS = ('openvpn', 'wireguard', 'enc0')
-KEYS = ['ads', 'apps', 'threat', 'dns', 'decrypt', 'html', 'malware', 'attacks', 'search']
+MEMBERS = '/var/db/bergfried-htmlfilter/dlp_users.json'
+KEYS = ['ads', 'apps', 'threat', 'dns', 'decrypt', 'html', 'malware', 'attacks', 'dlp', 'search']
 
 
 def _json(filename):
@@ -54,7 +56,7 @@ def in_table(address, lines):
 
 
 class Overview:
-    def __init__(self, policy, resolver, state_dir, users=None, html_stats=HTML_STATS, now=None):
+    def __init__(self, policy, resolver, state_dir, users=None, html_stats=HTML_STATS, now=None, members=MEMBERS):
         self.policy = policy
         self.resolver = resolver
         self.now = now or time.time()
@@ -66,6 +68,7 @@ class Overview:
         self.failed = {k: v.get('detail', '') for k, v in (self.health.get('checks') or {}).items() if v.get('failed')}
         self.inspection = _json(os.path.join(state_dir, 'inspection', 'state.json'))
         self.stats = _json(html_stats)
+        self.members = _json(members)
         extensions = policy.get('extensions', {})
         self.html = extensions.get('BergfriedHtmlFilter') or {}
         # the service writes its statistics every 30 seconds
@@ -111,42 +114,128 @@ class Overview:
         return None
 
     def protection(self, address, interface):
-        """ {key: [state, text]}, state: on, part (switched on, does not work) or off """
+        """
+        {key: [state, text]}, a state never promises more than what really happens:
+        on       decided before anything passes
+        partial  works, but something passes without a look at it, the text says what
+        report   is only reported
+        broken   switched on, does not work
+        exempt   left out by an exception in the settings
+        off
+        """
         address = ipaddress.ip_address(address)
         active = self.policy['enabled']
         result = {}
-
-        def put(key, good, text, wanted=False):
-            result[key] = ['on' if good else 'part' if wanted else 'off', text]
+        enforce = self.policy['enforce']
+        # without the enforcement a device can ask another DNS server
+        dns = bool(active and enforce['enabled'] and interface in enforce.get('interfaces', []))
+        others = 'only for devices that use the DNS of the firewall: DNS enforcement is off here'
         found = any(self._policies(address, ('ads:',))) if active else False
-        put('ads', found, 'by DNS' if found else 'switched off')
-        count = len({x for _, names in self._policies(address, ('app:', 'category:', 'dpi:', 'dpicat:')) for x in names}) if active else 0
-        put('apps', count, '%d blocked' % count if count else 'nothing blocked')
-        for key, name, field in (('threat', 'threat', 'outbound_interfaces'), ('dns', 'enforce', 'interfaces')):
-            settings = self.policy[name]
-            good = active and settings['enabled'] and interface in settings.get(field, [])
-            put(key, good, '' if good else 'not for this network' if active and settings['enabled'] else 'switched off')
-        decrypted = bool(self.tls.get('active')) and in_table(address, self.table)
-        broken = self.failed.get('TLS inspection') if decrypted else None
-        decrypted = decrypted and not broken
-        put('decrypt', decrypted, '' if decrypted else broken or '; '.join(self.tls.get('problems') or []) or (
-            'not for this device' if self.tls.get('active') else 'switched off'), bool(broken or self.tls.get('problems')))
-        wanted = str(self.html.get('enabled')) == '1'
-        rules = self.stats.get('hide_rules', 0) + self.stats.get('block_rules', 0)
-        chosen = self._chosen(address, 'clients', True) and not self._chosen(address, 'clients_exempt', False)
-        good = wanted and decrypted and chosen and self.html_runs and rules > 0
-        answers = str(self.html.get('answers')) == '1' and self._chosen(address, 'answer_clients', True)
-        put('html', good, ('answers cookie questions' if answers else '') if good else 'switched off' if not wanted else 'needs decryption' if not decrypted else
-            'not chosen on the page HTML filter' if not chosen else 'the service does not run' if not self.html_runs else 'no rules loaded', wanted and decrypted and chosen)
+        result['ads'] = ['off', 'switched off'] if not found else ['on', 'by DNS'] if dns else ['partial', others]
+        result['apps'] = self._applications(address, interface, dns, others) if active else ['off', 'nothing blocked']
+        threat = self.policy['threat']
+        result['threat'] = ['on', ''] if active and threat['enabled'] and interface in threat.get('outbound_interfaces', []) else \
+            ['off', 'not for this network' if active and threat['enabled'] else 'switched off']
+        if dns and address in [x for y in enforce.get('exclude') or [] for x in self._addresses(y, address)]:
+            result['dns'] = ['exempt', 'exception on the page DNS enforcement']
+        elif dns:
+            result['dns'] = ['on', ''] if enforce.get('block_doh') not in (None, '', 'none') else ['partial', 'encrypted DNS of browsers is not blocked']
+        else:
+            result['dns'] = ['off', 'not for this network' if active and enforce['enabled'] else 'switched off']
+        tls = self.policy.get('extensions', {}).get('BergfriedTls') or {}
+        listed = bool(self.tls.get('active')) and in_table(address, self.table)
+        broken = self.failed.get('TLS inspection') if listed else None
+        decrypted = listed and not broken
+        if decrypted:
+            result['decrypt'] = ['on', 'web traffic, without the exceptions on the page'] if str(tls.get('block_quic', '1')) == '1' else \
+                ['partial', 'QUIC is not blocked and passes without decryption']
+        elif broken or self.tls.get('problems'):
+            result['decrypt'] = ['broken', broken or '; '.join(self.tls['problems'])]
+        elif self.tls.get('active'):
+            result['decrypt'] = ['exempt', 'exception on the page TLS inspection'] if self._listed(address, tls.get('exclude_sources')) else ['off', 'not for this device']
+        else:
+            result['decrypt'] = ['off', 'switched off']
+        result['html'] = self._html(address, decrypted)
         scan = bool(self.tls.get('malware_scan'))
         broken = self.failed.get('Malware scan')
-        put('malware', scan and decrypted and not broken, 'needs decryption' if scan and not decrypted else 'switched off' if not scan else
-            broken or '', scan and decrypted)
-        put('attacks', *self._attacks(address, interface, decrypted, active))
+        result['malware'] = ['off', 'switched off'] if not scan else ['off', 'needs decryption'] if not decrypted else \
+            ['broken', broken] if broken else ['on', 'downloads in decrypted traffic']
+        result['attacks'] = self._attacks(address, interface, decrypted, active)
+        result['dlp'] = self._data(address, decrypted)
         item = self._security(address, interface, 'safesearch') if active else None
         good = item is not None and item['safesearch'] != 'off' and not item['users']
-        put('search', good, item['safesearch'] if good else 'switched off')
+        result['search'] = ['off', 'switched off'] if not good else ['on', item['safesearch']] if dns else ['partial', '%s, %s' % (item['safesearch'], others)]
         return result
+
+    @staticmethod
+    def _addresses(network, address):
+        try:
+            return [address] if address in ipaddress.ip_network(network, strict=False) else []
+        except ValueError:
+            return []
+
+    def _listed(self, address, text):
+        return any(self._addresses(x.strip(), address) for x in str(text or '').split(',') if x.strip())
+
+    def _applications(self, address, interface, dns, others):
+        found = {x for _, names in self._policies(address, ('app:', 'category:', 'dpi:', 'dpicat:')) for x in names}
+        if not found:
+            return ['off', 'nothing blocked']
+        text = '%d blocked' % len(found)
+        if any(x.startswith('dpi') for x in found) and 'Deep packet inspection' in self.failed:
+            return ['broken', self.failed['Deep packet inspection']]
+        ids = self.policy.get('ids', {})
+        # by the name in the connection, whatever DNS server the device uses
+        names = self.policy.get('sni_layer') and ids.get('enabled') and ids.get('mode') != 'pcap' and interface in ids.get('interfaces', []) \
+            and interface not in TUNNELS and 'Intrusion prevention' not in self.failed
+        if any(not x.startswith('dpi') for x in found) and not dns and not names:
+            return ['partial', '%s, %s' % (text, others)]
+        if any(x.startswith('dpi') for x in found):
+            return ['partial', '%s, protocols are recognised after the first packets' % text]
+        return ['on', text]
+
+    def _html(self, address, decrypted):
+        if str(self.html.get('enabled')) != '1':
+            return ['off', 'switched off']
+        if not decrypted:
+            return ['off', 'needs decryption']
+        if self._chosen(address, 'clients_exempt', False):
+            return ['exempt', 'exception on the page HTML filter']
+        if not self._chosen(address, 'clients', True):
+            return ['off', 'not chosen on the page HTML filter']
+        if not self.html_runs:
+            return ['broken', 'the service does not run']
+        if not self.stats.get('hide_rules', 0) + self.stats.get('block_rules', 0):
+            return ['broken', 'no rules loaded']
+        return ['on', 'answers cookie questions' if str(self.html.get('answers')) == '1' and self._chosen(address, 'answer_clients', True) else '']
+
+    def _data(self, address, decrypted):
+        """ data loss prevention: the strictest rule for this device """
+        rules = self.policy.get('dlp') or []
+        if not rules:
+            return ['off', 'switched off']
+        if not decrypted:
+            return ['off', 'needs decryption']
+        mine, left_out = [], False
+        for rule in rules:
+            who = self.members.get(rule['uuid']) or {}
+            if (rule['clients'] and not self._listed(address, ','.join(rule['clients']))) or \
+                    (rule['users'] and not self._listed(address, ','.join(who.get('users') or []))):
+                continue
+            if self._listed(address, ','.join(rule['clients_exempt'] + (who.get('users_exempt') or []))):
+                left_out = True
+                continue
+            mine.append(rule)
+        if not mine:
+            return ['exempt', 'exception in the rules'] if left_out else ['off', 'no rule for this device']
+        if not self.html_runs or 'Data loss prevention' in self.failed:
+            return ['broken', self.failed.get('Data loss prevention') or 'the service does not run']
+        text = '%d rules, uploads to web sites' % len(mine)
+        if not any(x['action'] == 'block' for x in mine):
+            return ['report', text]
+        if 'data' in (self.tls.get('fail_open') or []):
+            return ['partial', '%s; what is too large to be checked passes' % text]
+        return ['on', text]
 
     def _chosen(self, address, field, default):
         """ lists of addresses on the page HTML filter, default: what an empty one means """
@@ -154,13 +243,12 @@ class Overview:
         return _inside(address, networks) if networks else default
 
     def _attacks(self, address, interface, decrypted, active):
-        """ (good, text, wanted) """
         item = self._security(address, interface, 'ips') if active else None
         if item is None:
-            return False, 'no security policy with a profile', False
+            return ['off', 'no security policy with a profile']
         text = '%s, %s' % (item['ips'], 'blocks' if item['ips_mode'] == 'protect' else 'only reports')
-        if item['users']:
-            text += ', for some users'
+        if self._listed(address, ','.join(item.get('ips_exclude') or [])):
+            return ['exempt', 'exception in the security policy']
         ids = self.policy.get('ids', {})
         places = []
         if ids.get('enabled') and interface in ids.get('interfaces', []) and interface not in TUNNELS:
@@ -169,14 +257,17 @@ class Overview:
         if str(self.html.get('ips')) == '1' and decrypted and self.inspection.get('rules') and self.html_runs and \
                 'Intrusion prevention in decrypted traffic' not in self.failed:
             places.append('decrypted traffic')
-        if places:
-            return True, '%s (%s)' % (text, ' and '.join(places)), True
-        broken = [self.failed[x] for x in ('Intrusion prevention in decrypted traffic', 'Intrusion prevention') if x in self.failed]
-        if broken:
-            return False, broken[0], True
-        if interface in TUNNELS:
-            return False, 'in a tunnel only in decrypted traffic: page TLS inspection', True
-        return False, 'Suricata does not inspect this interface', True
+        if not places:
+            broken = [self.failed[x] for x in ('Intrusion prevention in decrypted traffic', 'Intrusion prevention') if x in self.failed]
+            return ['broken', broken[0] if broken else 'in a tunnel only in decrypted traffic: page TLS inspection' if interface in TUNNELS else
+                    'Suricata does not inspect this interface']
+        text = '%s (%s)' % (text, ' and '.join(places))
+        if item['ips_mode'] != 'protect' or (places == ['network'] and ids.get('mode') == 'pcap'):
+            return ['report', text if item['ips_mode'] != 'protect' else '%s, but Suricata only watches: choose the IPS mode' % text]
+        missing = [x for x in ('only for some users' if item['users'] else '',
+                               'not inside of encrypted connections' if 'decrypted traffic' not in places else '',
+                               'only web traffic' if 'network' not in places else '') if x]
+        return ['partial', '%s: %s' % (text, ', '.join(missing))] if missing else ['on', text]
 
     def checks(self):
         """ what the watchdog checked, with what happens to the traffic when it fails """
@@ -213,7 +304,8 @@ class Overview:
                                 waiting=text in waiting,
                                 user=self.name_of(text), interface=interface, protection=self.protection(address, interface)))
         devices.sort(key=lambda x: (not x['waiting'], -x['last']))
-        return {'enabled': self.policy['enabled'], 'keys': KEYS, 'networks': rows, 'devices': devices[:200],
+        tunnels = bool(networks) and all(x[0] in TUNNELS for x in networks)
+        return {'enabled': self.policy['enabled'], 'memory': memory.usage(tunnels), 'keys': KEYS, 'networks': rows, 'devices': devices[:200],
                 'approval': {'mode': settings['approval'], 'approved': len(settings['approved']), 'interfaces': settings['approval_interfaces'],
                              'waiting': len({x['mac'] for x in waiting.values()}), 'known': len({x['mac'] for x in self.known.values()})},
                 'checks': self.checks(), 'checked': self.health.get('updated'), 'bypassed': bool(self.health.get('bypassed')),

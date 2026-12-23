@@ -235,7 +235,8 @@ dort und können wie andere Regeln angesehen werden.
 
 - Nur Outbound-Policies mit Domains. Große Listen werden Suricata-Datasets.
 - `block` → `drop`, `reject` → `reject`; Quellnetz wie bei der DNS-Schicht.
-- Erlaubte Domains und Pass-Policies werden zu `pass`-Regeln.
+- Erlaubte Domains und Pass-Policies werden aus den Sperrregeln herausgerechnet (`_areas`, `_but`): andere Adressen in der Quelle,
+  verneinte Namen im Inhalt. `pass`-Regeln gibt es nicht mehr, denn sie beenden in Suricata auch die Prüfung durch das IPS.
 - `*.example.com` → `tls.sni; dotprefix; content:".example.com"; endswith;`
 - Stabile SIDs (3.000.000.000 + Hash), damit Einstellungen in der IDS-GUI
   erhalten bleiben. Obergrenze 40.000 Regeln.
@@ -347,8 +348,8 @@ jeder Zeile eine virtuelle Policy mit fester UUID; alle Schichten arbeiten danac
 wie gewohnt. Reihenfolge: `sequence`, dann Zeile.
 
 * `allow` landet als Ausnahme mit Quellnetz in der DNSBL von Unbound und als
-  `pass` in Suricata, aber nur für Namen, die sonst wirklich gesperrt wären:
-  `pass` beendet in Suricata auch die Prüfung durch das IPS.
+  Ausnahmen in den Sperrregeln von Suricata, nur für die Clients der Policy;
+  das IPS prüft erlaubte Anwendungen weiter.
 * `limit` braucht Pipes. `ShaperPipes.php` legt sie bei Apply im Modell des
   Traffic Shapers an (`origin` „Bergfried“) und entfernt unbenutzte.
 
@@ -486,10 +487,12 @@ durch. Listen und Einstellungen liest der Dienst bei Änderung neu ein.
 ## Data Loss Prevention (contrib/src/dlp.rs)
 
 Eigener ICAP-Dienst `data-request` in `bergfried-icapd`, in der Kette nach dem HTML-Filter und vor dem IPS. Ein Upload wird bis
-zur Grenze (`limit`) zurückgehalten, geprüft und dann unverändert weitergegeben; alle zusammen höchstens 384 MB.
+zur Grenze (`limit`) zurückgehalten, geprüft und dann unverändert weitergegeben; alle zusammen höchstens 256 MB, die eines Clients höchstens 104 MB
+(`budget.rs`: erst reservieren, dann lesen; wartet bis zu 10 Sekunden). Entpackt wird nur in zwei bis vier Uploads gleichzeitig,
+höchstens die Hälfte davon von einem Client. So kann kein Gerät die Prüfung der anderen verhindern.
 
 * Der Inhalt entscheidet über das Format, nicht der Name: multipart, Formular, JSON (auch JSON in JSON), Base64, gzip, ZIP,
-  Office, alte Office-Dateien (nur lesbare Zeichenketten). Entpackt wird höchstens 64 MB und vier Ebenen tief.
+  Office, alte Office-Dateien (nur lesbare Zeichenketten). Entpackt wird höchstens 48 MB und vier Ebenen tief.
 * PDF liest ein eigener Prozess (`bergfried-icapd -pdf`) mit Grenzen für Zeit und Speicher, unter FreeBSD in Capsicum.
 * Fingerabdruck: Folgen von acht Wörtern, deren Hash durch 2^n teilbar ist, höchstens 3.000 pro Dokument.
 * `htmlfilter.py` liest die Regeln aus `config.xml` und schreibt `dlp.json` nur für `nobody` lesbar: Schon die Wörter können

@@ -61,7 +61,7 @@
         const names = {};
         function updateWhere() {
             $.ajax({url: '/api/bergfried/service/overview', dataType: 'json', global: false}).done(function (data) {
-                const icons = {on: 'fa-check-circle text-success', part: 'fa-exclamation-triangle text-warning', off: 'fa-minus text-muted'};
+                const icons = {on: 'fa-check-circle text-success', broken: 'fa-exclamation-triangle text-danger', exempt: 'fa-share text-muted', off: 'fa-minus text-muted'};
                 const row = (title, small, item, pages, blocked) => '<tr><td><b>' + esc(title) + '</b> <small class="text-muted">' + esc(small) +
                     '</small></td><td><i class="fa fa-fw ' + icons[item[0]] + '"></i> ' + (item[0] === 'on' ? "{{ lang._('filtered') }}" : "{{ lang._('not filtered') }}") +
                     (item[1] ? ': ' + esc(item[1]) : '') + '</td><td>' + pages + '</td><td>' + blocked + '</td></tr>';

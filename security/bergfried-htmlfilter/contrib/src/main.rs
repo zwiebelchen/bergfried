@@ -19,6 +19,7 @@
 //! name, for URL rules also the client and the rule, never a full address.
 
 mod answers;
+mod budget;
 mod codec;
 mod dlp;
 mod html;
@@ -27,6 +28,7 @@ mod mirror;
 mod rules;
 mod urls;
 
+use budget::Budget;
 use dlp::Dlp;
 use icap::{Head, Message};
 use mirror::{Mirror, Verdict};
@@ -46,8 +48,11 @@ const MAX_NAMES: usize = 5000;
 /// content collected before it goes on together, when it waits for the intrusion prevention
 const HOLD: usize = 256 * 1024;
 const HOLD_TIME: Duration = Duration::from_millis(200);
-/// memory for all uploads that are held back at the same time
-const MAX_HELD: usize = 384 * 1024 * 1024;
+/// memory for all uploads that are held back at the same time, and for those of one client
+const MAX_HELD: usize = 256 * 1024 * 1024;
+const MAX_HELD_CLIENT: usize = 104 * 1024 * 1024;
+/// how long an upload waits for memory
+const PATIENCE: Duration = Duration::from_secs(10);
 const EMPTY_ANSWER: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
 
 /// what the filter did for one device
@@ -67,7 +72,8 @@ struct Service {
     rules: RwLock<Arc<Rules>>,
     urls: RwLock<Arc<UrlRules>>,
     dlp: RwLock<Arc<Dlp>>,
-    held: AtomicUsize,
+    memory: Budget,
+    turns: Budget,
     uploads: AtomicU64,
     leaks: AtomicU64,
     leaks_blocked: AtomicU64,
@@ -637,27 +643,33 @@ impl Service {
             return icap::unchanged(message, reader, writer, &rules.version);
         }
         self.uploads.fetch_add(1, Relaxed);
-        struct Held<'a>(&'a AtomicUsize, usize);
-        impl Drop for Held<'_> {
-            fn drop(&mut self) {
-                self.0.fetch_sub(self.1, Relaxed);
-            }
-        }
-        let mut held = Held(&self.held, 0);
+        // reserved in steps before they are used: small forms need little, large files grow a megabyte at a time
+        let mut share = self.memory.share(client);
+        let mut reserved = 0;
         let mut body: Vec<u8> = Vec::new();
         let mut whole = false;
-        while body.len() < dlp.settings.limit && self.held.load(Relaxed) < MAX_HELD {
+        while body.len() < dlp.settings.limit {
+            if body.len() + icap::PIECE > reserved {
+                let step = if reserved == 0 { 4 * icap::PIECE } else { 1 << 20 };
+                if !share.grow(step, PATIENCE) {
+                    break;
+                }
+                reserved += step;
+                body.reserve_exact(reserved - body.len());
+            }
             let Some(data) = message.body.read(reader, writer)? else {
                 whole = true;
                 break;
             };
-            held.1 += data.len();
-            self.held.fetch_add(data.len(), Relaxed);
             body.extend_from_slice(&data);
         }
+        // unpacking takes more memory than the upload itself, so only a few at the same time
+        let mut turn = self.turns.share(client);
+        let turned = turn.grow(1, PATIENCE * 6);
         // a mistake in the reading of files must not decide what happens
-        let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dlp.check(client, &host, &request, &path, &body)));
-        let incomplete = !whole || found.is_err();
+        let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if turned { dlp.check(client, &host, &request, &path, &body) } else { Vec::new() }));
+        drop(turn);
+        let incomplete = !whole || !turned || found.is_err();
         let found = found.unwrap_or_default();
         for x in &found {
             self.leaks.fetch_add(1, Relaxed);
@@ -684,7 +696,7 @@ impl Service {
         icap::write_head(writer, &rules.version, "req", &request, true)?;
         icap::write_chunk(writer, &body)?;
         drop(body);
-        drop(held);
+        drop(share);
         while let Some(data) = message.body.read(reader, writer)? {
             icap::write_chunk(writer, &data)?;
         }
@@ -757,7 +769,8 @@ impl Service {
             "inspection": {"active": mirror.active(), "attached": mirror.attached(), "watching": mirror.watching(), "packets": mirror.sent.load(Relaxed),
                 "lost": mirror.lost.load(Relaxed), "alerts": mirror.alerts.load(Relaxed), "blocked": mirror.blocked.load(Relaxed)},
             "dlp": {"rules": self.dlp.read().unwrap().count(), "uploads": self.uploads.load(Relaxed), "found": self.leaks.load(Relaxed),
-                "blocked": self.leaks_blocked.load(Relaxed), "unchecked": self.unchecked.load(Relaxed)},
+                "blocked": self.leaks_blocked.load(Relaxed), "unchecked": self.unchecked.load(Relaxed),
+                "held": self.memory.used()},
             "clients": *self.clients.lock().unwrap(),
             "url_blocked": self.denied.load(Relaxed), "top_blocked": names,
         });
@@ -840,12 +853,14 @@ fn main() {
         eprintln!("{listen}: {e}");
         std::process::exit(71);
     });
+    let turns = std::thread::available_parallelism().map_or(2, |x| x.get()).clamp(2, 4);
     let service = Arc::new(Service {
         rules: RwLock::new(Arc::new(rules)),
         urls: RwLock::new(Arc::new(urls)),
         mirror: RwLock::new(Mirror::new(inspect)),
         dlp: RwLock::new(Arc::new(data)),
-        held: AtomicUsize::new(0),
+        memory: Budget::new(MAX_HELD, MAX_HELD_CLIENT),
+        turns: Budget::new(turns, turns.div_ceil(2)),
         uploads: AtomicU64::new(0),
         leaks: AtomicU64::new(0),
         leaks_blocked: AtomicU64::new(0),

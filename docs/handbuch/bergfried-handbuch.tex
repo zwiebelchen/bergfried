@@ -69,6 +69,7 @@
 \newcommand{\pkg}[1]{\texttt{\color{burgdark}#1}}
 \newcommand{\btn}[1]{\tikz[baseline=(b.base)]\node[draw=burg,fill=burg!8,rounded corners=2pt,
   inner xsep=4pt,inner ysep=1.5pt,font=\sffamily\small\bfseries\color{burgdark}](b){#1};}
+\newcommand{\kasten}{\raisebox{-1pt}{\fbox{\rule{0pt}{5pt}\rule{5pt}{0pt}}}}
 \newcommand{\feld}[1]{\enquote{\textsf{#1}}}
 
 % ---------------------------------------------------------------- Kästen
@@ -208,14 +209,14 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.39\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.40\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.3\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.6\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.13\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.12\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.13\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.3\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.2\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
@@ -316,8 +317,36 @@ Hardware. Die größten Posten:
 \item \textbf{Zweite Suricata} für entschlüsselten Verkehr: 0,5 bis 1\,GB.
 \item \textbf{Squid}: kostet vor allem Rechenzeit. Jede neue verschlüsselte Verbindung wird zweimal
   aufgebaut, zur Website und zum Gerät.
-\item \textbf{HTML-Filter und DPI}: zusammen unter 200\,MB.
+\item \textbf{HTML-Filter und DPI}: zusammen unter 200\,MB. Gemessen: 76\,MB mit 193.000 Filterregeln.
+\item \textbf{Data Loss Prevention}: bis etwa 500\,MB, solange viele große Uploads gleichzeitig geprüft werden, sonst fast nichts.
 \end{itemize}
+
+\subsection*{Speicher sparen}
+Was bei Ihnen wie viel braucht, zeigt \menu{Firewall\gt Bergfried\gt Overview} unter \feld{Who needs the memory?}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.2cm} L@{}}
+\toprule
+\textbf{Verzichtbar} & \textbf{Wann}\\
+\midrule
+Suricata von OPNsense (\menu{Services\gt Intrusion Detection}) & Wenn alle Ihre Netze Tunnel sind, etwa bei einer Firewall nur für VPN. In
+Tunnel kann sie nicht hineinsehen. Das IPS im entschlüsselten Verkehr braucht sie nicht. Behalten Sie sie, wenn aus dem Internet
+erreichbare Dienste zu schützen sind.\\
+Virenprüfung & Unter 8\,GB nicht einschalten. Sperren von Dateitypen kostet fast nichts.\\
+Große Werbe- und Bedrohungslisten & Die mittlere Stufe genügt meist.\\
+dnsdist & Wenn niemand DNS over QUIC oder HTTP/3 nutzt und der ECH-Filter aus ist.\\
+\midrule
+\textbf{Besser nicht abschalten} & \textbf{Warum}\\
+\midrule
+DNS-Erzwingung & Ohne sie umgehen Geräte alle Sperren über DNS.\\
+Bekannte Angreifer & Kostet fast nichts, hält Schadsoftware von ihren Servern fern.\\
+IPS im entschlüsselten Verkehr & Der einzige Teil, der Angriffe in verschlüsselten Webseiten sieht.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Wird der Speicher ganz knapp, beendet FreeBSD den größten Prozess, meist Suricata oder ClamAV. Bergfried meldet den Ausfall. Planen Sie
+deshalb mindestens 500\,MB Reserve ein.
 
 Beim Prozessor zählt die Leistung des einzelnen Kerns mehr als die Zahl der Kerne. Für den Angriffsschutz
 sind Netzwerkkarten von Intel eine gute Wahl, weil ihr Treiber netmap direkt unterstützt. In einer virtuellen Maschine
@@ -1163,12 +1192,19 @@ interne Netz, darunter jedes Gerät des letzten Tages mit Name, Hersteller, Benu
 Zahl der gefilterten Seiten. Die Spalten sind die Schutzarten:
 
 \begin{itemize}
-\item \textbf{grüner Haken}: aktiv.
-\item \textbf{gelbes Dreieck}: eingeschaltet, wirkt aber nicht. Der Grund steht dabei.
-\item \textbf{grauer Strich}: aus, oder nicht für dieses Netz.
+\item \textbf{active} (grüner Haken): Es wird entschieden, bevor etwas durchgeht.
+\item \textbf{partly} (halber Kreis): Der Schutz wirkt, aber etwas geht ungeprüft durch. Was das ist, steht dabei, zum Beispiel
+  \emph{not inside of encrypted connections} beim IPS ohne TLS-Inspection.
+\item \textbf{only reports} (Auge): wird erkannt und protokolliert, nicht aufgehalten.
+\item \textbf{does not work} (rotes Dreieck): eingeschaltet, aber ohne Wirkung. Der Grund steht dabei.
+\item \textbf{left out} (Pfeil): Eine Ausnahme in den Einstellungen nimmt dieses Gerät aus.
+\item \textbf{off} (Strich): aus, oder nicht für dieses Netz.
 \end{itemize}
 
-Ein Klick auf die Spaltenüberschrift öffnet die Seite, auf der Sie es ändern.
+Ein Klick auf die Spaltenüberschrift öffnet die Seite, auf der Sie es ändern. \emph{Partly} ist kein Fehler: Kein einzelner Schutz sieht
+alles, deshalb arbeiten mehrere zusammen. Ausgenommene Webseiten, etwa Banken, zeigt die Übersicht nicht einzeln.
+
+Eine erlaubte Anwendung oder Domain wird trotzdem auf Angriffe geprüft: \emph{Allow} heißt nur, dass sie benutzt werden darf.
 
 \section{HTML-Filter – Werbung und Cookie-Hinweise}
 
@@ -1769,5 +1805,124 @@ Spamhaus DROP (frei nutzbar), EasyList und
 uBlock-Listen (GPL-3.0), YARA Forge (je Quelle, die Seite nennt sie; Quellen ohne
 offene Lizenz bleiben außen vor), adblock-rust (MPL-2.0), pdf-extract (MIT), nDPI (LGPL-3.0), Coraza und OWASP Core Rule Set (Apache-2.0), dnsdist (GPL-2.0), quiche
 (BSD-2-Clause), LLVM (Apache-2.0 mit LLVM-Ausnahme).
+
+% ================================================================ 6 Prüfen
+\chapter{Prüfen: Was ist eingerichtet, und greift es?}\label{sec:pruefen}
+
+\section{Was ist eingerichtet?}
+\begin{enumerate}
+\item \menu{Firewall\gt Bergfried\gt Overview}: Die obere Tabelle zeigt pro Netz und Gerät, welcher Schutz gilt. Bei \emph{partly} steht
+  dabei, was ungeprüft bleibt.
+\item Darunter \feld{Does it really work?}: Diese Prüfungen macht Bergfried jede Minute selbst.
+\item Reiter \menu{Settings}\gt\btn{Run self test}: prüft einmal alles, auch Listen und Regeln.
+\end{enumerate}
+Damit wissen Sie, dass es auf der Firewall läuft. Ob ein bestimmtes Gerät geschützt ist, sehen Sie nur auf dem Gerät.
+
+\section{Vorbereitung am Gerät}
+\begin{itemize}
+\item Nehmen Sie ein Gerät, für das die Policy gilt, und schreiben Sie sich seine Adresse auf.
+\item Handy: WLAN statt Mobilfunk, oder das VPN zur Firewall mit \emph{allem} Verkehr durch den Tunnel. Andere VPNs und \emph{iCloud
+  Privat-Relay} ausschalten.
+\item DNS-Cache leeren: Windows \texttt{ipconfig /flushdns}, sonst Flugmodus kurz ein- und ausschalten. Browser neu starten.
+\item Auf dem PC die Seite \menu{Firewall\gt Bergfried\gt Events} offen lassen. Jeder Treffer steht dort nach höchstens zwei Minuten
+  mit Gerät und Policy.
+\item \texttt{nslookup} gibt es unter Windows, macOS und Linux. Am Handy genügt es, die Seite zu öffnen.
+\item Die Tests mit Sperre immer auch einmal \emph{ohne} die Policy machen. Sonst wissen Sie nicht, ob etwas anderes die Ursache ist.
+\end{itemize}
+
+\section{Test pro Funktion}
+Alle Tests sind harmlos. Prüfen Sie nur, was Sie eingeschaltet haben, und haken Sie es ab.
+
+\subsection*{Namen und Adressen}
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Funktion & \textbf{Auf dem Gerät} & \textbf{Es greift, wenn}\\
+\midrule
+\kasten & Werbefilter (DNS) & \texttt{nslookup doubleclick.net} & Antwort \texttt{0.0.0.0}\\
+\kasten & Anwendung oder Webkategorie gesperrt & Die App oder Seite öffnen, etwa TikTok; am PC \texttt{nslookup www.tiktok.com} & Lädt nicht; Antwort \texttt{0.0.0.0}. Ein Gerät außerhalb der Policy kommt durch\\
+\kasten & DNS erzwingen & \texttt{nslookup doubleclick.net 8.8.8.8}; \texttt{nslookup use-application-dns.net} & Auch der fremde Server scheint zu sperren (\texttt{0.0.0.0}); der zweite Name existiert nicht\\
+\kasten & TLS/QUIC-Schicht (Servername) & Nur in Netzen, die Suricata prüft: eine gesperrte Seite mit fester Adresse aufrufen, \texttt{curl --resolve www.tiktok.com:443:ADRESSE https://www.tiktok.com} & Verbindung bricht ab, obwohl DNS umgangen wurde\\
+\kasten & GeoBlock, \texttt{country:} & Eine Seite öffnen, deren Server im gesperrten Land steht, etwa die einer Universität dort & Lädt nicht; Land und Gerät stehen in den Events\\
+\kasten & Eigenes Objekt & Eine harmlose Domain als Objekt sperren und öffnen, etwa \texttt{example.org} & Lädt nicht; nach dem Löschen wieder\\
+\kasten & SafeSearch & \texttt{nslookup www.google.de}, dann eine Bildersuche & Antwort nennt \texttt{forcesafesearch.google.com}\\
+\kasten & Verschlüsseltes DNS & Android: \emph{Privates DNS} auf den Namen der Firewall stellen, dann eine gesperrte Seite öffnen & Internet geht, die Sperre auch\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Verbindungen}
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Funktion & \textbf{Auf dem Gerät} & \textbf{Es greift, wenn}\\
+\midrule
+\kasten & Deep Packet Inspection & Policy mit \texttt{dpi:ssh} sperren, dann \texttt{ssh -T git@github.com} & Verbindung bricht ab. Ohne Sperre antwortet GitHub mit \emph{Permission denied}\\
+\kasten & Routing pro Anwendung & Die Anwendung benutzen & \emph{Firewall, Diagnostics, States} zeigt das gewählte Gateway\\
+\kasten & Bandbreite pro Anwendung & YouTube begrenzen, im Video die \emph{Statistiken für Interessierte} öffnen & \emph{Connection Speed} bleibt bei etwa dem Grenzwert\\
+\kasten & Zeitplan & Einen Zeitplan wählen, der gerade beginnt oder endet & Die Sperre wechselt nach höchstens 15 Minuten\\
+\kasten & Neue Geräte freigeben & Am Handy im WLAN eine neue zufällige MAC-Adresse erzeugen (Netz entfernen, neu verbinden) & Gerät steht als \emph{new} in der Übersicht und kommt nur ins Internet oder nirgendwohin, bis Sie es freigeben\\
+\kasten & Quarantäne & Mit einem Testgerät den IPS-Test unten auslösen; dafür muss \emph{Intrusion detection alert} gewählt sein & Nur Treffer mit Schweregrad 1 isolieren. Das Gerät verliert das Internet; unter Events wieder freigeben\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Inhalte (mit TLS-Inspection)}
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Funktion & \textbf{Auf dem Gerät} & \textbf{Es greift, wenn}\\
+\midrule
+\kasten & TLS-Inspection & Zertifikat einer gewöhnlichen Seite und das Ihrer Bank ansehen & Aussteller ist Ihre eigene CA, bei der Bank das Original\\
+\kasten & QUIC gesperrt & \texttt{https://www.cloudflare.com\allowbreak{}/cdn-cgi\allowbreak{}/trace} im Browser öffnen & Zeile \texttt{http=} nennt nicht \texttt{http/3}\\
+\kasten & HTML-Filter & Eine Nachrichtenseite mit viel Werbung öffnen & Werbeplätze und Cookie-Hinweis fehlen; in der Übersicht steigt \emph{Pages filtered}\\
+\kasten & URL-Regeln & \texttt{example.com/test} sperren und öffnen, danach \texttt{example.com} & Zuerst die Sperrseite, dann die normale Seite\\
+\kasten & Virenprüfung & EICAR-Testdatei von \texttt{https://www.eicar.org} laden (harmlos, dafür gemacht) & Statt der Datei kommt eine Sperrseite; Ereignis der Schicht \emph{Malware}\\
+\kasten & YARA & Eigene Regel mit dem Wort \texttt{bergfried-yara-test}; Textdatei mit dem Wort von einem Server im Internet laden & Datei kommt nicht an; Ereignis nennt die Regel\\
+\kasten & IPS & \texttt{http://testmynids.org\allowbreak{}/uid\allowbreak{}/index.html} öffnen (harmlos, dafür gemacht) & Ereignis der Schicht \emph{Attacks}. Ob es sperrt, hängt vom Profil ab. Ob das IPS im entschlüsselten Verkehr arbeitet, prüft Bergfried selbst alle paar Sekunden\\
+\kasten & Data Loss Prevention & Regel mit IBAN ab 3 Treffern; Datei mit drei Test-IBAN hochladen: \texttt{DE89370400440532013000}, \texttt{AT611904300234573201}, \texttt{NL91ABNA0417164300} & Treffer in der Tabelle \emph{Hits}; mit \emph{Block} erscheint \emph{Übertragung gestoppt} oder ein Fehler der Seite\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Benutzer, eigene Server und Betrieb}
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Funktion & \textbf{Auf dem Gerät} & \textbf{Es greift, wenn}\\
+\midrule
+\kasten & Benutzer und Gruppen & Anmelden (Windows, VPN oder Anmeldeseite), Seite \emph{Users} ansehen & Name, Adresse und Gruppen stimmen; eine Policy für die Gruppe wirkt nur bei Mitgliedern\\
+\kasten & Web Application Firewall & Von außen (Mobilfunk, ohne VPN): \texttt{https://IHRE-SEITE\allowbreak{}/?q=\allowbreak{}<script>alert(1)</script>} & Treffer in der Tabelle; mit \emph{Block} die Seite \emph{Forbidden}. Die normale Seite geht\\
+\kasten & Anmeldung vor Webseiten (ZTNA) & Seite im privaten Fenster öffnen; einmal mit erlaubtem, einmal mit fremdem Konto & Erst die Anmeldung, dann die Seite; das fremde Konto wird abgewiesen\\
+\kasten & Verschlüsseltes DNS mit DoQ/DoH3 & \texttt{kdig +quic @FIREWALL example.com} & Eine Adresse als Antwort\\
+\kasten & MISP & In MISP ein Ereignis mit einer harmlosen Domain anlegen, \emph{Apply} in Bergfried, Domain öffnen & Lädt nicht; bei Sightings erscheint der Treffer in MISP\\
+\kasten & Berichte per Mail & \emph{Save and send a report now} & Die Mail kommt an\\
+\kasten & Ausfall eines Schutzes & In der Shell den HTML-Filter anhalten: \texttt{/usr\allowbreak{}/local\allowbreak{}/etc\allowbreak{}/rc.d\allowbreak{}/bergfried\_icapd stop} & Nach zwei bis drei Minuten eine Meldung; Bergfried startet ihn selbst wieder\\
+\kasten & Zentrale Verwaltung & \emph{Only check}, dann eine harmlose Policy verteilen & Alle Firewalls stehen auf \emph{up to date}, die Policy wirkt dort\\
+\kasten & Hochverfügbarkeit & Am Hauptknoten \emph{Enter persistent CARP maintenance mode} wählen & Internet läuft weiter, eine gesperrte Seite bleibt gesperrt\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{achtung}[Bekannte Angreifer nicht ausprobieren]
+Für \emph{Known attackers} und Bedrohungslisten gibt es keine Testadresse. Rufen Sie keine echten Adressen aus den Listen auf. Der Selbsttest
+zeigt, ob die Tabellen geladen sind, die Übersicht, für welche Netze sie gelten. Mit einem eigenen MISP-Server geht ein echter Test.
+\end{achtung}
+
+\textbf{Auffälliges Verhalten} braucht Stunden, bis etwas gemeldet wird (ein \emph{Beacon} mindestens vier). Ein schneller Test ist nicht
+möglich.
+
+\section{Es greift nicht?}
+\begin{enumerate}
+\item Steht das Gerät in der Übersicht, und mit welchem Zustand? \emph{Off} heißt meist: falsches Interface oder Netz in der Policy.
+\item Wurde \btn{Apply} gedrückt?
+\item Geht der Verkehr überhaupt über die Firewall? Rufen Sie auf dem Gerät eine Seite auf, die Ihre öffentliche Adresse zeigt: Es muss die der Firewall
+  sein, auch bei IPv6.
+\item Benutzt der Browser eigenes verschlüsseltes DNS? DNS-Erzwingung einschalten.
+\item Bei allem mit TLS-Inspection: Zertifikat ansehen. Ist es das Original, wird diese Verbindung nicht entschlüsselt. Viele Apps lassen das
+  nicht zu, testen Sie im Browser.
+\item Greift eine Policy davor? Die mit der kleineren \feld{Sequence} gewinnt.
+\end{enumerate}
+Hilft das nicht, schicken Sie mit einer Fehlermeldung das Ergebnis des Selbsttests und einen Screenshot der Übersicht.
 
 \end{document}

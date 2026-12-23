@@ -1,0 +1,29 @@
+# Known vulnerabilities in the pinned dependencies of our own services
+name: security
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  push:
+    paths: ['**/Cargo.lock', '**/go.sum', '.github/workflows/security.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install cargo-audit --locked
+      - run: |
+          FAILED=0
+          for f in $(git ls-files '*Cargo.lock'); do echo "== $f"; cargo audit -f "$f" || FAILED=1; done
+          exit $FAILED
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: go install golang.org/x/vuln/cmd/govulncheck@latest
+      - run: cd security/bergfried-waf/contrib && govulncheck ./...

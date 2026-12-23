@@ -69,6 +69,7 @@
 \newcommand{\pkg}[1]{\texttt{\color{burgdark}#1}}
 \newcommand{\btn}[1]{\tikz[baseline=(b.base)]\node[draw=burg,fill=burg!8,rounded corners=2pt,
   inner xsep=4pt,inner ysep=1.5pt,font=\sffamily\small\bfseries\color{burgdark}](b){#1};}
+\newcommand{\kasten}{\raisebox{-1pt}{\fbox{\rule{0pt}{5pt}\rule{5pt}{0pt}}}}
 \newcommand{\feld}[1]{\enquote{\textsf{#1}}}
 
 % ---------------------------------------------------------------- Boxes
@@ -207,14 +208,14 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.39\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.40\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.3\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.6\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.13\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.12\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.13\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.3\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.2\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.2\\
@@ -310,8 +311,35 @@ These are estimates based on the memory the parts need, not measurements on cert
 \item \textbf{Second Suricata} for decrypted traffic: 0.5 to 1\,GB.
 \item \textbf{Squid}: mostly costs computing time. Every new encrypted connection is established twice, to the
   website and to the device.
-\item \textbf{HTML filter and DPI}: less than 200\,MB together.
+\item \textbf{HTML filter and DPI}: less than 200\,MB together. Measured: 76\,MB with 193,000 filter rules.
+\item \textbf{Data loss prevention}: up to about 500\,MB while many large uploads are checked at the same time, otherwise hardly anything.
 \end{itemize}
+
+\subsection*{Saving memory}
+\menu{Firewall\gt Bergfried\gt Overview} shows at \feld{Who needs the memory?} what needs how much on your firewall.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.2cm} L@{}}
+\toprule
+\textbf{Not always needed} & \textbf{When}\\
+\midrule
+Suricata of OPNsense (\menu{Services\gt Intrusion Detection}) & When all your networks are tunnels, as with a firewall only for VPN. It can not look into
+tunnels. The IPS in decrypted traffic does not need it. Keep it when services that can be reached from the internet have to be protected.\\
+Malware scan & Do not switch it on with less than 8\,GB. Blocking file types costs hardly anything.\\
+Large lists of advertisements and threats & The medium size is mostly enough.\\
+dnsdist & When nobody uses DNS over QUIC or HTTP/3 and the ECH filter is off.\\
+\midrule
+\textbf{Better not switched off} & \textbf{Why}\\
+\midrule
+DNS enforcement & Without it devices bypass all blocks by DNS.\\
+Known attackers & Costs hardly anything and keeps malware away from its servers.\\
+IPS in decrypted traffic & The only part that sees attacks inside of encrypted web pages.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+When memory runs out completely, FreeBSD ends the largest process, mostly Suricata or ClamAV. Bergfried reports the failure. Plan a reserve of at
+least 500\,MB therefore.
 
 The performance of a single core matters more than the number of cores. Network cards by Intel are a good choice for
 intrusion prevention because their driver supports netmap directly. In a virtual machine set the type of the processor to
@@ -1120,10 +1148,19 @@ the top, below it every device of the last day with its name, manufacturer, user
 The columns are the protections:
 
 \begin{itemize}
-\item \textbf{green tick}: active.
-\item \textbf{yellow triangle}: switched on, but does not work. The reason is given.
-\item \textbf{grey dash}: off, or not for this network.
+\item \textbf{active} (green tick): the decision is made before anything passes.
+\item \textbf{partly} (half circle): the protection works, but something passes without a look at it. The text says what, for example
+  \emph{not inside of encrypted connections} for the IPS without TLS inspection.
+\item \textbf{only reports} (eye): is recognised and logged, not stopped.
+\item \textbf{does not work} (red triangle): switched on, but without effect. The reason is given.
+\item \textbf{left out} (arrow): an exception in the settings leaves this device out.
+\item \textbf{off} (dash): off, or not for this network.
 \end{itemize}
+
+\emph{Partly} is no error: no single protection sees everything, that is why several work together. The overview does not list web sites
+that are left out, such as banks. An application or domain that is allowed is still checked for attacks: \emph{allow} only means that it
+may be used.
+
 
 A click on a heading opens the page where you change it.
 
@@ -1701,5 +1738,122 @@ Bergfried itself is licensed under BSD-2-Clause. Data that are included or downl
 (ET Open), Spamhaus DROP (free to use), EasyList and uBlock lists (GPL-3.0), YARA Forge (per source, the page names
 it; sources without an open licence are left out), adblock-rust (MPL-2.0), pdf-extract (MIT), nDPI (LGPL-3.0), Coraza and OWASP Core Rule Set (Apache-2.0), dnsdist (GPL-2.0), quiche
 (BSD-2-Clause), LLVM (Apache-2.0 with LLVM exception).
+
+% ================================================================ 6 Checking
+\chapter{Checking: what is set up, and does it work?}\label{sec:pruefen}
+
+\section{What is set up?}
+\begin{enumerate}
+\item \menu{Firewall\gt Bergfried\gt Overview}: the upper table shows for every network and device which protection applies. With
+  \emph{partly} the text says what is not looked at.
+\item Below it \feld{Does it really work?}: Bergfried makes these checks itself every minute.
+\item Tab \menu{Settings}\gt\btn{Run self test}: checks everything once, lists and rules included.
+\end{enumerate}
+Now you know that it runs on the firewall. Whether a certain device is protected can only be seen on the device.
+
+\section{Preparing the device}
+\begin{itemize}
+\item Take a device to which the policy applies and write down its address.
+\item Phone: wireless network instead of mobile data, or the VPN to the firewall with \emph{all} traffic through the tunnel. Switch other VPNs
+  and \emph{iCloud Private Relay} off.
+\item Empty the DNS cache: \texttt{ipconfig /flushdns} on Windows, otherwise switch flight mode on and off. Restart the browser.
+\item Leave the page \menu{Firewall\gt Bergfried\gt Events} open on a PC. Every hit is listed there within two minutes, with device and policy.
+\item \texttt{nslookup} exists on Windows, macOS and Linux. On a phone just open the site.
+\item Always make tests of a block once \emph{without} the policy, too. Otherwise you do not know whether something else is the reason.
+\end{itemize}
+
+\section{A test for every function}
+All tests are harmless. Only check what you have switched on, and tick it off.
+
+\subsection*{Names and addresses}
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Function & \textbf{On the device} & \textbf{It works when}\\
+\midrule
+\kasten & Ad blocking (DNS) & \texttt{nslookup doubleclick.net} & Answer \texttt{0.0.0.0}\\
+\kasten & Application or web category blocked & Open the app or site, TikTok for example; on a PC \texttt{nslookup www.tiktok.com} & Does not load; answer \texttt{0.0.0.0}. A device outside of the policy gets through\\
+\kasten & DNS enforcement & \texttt{nslookup doubleclick.net 8.8.8.8}; \texttt{nslookup use-application-dns.net} & The foreign server seems to block, too (\texttt{0.0.0.0}); the second name does not exist\\
+\kasten & TLS/QUIC layer (server name) & Only in networks that Suricata inspects: open a blocked site with a fixed address, \texttt{curl --resolve www.tiktok.com:443:ADDRESS https://www.tiktok.com} & The connection ends although DNS was bypassed\\
+\kasten & GeoBlock, \texttt{country:} & Open a site whose server is in the blocked country, that of a university there for example & Does not load; country and device are in the events\\
+\kasten & Own object & Block a harmless domain as an object and open it, \texttt{example.org} for example & Does not load; loads again after deleting it\\
+\kasten & SafeSearch & \texttt{nslookup www.google.com}, then a search for pictures & The answer names \texttt{forcesafesearch.google.com}\\
+\kasten & Encrypted DNS & Android: set \emph{Private DNS} to the name of the firewall, then open a blocked site & The internet works, and so does the block\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Connections}
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Function & \textbf{On the device} & \textbf{It works when}\\
+\midrule
+\kasten & Deep packet inspection & Block \texttt{dpi:ssh} in a policy, then \texttt{ssh -T git@github.com} & The connection ends. Without the block GitHub answers \emph{Permission denied}\\
+\kasten & Routing per application & Use the application & \emph{Firewall, Diagnostics, States} shows the chosen gateway\\
+\kasten & Bandwidth per application & Limit YouTube, open the \emph{Stats for nerds} in a video & \emph{Connection Speed} stays at about the limit\\
+\kasten & Schedule & Choose a schedule that is just about to begin or end & The block changes after at most 15 minutes\\
+\kasten & Approval of new devices & Make a phone use a new random MAC address (forget the wireless network, connect again) & The device is \emph{new} in the overview and only reaches the internet, or nothing, until you approve it\\
+\kasten & Quarantine & Trigger the IPS test below with a test device; \emph{Intrusion detection alert} has to be chosen for it & Only hits with severity 1 isolate. The device loses the internet; release it at Events\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Contents (with TLS inspection)}
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Function & \textbf{On the device} & \textbf{It works when}\\
+\midrule
+\kasten & TLS inspection & Look at the certificate of an ordinary site and at that of your bank & The issuer is your own CA, the original one for the bank\\
+\kasten & QUIC blocked & Open \texttt{https://www.cloudflare.com\allowbreak{}/cdn-cgi\allowbreak{}/trace} in the browser & The line \texttt{http=} does not say \texttt{http/3}\\
+\kasten & HTML filter & Open a news site with a lot of advertisements & Advertisements and the cookie notice are gone; \emph{Pages filtered} goes up in the overview\\
+\kasten & URL rules & Block \texttt{example.com/test} and open it, then \texttt{example.com} & First the page of the block, then the normal site\\
+\kasten & Malware scan & Download the EICAR test file from \texttt{https://www.eicar.org} (harmless, made for this) & A page of the block instead of the file; event of the layer \emph{Malware}\\
+\kasten & YARA & Own rule with the word \texttt{bergfried-yara-test}; download a text file with this word from a server in the internet & The file does not arrive; the event names the rule\\
+\kasten & IPS & Open \texttt{http://testmynids.org\allowbreak{}/uid\allowbreak{}/index.html} (harmless, made for this) & Event of the layer \emph{Attacks}. Whether it blocks depends on the profile. Bergfried itself checks every few seconds that the IPS in decrypted traffic works\\
+\kasten & Data loss prevention & Rule for IBAN from 3 hits; upload a file with three test IBANs: \texttt{DE89370400440532013000}, \texttt{AT611904300234573201}, \texttt{NL91ABNA0417164300} & Hit in the table \emph{Hits}; with \emph{Block} the page \emph{Transfer stopped} or an error of the site\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Users, own servers and operation}
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Function & \textbf{On the device} & \textbf{It works when}\\
+\midrule
+\kasten & Users and groups & Log on (Windows, VPN or logon page), look at the page \emph{Users} & Name, address and groups are right; a policy for the group only applies to its members\\
+\kasten & Web application firewall & From outside (mobile network, no VPN): \texttt{https://YOUR-SITE\allowbreak{}/?q=\allowbreak{}<script>alert(1)</script>} & Hit in the table; with \emph{Block} the page \emph{Forbidden}. The normal site works\\
+\kasten & Sign-in in front of web sites (ZTNA) & Open the site in a private window; once with an allowed account, once with another one & First the sign-in, then the site; the other account is refused\\
+\kasten & Encrypted DNS with DoQ/DoH3 & \texttt{kdig +quic @FIREWALL example.com} & An address as answer\\
+\kasten & MISP & Create an event with a harmless domain in MISP, \emph{Apply} in Bergfried, open the domain & Does not load; with sightings the hit appears in MISP\\
+\kasten & Reports by mail & \emph{Save and send a report now} & The mail arrives\\
+\kasten & Failure of a protection & Stop the HTML filter in the shell: \texttt{/usr\allowbreak{}/local\allowbreak{}/etc\allowbreak{}/rc.d\allowbreak{}/bergfried\_icapd stop} & A message after two to three minutes; Bergfried starts it again by itself\\
+\kasten & Central management & \emph{Only check}, then distribute a harmless policy & All firewalls are \emph{up to date}, the policy applies there\\
+\kasten & High availability & Choose \emph{Enter persistent CARP maintenance mode} on the main node & The internet goes on, a blocked site stays blocked\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{achtung}[Do not try known attackers]
+There is no test address for \emph{Known attackers} and threat lists. Do not open real addresses from the lists. The self test shows whether the
+tables are loaded, the overview to which networks they apply. With a MISP server of your own a real test is possible.
+\end{achtung}
+
+\textbf{Suspicious behaviour} takes hours until something is reported (a \emph{beacon} at least four). A quick test is not possible.
+
+\section{It does not work?}
+\begin{enumerate}
+\item Is the device in the overview, and with which state? \emph{Off} mostly means: wrong interface or network in the policy.
+\item Was \btn{Apply} pressed?
+\item Does the traffic pass the firewall at all? Open a site on the device that shows your public address: it has to be that of the firewall, with IPv6 as
+  well.
+\item Does the browser use encrypted DNS of its own? Switch the DNS enforcement on.
+\item For everything with TLS inspection: look at the certificate. If it is the original one, this connection is not decrypted. Many apps do not allow
+  it, test in the browser.
+\item Does a policy before it apply? The one with the smaller \feld{Sequence} wins.
+\end{enumerate}
+If this does not help, send the result of the self test and a screenshot of the overview with your report.
 
 \end{document}

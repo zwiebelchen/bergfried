@@ -42,7 +42,8 @@
 {%       set rules = [] %}
 {%       for item in ([value.rules.rule] if value.rules.rule is mapping else value.rules.rule) %}
 {%         do rules.append({'@uuid': item['@uuid'], 'enabled': item.enabled|default('1'), 'name': item.name|default(''),
-                           'users': item.users|default(''), 'users_exempt': item.users_exempt|default('')}) %}
+                           'users': item.users|default(''), 'users_exempt': item.users_exempt|default(''),
+                           'action': item.action|default(''), 'clients': item.clients|default(''), 'clients_exempt': item.clients_exempt|default('')}) %}
 {%       endfor %}
 {%       do seen.update({'rules': {'rule': rules}}) %}
 {%     endif %}

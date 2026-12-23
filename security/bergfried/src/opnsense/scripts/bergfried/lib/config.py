@@ -273,7 +273,8 @@ def load_policy(filename):
     result['security'].sort(key=lambda x: (x['sequence'], x['uuid']))
     # data loss prevention (os-bergfried-htmlfilter): for whom the rules are, the rest is not known here
     dlp = result['extensions'].get('BergfriedDlp') or {}
-    result['dlp'] = [{'uuid': x['@uuid'], 'name': x.get('name') or '', 'users': _csv(x.get('users')), 'users_exempt': _csv(x.get('users_exempt'))}
+    result['dlp'] = [{'uuid': x['@uuid'], 'name': x.get('name') or '', 'users': _csv(x.get('users')), 'users_exempt': _csv(x.get('users_exempt')),
+                      'action': x.get('action') or 'report', 'clients': _csv(x.get('clients')), 'clients_exempt': _csv(x.get('clients_exempt'))}
                      for x in _as_list((dlp.get('rules') or {}).get('rule')) if isinstance(x, dict) and x.get('@uuid') and _bool(x.get('enabled'), True)
                      ] if _bool(dlp.get('enabled')) else []
     dpi = _bool((result['extensions'].get('BergfriedDpi') or {}).get('enabled'))

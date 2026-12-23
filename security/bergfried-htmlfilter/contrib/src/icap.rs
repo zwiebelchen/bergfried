@@ -5,7 +5,7 @@
 use std::io::{self, BufRead, Read, Write};
 
 const MAX_HEADER: usize = 1024 * 1024;
-const PIECE: usize = 64 * 1024;
+pub const PIECE: usize = 64 * 1024;
 
 fn bad(text: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, text)
