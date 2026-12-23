@@ -77,11 +77,13 @@ def client(command, timeout=120):
 
 def network():
     code, text = sh("""set -e
+# the firewall announces its network: this computer must not take an address there, its answers would not pass the firewall any more
+sysctl -qw net.ipv6.conf.default.accept_ra=0 net.ipv6.conf.default.autoconf=0
 sysctl -qw net.ipv4.ip_forward=1; sysctl -qw net.bridge.bridge-nf-call-iptables=0 || true
 for x in lan wan; do ip link add br-$x type bridge; ip link set br-$x up
 for y in 1 2; do ip tuntap add dev tap-$x$y mode tap; ip link set tap-$x$y master br-$x up; done; done
 ip addr add 192.168.1.2/24 dev br-lan; ip addr add 11.11.11.1/24 dev br-wan
-ip netns add client; ip link add veth-c type veth peer name eth0 netns client; ip link set veth-c master br-lan up
+ip netns add client; ip netns exec client sysctl -qw net.ipv6.conf.default.accept_ra=0 net.ipv6.conf.default.autoconf=0; ip link add veth-c type veth peer name eth0 netns client; ip link set veth-c master br-lan up
 ip netns exec client ip link set lo up; ip netns exec client ip addr add 192.168.1.50/24 dev eth0
 ip netns exec client ip link set eth0 up; ip netns exec client ip route add default via 192.168.1.1
 mkdir -p /etc/netns/client; echo 'nameserver 192.168.1.1' > /etc/netns/client/resolv.conf
@@ -654,24 +656,25 @@ def look(image):
         fw.post('/api/ids/service/reconfigure')
         fw.post('/api/bergfried/service/reconfigure')
         time.sleep(30)
-        show('grep -h -i "tiktok.com" /usr/local/etc/suricata/opnsense.rules/bergfried.rules /usr/local/etc/suricata/rules/bergfried.rules | head -4')
-        show('grep -A14 "^stream" /usr/local/etc/suricata/suricata.yaml; ifconfig vtnet0; sysctl dev.netmap | head -40')
-        for address in ('11.11.11.1', '[fd11::1]'):
-            dump = subprocess.Popen('timeout 12 tcpdump -nvvi tap-lan1 -c 14 tcp port 443', shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            time.sleep(2)
-            show("curl -sSk -m 8 --resolve 'www.tiktok.com:443:%s' https://www.tiktok.com/x" % address, client)
-            print(dump.communicate()[0], flush=True)
-            show('suricatasc -c dump-counters /var/run/suricata/suricata-command.socket /var/run/suricata-command.socket 2>&1 | tr "," "\\n" | grep -i -e csum -e invalid -e "tcp.sessions" -e ipv6 -e "flow.tcp" -e "\\"tls" -e bypass | head -40')
-        show('tail -30 /var/log/suricata/latest.log')
+        matrix('IPS', names=True)
         fw.post('/api/bergfried/tls/set', {'tls': {'enabled': '1', 'legal_ack': '1', 'interfaces': 'lan'}})
         fw.post('/api/bergfried/tls/setup', {'legal': '1', 'proxy': '1', 'malware': '0'}, form=True)
         time.sleep(20)
-        show('pfctl -sn | grep -v "^no"; pfctl -t bergfried_tls_src -T show; sockstat -l | grep squid')
-        dump = subprocess.Popen('timeout 14 tcpdump -nvvi tap-lan1 -c 10 tcp port 80', shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        fw.run('netstat -sp ip6 > /tmp/before; (timeout 12 tcpdump -nei pflog0 -c 10 ip6 > /tmp/pflog 2>&1 &) ; (timeout 12 tcpdump -ni lo0 -c 10 ip6 > /tmp/lo 2>&1 &)')
-        show("curl -sS -m 6 --resolve 'shop.example.test:80:[fd11::1]' http://shop.example.test/x", client)
-        print(dump.communicate()[0], flush=True)
-        show('pfctl -ss | grep -e fd00 | head; netstat -sp ip6 | diff /tmp/before - ; sleep 8; cat /tmp/pflog /tmp/lo; pfctl -sr | grep -i -e "::1" -e loopback -e inet6 | head -30')
+        fetch = "curl -sS -m 5 --resolve 'shop.example.test:80:[fd11::1]' http://shop.example.test/x"
+        show(fetch, client)
+        show('pfctl -vvsr | grep -A3 -i -e skip -e "on lo0" | head -20; pfctl -sI -v | grep -A1 lo0 | head; sysctl net.inet6.ip6.forwarding net.inet6.ip6.redirect net.pf; ifconfig lo0; route -6 get ::1; cp /tmp/rules.debug /tmp/r0')
+        # where can a redirection of IPv6 go to?
+        fw.run('ifconfig lo0 inet6 fd62:6572:6766::1 prefixlen 128 alias')
+        for target in ('::1', 'fd00:1::1', 'fd62:6572:6766::1'):
+            fw.run('(nc -6 -l -k %s 3999 > /tmp/nc 2>&1 & echo $! > /tmp/nc.pid)' % target)
+            fw.run("sed 's/-> ::1 port 3128/-> %s port 3999/' /tmp/r0 > /tmp/r1; pfctl -f /tmp/r1; pfctl -F states; netstat -sp ip6 | grep scope" % target)
+            show(fetch, client)
+            show('grep "port 3999" /tmp/r1; echo target %s: $(head -c 60 /tmp/nc); pfctl -ss | grep 3999; netstat -sp ip6 | grep "scope rules"; kill $(cat /tmp/nc.pid)' % target)
+        fw.run('pfctl -f /tmp/r0')
+        fw.post('/api/bergfried/settings/set', {'bergfried': {'enforce': {'enabled': '1', 'interfaces': 'lan'}}})
+        fw.post('/api/bergfried/service/reconfigure')
+        show('dig +time=3 +tries=1 @fd11::1 www.example.org AAAA', client)
+        show('pfctl -sn | grep domain; sockstat -l6 | grep unbound | head -4; grep -h -i "interface" /var/unbound/unbound.conf | head -20')
     finally:
         fw.console.terminate(True)
     return False
