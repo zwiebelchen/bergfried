@@ -49,5 +49,25 @@ func (e *stub) Check(r *http.Request, client string, port int) (Verdict, error) 
 		}
 	}
 	v.Blocked = v.Hit && e.site.Block
+	if e.site.Answers != "" {
+		v.answer = func(a *http.Response) (Verdict, error) {
+			v := Verdict{}
+			if !strings.HasPrefix(a.Header.Get("Content-Type"), "text/") || a.Body == nil {
+				return v, nil
+			}
+			seen, err := io.ReadAll(io.LimitReader(a.Body, answerBytes))
+			if err != nil {
+				return v, err
+			}
+			a.Body = struct {
+				io.Reader
+				io.Closer
+			}{io.MultiReader(bytes.NewReader(seen), a.Body), a.Body}
+			if strings.Contains(string(seen), "You have an error in your SQL syntax") {
+				v = Verdict{Hit: true, Blocked: e.site.Block, Rules: []Rule{{951230, "stub sql error"}}}
+			}
+			return v, nil
+		}
+	}
 	return v, nil
 }

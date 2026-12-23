@@ -39,7 +39,7 @@ everything feels like a part of OPNsense.
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; cloud services (CASB); sandbox with your own CAPEv2; data loss prevention in uploads; ICAP service with adblock-rust | 0.19 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.3 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.5 |
-| `security/bergfried-waf` | `os-bergfried-waf` | Web application firewall in front of own web servers: Coraza with the OWASP Core Rule Set, first report, then block; sign-in with Entra ID or OpenID Connect in front of internal sites (ZTNA) | 0.6 |
+| `security/bergfried-waf` | `os-bergfried-waf` | Web application firewall in front of own web servers: Coraza with the OWASP Core Rule Set, first report, then block; sign-in with Entra ID or OpenID Connect in front of internal sites (ZTNA) | 0.7 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT and DoH for clients, answered by the Unbound of the firewall itself | 0.8 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ and DoH over HTTP/3 for clients, ECH filter of the DNS enforcement; with dnsdist, which the CI builds unchanged from the OPNsense ports and ships in the Bergfried repository | 0.3 |
 | `security/geoblock` | `os-geoblock` | Country aliases, country map, widget "Access map"; provides `country:` for Bergfried, also works alone | 1.2 |
@@ -216,7 +216,8 @@ Protects own web servers from the internet, for example Nextcloud, GitLab or an 
 with the certificates of OPNsense, checks every request with [Coraza](https://github.com/corazawaf/coraza) and the
 [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset) and hands it on. Every site starts with *Only report*; one
 click switches a false alarm off, if possible only for a path. An existing port forward can stay and applies again as soon as
-the check is off. Answers of the web servers are not inspected.
+the check is off. On request it also inspects the answers of the web servers: error messages of the
+database, source code, folder listings, pages of known back doors.
 
 **Only on own devices:** a site can demand a certificate of your own CA, alone or in addition; revoked certificates (CRL)
 no longer get in. A stolen password is then not enough.

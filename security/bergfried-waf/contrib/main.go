@@ -61,6 +61,7 @@ type Site struct {
 	Block        bool     `json:"block"`
 	Paranoia     int      `json:"paranoia"`
 	InspectBytes int64    `json:"inspect_bytes"`
+	Answers      string   `json:"answers"` // "", "report" or "block"
 	Exceptions   []string `json:"exceptions"`
 	Login        *Login   `json:"login"`
 	Device       *Device  `json:"device"`
@@ -103,7 +104,16 @@ type Verdict struct {
 	Blocked bool
 	Rules   []Rule
 	done    func()
+	// looks at the answer of the web server to this request, nil when that is switched off
+	answer func(*http.Response) (Verdict, error)
 }
+
+// so much of an answer is looked at
+const answerBytes = 512 << 10
+
+type checkKey struct{}
+
+var errAnswer = errors.New("the answer of the web server was stopped")
 
 // Engine checks a request, the body can be read again afterwards.
 type Engine interface {
@@ -127,6 +137,7 @@ type siteStats struct {
 	Attacks  uint64 `json:"attacks"`
 	Blocked  uint64 `json:"blocked"`
 	Errors   uint64 `json:"errors"`
+	Answers  uint64 `json:"answers"`
 }
 
 // Server holds everything that is shared by the connections.
@@ -265,10 +276,17 @@ func newProxy(s *Site, backend string) (*httputil.ReverseProxy, error) {
 			p.Out.Header.Set("X-Real-Ip", client)
 			p.Out.Header.Set("X-Forwarded-Proto", proto)
 			p.Out.Header.Set("X-Forwarded-Host", p.In.Host)
+			if s.Answers != "" {
+				// nobody can look into a packed page
+				p.Out.Header.Del("Accept-Encoding")
+			}
 		},
 		ModifyResponse: func(r *http.Response) error {
 			// offers HTTP/3 past us
 			r.Header.Del("Alt-Svc")
+			if check, ok := r.Request.Context().Value(checkKey{}).(func(*http.Response) error); ok && r.StatusCode != http.StatusSwitchingProtocols && r.Request.Method != http.MethodHead {
+				return check(r)
+			}
 			return nil
 		},
 		Transport: &http.Transport{
@@ -286,6 +304,10 @@ func newProxy(s *Site, backend string) (*httputil.ReverseProxy, error) {
 		},
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(err, errAnswer) {
+				page(w, http.StatusForbidden, "The firewall has stopped this answer of the web server because it reveals something that is not meant for you.")
+				return
+			}
 			if !errors.Is(err, context.Canceled) {
 				log.Printf("%s: %v", s.Name, err)
 			}
@@ -472,6 +494,30 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, site *Site, proxy
 	if user != "" {
 		r.Header.Set("X-Forwarded-User", user)
 		r.Header.Set("Remote-User", user)
+	}
+	if v.answer != nil {
+		check := func(a *http.Response) error {
+			found, err := v.answer(a)
+			if err != nil {
+				return err
+			}
+			if !found.Hit {
+				return nil
+			}
+			found.Blocked = found.Blocked && site.Answers == "block"
+			s.count(site, func(c *siteStats) {
+				c.Answers++
+				if found.Blocked {
+					c.Blocked++
+				}
+			})
+			s.report(site, r, client, user, found)
+			if found.Blocked {
+				return errAnswer
+			}
+			return nil
+		}
+		r = r.WithContext(context.WithValue(r.Context(), checkKey{}, check))
 	}
 	proxy.ServeHTTP(w, r)
 }

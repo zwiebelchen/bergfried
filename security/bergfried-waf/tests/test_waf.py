@@ -95,13 +95,19 @@ class Web(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             return
         answer = b'hello from ' + self.headers['Host'].encode()
+        if self.path.startswith('/broken'):
+            answer = b'<html><body>' + b'<p>text</p>' * 2000 + b"You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near ''1''' at line 1</body></html>"
+        if self.path.startswith('/big'):
+            answer = b'<p>page</p>' * 200000
         self.send_response(200)
+        if self.path.startswith(('/broken', '/big')):
+            self.send_header('Content-Type', 'text/html; charset=utf-8' if 'json' not in self.path else 'application/json')
         self.send_header('Alt-Svc', 'h3=":443"')
         self.send_header('Content-Length', str(len(answer)))
         self.end_headers()
         self.wfile.write(answer)
 
-    do_POST = do_PUT = do_PATCH = do_DELETE = do_PROPFIND = do_GET
+    do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = do_PROPFIND = do_GET
 
 
 def free():
@@ -216,6 +222,33 @@ def test_only_report(start):
     waf_ = start(dict(SITE, block=False))
     assert waf_.ask(ATTACK)[0] == 200
     assert len(requests()) == 1 and [x['action'] for x in waf_.events()] == ['alert']
+
+
+@pytest.mark.parametrize('answers', ['', 'report', 'block'])
+def test_answers(start, answers):
+    """ what the web server sends back: a message of the database is a gift for an attacker """
+    waf_ = start(dict(SITE, answers=answers))
+    status, _, body = waf_.ask('/broken', headers={'Accept-Encoding': 'gzip'})
+    if answers == 'block':
+        assert status == 403 and b'SQL syntax' not in body and b'<html>' in body
+    else:
+        assert status == 200 and body.endswith(b'line 1</body></html>') and len(body) > 22000
+    events = waf_.events()
+    assert [(x['action'], x['path']) for x in events] == ([] if not answers else [('alert' if answers == 'report' else 'block', '/broken')])
+    if answers:
+        assert all(950000 <= x['id'] < 959000 for x in events[0]['rules']) and events[0]['rules']
+        # unpacked, otherwise nobody can look into it
+        assert 'accept-encoding' not in requests()[-1][2]
+    # ordinary pages arrive complete, also beyond what is looked at, and data of programs is left alone
+    assert waf_.ask('/')[2] == b'hello from www.example.com' and len(waf_.ask('/big')[2]) == 2200000
+    assert waf_.ask('/broken.json')[0] == 200 and waf_.ask('/broken', method='HEAD')[0] == 200
+    # attacks in the request are still found
+    assert waf_.ask(ATTACK)[0] == 403
+
+
+def test_answers_only_reported_with_the_site(start):
+    waf_ = start(dict(SITE, answers='block', block=False))
+    assert waf_.ask('/broken')[0] == 200 and waf_.events()[0]['action'] == 'alert'
 
 
 def test_exceptions(start):

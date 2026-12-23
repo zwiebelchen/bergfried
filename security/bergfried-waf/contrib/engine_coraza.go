@@ -29,17 +29,25 @@ var contentTypes = []string{
 }
 
 type corazaEngine struct {
-	waf coraza.WAF
+	waf     coraza.WAF
+	answers bool
 }
 
 func newEngine(s *Site) (Engine, error) {
 	var d strings.Builder
 	d.WriteString("Include @coraza.conf-recommended\nInclude @crs-setup.conf.example\n")
-	mode := "DetectionOnly"
+	mode, answers := "DetectionOnly", "Off"
 	if s.Block {
 		mode = "On"
 	}
-	fmt.Fprintf(&d, "SecRuleEngine %s\nSecRequestBodyAccess On\nSecResponseBodyAccess Off\nSecAuditEngine Off\n", mode)
+	if s.Answers != "" {
+		answers = "On"
+	}
+	fmt.Fprintf(&d, "SecRuleEngine %s\nSecRequestBodyAccess On\nSecResponseBodyAccess %s\nSecAuditEngine Off\n", mode, answers)
+	if s.Answers != "" {
+		// pages, not data of programs: those can be endless
+		fmt.Fprintf(&d, "SecResponseBodyMimeType text/html text/plain text/xml\nSecResponseBodyLimit %d\nSecResponseBodyLimitAction ProcessPartial\n", answerBytes)
+	}
 	// what is beyond the limit passes without being looked at, large uploads have to work
 	fmt.Fprintf(&d, "SecRequestBodyLimit %d\nSecRequestBodyInMemoryLimit %d\nSecRequestBodyLimitAction ProcessPartial\n",
 		s.InspectBytes, min(s.InspectBytes, 128<<10))
@@ -76,7 +84,7 @@ func newEngine(s *Site) (Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &corazaEngine{waf}, nil
+	return &corazaEngine{waf, s.Answers != ""}, nil
 }
 
 func (e *corazaEngine) Check(r *http.Request, client string, port int) (Verdict, error) {
@@ -87,7 +95,7 @@ func (e *corazaEngine) Check(r *http.Request, client string, port int) (Verdict,
 		_ = tx.Close()
 	}
 	stop := func(it *types.Interruption) (Verdict, error) {
-		collect(tx, &v)
+		collect(tx, &v, false)
 		v.Hit = v.Hit || it != nil
 		if it != nil {
 			v.Blocked = true
@@ -133,16 +141,67 @@ func (e *corazaEngine) Check(r *http.Request, client string, port int) (Verdict,
 	if err != nil {
 		return v, err
 	}
+	if e.answers {
+		v.answer = func(a *http.Response) (Verdict, error) { return answer(tx, a) }
+	}
 	return stop(it)
 }
 
-func collect(tx types.Transaction, v *Verdict) {
+// answer looks at what the web server sends back: error messages of databases, source code, back doors.
+func answer(tx types.Transaction, a *http.Response) (Verdict, error) {
+	v := Verdict{}
+	stop := func(it *types.Interruption) (Verdict, error) {
+		collect(tx, &v, true)
+		v.Blocked = it != nil
+		v.Hit = v.Hit || v.Blocked
+		return v, nil
+	}
+	for k, values := range a.Header {
+		for _, x := range values {
+			tx.AddResponseHeader(k, x)
+		}
+	}
+	if it := tx.ProcessResponseHeaders(a.StatusCode, a.Proto); it != nil {
+		return stop(it)
+	}
+	if tx.IsResponseBodyAccessible() && tx.IsResponseBodyProcessable() && a.Body != nil && a.Body != http.NoBody {
+		it, _, err := tx.ReadResponseBodyFrom(a.Body)
+		if err != nil {
+			return v, err
+		}
+		if it != nil {
+			return stop(it)
+		}
+		seen, err := tx.ResponseBodyReader()
+		if err != nil {
+			return v, err
+		}
+		a.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.MultiReader(seen, a.Body), a.Body}
+	}
+	it, err := tx.ProcessResponseBody()
+	if err != nil {
+		return v, err
+	}
+	return stop(it)
+}
+
+// collect the rules that matched, those for answers have numbers from 950000 to 958999
+func collect(tx types.Transaction, v *Verdict, answers bool) {
 	seen := map[int]bool{}
 	for _, m := range tx.MatchedRules() {
 		id := m.Rule().ID()
 		if id == 949110 || id == 949111 {
 			// the sum of all points is too high
-			v.Hit = true
+			v.Hit = v.Hit || !answers
+		}
+		if id == 959100 || id == 959101 {
+			v.Hit = v.Hit || answers
+		}
+		if answers != (id >= 950000 && id < 960000) {
+			continue
 		}
 		if bookkeeping(id) || m.Message() == "" || seen[id] {
 			continue

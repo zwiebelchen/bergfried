@@ -218,7 +218,7 @@ os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.18\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.19\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.5\\
-os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.6\\
+os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
 os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.12\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.8\\
@@ -1822,7 +1822,12 @@ wenigen Sekunden in der Tabelle; mit \emph{Block} erscheint eine Seite \emph{For
   Webservers durch, der Proxy kann seine Zertifikate also weiter selbst erneuern.
 \item \textbf{Dateien} wie Bilder, Archive, Git-Pakete und Container-Images werden nicht durchsucht, nur ihre Adresse und
   Kopfzeilen. \textbf{Große Uploads} gehen durch. Geprüft wird bis zur Grenze unter \feld{Inspect uploads up to}.
-\item \textbf{Antworten} der Webserver werden nicht geprüft. HTTP/3 gibt es nicht, Browser nehmen dann HTTP/2.
+\item \textbf{Antworten} der Webserver prüft die Web Application Firewall, wenn Sie bei der Seite \feld{Answers of the web
+  server} einschalten. Sie erkennt Fehlermeldungen einer Datenbank, Quelltext, Ordner, die ihre Dateien auflisten, und
+  Seiten bekannter Hintertüren. Beginnen Sie mit \emph{Only report}. Geprüft werden die ersten 512~kB von Webseiten und
+  Textdateien, nicht die Daten von Programmen (JSON) und keine Downloads. Seiten kommen dafür ungepackt vom Webserver;
+  eine Seite, die sich langsam aufbaut, erscheint erst nach der Prüfung.
+\item \textbf{HTTP/3} gibt es nicht, Browser nehmen dann HTTP/2.
 \item \textbf{Aus dem eigenen Netz} gehen Zugriffe nur dann durch die Prüfung, wenn das Netz unter
   \feld{Also from these networks} steht und die Namen auf die öffentliche Adresse zeigen.
 \item \textbf{Ausfall}: Ohne den Dienst sind die Seiten nicht erreichbar. Mit \feld{Pass unchecked on failure} gilt nach

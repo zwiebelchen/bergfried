@@ -75,6 +75,15 @@
         <help>What is beyond this limit in a request passes without being looked at.</help>
     </field>
     <field>
+        <id>site.answers</id>
+        <label>Answers of the web server</label>
+        <type>dropdown</type>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>Looks at the pages your web server sends: error messages of a database, source code, folders that list their files, pages of known back doors. Begin with &quot;Only report&quot;. Costs some speed, because pages come unpacked from the web server. &quot;Block&quot; only blocks when the action above blocks, too.</help>
+    </field>
+    <field>
         <id>site.verify</id>
         <label>Verify the certificate of the web server</label>
         <type>checkbox</type>

@@ -1,6 +1,7 @@
 {
  "Address of the provider": "Adresse des Anbieters",
  "Also from these networks": "Auch aus diesen Netzen",
+ "Answers of the web server": "Antworten des Webservers",
  "Certificate of the logon page": "Zertifikat der Anmeldeseite",
  "Changes of groups at the provider apply at the next sign-in.": "Änderungen der Gruppen beim Anbieter gelten ab der nächsten Anmeldung.",
  "Client ID": "Client-ID",
@@ -22,6 +23,7 @@
  "Is this site protected?": "Wird diese Seite geschützt?",
  "Issuer, for example https://keycloak.example.com/realms/company.": "Issuer, zum Beispiel https://keycloak.example.com/realms/company.",
  "Logon page": "Anmeldeseite",
+ "Looks at the pages your web server sends: error messages of a database, source code, folders that list their files, pages of known back doors. Begin with \"Only report\". Costs some speed, because pages come unpacked from the web server. \"Block\" only blocks when the action above blocks, too.": "Prüft die Seiten, die Ihr Webserver schickt: Fehlermeldungen einer Datenbank, Quelltext, Ordner, die ihre Dateien auflisten, Seiten bekannter Hintertüren. Beginnen Sie mit „Only report“. Kostet etwas Geschwindigkeit, weil die Seiten ungepackt vom Webserver kommen. „Block“ sperrt nur, wenn auch die Aktion oben sperrt.",
  "Names of the web sites, also *.example.com, or only * for all names. A reverse proxy with several sites needs only one entry here.": "Namen der Webseiten, auch *.example.com oder nur * für alle Namen. Ein Reverse Proxy mit mehreren Seiten braucht hier nur einen Eintrag.",
  "No sign-in and no certificate needed. Beginnings of paths, for example /api/hook/. They can be reached by everybody.": "Weder Anmeldung noch Zertifikat nötig. Anfänge von Pfaden, zum Beispiel /api/hook/. Jeder kann sie erreichen.",
  "No sign-in and no certificate needed. For example 192.168.1.0/24, the address of a partner.": "Weder Anmeldung noch Zertifikat nötig. Zum Beispiel 192.168.1.0/24, die Adresse eines Partners.",

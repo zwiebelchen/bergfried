@@ -84,7 +84,7 @@ Zustand an einer Stelle.
 | Sandbox | gebaut: eigener CAPEv2-Server, auf Wunsch wartet der Browser auf das Ergebnis | – |
 | CASB | gebaut: Regeln im Webverkehr, Microsoft 365 über die Schnittstelle (nur lesend). Offen: Google Workspace | mittel |
 | Verwaltung | gebaut: Verteilung, ein Log für alle Firewalls, Versionen mit Zurückgehen, Prüfbericht. Beschreibung der API: API.md | – |
-| Web Application Firewall | Antworten der Webseiten prüfen | mittel |
+| Web Application Firewall | gebaut: Antworten der Webseiten prüfen | – |
 
 ## Vergleich mit Sophos Firewall und FortiGate
 

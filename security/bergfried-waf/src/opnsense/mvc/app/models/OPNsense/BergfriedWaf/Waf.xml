@@ -86,6 +86,15 @@
                     <MinimumValue>64</MinimumValue>
                     <MaximumValue>16384</MaximumValue>
                 </inspect_kb>
+                <answers type="OptionField">
+                    <Required>Y</Required>
+                    <Default>off</Default>
+                    <OptionValues>
+                        <off>Do not check</off>
+                        <report>Only report</report>
+                        <block>Block</block>
+                    </OptionValues>
+                </answers>
                 <verify type="BooleanField">
                     <Default>0</Default>
                     <Required>Y</Required>

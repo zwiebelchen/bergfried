@@ -39,7 +39,7 @@ dass sich alles wie ein Teil von OPNsense anfühlt.
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Cloud-Dienste (CASB); Sandbox mit eigenem CAPEv2; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.19 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.3 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.5 |
-| `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren; Anmeldung mit Entra ID oder OpenID Connect vor internen Seiten (ZTNA) | 0.6 |
+| `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren; Anmeldung mit Entra ID oder OpenID Connect vor internen Seiten (ZTNA) | 0.7 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.8 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ und DoH über HTTP/3 für Clients, ECH-Filter der DNS-Erzwingung; mit dnsdist, das die CI unverändert aus den OPNsense-Ports baut und im Bergfried-Repo mitliefert | 0.3 |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Widget „Access map“; liefert `country:` für Bergfried, läuft auch allein | 1.2 |
@@ -227,7 +227,8 @@ Schützt eigene Webserver vor dem Internet, etwa Nextcloud, GitLab oder einen Ng
 entschlüsselt mit den Zertifikaten von OPNsense, prüft jede Anfrage mit [Coraza](https://github.com/corazawaf/coraza) und dem
 [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset) und reicht sie weiter. Jede Seite beginnt mit
 *Only report*; Fehlalarme schaltet ein Klick ab, möglichst nur für einen Pfad. Eine vorhandene Portweiterleitung kann
-bleiben und gilt wieder, sobald die Prüfung aus ist. Antworten der Webserver werden nicht geprüft.
+bleiben und gilt wieder, sobald die Prüfung aus ist. Auf Wunsch prüft sie auch
+die Antworten der Webserver: Fehlermeldungen der Datenbank, Quelltext, Ordnerlisten, Seiten bekannter Hintertüren.
 
 **Nur auf eigenen Geräten:** Eine Seite kann zusätzlich oder allein ein Zertifikat der eigenen CA verlangen; gesperrte
 Zertifikate (CRL) kommen nicht mehr hinein. Ein gestohlenes Passwort reicht dann nicht.

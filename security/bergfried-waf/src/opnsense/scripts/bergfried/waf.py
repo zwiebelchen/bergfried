@@ -177,6 +177,7 @@ class Settings:
                 # renewals of certificates over HTTP (ACME) go to the same machine
                 'http_backend': 'http://' + self.host_of(backend), 'verify': item.findtext('verify') == '1',
                 'block': item.findtext('mode') == 'block', 'paranoia': int(item.findtext('paranoia') or 1),
+                'answers': item.findtext('answers') if item.findtext('answers') in ('report', 'block') else '',
                 'inspect_bytes': int(item.findtext('inspect_kb') or 1024) * 1024,
                 # Coraza loads its rules once per site, the order must not matter for "changed"
                 'exceptions': sorted(set(csv(item.findtext('exceptions')))),

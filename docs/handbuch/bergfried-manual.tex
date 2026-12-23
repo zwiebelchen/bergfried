@@ -217,7 +217,7 @@ os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.18\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.19\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.5\\
-os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.6\\
+os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
 os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.12\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.8\\
@@ -1766,7 +1766,12 @@ with \emph{Block} a page \emph{Forbidden} appears.
   server, so the proxy can still renew its certificates itself.
 \item \textbf{Files} such as pictures, archives, Git packs and container images are not searched, only their address and
   headers. \textbf{Large uploads} pass. They are inspected up to the limit at \feld{Inspect uploads up to}.
-\item \textbf{Answers} of the web servers are not inspected. There is no HTTP/3, browsers then use HTTP/2.
+\item \textbf{Answers} of the web servers are inspected when you switch on \feld{Answers of the web server} for the site. The
+  web application firewall then finds error messages of a database, source code, folders that list their files and pages of
+  known back doors. Begin with \emph{Only report}. The first 512~kB of web pages and text files are inspected, not the data
+  of programs (JSON) and no downloads. Pages come unpacked from the web server for that; a page that builds up slowly only
+  appears after the inspection.
+\item There is no \textbf{HTTP/3}, browsers then use HTTP/2.
 \item \textbf{From your own network} requests are only checked when the network is listed at \feld{Also from these networks}
   and the names point to the public address.
 \item \textbf{Failure}: without the service the sites can not be reached. With \feld{Pass unchecked on failure} your port
