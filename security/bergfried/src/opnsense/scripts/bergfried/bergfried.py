@@ -185,7 +185,12 @@ def make_quota(policy):
 def count_volume(policy):
     """ page Data volume, a failure there does not stop the event log """
     try:
-        return make_quota(policy).run()
+        item = make_quota(policy)
+        events = item.run()
+        if item.changed:
+            # the policies follow who has no time left
+            apply_identity()
+        return events
     except Exception as exc:
         syslog.syslog(syslog.LOG_ERR, 'bergfried: %s' % exc)
         return []
@@ -532,10 +537,13 @@ def main(argv):
         item = make_quota(load_policy(POLICY_FILE))
         if len(argv) > 3 and argv[2] == 'forgive':
             item.forgive(argv[3])
-            item.run()
+            count_volume(load_policy(POLICY_FILE))
             print(json.dumps({'status': 'ok'}))
         elif len(argv) > 2 and argv[2] == 'apply':
-            store_events(load_policy(POLICY_FILE), item.run())
+            # the policies of the time limits
+            apply_identity()
+            policy = load_policy(POLICY_FILE)
+            store_events(policy, count_volume(policy))
             print('OK')
         else:
             print(json.dumps(item.status()))

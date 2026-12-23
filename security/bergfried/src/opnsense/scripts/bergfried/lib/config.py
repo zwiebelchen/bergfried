@@ -291,6 +291,9 @@ def load_policy(filename):
     result['policies'].extend(expand(result['security'], result['objects'], pipes, dpi))
     from .enforce import virtual_policy
     from .threat import virtual_policies
+    from . import apptime, quota
+    wanted = quota.settings(result)
+    result['policies'].extend(apptime.virtual_policies(wanted['times'] if wanted['enabled'] else []))
     virtual = virtual_policy(result['enforce'])
     if virtual is not None:
         result['policies'].append(virtual)

@@ -1,0 +1,72 @@
+<form>
+    <field>
+        <id>time.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <grid_view>
+            <width>6em</width>
+            <type>boolean</type>
+            <formatter>rowtoggle</formatter>
+        </grid_view>
+        <help></help>
+    </field>
+    <field>
+        <id>time.name</id>
+        <label>Name</label>
+        <type>text</type>
+        <help>Shown in the events.</help>
+    </field>
+    <field>
+        <id>time.apps</id>
+        <label>Applications</label>
+        <type>select_multiple</type>
+        <size>12</size>
+        <width>460px</width>
+        <help>Together they have this time, for example YouTube, TikTok and Twitch.</help>
+    </field>
+    <field>
+        <id>time.minutes</id>
+        <label>Minutes</label>
+        <type>text</type>
+        <help>A minute counts when more than 100 kB go through in it. Video, games and scrolling do that, single messages do not.</help>
+    </field>
+    <field>
+        <id>time.period</id>
+        <label>Period</label>
+        <type>dropdown</type>
+        <help>A day begins at midnight, a week on Monday.</help>
+    </field>
+    <field>
+        <id>time.action</id>
+        <label>Action</label>
+        <type>dropdown</type>
+        <help>Only report: an event as soon as the time is over. Block: the application does not work until the next period begins, everything else does.</help>
+    </field>
+    <field>
+        <id>time.users</id>
+        <label>Users, groups, devices</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Everybody has the whole time: every user of a group and every device. The minutes of a user count on all of his devices together.</help>
+    </field>
+    <field>
+        <id>time.networks</id>
+        <label>Networks</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Every device in these networks has the whole limit.</help>
+    </field>
+    <field>
+        <id>time.exempt</id>
+        <label>Except</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>Users, groups and devices without this limit.</help>
+    </field>
+</form>

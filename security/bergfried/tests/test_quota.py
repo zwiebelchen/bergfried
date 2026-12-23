@@ -31,6 +31,7 @@ MB = 1000000
 class Pf:
     def __init__(self):
         self.tables, self.bytes, self.rules, self.cuts, self.loads = {'usage': set(), 'over': set()}, {}, '', [], 0
+        self.text = ''
 
     def load(self, rules):
         self.rules, self.bytes, self.loads = rules, {}, self.loads + 1
@@ -51,6 +52,9 @@ class Pf:
 
     def read(self):
         return {x: self.bytes.get(x, (0, 0)) for x in self.tables['usage']}
+
+    def states(self):
+        return self.text
 
     def cut(self, address):
         self.cuts.append(address)
@@ -75,8 +79,8 @@ def world(tmp_path):
         found = {'user:max': {'10.0.0.5', '10.0.0.6'}, 'user:eva': {'10.9.0.2'}, 'group:all': {'10.0.0.5', '10.0.0.6', '10.9.0.2'}, 'device:tablet': {'10.0.0.6'}}
         return set().union(*[found[x] for x in entries]), []
 
-    def make(quotas, day='2026-12-23', enabled=True, users=None):
-        return quota.Quota({'enabled': enabled, 'quotas': quotas}, str(tmp_path), KNOWN, USERS if users is None else users, lookup, lambda x: [x], ['203.0.113.0/24'], pf, datetime.date.fromisoformat(day))
+    def make(quotas, day='2026-12-23', enabled=True, users=None, times=()):
+        return quota.Quota({'enabled': enabled, 'quotas': quotas, 'times': list(times)}, str(tmp_path), KNOWN, USERS if users is None else users, lookup, lambda x: [x], ['203.0.113.0/24'], pf, datetime.date.fromisoformat(day))
     return pf, make
 
 
@@ -123,6 +127,57 @@ def test_slow(world):
     assert pf.tables['slow500'] == {'10.0.0.6'} and pf.tables['slow1000'] == {'10.0.0.5'} and pf.cuts[2:] == ['10.0.0.6']
     make(quotas, '2026-12-24').run()
     assert not pf.tables['slow500'] and not pf.tables['slow1000'] and len(pf.cuts) == 5
+
+
+def flow(client, server, size, age=10, port=5000, proxy=True):
+    show = lambda x, y: '%s[%d]' % (x, y) if ':' in x else '%s:%d' % (x, y)  # noqa: E731
+    return 'all tcp %s <- %s       ESTABLISHED:ESTABLISHED\n   [1 + 2] wscale 7\n   age 00:%02d:%02d, expires in 23:59:59, 12:45 pkts, %d:%d bytes, rule 80\n' % (
+        '%s (%s)' % (show('fd62:6572:6766::1' if ':' in server else '127.0.0.1', 3129), show(server, 443)) if proxy else show(server, 443), show(client, port), age // 60, age % 60, size // 2, size - size // 2)
+
+
+def test_time(world, tmp_path, monkeypatch):
+    pf, make = world
+    cache = ['www.youtube.com. 300 IN CNAME ui.l.google.com.', 'ui.l.google.com. 300 IN A 142.250.1.1', 'r1.googlevideo.com. 300 IN AAAA 2a00:1450::1', 'mail.google.com. 300 IN A 142.250.1.9',
+             'i.ytimg.com. 300 IN A 142.250.1.9']
+    monkeypatch.setattr(quota.Quota, 'cache', staticmethod(lambda: cache))
+    quota.apptime.write(str(tmp_path / 'learn.json'), {'quota-t': ['*.youtube.com', '*.googlevideo.com', '*.ytimg.com']})
+    quota.apptime.write(str(tmp_path / 'learned.json'), {'quota-t': {'142.250.1.2': 1}})
+    times = [{'uuid': 't', 'name': 'YouTube', 'apps': ['app:youtube'], 'users': ['user:max'], 'networks': [], 'exempt': [], 'limit': 2, 'period': 'day', 'action': 'block'}]
+    people, apps = quota.time_tables('t')
+
+    def minute(text, day='2026-12-23'):
+        pf.text = text
+        item = make([], day, times=times)
+        return [x['detail'] for x in item.run()], item.changed
+    # an old connection we never saw, a little in the background, somebody else, a server shared with other names
+    assert minute(flow('10.0.0.5', '142.250.1.1', 9 * MB, 700) + flow('10.0.0.6', '142.250.1.2', 50000) + flow('10.9.0.2', '142.250.1.1', MB) + flow('10.0.0.5', '142.250.1.9', MB, port=5001)) == ([], False)
+    row = lambda: next(y for x in make([], times=times).status()['rows'] if x['who'] == 'user:max' for y in x['quotas'])  # noqa: E731
+    assert row()['used'] == 0 and pf.tables[apps] == {'142.250.1.1', '142.250.1.2', '2a00:1450::1'}
+    # both devices in the same minute are one minute; the connection of before with what is new
+    assert minute(flow('10.0.0.5', '142.250.1.1', 10 * MB, 760) + flow('10.0.0.6', '2a00:1450::1', MB, 30)) == ([], False) and row()['used'] == 1
+    assert minute(flow('10.0.0.5', '142.250.1.1', 10 * MB, 820)) == ([], False) and row()['used'] == 1
+    assert minute(flow('10.0.0.5', '142.250.1.2', MB, 20, proxy=False)) == (['max has used the 2 minutes of "YouTube"'], True)
+    assert pf.tables[people] == {'10.0.0.5', '10.0.0.6'} and '10.0.0.6' in pf.cuts and row()['unit'] == 'min'
+    from lib.sources.quota import Source
+    assert Source(str(tmp_path)).resolve(['quota:t', 'quota:x']) == ({'10.0.0.5', '10.0.0.6'}, [])
+    assert minute('') == ([], False)
+    # more time, or the next day
+    make([], times=times).forgive('user:max')
+    assert minute('') == ([], True) and not pf.tables[people] and not Source(str(tmp_path)).resolve(['quota:t'])[0]
+
+
+def test_time_policy(tmp_path):
+    """ the policy that blocks by name: for nobody until the time is over """
+    raw = {'enabled': '1', 'times': {'time': {'@uuid': 't', 'enabled': '1', 'name': 'x', 'apps': 'app:youtube', 'minutes': '30', 'period': 'day', 'action': 'block', 'users': 'user:a'}}}
+    wanted = quota.settings({'enabled': True, 'extensions': {'BergfriedQuota': raw}})
+    policy = quota.apptime.virtual_policies(wanted['times'])[0]
+    assert (policy['users'], policy['selectors'], policy['uuid']) == (['quota:t'], ['app:youtube'], 'quota-t')
+    from lib.learn import prepare
+    from lib.providers import Resolution
+    resolution = Resolution()
+    resolution.domains = ['*.youtube.com']
+    # only measured: addresses never block or steer through the policy itself
+    assert prepare({'policies': [policy]}, {'quota-t': resolution}, str(tmp_path)) == ({}, {}) and quota.apptime.read(str(tmp_path / 'learn.json')) == {'quota-t': ['*.youtube.com']}
 
 
 def test_counters_begin_again(world):
@@ -182,6 +237,6 @@ def test_off(world, tmp_path):
 def test_settings():
     raw = {'enabled': '1', 'quotas': {'quota': [{'@uuid': 'a', 'enabled': '1', 'name': 'x', 'limit': '5', 'period': 'week', 'action': 'block', 'users': 'user:a,device:b', 'networks': '10.0.0.0/8', 'exempt': ''}, {'@uuid': 'b', 'enabled': '0'}]}}
     found = quota.settings({'enabled': True, 'extensions': {'BergfriedQuota': raw}})
-    assert found == {'enabled': True, 'quotas': [{'uuid': 'a', 'name': 'x', 'users': ['user:a', 'device:b'], 'networks': ['10.0.0.0/8'], 'exempt': [], 'limit': 5 * MB, 'period': 'week', 'action': 'block', 'speed': 1000}]}
+    assert found == {'enabled': True, 'quotas': [{'uuid': 'a', 'name': 'x', 'users': ['user:a', 'device:b'], 'networks': ['10.0.0.0/8'], 'exempt': [], 'limit': 5 * MB, 'period': 'week', 'action': 'block', 'speed': 1000}], 'times': []}
     for empty in ({}, {'BergfriedQuota': {'enabled': '1', 'quotas': ''}}, {'BergfriedQuota': None}):
         assert quota.settings({'enabled': True, 'extensions': empty})['quotas'] == []

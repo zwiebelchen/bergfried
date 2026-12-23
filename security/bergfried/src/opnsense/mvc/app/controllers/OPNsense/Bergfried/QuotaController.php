@@ -40,6 +40,8 @@ class QuotaController extends Page
         $this->view->formQuota = $this->getForm('quota');
         $this->view->formDialogQuota = $this->getForm('dialogQuota');
         $this->view->formGridQuota = $this->getFormGrid('dialogQuota', 'quotas');
+        $this->view->formDialogTime = $this->getForm('dialogQuotaTime');
+        $this->view->formGridTime = $this->getFormGrid('dialogQuotaTime', 'times');
         $this->view->pick('OPNsense/Bergfried/quota');
     }
 }

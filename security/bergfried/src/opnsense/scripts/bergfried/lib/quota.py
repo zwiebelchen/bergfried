@@ -18,12 +18,15 @@
 """
 import calendar
 import datetime
+import hashlib
 import ipaddress
 import os
 import re
 import sqlite3
 import subprocess
 import time
+
+from . import apptime
 
 ANCHOR = 'bergfried_quota'
 PFCTL, DNCTL = '/sbin/pfctl', '/sbin/dnctl'
@@ -53,7 +56,19 @@ def settings(policy):
             quotas.append({'uuid': x['@uuid'], 'name': x.get('name') or '', 'users': _csv(x.get('users')), 'networks': _csv(x.get('networks')), 'exempt': _csv(x.get('exempt')),
                            'limit': _int(x.get('limit'), 5000, 1, 100000000) * 1000000, 'period': x.get('period') if x.get('period') in ('week', 'month') else 'day',
                            'action': x.get('action') if x.get('action') in ('block', 'slow') else 'report', 'speed': _int(x.get('speed'), 1000, 64, 1000000)})
-    return {'enabled': bool(policy['enabled'] and _bool(raw.get('enabled'))), 'quotas': quotas}
+    times = []
+    for x in _as_list((raw.get('times') or {}).get('time')) if isinstance(raw.get('times'), dict) else []:
+        if isinstance(x, dict) and x.get('@uuid') and _bool(x.get('enabled'), True) and _csv(x.get('apps')):
+            times.append({'uuid': x['@uuid'], 'name': x.get('name') or '', 'apps': _csv(x.get('apps')), 'users': _csv(x.get('users')), 'networks': _csv(x.get('networks')),
+                          'exempt': _csv(x.get('exempt')), 'limit': _int(x.get('minutes'), 60, 1, 10080), 'period': 'week' if x.get('period') == 'week' else 'day',
+                          'action': 'block' if x.get('action') == 'block' else 'report'})
+    return {'enabled': bool(policy['enabled'] and _bool(raw.get('enabled'))), 'quotas': quotas, 'times': times}
+
+
+def time_tables(uuid):
+    """ who has no time left, and the servers of the application """
+    short = hashlib.sha1(uuid.encode()).hexdigest()[:12]
+    return 'late_' + short, 'apps_' + short
 
 
 def period(kind, today):
@@ -90,7 +105,7 @@ class Pf:
         return subprocess.run([self.pfctl, '-a', ANCHOR, *args], input=text, capture_output=True, text=True)
 
     @staticmethod
-    def rules(inside, speeds):
+    def rules(inside, speeds, times=()):
         """ every speed has a table and four pipes, up and down for IPv4 and IPv6: a mask knows only one of them """
         text = RULES % {'inside': ', '.join(['! ' + x for x in PROXIES] + inside), 'near': ', '.join(inside + ['127.0.0.0/8', PROXIES[1]]), 'proxies': ', '.join(PROXIES)}
         tables, slow = '', ''
@@ -98,7 +113,12 @@ class Pf:
             tables += 'table <slow%d> persist\n' % speed
             for j, family in enumerate(('inet', 'inet6')):
                 slow += 'match in %s from <slow%d> to ! <inside> dnpipe (%d, %d)\n' % (family, speed, PIPES + 4 * i + 2 * j, PIPES + 4 * i + 2 * j + 1)
-        return tables + text.replace('match in from <usage>', slow + 'match in from <usage>', 1)
+        late = ''
+        for uuid in times:
+            who, servers = time_tables(uuid)
+            tables += 'table <%s> persist\ntable <%s> persist\n' % (who, servers)
+            late += 'block return in quick from <%s> to <%s> label "bergfried_quota"\n' % (who, servers)
+        return tables + text.replace('match in from <usage>', slow + 'match in from <usage>', 1) + late
 
     @staticmethod
     def pipes(speeds):
@@ -113,7 +133,9 @@ class Pf:
         there = {int(x) for x in re.findall(r'^0*(\d+):', subprocess.run([DNCTL, 'pipe', 'show'], capture_output=True, text=True).stdout, re.M)}
         for number, words in self.pipes(speeds).items():
             if number not in there:
-                subprocess.run([DNCTL, 'pipe', str(number), *words], capture_output=True)
+                done = subprocess.run([DNCTL, 'pipe', str(number), *words], capture_output=True, text=True)
+                if done.returncode:
+                    raise OSError('data volume, bandwidth: %s' % (done.stderr.strip().splitlines() or ['dnctl failed'])[-1])
 
     def load(self, rules):
         return self.run('-f', '-', text=rules)
@@ -129,6 +151,9 @@ class Pf:
 
     def table(self, name):
         return set(self.run('-t', name, '-T', 'show').stdout.split())
+
+    def states(self):
+        return subprocess.run([self.pfctl, '-vss'], capture_output=True, text=True, errors='replace').stdout
 
     def cut(self, address):
         subprocess.run([self.pfctl, '-k', address], capture_output=True)
@@ -147,6 +172,7 @@ class Usage:
         self.db.executescript('CREATE TABLE IF NOT EXISTS usage (day TEXT, who TEXT, up INTEGER, down INTEGER, PRIMARY KEY (day, who)) WITHOUT ROWID;'
                               'CREATE TABLE IF NOT EXISTS last (address TEXT PRIMARY KEY, up INTEGER, down INTEGER);'
                               'CREATE TABLE IF NOT EXISTS credit (day TEXT, who TEXT, bytes INTEGER);'
+                              'CREATE TABLE IF NOT EXISTS minutes (day TEXT, quota TEXT, who TEXT, count INTEGER, PRIMARY KEY (day, quota, who)) WITHOUT ROWID;'
                               'CREATE TABLE IF NOT EXISTS over (quota TEXT, who TEXT, first TEXT, PRIMARY KEY (quota, who));')
 
     def last(self):
@@ -162,7 +188,7 @@ class Usage:
 
     def purge(self, today):
         with self.db:
-            for table, column in (('usage', 'day'), ('credit', 'day'), ('over', 'first')):
+            for table, column in (('usage', 'day'), ('minutes', 'day'), ('credit', 'day'), ('over', 'first')):
                 self.db.execute('DELETE FROM %s WHERE %s < ?' % (table, column), [(today - datetime.timedelta(days=KEEP)).isoformat()])
 
     def total(self, first):
@@ -172,6 +198,13 @@ class Usage:
             if who in result:
                 result[who][2] = amount
         return result
+
+    def minute(self, day, quota, people):
+        with self.db:
+            self.db.executemany('INSERT INTO minutes VALUES (?, ?, ?, 1) ON CONFLICT (day, quota, who) DO UPDATE SET count = count + 1', [(day, quota, x) for x in people])
+
+    def minutes(self, quota, first):
+        return dict(self.db.execute('SELECT who, SUM(count) FROM minutes WHERE quota = ? AND day >= ? GROUP BY who', [quota, first.isoformat()]))
 
     def days(self, first):
         return [list(x) for x in self.db.execute("SELECT day, SUM(up), SUM(down) FROM usage WHERE day >= ? AND who NOT LIKE 'user:%' GROUP BY day ORDER BY day", [first.isoformat()])]
@@ -185,6 +218,7 @@ class Usage:
                     # the day of today is in every period, older use is credited on its own days
                     self.db.execute('INSERT INTO credit VALUES (?, ?, ?)', [start.isoformat(), who, used[0] + used[1] - used[2]])
             self.db.execute('DELETE FROM over WHERE who = ?', [who])
+            self.db.execute('DELETE FROM minutes WHERE who = ? AND day >= ?', [who, period('week', today)[0].isoformat()])
 
     def over(self):
         return {(x[0], x[1]): x[2] for x in self.db.execute('SELECT quota, who, first FROM over')}
@@ -213,7 +247,9 @@ class Quota:
         :param own: networks that are connected here
         """
         self.wanted, self.known, self.users, self.lookup, self.networks, self.own = wanted, known, users, lookup, networks, list(own)
-        self.file, self.marker = os.path.join(state_dir, 'usage.db'), os.path.join(state_dir, 'quota_inside.txt')
+        self.file, self.marker, self.state_dir = os.path.join(state_dir, 'usage.db'), os.path.join(state_dir, 'quota_inside.txt'), state_dir
+        # somebody has no time left, or has some again: the policies have to know
+        self.changed = False
         self.pf, self.today = pf or Pf(), today or datetime.date.today()
 
     def device(self, address):
@@ -246,6 +282,7 @@ class Quota:
         if os.path.exists(self.marker):
             self.pf.flush()
             os.unlink(self.marker)
+            self.late({})
 
     def run(self):
         """ once a minute  :return: events """
@@ -253,7 +290,7 @@ class Quota:
             self.off()
             return []
         speeds = sorted({x['speed'] for x in self.wanted['quotas'] if x['action'] == 'slow'})
-        text = Pf.rules(sorted(set(PRIVATE) | set(self.own)), speeds)
+        text = Pf.rules(sorted(set(PRIVATE) | set(self.own)), speeds, [x['uuid'] for x in self.wanted['times'] if x['action'] == 'block'])
         self.pf.shape(speeds)
         try:
             with open(self.marker) as handle:
@@ -310,6 +347,7 @@ class Quota:
                 if known.get((quota['uuid'], who)) != first.isoformat():
                     events.append({'time': time.time(), 'layer': 'quota', 'action': 'block' if quota['action'] == 'block' else 'alert', 'src': addresses[0], 'dst': None, 'severity': 3,
                                    'user': who[5:] if who.startswith('user:') else None, 'detail': '%s has used %s MB, quota "%s"' % (self.name(who), round((used[0] + used[1]) / 1e6), quota['name'])})
+        events += self.clock(store, known, found, counted)
         store.set_over(found)
         before = {x: self.pf.table(x) for x in ['over'] + ['slow%d' % y for y in speeds]}
         self.pf.replace('usage', counted)
@@ -323,6 +361,56 @@ class Quota:
         for address in cut:
             self.pf.cut(address)
         return events
+
+    def late(self, over):
+        """ for the source "quota:" of the policies """
+        filename = os.path.join(self.state_dir, apptime.OVER)
+        if {k: v for k, v in apptime.read(filename).items() if v} != {k: v for k, v in over.items() if v}:
+            apptime.write(filename, over)
+            self.changed = True
+
+    def clock(self, store, known, found, counted):
+        """ minutes per application """
+        times, events, over = self.wanted['times'], [], {}
+        if not times:
+            self.late({})
+            return events
+        members = {x['uuid']: self.members(x) for x in times}
+        servers = apptime.servers_of(self.state_dir, times, self.cache())
+        used = apptime.used(self.state_dir, servers, set().union(*members.values()), self.pf.states())
+        for quota in times:
+            uuid, mine = quota['uuid'], members[quota['uuid']]
+            counted.update(mine)
+            amount = {}
+            for address, size in used[uuid].items():
+                if address in mine:
+                    amount[mine[address]] = amount.get(mine[address], 0) + size
+            store.minute(self.today.isoformat(), uuid, [k for k, v in amount.items() if v > apptime.ENOUGH])
+            first, _ = period(quota['period'], self.today)
+            spent = store.minutes(uuid, first)
+            late = {x for x in set(mine.values()) if spent.get(x, 0) >= quota['limit']}
+            for who in sorted(late):
+                addresses = sorted(k for k, v in mine.items() if v == who)
+                found[(uuid, who)] = first.isoformat()
+                if quota['action'] == 'block':
+                    over.setdefault(uuid, []).extend(addresses)
+                if known.get((uuid, who)) != first.isoformat():
+                    events.append({'time': time.time(), 'layer': 'quota', 'action': 'block' if quota['action'] == 'block' else 'alert', 'src': addresses[0], 'dst': None, 'severity': 3,
+                                   'user': who[5:] if who.startswith('user:') else None, 'detail': '%s has used the %d minutes of "%s"' % (self.name(who), quota['limit'], quota['name'])})
+            if quota['action'] == 'block':
+                people, apps = time_tables(uuid)
+                before = self.pf.table(people)
+                self.pf.replace(apps, servers[uuid])
+                self.pf.replace(people, over.get(uuid) or [])
+                for address in set(over.get(uuid) or []) - before:
+                    self.pf.cut(address)
+        self.late(over)
+        return events
+
+    @staticmethod
+    def cache():
+        from .learn import dump_cache
+        return dump_cache()
 
     def name(self, who):
         kind, value = who.split(':', 1)
@@ -345,6 +433,12 @@ class Quota:
                 for who in set(self.members(quota).values()):
                     used = totals[quota['period']].get(who, [0, 0, 0])
                     limits.setdefault(who, []).append({'name': quota['name'], 'limit': quota['limit'], 'used': used[0] + used[1] - used[2], 'period': quota['period'], 'action': quota['action'], 'speed': quota['speed'],
+                                                       'until': until.isoformat()})
+            for quota in self.wanted['times']:
+                first, until = period(quota['period'], self.today)
+                spent = store.minutes(quota['uuid'], first)
+                for who in set(self.members(quota).values()):
+                    limits.setdefault(who, []).append({'name': quota['name'], 'limit': quota['limit'], 'used': spent.get(who, 0), 'period': quota['period'], 'action': quota['action'], 'unit': 'min',
                                                        'until': until.isoformat()})
             for who in set(totals['month']) | set(totals['week']) | set(limits):
                 row = {'who': who, 'name': self.name(who), 'quotas': limits.get(who, [])}

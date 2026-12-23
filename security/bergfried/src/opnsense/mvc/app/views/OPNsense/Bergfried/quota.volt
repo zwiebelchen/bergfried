@@ -13,9 +13,11 @@
         const kinds = {user: ['fa-user', "{{ lang._('User') }}"], device: ['fa-laptop', "{{ lang._('Device') }}"], address: ['fa-globe', "{{ lang._('Address') }}"]};
         let data = {rows: [], days: []}, timer = null;
 
+        const amount = (n, x) => x.unit === 'min' ? n + ' min' : size(n);
+
         function bar(x) {
             const share = Math.max(0, Math.min(100, Math.round(100 * x.used / x.limit))), over = x.used >= x.limit;
-            return '<div title="' + esc(x.name) + '"><small>' + esc(x.name) + ': ' + size(Math.max(0, x.used)) + ' / ' + size(x.limit) + ' ' + periods[x.period] + '</small>' +
+            return '<div title="' + esc(x.name) + '"><small>' + esc(x.name) + ': ' + amount(Math.max(0, x.used), x) + ' / ' + amount(x.limit, x) + ' ' + periods[x.period] + '</small>' +
                 (over ? ' <span class="label label-' + (x.action === 'block' ? 'danger' : 'warning') + '">' + (x.action !== 'report' ? (x.action === 'block' ? "{{ lang._('blocked until') }} " : "{{ lang._('slowed down until') }} ") + esc(new Date(x.until + 'T00:00:00').toLocaleDateString()) :
                     "{{ lang._('limit reached') }}") + '</span>' : '') +
                 '<div class="progress" style="height: 6px; margin: 2px 0 6px;"><div class="progress-bar progress-bar-' + (over ? 'danger' : share > 80 ? 'warning' : 'success') + '" style="width: ' + share + '%"></div></div></div>';
@@ -58,6 +60,15 @@
             del: '/api/bergfried/quota/delItem/',
             toggle: '/api/bergfried/quota/toggleItem/'
         });
+        bergfriedChoices({'time.users': ['users', 'groups', 'devices'], 'time.exempt': ['users', 'groups', 'devices'], 'time.networks': ['networks', 'hosts']});
+        $("#{{ formGridTime['table_id'] }}").UIBootgrid({
+            search: '/api/bergfried/quota/searchTime/',
+            get: '/api/bergfried/quota/getTime/',
+            set: '/api/bergfried/quota/setTime/',
+            add: '/api/bergfried/quota/addTime/',
+            del: '/api/bergfried/quota/delTime/',
+            toggle: '/api/bergfried/quota/toggleTime/'
+        });
         $("#qu_search").on('input', table);
         $("#qu_period").on('change', table);
         $("#qu_rows").on('click', '.qu_forgive', function () {
@@ -91,6 +102,10 @@
     <h2 style="padding-left: 10px;">{{ lang._('Quotas') }}</h2>
     {{ partial('layout_partials/base_bootgrid_table', formGridQuota) }}
 </div>
+<div class="content-box" style="padding-top: 10px;">
+    <h2 style="padding-left: 10px;">{{ lang._('Time for applications') }}</h2>
+    {{ partial('layout_partials/base_bootgrid_table', formGridTime) }}
+</div>
 <div class="content-box" style="padding: 10px;">
     <button class="btn btn-primary" id="quotaApply" data-endpoint="/api/bergfried/quota/reconfigure" data-label="{{ lang._('Apply') }}"
             data-error-title="{{ lang._('Error') }}" type="button"></button>
@@ -115,3 +130,4 @@
     <p class="text-muted">{{ lang._('The volume of a user is also part of the volume of his devices. "New volume" makes everything used up to now not count for the quotas any more.') }}</p>
 </div>
 {{ partial("layout_partials/base_dialog", ['fields': formDialogQuota, 'id': formGridQuota['edit_dialog_id'], 'label': lang._('Quota')]) }}
+{{ partial("layout_partials/base_dialog", ['fields': formDialogTime, 'id': formGridTime['edit_dialog_id'], 'label': lang._('Time for applications')]) }}

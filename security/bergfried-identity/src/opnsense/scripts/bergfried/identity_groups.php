@@ -232,8 +232,8 @@ function used_groups($cnf)
         }
     }
     /* data volume */
-    if (isset($cnf->OPNsense->BergfriedQuota->quotas)) {
-        foreach ($cnf->OPNsense->BergfriedQuota->quotas->children() as $quota) {
+    foreach (['quotas', 'times'] as $section) {
+        foreach (isset($cnf->OPNsense->BergfriedQuota->$section) ? $cnf->OPNsense->BergfriedQuota->$section->children() : [] as $quota) {
             if ((string)$quota->enabled == '1') {
                 $lists[] = (string)$quota->users;
                 $lists[] = (string)$quota->exempt;

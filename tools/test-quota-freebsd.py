@@ -73,9 +73,9 @@ known = {'10.7.0.2': {'mac': 'aa:00:00:00:00:02', 'name': 'tablet'}, 'fd07::2': 
 today = datetime.date(2026, 12, 23)
 
 
-def run(limit=1000, action='block', enabled=True, speed=4000):
+def run(limit=1000, action='block', enabled=True, speed=4000, times=()):
     quotas = [{'uuid': 'a', 'name': 'children', 'users': [], 'networks': ['10.7.0.0/24', 'fd07::/64'], 'exempt': [], 'limit': limit * MB, 'period': 'day', 'action': action, 'speed': speed}]
-    item = quota.Quota({'enabled': enabled, 'quotas': quotas}, folder, known, {}, lambda x: (set(), []), lambda x: [x], [], today=today)
+    item = quota.Quota({'enabled': enabled, 'quotas': quotas, 'times': list(times)}, folder, known, {}, lambda x: (set(), []), lambda x: [x], [], today=today)
     return item.run(), item
 
 
@@ -115,11 +115,26 @@ for what, url in (('IPv4', 'http://198.51.100.2:8081/big'), ('IPv6', 'http://[20
     size = get(url)
     speed = size * 8 / 1e6 / (time.time() - began)
     result('slowed down to 4 Mbit/s, ' + what, 2 < speed < 5.5, '%.1f Mbit/s, %d bytes; %s' % (speed, size, sh('dnctl pipe show; pfctl -a bergfried_quota -vsr')))
+print(sh('kldstat | grep -E "dummynet|ipfw"; dnctl pipe 64000 config bw 4000Kbit/s mask src-ip /32 2>&1; echo $?; dnctl pipe show 2>&1; sysctl net.inet.ip.dummynet 2>&1 | head -5; pfctl -a bergfried_quota -t slow4000 -T show'), flush=True)
 sh('dnctl -f pipe flush')
 run(20, 'slow')
 began = time.time()
 get('http://198.51.100.2:8081/big')
 result('pipes come back', time.time() - began > 6, time.time() - began)
+# time for an application: the server belongs to it, the proxy hides where a connection goes to
+quota.Quota.cache = staticmethod(lambda: [])
+quota.apptime.write(folder + '/learned.json', {'quota-t': {'198.51.100.2': 1, '2001:db8:7::2': 1}})
+times = [{'uuid': 't', 'name': 'Videos', 'apps': ['app:x'], 'users': [], 'networks': ['10.7.0.0/24', 'fd07::/64'], 'exempt': [], 'limit': 3, 'period': 'day', 'action': 'block'}]
+minutes = lambda item: next(y['used'] for x in item.status()['rows'] for y in x['quotas'] if y.get('unit') == 'min')  # noqa: E731
+item = run(times=times)[1]
+result('no minute yet', minutes(item) == 0, minutes(item))
+for number, (what, url) in enumerate((('IPv4', 'http://198.51.100.2:8081/big'), ('IPv6', 'http://[2001:db8:7::2]:8080/big'), ('proxy', 'http://198.51.100.2/big')), 1):
+    get(url)
+    found, item = run(times=times)
+    result('a minute of the application, ' + what, minutes(item) == number, (minutes(item), sh('pfctl -vss')))
+result('the time is over', len(found) == 1 and item.changed, found)
+result('its server is blocked', get('http://198.51.100.2:8081/page') == 0 and get('http://[2001:db8:7::2]:8080/page') == 0)
+result('everything else works', get('http://10.7.0.1:8082/page') == 5)
 run(enabled=False)
 result('switched off: nothing is left', not sh('pfctl -a bergfried_quota -sr') and get('http://198.51.100.2:8081/page') == 5, sh('pfctl -a bergfried_quota -sr'))
 sh('pkill -f http.server; jail -r qclient; jail -r qserver; pfctl -q -d -F all; ifconfig %sa destroy; ifconfig %sa destroy' % (one, two))

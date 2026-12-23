@@ -41,7 +41,8 @@ class Quota extends BaseModel
     public function performValidation($validateFullModel = false)
     {
         $messages = parent::performValidation($validateFullModel);
-        foreach ($this->quotas->quota->iterateItems() as $quota) {
+        $items = array_merge(iterator_to_array($this->quotas->quota->iterateItems(), false), iterator_to_array($this->times->time->iterateItems(), false));
+        foreach ($items as $quota) {
             if (($validateFullModel || $quota->isFieldChanged()) && (string)$quota->users == '' && (string)$quota->networks == '') {
                 $messages->appendMessage(new Message(gettext('Choose users, groups, devices or a network.'), $quota->__reference . '.users'));
             }

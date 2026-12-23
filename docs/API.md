@@ -137,6 +137,12 @@ Data volume per user and device. Plugin `os-bergfried`.
 | `set_item/{uuid}` | POST | change an entry |
 | `del_item/{uuid}` | POST | delete an entry |
 | `toggle_item/{uuid}/{enabled}` | POST | switch an entry on or off |
+| `search_time` | GET | list |
+| `get_time/{uuid}` | GET | one entry, without UUID an empty one with the defaults |
+| `add_time` | POST | new entry |
+| `set_time/{uuid}` | POST | change an entry |
+| `del_time/{uuid}` | POST | delete an entry |
+| `toggle_time/{uuid}/{enabled}` | POST | switch an entry on or off |
 | `reconfigure` | POST | use the settings that were saved |
 | `status` | GET | state of this part, with problems and what they mean |
 | `forgive` | POST | what this user or device has used up to now does not count any more; fields: `who` |

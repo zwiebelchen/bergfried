@@ -101,7 +101,8 @@ def prepare(policy, resolutions, state_dir, now=None):
     wanted = {}
     notes = {}
     for item in policy['policies']:
-        if not is_wanted(item) or item['uuid'] not in resolutions:
+        # "measure": time for an application (lib/apptime.py)
+        if not (is_wanted(item) or item.get('measure')) or item['uuid'] not in resolutions:
             continue
         names, note = names_of(resolutions[item['uuid']])
         if note:
@@ -115,7 +116,8 @@ def prepare(policy, resolutions, state_dir, now=None):
     now = now or time.time()
     learned = _read(os.path.join(state_dir, 'learned.json'))
     result = {}
-    for uuid in wanted:
+    measured = {x['uuid'] for x in policy['policies'] if x.get('measure')}
+    for uuid in set(wanted) - measured:
         result[uuid] = set(x for x, seen in learned.get(uuid, {}).items() if now - seen < KEEP)
         if not result[uuid] and not resolutions[uuid].steer:
             notes.setdefault(uuid, []).append(

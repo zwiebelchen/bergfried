@@ -43,8 +43,8 @@ class QuotaController extends ApiMutableModelControllerBase
 
     protected function getModelNodes()
     {
-        /* the quotas have a table of their own */
-        return array_diff_key($this->getModel()->getNodes(), ['quotas' => 1]);
+        /* they have tables of their own */
+        return array_diff_key($this->getModel()->getNodes(), ['quotas' => 1, 'times' => 1]);
     }
 
     public function searchItemAction()
@@ -75,6 +75,36 @@ class QuotaController extends ApiMutableModelControllerBase
     public function toggleItemAction($uuid, $enabled = null)
     {
         return $this->toggleBase('quotas.quota', $uuid, $enabled);
+    }
+
+    public function searchTimeAction()
+    {
+        return $this->searchBase('times.time', null, 'name');
+    }
+
+    public function getTimeAction($uuid = null)
+    {
+        return $this->getBase('time', 'times.time', $uuid);
+    }
+
+    public function addTimeAction()
+    {
+        return $this->addBase('time', 'times.time');
+    }
+
+    public function setTimeAction($uuid)
+    {
+        return $this->setBase('time', 'times.time', $uuid);
+    }
+
+    public function delTimeAction($uuid)
+    {
+        return $this->delBase('times.time', $uuid);
+    }
+
+    public function toggleTimeAction($uuid, $enabled = null)
+    {
+        return $this->toggleBase('times.time', $uuid, $enabled);
     }
 
     public function reconfigureAction()
