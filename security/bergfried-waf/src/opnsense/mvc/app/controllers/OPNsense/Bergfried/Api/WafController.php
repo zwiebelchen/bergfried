@@ -44,7 +44,7 @@ class WafController extends ApiMutableModelControllerBase
     protected function getModelNodes()
     {
         /* the sites have a table of their own */
-        return ['waf' => array_diff_key($this->getModel()->getNodes(), ['sites' => 1])];
+        return array_diff_key($this->getModel()->getNodes(), ['sites' => 1]);
     }
 
     public function searchSiteAction()

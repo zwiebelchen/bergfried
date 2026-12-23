@@ -20,9 +20,13 @@ env:
   SHA256: 28d5e2f37e40d87468a924e3006ef10e2ddc6de485b85333d9e3958c84d0cb9d
 
 jobs:
-  single:
+  firewall:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ['', pair]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +41,6 @@ jobs:
             curl -fsSL --retry 3 -o /tmp/image.bz2 "https://opnsense.c0urier.net/releases/26.7/$IMAGE"
           echo "$SHA256  /tmp/image.bz2" | sha256sum -c
           bunzip2 -c /tmp/image.bz2 > /tmp/opnsense.img && rm /tmp/image.bz2
-      - run: sudo /usr/bin/python3 tools/test-opnsense.py /tmp/opnsense.img
+      - run: sudo /usr/bin/python3 tools/test-opnsense.py /tmp/opnsense.img ${{ matrix.what }}
       - if: failure()
-        run: sudo tail -c 6000 /tmp/console.log | cat -v
+        run: sudo tail -c 5000 /tmp/console*.log | cat -v

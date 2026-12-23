@@ -2,12 +2,13 @@
 Bergfried on a real OPNsense: starts the official image in QEMU, installs the plugins from the published repository
 like an administrator does, opens every page and runs the self test.
 
-    test-opnsense.py <OPNsense nano image, unpacked>        root; needs qemu, pexpect, requests, dnsmasq, dig, curl
+    test-opnsense.py <OPNsense nano image, unpacked> [pair]     root; needs qemu, pexpect, requests, dnsmasq, dig, curl
 
     client 192.168.1.50 ---- LAN 192.168.1.1 [OPNsense] WAN, DHCP ---- 11.11.11.1 this computer ---- internet
 
 The client is a network namespace of its own. This computer is also the web server on the internet, with a certificate of
-its own CA. Afterwards the protection is switched on part by part, and the client tries whether it really works.
+its own CA. Afterwards the protection is switched on part by part, and the client tries whether it really works. "pair" starts two firewalls: central management, then high availability with
+a virtual address (CARP) and the failure of the first one.
 """
 import os
 import json
@@ -25,7 +26,6 @@ import requests
 import benchmark
 
 requests.packages.urllib3.disable_warnings()
-WEB = 'https://192.168.1.1'
 PAGES = ['', 'assistant', 'overview', 'report', 'events', 'central', 'tls', 'htmlfilter', 'dlp', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns']
 STATUS = ['service/status', 'service/overview', 'service/selftest', 'service/report', 'central/status', 'central/searchFirewall', 'htmlfilter/status', 'dlp/status',
           'dlp/searchRule', 'dlp/get', 'waf/status', 'waf/searchSite', 'waf/get', 'tls/status', 'identity/get', 'yara/status', 'misp/status', 'remote/status']
@@ -52,14 +52,15 @@ def client(command, timeout=120):
 def network():
     code, text = sh("""set -e
 sysctl -qw net.ipv4.ip_forward=1; sysctl -qw net.bridge.bridge-nf-call-iptables=0 || true
-for x in lan wan; do ip link add br-$x type bridge; ip link set br-$x up; ip tuntap add dev tap-$x mode tap; ip link set tap-$x master br-$x up; done
+for x in lan wan; do ip link add br-$x type bridge; ip link set br-$x up
+for y in 1 2; do ip tuntap add dev tap-$x$y mode tap; ip link set tap-$x$y master br-$x up; done; done
 ip addr add 192.168.1.2/24 dev br-lan; ip addr add 11.11.11.1/24 dev br-wan
 ip netns add client; ip link add veth-c type veth peer name eth0 netns client; ip link set veth-c master br-lan up
 ip netns exec client ip link set lo up; ip netns exec client ip addr add 192.168.1.50/24 dev eth0
 ip netns exec client ip link set eth0 up; ip netns exec client ip route add default via 192.168.1.1
 mkdir -p /etc/netns/client; echo 'nameserver 192.168.1.1' > /etc/netns/client/resolv.conf
 iptables -I FORWARD -j ACCEPT; iptables -t nat -I POSTROUTING -s 11.11.11.0/24 ! -d 11.11.11.0/24 -j MASQUERADE
-dnsmasq --interface=br-wan --bind-interfaces --port=0 --dhcp-range=11.11.11.10,11.11.11.10,12h --dhcp-option=6,8.8.8.8""")
+dnsmasq --interface=br-wan --bind-interfaces --port=0 --dhcp-range=11.11.11.10,11.11.11.12,12h --dhcp-host=52:54:00:01:00:02,11.11.11.10 --dhcp-host=52:54:00:02:00:02,11.11.11.12 --dhcp-option=6,8.8.8.8""")
     if code:
         sys.exit('network: ' + text)
 
@@ -114,14 +115,17 @@ openssl x509 -req -in web.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 
 
 
 class Firewall:
-    def __init__(self, image):
-        subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-b', image, '-F', 'raw', '/tmp/opnsense.qcow2', '20G'], check=True)
+    def __init__(self, image, number=1):
+        self.number, self.address = number, '192.168.1.%d' % (1 if number == 1 else 3)
+        disk = '/tmp/opnsense%d.qcow2' % number
+        subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-b', image, '-F', 'raw', disk, '20G'], check=True)
         self.console = pexpect.spawn('qemu-system-x86_64', [
-            '-enable-kvm', '-cpu', 'host', '-smp', '4', '-m', '8192', '-nographic', '-drive', 'file=/tmp/opnsense.qcow2,if=virtio',
-            '-netdev', 'tap,id=lan,ifname=tap-lan,script=no,downscript=no', '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:00:00:01,' + PLAIN,
-            '-netdev', 'tap,id=wan,ifname=tap-wan,script=no,downscript=no', '-device', 'virtio-net-pci,netdev=wan,mac=52:54:00:00:00:02,' + PLAIN],
+            '-enable-kvm', '-cpu', 'host', '-smp', '4', '-m', '6144', '-nographic', '-drive', 'file=%s,if=virtio' % disk,
+            '-netdev', 'tap,id=lan,ifname=tap-lan%d,script=no,downscript=no' % number, '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:0%d:00:01,' % number + PLAIN,
+            '-netdev', 'tap,id=wan,ifname=tap-wan%d,script=no,downscript=no' % number, '-device', 'virtio-net-pci,netdev=wan,mac=52:54:00:0%d:00:02,' % number + PLAIN],
             timeout=600, encoding='utf-8', codec_errors='replace')
-        self.console.logfile_read = open('/tmp/console.log', 'w')
+        self.console.logfile_read = open('/tmp/console%d.log' % number, 'w')
+        self.site = 'https://' + self.address
         self.web = requests.Session()
         self.web.verify = False
         # the redirect after the login has a body that is longer than announced
@@ -137,54 +141,55 @@ class Firewall:
         self.console.sendline('8')
         self.console.expect(r'[#%] $')
         self.console.sendline('exec /bin/sh')
-        self.console.sendline("stty -echo; PS1='READ''Y> '")
+        # neither the line editor nor the terminal may repeat or wrap the commands
+        self.console.sendline("set +E +V; stty -echo cols 1000; PS1='READ''Y> '")
         self.console.expect('READY> ')
 
     def run(self, command, timeout=300):
         """ :return: (exit code, output) """
         self.console.sendline('%s; echo "RC""=$?="' % command)
         self.console.expect(r'RC=(\d+)=', timeout=timeout)
-        # the shell repeats the command while it is typed
-        output, code = self.console.before.split('echo "RC""=$?="')[-1], int(self.console.match.group(1))
+        output, code = self.console.before, int(self.console.match.group(1))
         self.console.expect('READY> ')
         return code, output.replace('\r', '').strip()
 
     def get(self, path):
         try:
-            return self.web.get(WEB + path, timeout=180)
+            return self.web.get(self.site + path, timeout=180)
         except requests.RequestException as exc:
             answer = requests.Response()
             answer.status_code, answer._content = 0, str(exc).encode()
             return answer
 
-    def post(self, path, data=None, form=False, timeout=900):
+    def post(self, path, data=None, form=False, timeout=900, check=True):
         """ an answer that is not good is a failure of its own """
-        token = re.search(r'X-CSRFToken", "([^"]+)"', self.web.get(WEB + '/ui/bergfried/', timeout=60).text)
+        token = re.search(r'X-CSRFToken", "([^"]+)"', self.web.get(self.site + '/ui/bergfried/', timeout=60).text)
         try:
-            answer = self.web.post(WEB + path, timeout=timeout, headers={'X-CSRFToken': token.group(1) if token else ''}, **{'data' if form else 'json': data or {}})
+            answer = self.web.post(self.site + path, timeout=timeout, headers={'X-CSRFToken': token.group(1) if token else ''}, **{'data' if form else 'json': data or {}})
             value = answer.json()
         except (requests.RequestException, ValueError) as exc:
             value = {'error': str(exc)}
         good = value.get('result') == 'saved' or str(value.get('status')).strip().lower() in ('ok', 'done')
-        result('setting ' + path, good, '' if good else value)
+        if check:
+            result('setting ' + path, good, '' if good else value)
         return value
 
     def post_search(self, path, data):
-        token = re.search(r'X-CSRFToken", "([^"]+)"', self.web.get(WEB + '/ui/bergfried/', timeout=60).text)
+        token = re.search(r'X-CSRFToken", "([^"]+)"', self.web.get(self.site + '/ui/bergfried/', timeout=60).text)
         try:
-            return self.web.post(WEB + path, json=data, timeout=120, headers={'X-CSRFToken': token.group(1) if token else ''}).json().get('rows') or []
+            return self.web.post(self.site + path, json=data, timeout=120, headers={'X-CSRFToken': token.group(1) if token else ''}).json().get('rows') or []
         except (requests.RequestException, ValueError):
             return []
 
     def open_web(self):
         for _ in range(60):
             try:
-                page = self.web.get(WEB + '/', timeout=10).text
+                page = self.web.get(self.site + '/', timeout=10).text
                 break
             except requests.RequestException:
                 time.sleep(3)
         token = re.search(r'<input type="hidden" name="([^"]+)" value="([^"]+)"', page)
-        answer = self.web.post(WEB + '/', data={token.group(1): token.group(2), 'usernamefld': 'root', 'passwordfld': 'opnsense', 'login': '1'}, timeout=60)
+        answer = self.web.post(self.site + '/', data={token.group(1): token.group(2), 'usernamefld': 'root', 'passwordfld': 'opnsense', 'login': '1'}, timeout=60)
         return 'usernamefld' not in answer.text
 
 
@@ -311,6 +316,110 @@ def speed(label, tls=False):
     print('        speed, %s: %s' % (label, '; '.join(text)), flush=True)
 
 
+def install(fw, login=True):
+    started = time.time()
+    if login:
+        fw.login()
+    print('%s, started in %d s' % (fw.run('opnsense-version; freebsd-version')[1].replace('\n', ', '), time.time() - started), flush=True)
+    for _ in range(30):
+        if fw.run('host -W 2 pkg.opnsense.org')[0] == 0:
+            break
+        time.sleep(4)
+    result('internet', fw.run('fetch -qo /dev/null https://pkg.opnsense.org/')[0] == 0, fw.run('ifconfig vtnet1 | grep inet; df -h /')[1])
+    fw.run('fetch -qo /usr/local/etc/ssl/bergfried.pub https://raw.githubusercontent.com/zwiebelchen/bergfried/main/keys/bergfried.pub')
+    fw.run('printf \'bergfried: {\\n url: "https://zwiebelchen.github.io/bergfried/repo",\\n signature_type: "pubkey",\\n pubkey: '
+           '"/usr/local/etc/ssl/bergfried.pub",\\n enabled: yes\\n}\\n\' > /usr/local/etc/pkg/repos/bergfried.conf')
+    code, text = fw.run('pkg update -f 2>&1 | tail -5; pkg upgrade -y > /tmp/upgrade.log 2>&1; tail -3 /tmp/upgrade.log', 1800)
+    print(text, flush=True)
+    code, text = fw.run('pkg install -y os-bergfried-suite > /tmp/install.log 2>&1; R=$?; tail -15 /tmp/install.log; (exit $R)', 1800)
+    result('installation of os-bergfried-suite', code == 0, text[-800:])
+    print(fw.run('pkg info | grep -e bergfried -e geoblock -e "^opnsense-26"')[1], flush=True)
+
+
+def pair(image):
+    """ central management and high availability """
+    network()
+    folder = tempfile.mkdtemp()
+    os.chmod(folder, 0o755)
+    ca = servers(folder)[0]
+    second = Firewall(image, 2)
+    second.login()
+    # both start with the same address
+    second.run("sed -i '' -e 's/192\\.168\\.1\\.1</192.168.1.3</' -e 's/<hostname>OPNsense/<hostname>second/' /conf/config.xml; rm -f /tmp/config.cache; configctl interface reconfigure lan; "
+               "configctl webgui restart; sleep 5; ifconfig vtnet0 | grep inet")
+    first = Firewall(image, 1)
+    both = first, second
+    try:
+        first.login()
+        for fw in both:
+            install(fw, False)
+            result('web login %d' % fw.number, fw.open_web())
+        host = {'enabled': '1', 'domain': 'example.test', 'rr': 'A', 'server': '11.11.11.1', 'hostname': 'shop'}
+        for fw in both:
+            fw.post('/api/unbound/settings/addHostOverride', {'host': host})
+            fw.post('/api/trust/ca/add', {'ca': {'action': 'existing', 'descr': 'Test CA', 'crt_payload': ca}})
+            fw.run('configctl unbound restart')
+
+        print('== central management', flush=True)
+        access = second.post('/api/auth/user/add_api_key/root')
+        mark = first.post('/api/bergfried/central/certificate', {'url': second.site}, form=True, check=False)
+        first.post('/api/bergfried/central/add_firewall', {'firewall': {'enabled': '1', 'name': 'Second', 'url': second.site, 'key': access.get('key', ''), 'secret': access.get('secret', ''),
+                                                                         'fingerprint': mark.get('fingerprint', mark.get('sha256', ''))}})
+        first.post('/api/bergfried/settings/set', {'bergfried': {'general': {'enabled': '1'}}})
+        second.post('/api/bergfried/settings/set', {'bergfried': {'general': {'enabled': '1'}}})
+        rule = first.post('/api/bergfried/security/add_policy', {'security': {'enabled': '1', 'name': 'Everywhere', 'interfaces': 'lan', 'network': 'any', 'entries': 'app:tiktok=block'}})
+        checked = first.post('/api/bergfried/central/check', check=False)
+        result('check without changing anything', 'error' not in json.dumps(checked) and '"ok": true' in json.dumps(checked), checked)
+
+        def push():
+            before = len(first.get('/api/bergfried/central/status').json().get('versions') or [])
+            first.post('/api/bergfried/central/push', {'version': 'new', 'comment': 'test'}, form=True, check=False)
+
+            def finished():
+                data = first.get('/api/bergfried/central/status').json()
+                state = data.get('push') or {}
+                done = len(data.get('versions') or []) > before and not state.get('running') and bool(state.get('results'))
+                return done and all(x['ok'] for x in state['results']), json.dumps(data)[:900]
+            return until(finished, 400)
+        result('distribution', *push())
+        blocked = lambda address: client('dig +short +time=3 +tries=1 @%s www.tiktok.com' % address)[1] == '0.0.0.0'  # noqa: E731
+        result('the second firewall blocks', *until(lambda: (blocked(second.address), second.run('tail -3 /var/log/system/latest.log')[1])))
+        settled = second.get('/api/bergfried/remote/status').json().get('distribution')
+        result('confirmed by the central firewall', bool(settled) and not settled.get('pending'), settled)
+        first.post('/api/bergfried/security/del_policy/' + rule.get('uuid', ''))
+        result('distribution of the removal', *push())
+        result('the second firewall permits again', *until(lambda: (not blocked(second.address), '')))
+
+        print('== high availability', flush=True)
+        for fw, skew in ((first, '0'), (second, '100')):
+            fw.post('/api/interfaces/vip_settings/addItem', {'vip': {'interface': 'lan', 'mode': 'carp', 'subnet': '192.168.1.254', 'subnet_bits': '24', 'password': 'test', 'vhid': '1',
+                                                                    'advbase': '1', 'advskew': skew, 'descr': 'gateway'}})
+            fw.post('/api/interfaces/vip_settings/reconfigure')
+        client('ip route replace default via 192.168.1.254')
+        items = first.get('/api/core/hasync/get').json()['hasync']['syncitems']
+        wanted = [x for x in items if 'bergfried' in x]
+        result('settings that are synchronised', len(wanted) >= 9, wanted)
+        first.post('/api/core/hasync/set', {'hasync': {'synchronizetoip': second.site, 'username': 'root', 'password': 'opnsense', 'syncitems': ','.join(wanted)}})
+        first.post('/api/bergfried/security/add_policy', {'security': {'enabled': '1', 'name': 'Everybody', 'interfaces': 'lan', 'network': 'any', 'entries': 'app:tiktok=block'}})
+        first.post('/api/bergfried/service/reconfigure')
+        state = lambda fw: fw.run('ifconfig vtnet0 | grep carp')[1]  # noqa: E731
+        result('one is the master, one waits', *until(lambda: ('MASTER' in state(first) and 'BACKUP' in state(second), state(first) + ' / ' + state(second))))
+        print(first.run('/usr/local/etc/rc.filter_synchronize')[1][-600:], flush=True)
+        result('the second one knows the policy', *until(lambda: (any(x['name'] == 'Everybody' for x in second.post_search('/api/bergfried/security/search_policy', {})), '')))
+        result('and blocks', *until(lambda: (blocked(second.address), second.run('configctl bergfried status | cut -c1-300')[1]), 240))
+        through = lambda: client("curl -s -m 3 -o /dev/null -w '%{http_code}' --resolve shop.example.test:80:11.11.11.1 http://shop.example.test/x")[1]  # noqa: E731
+        result('internet through the virtual address', *until(lambda: (through() == '200', through())))
+        first.console.terminate(True)
+        failure = time.time()
+        good, answer = until(lambda: (through() == '200', ''), 60)
+        result('the first one fails', good, 'internet back after %.0f s' % (time.time() - failure))
+        result('the block goes on', blocked('192.168.1.254'))
+    finally:
+        for fw in both:
+            fw.console.terminate(True)
+    return bool(failed)
+
+
 def main(image):
     started = time.time()
     network()
@@ -319,21 +428,7 @@ def main(image):
     material = servers(folder)
     fw = Firewall(image)
     try:
-        fw.login()
-        print('%s, started in %d s' % (fw.run('opnsense-version; freebsd-version')[1].replace('\n', ', '), time.time() - started), flush=True)
-        for _ in range(30):
-            if fw.run('host -W 2 pkg.opnsense.org')[0] == 0:
-                break
-            time.sleep(4)
-        result('internet', fw.run('fetch -qo /dev/null https://pkg.opnsense.org/')[0] == 0, fw.run('ifconfig vtnet1 | grep inet; df -h /')[1])
-        fw.run('fetch -qo /usr/local/etc/ssl/bergfried.pub https://raw.githubusercontent.com/zwiebelchen/bergfried/main/keys/bergfried.pub')
-        fw.run('printf \'bergfried: {\\n url: "https://zwiebelchen.github.io/bergfried/repo",\\n signature_type: "pubkey",\\n pubkey: '
-               '"/usr/local/etc/ssl/bergfried.pub",\\n enabled: yes\\n}\\n\' > /usr/local/etc/pkg/repos/bergfried.conf')
-        code, text = fw.run('pkg update -f 2>&1 | tail -5; pkg upgrade -y > /tmp/upgrade.log 2>&1; tail -3 /tmp/upgrade.log', 1800)
-        print(text, flush=True)
-        code, text = fw.run('pkg install -y os-bergfried-suite > /tmp/install.log 2>&1; R=$?; tail -15 /tmp/install.log; (exit $R)', 1800)
-        result('installation of os-bergfried-suite', code == 0, text[-800:])
-        print(fw.run('pkg info | grep -e bergfried -e geoblock -e "^opnsense-26"')[1], flush=True)
+        install(fw)
         result('web login', fw.open_web())
         fw.run('rm -f /tmp/PHP_errors.log /var/lib/php/tmp/PHP_errors.log')
         for page in PAGES:
@@ -353,6 +448,12 @@ def main(image):
                 print('        self test, %s: %s, %s' % (item['name'], item['status'], item['detail']), flush=True)
         except ValueError:
             result('self test', False, text)
+        # a form is filled from "model.field": the settings have to be directly below the name
+        for name in ('settings', 'tls', 'htmlfilter', 'dlp', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns', 'central'):
+            answer = fw.get('/api/bergfried/%s/get' % name)
+            model = 'bergfried' if name == 'settings' else name
+            fields = answer.json().get(model, {}) if answer.status_code == 200 else {}
+            result('form ' + name, bool(fields) and model not in fields, answer.text[:200])
         protection(fw, *material)
         errors = fw.run('cat /tmp/PHP_errors.log /var/lib/php/tmp/PHP_errors.log 2>/dev/null | grep -v "^$" | sort | uniq -c | tail -20')[1]
         result('no errors of PHP', not errors, errors)
@@ -365,4 +466,4 @@ def main(image):
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1]))
+    sys.exit((pair if sys.argv[2:] == ['pair'] else main)(sys.argv[1]))
