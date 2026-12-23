@@ -178,7 +178,8 @@ class Settings:
                 'inspect_bytes': int(item.findtext('inspect_kb') or 1024) * 1024,
                 # Coraza loads its rules once per site, the order must not matter for "changed"
                 'exceptions': sorted(set(csv(item.findtext('exceptions')))),
-                'login': self.login(item, name, entra) if item.findtext('login') == '1' else None})
+                'login': self.login(item, name, entra) if item.findtext('login') == '1' else None,
+                'device': self.device(item, name, authorities, root) if item.findtext('device') == '1' else None})
             if self.sites[-1]['login']:
                 self.redirects += ['https://%s%s' % (x, CALLBACK) for x in hosts]
         page = get('logon_host').lower()
@@ -223,6 +224,17 @@ class Settings:
                 groups = ['nobody']
         return {'users': sorted(users), 'groups': sorted(groups), 'exempt': csv(item.findtext('login_exempt')), 'open': csv(item.findtext('login_open')),
                 'hours': int(item.findtext('login_hours') or 8)}
+
+    def device(self, item, name, authorities, root):
+        """ the authority whose certificates the own devices have; without one nobody gets in """
+        chosen = [x for x in csv(item.findtext('device_ca')) if x in authorities and pem(authorities[x].findtext('crt'))]
+        if not chosen:
+            self.problems.append('%s: choose the authority of the own devices, until then nobody can open the site' % name)
+        lists = [pem(x.findtext('text')) for x in root.findall('./crl') if x.findtext('caref') in chosen]
+        if any('Version 2' not in run(['openssl', 'crl', '-noout', '-text'], input=x + '\n').stdout for x in lists if x):
+            self.problems.append('%s: the revocation list of the devices can not be read (version 2 is needed), until then nobody can open the site' % name)
+        return {'ca': ''.join(pem(authorities[x].findtext('crt')) + '\n' for x in chosen), 'crl': [x + '\n' for x in lists if x],
+                'exempt': csv(item.findtext('login_exempt')), 'open': csv(item.findtext('login_open'))}
 
     def use(self, refid, name, available, authorities, names):
         """ adds a certificate, names gets the host names in it """

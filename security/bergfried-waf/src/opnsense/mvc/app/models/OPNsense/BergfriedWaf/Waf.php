@@ -59,6 +59,12 @@ class Waf extends BaseModel
         if ((string)$this->logon_host != '' && (string)$this->logon_certificate == '') {
             $messages->appendMessage(new Message(gettext('The logon page needs a certificate.'), 'logon_certificate'));
         }
+        foreach ($this->sites->site->iterateItems() as $site) {
+            if (($validateFullModel || $site->device->isFieldChanged() || $site->device_ca->isFieldChanged()) &&
+                (string)$site->device == '1' && (string)$site->device_ca == '') {
+                $messages->appendMessage(new Message(gettext('Choose the authority that issued the certificates of your devices.'), $site->__reference . '.device_ca'));
+            }
+        }
         return $messages;
     }
 }

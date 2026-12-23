@@ -235,6 +235,10 @@ def protection(fw, ca, certificate, key):
     result('other names go on', bool(re.match(r'[0-9.]+', ask('www.example.org'))), ask('www.example.org'))
 
     print('== intrusion prevention', flush=True)
+    # the rules come from the page of OPNsense, as the manual says
+    rulesets = ','.join('emerging-%s.rules' % x for x in ('user_agents', 'malware', 'attack_response', 'exploit_kit', 'phishing', 'current_events', 'coinminer'))
+    result('rule sets switched on', fw.post('/api/ids/settings/toggleRuleset/%s/1' % rulesets, check=False).get('status') == '1')
+    result('rule sets downloaded', 'ok' in str(fw.post('/api/ids/service/updateRules', check=False).get('status')).lower(), fw.run('ls -l /usr/local/etc/suricata/rules | tail -12')[1])
     fw.post('/api/ids/settings/set', {'ids': {'general': {'enabled': '1', 'mode': 'netmap', 'interfaces': 'lan'}}})
     fw.post('/api/ids/service/reconfigure')
     fw.post('/api/bergfried/service/reconfigure')
@@ -257,6 +261,7 @@ def protection(fw, ca, certificate, key):
     fw.post('/api/bergfried/htmlfilter/reconfigure')
     page = lambda: curl(tls + 'https://shop.example.test/page')[1]  # noqa: E731
     result('HTML filter: page without advertisement', *until(lambda: ('Welcome' in page() and ('display' in page() or 'Buy now' not in page()), page()[-900:]), 180))
+    print('        HTML filter:', fw.get('/api/bergfried/htmlfilter/status').text[:2500], fw.run('tail -5 /var/log/squid/access.log; tail -5 /var/log/bergfried*/*.log 2>/dev/null')[1][-1500:], flush=True)
     result('URL rule', *until(lambda: (lambda x: ('hello' not in x and 'ergfried' in x, x[-200:]))(curl(tls + 'https://shop.example.test/secret')[1])))
     result('the rest of the site', 'hello' in curl(tls + 'https://shop.example.test/public')[1])
     result('trojan in decrypted traffic', *until(lambda: (lambda x: ('hello' not in x, x[-200:]))(curl(tls + '-A BlackSun https://shop.example.test/x', 15)[1]), 120))
@@ -294,8 +299,7 @@ def protection(fw, ca, certificate, key):
     for row in rows:
         layers[row.get('layer')] = layers.get(row.get('layer'), 0) + 1
     result('events', len(layers) > 2, layers)
-    text = fw.run('configctl bergfried selftest')[1]
-    for item in json.loads(text[text.index('['):]):
+    for item in fw.get('/api/bergfried/service/selftest').json().get('checks') or []:
         print('        self test, %s: %s, %s' % (item['name'], item['status'], item['detail']), flush=True)
         if item['status'] == 'fail':
             failed.append('self test, ' + item['name'])

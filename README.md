@@ -26,7 +26,7 @@ dass sich alles wie ein Teil von OPNsense anfühlt.
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Freigabe neuer Geräte, zentrale Verwaltung mehrerer Firewalls, Einrichtungsassistent | 0.41 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Freigabe neuer Geräte, zentrale Verwaltung mehrerer Firewalls, Einrichtungsassistent | 0.42 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.1 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.4 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.5 |
@@ -36,7 +36,7 @@ dass sich alles wie ein Teil von OPNsense anfühlt.
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.13 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.2 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.3 |
-| `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren; Anmeldung mit Entra ID oder OpenID Connect vor internen Seiten (ZTNA) | 0.3 |
+| `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren; Anmeldung mit Entra ID oder OpenID Connect vor internen Seiten (ZTNA) | 0.4 |
 | `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.7 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ und DoH über HTTP/3 für Clients, ECH-Filter der DNS-Erzwingung; mit dnsdist, das die CI unverändert aus den OPNsense-Ports baut und im Bergfried-Repo mitliefert | 0.2 |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Widget „Access map“; liefert `country:` für Bergfried, läuft auch allein | 1.2 |
@@ -54,7 +54,7 @@ pkg install os-bergfried-suite
 
 Das Gesamtpaket installiert alle Plugins und die nötigen von OPNsense. Danach führt ein
 Hinweis in der Oberfläche zum Assistenten (*Firewall ▸ Bergfried ▸ Setup assistant*).
-Er lässt sich jederzeit wieder öffnen und kennt sechs Themen:
+Er lässt sich jederzeit wieder öffnen und kennt zwölf Themen:
 
 | Thema | Inhalt |
 |---|---|
@@ -64,6 +64,12 @@ Er lässt sich jederzeit wieder öffnen und kennt sechs Themen:
 | Block countries | Länder, die eigene Dienste nicht erreichen sollen |
 | Encrypted DNS | DoT und DoH für die eigenen Geräte |
 | Threat data from MISP | eigener MISP-Server |
+| Protect a web site of your own | Web Application Firewall, auf Wunsch nur nach Anmeldung und nur auf eigenen Geräten |
+| Keep data in the house | Kontonummern, Kreditkarten, Schlüssel und eigene Begriffe in Uploads |
+| Private and business accounts | erlaubte Organisationen bei Microsoft 365 und Google |
+| New devices | melden oder erst nach Freigabe hineinlassen |
+| Reports by mail | täglich oder wöchentlich, Meldung bei Ausfall |
+| Several firewalls | zentrale Verwaltung |
 
 Fehlende Plugins nennt er und installiert sie auf Knopfdruck. Vor dem Start zeigt er, was er ändert. Alles lässt sich danach auf den einzelnen Seiten
 anpassen.
@@ -216,6 +222,9 @@ entschlüsselt mit den Zertifikaten von OPNsense, prüft jede Anfrage mit [Coraz
 [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset) und reicht sie weiter. Jede Seite beginnt mit
 *Only report*; Fehlalarme schaltet ein Klick ab, möglichst nur für einen Pfad. Eine vorhandene Portweiterleitung kann
 bleiben und gilt wieder, sobald die Prüfung aus ist. Antworten der Webserver werden nicht geprüft.
+
+**Nur auf eigenen Geräten:** Eine Seite kann zusätzlich oder allein ein Zertifikat der eigenen CA verlangen; gesperrte
+Zertifikate (CRL) kommen nicht mehr hinein. Ein gestohlenes Passwort reicht dann nicht.
 
 **Nur nach Anmeldung (ZTNA):** Pro Seite lässt sich eine Anmeldung bei Microsoft Entra ID oder einem anderen Anbieter mit
 OpenID Connect davorschalten, mit dessen Mehr-Faktor-Anmeldung und nur für gewählte Benutzer und Gruppen. Wer nicht angemeldet
@@ -489,7 +498,7 @@ Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
    nur automatisch getestet, ebenso Entra ID, mehrere Domänen, die Anmeldung vor Webseiten, DLP und die zentrale Verwaltung.
    Der DC-Agent ist unter Windows ungetestet.
 2. **Sandbox** (z. B. CAPEv2) für unbekannte Dateien.
-3. Zustand der Geräte beim Zugriff (ZTNA) und 802.1X (NAC); Kontrolle von Cloud-Diensten im Einzelnen (CASB).
+3. Updates und Virenschutz der Geräte beim Zugriff (ZTNA) und 802.1X (NAC); Kontrolle von Cloud-Diensten im Einzelnen (CASB).
 4. Identity: Terminalserver, RADIUS-Accounting.
 
 Reihenfolge und Lösungsweg: [docs/FAHRPLAN.md](docs/FAHRPLAN.md). Was getestet ist, mit Ergebnissen: [docs/TESTS.md](docs/TESTS.md).

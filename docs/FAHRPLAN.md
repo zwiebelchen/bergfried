@@ -23,7 +23,8 @@ erprobt ist davon nur, was die README nennt.
 | HTML-Filter | Werbung, Cookie-Hinweise, YouTube (experimentell) |
 | Mehrere Domänen, Entra ID | mehrere LDAP-Server; Gruppen über Microsoft Graph; Anmeldeseite mit OpenID Connect |
 | Freigabe neuer Geräte | neue Geräte nur ins Internet oder gar nicht, bis sie freigegeben sind |
-| ZTNA | Anmeldung mit Entra ID oder OpenID Connect vor internen Webseiten, pro Benutzer und Gruppe |
+| ZTNA | Anmeldung mit Entra ID oder OpenID Connect vor internen Webseiten, pro Benutzer und Gruppe; auf Wunsch nur auf Geräten mit Zertifikat der eigenen CA |
+| Private und geschäftliche Konten | Microsoft 365 und Google Workspace: nur erlaubte Organisationen |
 | DLP | Nummern, Wörter, Muster und eigene Dokumente in Uploads, auch in Office, PDF und Archiven; pro Benutzer und Gruppe |
 | Zentrale Verwaltung | Policies per API auf mehrere Firewalls, Versionen, Rückkehr bei Verbindungsverlust |
 
@@ -77,7 +78,7 @@ Zustand an einer Stelle.
 | Oberfläche mehrsprachig | Englisch bleibt die erste Sprache, Deutsch als zweite. Alle Texte stehen schon in `lang._()`; zu klären ist, wie ein Plugin eigene Übersetzungen neben denen von OPNsense mitbringt | mittel |
 | Tiefere Verkehrsanalyse | Zeek optional auf einem Spiegelport | mittel |
 | Identity | RADIUS-Accounting (deckt 802.1X ab), Terminalserver-Agent | je mittel |
-| NAC, Gerätezustand | NAC: 802.1X mit FreeRADIUS (os-freeradius), Zuordnung der Adressen über RADIUS-Accounting. ZTNA: Client-Zertifikate als Nachweis eines eigenen Geräts | groß |
+| NAC, Gerätezustand | NAC: 802.1X mit FreeRADIUS (os-freeradius), Zuordnung der Adressen über RADIUS-Accounting. ZTNA: Client-Zertifikate sind gebaut; offen sind Updates und Virenschutz des Geräts | groß |
 
 ## Vergleich mit Sophos Firewall und FortiGate
 
@@ -94,7 +95,7 @@ Stand Dezember 2026, nach der Funktionsliste von Sophos und dem Handbuch von For
 | WAF | ja | einfach, sonst FortiWeb | ja |
 | Sandbox | ja, Cloud | ja, FortiSandbox | später (CAPEv2) |
 | DLP | in E-Mails | ja | ja, in Uploads |
-| ZTNA | ja | ja | ja, für Webseiten; ohne Prüfung des Geräts |
+| ZTNA | ja | ja | ja, für Webseiten; Gerät über Zertifikat, ohne Prüfung von Updates und Virenschutz |
 | Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | nur als Anwendung |
 | YouTube nach Kanal filtern | – | ja | nein, nur eingeschränkter Modus |
 | Datenkontingente pro Benutzer | ja | – | nein |

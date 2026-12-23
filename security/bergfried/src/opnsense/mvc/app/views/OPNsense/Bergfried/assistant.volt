@@ -49,7 +49,7 @@
         const esc = s => $('<div/>').text(s ?? '').html();
         /* settings of the pages this assistant fills in, null: plugin not installed */
         const have = {settings: null, adblock: null, tls: null, html: null, yara: null, ids: null, dpi: null, identity: null, misp: null,
-                      encdns: null, countries: {}, single: [], options: {}, apps: [], policies: [], tlsStatus: {}};
+                      encdns: null, waf: null, wafSites: [], wafSite: {}, dlp: null, dlpRules: [], central: null, countries: {}, single: [], options: {}, apps: [], policies: [], tlsStatus: {}};
         /* a topic: its pages, then the summary */
         const topics = {
             basics: ['profile', 'networks', 'basics', 'ips', 'tls'],
@@ -57,13 +57,21 @@
             users: ['users'],
             countries: ['countries'],
             encdns: ['encdns'],
-            misp: ['misp']
+            misp: ['misp'],
+            website: ['site', 'access'],
+            data: ['data'],
+            accounts: ['accounts'],
+            devices: ['devices'],
+            mail: ['mail'],
+            central: ['central']
         };
         const titles = {
             profile: "{{ lang._('Starting point') }}", networks: "{{ lang._('Networks') }}", basics: "{{ lang._('Basic protection') }}",
             ips: "{{ lang._('Attacks') }}", tls: "{{ lang._('Encrypted traffic') }}", who: "{{ lang._('Who') }}",
             apps: "{{ lang._('Applications') }}", extras: "{{ lang._('Web and attacks') }}", users: "{{ lang._('Users') }}",
-            countries: "{{ lang._('Countries') }}", encdns: "{{ lang._('Encrypted DNS') }}", misp: 'MISP', summary: "{{ lang._('Start') }}"
+            countries: "{{ lang._('Countries') }}", encdns: "{{ lang._('Encrypted DNS') }}", misp: 'MISP',
+            site: "{{ lang._('Web site') }}", access: "{{ lang._('Who may open it') }}", data: "{{ lang._('Data') }}", accounts: "{{ lang._('Accounts') }}",
+            devices: "{{ lang._('Devices') }}", mail: "{{ lang._('Mail') }}", central: "{{ lang._('Other firewall') }}", summary: "{{ lang._('Start') }}"
         };
         /* pages of plugins that can be installed later: package, name */
         const plugins = {
@@ -76,7 +84,8 @@
             dpi: ['os-bergfried-dpi', "{{ lang._('Deep packet inspection') }}"],
             identity: ['os-bergfried-identity', "{{ lang._('Users') }}"],
             misp: ['os-bergfried-misp', 'MISP'],
-            encdns: ['os-bergfried-encdns', "{{ lang._('Encrypted DNS') }}"]
+            encdns: ['os-bergfried-encdns', "{{ lang._('Encrypted DNS') }}"],
+            waf: ['os-bergfried-waf', "{{ lang._('Web application firewall') }}"]
         };
         let absent = [];
         let topic = '';
@@ -125,6 +134,13 @@
                 get('/api/bergfried/identity/get', x => { have.identity = x.identity || null; }),
                 get('/api/bergfried/misp/get', x => { have.misp = x.misp || null; }),
                 get('/api/bergfried/encdns/get', x => { have.encdns = x.encdns || null; }),
+                get('/api/bergfried/waf/get', x => { have.waf = x.waf || null; }),
+                get('/api/bergfried/waf/get_site', x => { have.wafSite = x.site || {}; }),
+                get('/api/bergfried/waf/search_site', x => { have.wafSites = x.rows || []; }, {}),
+                get('/api/bergfried/dlp/get', x => { have.dlp = x.dlp || null; }),
+                get('/api/bergfried/dlp/search_rule', x => { have.dlpRules = x.rows || []; }, {}),
+                get('/api/bergfried/central/get', x => { have.central = x.central || null; }),
+                get('/api/bergfried/central/search_firewall', x => { have.firewalls = x.rows || []; }, {}),
                 get('/api/ids/settings/get', x => { have.ids = (x.ids || {}).general || null; }),
                 get('/api/bergfried/applications/get', x => { have.apps = x.apps || []; }),
                 get('/api/bergfried/security/options', x => { have.options = x.selectors || {}; }),
@@ -137,6 +153,10 @@
                 get('/api/bergfried/security/search_policy', x => { have.policies = x.rows || []; }, {})
             ]);
         }
+
+        const tenants = () => ['ms_tenants', 'google_domains'].flatMap(x => list_(have.tls && have.tls[x])).concat((have.tls || {}).ms_private === '1' ? ['x'] : []);
+        /* fields with several values: options or text */
+        const list_ = x => typeof x === 'object' && x !== null ? chosen(x) : String(x || '').split(',').filter(y => y);
 
         function home() {
             topic = '';
@@ -169,7 +189,19 @@
                 ['encdns', 'fa-lock', "{{ lang._('Encrypted DNS') }}", state(have.encdns, (have.encdns || {}).enabled === '1'),
                  "{{ lang._('Private DNS of Android, DNS over HTTPS of browsers: answered by this firewall, with all filters.') }}"],
                 ['misp', 'fa-database', "{{ lang._('Threat data from MISP') }}", state(have.misp, (have.misp || {}).enabled === '1'),
-                 "{{ lang._('Block what your own MISP server knows, and report hits back.') }}"]
+                 "{{ lang._('Block what your own MISP server knows, and report hits back.') }}"],
+                ['website', 'fa-shield', "{{ lang._('Protect a web site of your own') }}", state(have.waf, (have.waf || {}).enabled === '1'),
+                 "{{ lang._('Cloud, wiki, web mail: attacks stay outside. If you like only after sign-in with Microsoft, only on your own devices.') }}"],
+                ['data', 'fa-file-text-o', "{{ lang._('Keep data in the house') }}", state(have.dlp, (have.dlp || {}).enabled === '1'),
+                 "{{ lang._('Uploads with bank accounts, credit cards, keys or your own words are reported or stopped.') }}"],
+                ['accounts', 'fa-id-badge', "{{ lang._('Private and business accounts') }}", state(have.tls && have.tls.ms_tenants !== undefined ? have.tls : null, tenants().length > 0),
+                 "{{ lang._('Microsoft 365 and Google only with accounts of your company, no private OneDrive or Gmail.') }}"],
+                ['devices', 'fa-mobile', "{{ lang._('New devices') }}", s.devices.enabled === '1' ? 'on' : 'off',
+                 "{{ lang._('Report what appears in the network for the first time, or let it in only after your approval.') }}"],
+                ['mail', 'fa-envelope-o', "{{ lang._('Reports by mail') }}", s.mail.enabled === '1' || s.mail.failures === '1' ? 'on' : 'off',
+                 "{{ lang._('Every morning or every Monday what was blocked, and at once when a protection fails.') }}"],
+                ['central', 'fa-sitemap', "{{ lang._('Several firewalls') }}", state(have.central, (have.firewalls || []).length > 0),
+                 "{{ lang._('Policies of this firewall for all others: check, distribute, go back.') }}"]
             ];
             $("#as_topics").html(cards.map(x => '<button type="button" class="btn btn-default" data-topic="' + x[0] + '"' +
                 (x[3] === 'missing' ? ' disabled' : '') + '><span class="label label-' + badge[x[3]][0] + '">' + badge[x[3]][1] + '</span><i class="fa fa-fw ' + x[1] +
@@ -333,6 +365,35 @@
                 $("#as_misp_sightings").prop('checked', have.misp.sightings === '1');
                 $("#as_misp_key").val('').attr('placeholder', have.misp.enabled === '1' ? "{{ lang._('stored, leave empty to keep it') }}" : '');
             }
+            if (have.waf) {
+                fill('#as_site_wan', have.waf.interfaces, chosen(have.waf.interfaces).length ? chosen(have.waf.interfaces) : internet);
+                fill('#as_site_cert', have.wafSite.certificates, []);
+                fill('#as_site_ca', have.wafSite.device_ca, []);
+                $("#as_site_host, #as_site_backend, #as_site_allow").val('');
+                $('input[name="as_site_mode"][value="detect"]').prop('checked', true);
+                const provider = chosen(have.waf.provider).join() === 'custom' ? have.waf.oidc_client : (have.identity || {}).entra_client;
+                $("#as_site_provider").toggle(!provider);
+                $("#as_site_login, #as_site_device").prop('checked', false);
+                $("#as_site_device").closest('.as_choice').toggle(have.wafSite.device !== undefined);
+            }
+            $("#as_data_tls").toggle(!(have.tls && have.tls.enabled === '1'));
+            $("#as_accounts_tls").toggle(!(have.tls && have.tls.enabled === '1'));
+            $('input[name="as_data_action"][value="report"]').prop('checked', true);
+            if (have.tls) {
+                $("#as_ms_tenants").val(list_(have.tls.ms_tenants).join(', '));
+                $("#as_ms_context").val(have.tls.ms_context || (have.identity || {}).entra_tenant || '');
+                $("#as_ms_private").prop('checked', have.tls.ms_private === '1');
+                $("#as_google").val(list_(have.tls.google_domains).join(', '));
+            }
+            $('input[name="as_approval"][value="' + (chosen(s.devices.approval)[0] || 'off') + '"]').prop('checked', true);
+            fill('#as_approval_interfaces', s.devices.approval_interfaces, chosen(s.devices.approval_interfaces));
+            $("#as_approval_known").prop('checked', true);
+            $("#as_mail_to").val(list_(s.mail.recipients).join(', '));
+            $("#as_mail_from").val(s.mail.sender);
+            $("#as_mail_failures").prop('checked', true);
+            fill('#as_mail_interval', s.mail.interval, chosen(s.mail.interval));
+            fill('#as_mail_language', s.mail.language, chosen(s.mail.language));
+            $("#as_fw_name, #as_fw_url, #as_fw_key, #as_fw_secret, #as_fw_fingerprint").val('');
             refresh();
         }
         const plain = x => String(x).replace(/^[^:]+: /, '');
@@ -411,8 +472,11 @@
             $("#as_ips_tunnel").toggle(tunnels.length > 0).find('b').text(tunnels.map(x => names[x]).join(', '));
             $("#as_tls_more").toggle(on('#as_tls'));
             $("#as_test_box").toggle($('input[name="as_scope"]:checked').val() === 'test');
+            $("#as_site_login_more").toggle(on('#as_site_login'));
+            $("#as_site_device_more").toggle(on('#as_site_device'));
+            $("#as_approval_more").toggle($('input[name="as_approval"]:checked').val() !== 'off');
         }
-        $("#as_body").on('change', 'input, select', refresh);
+        $("#as_body").on('change', 'input, select, textarea', () => { $("#as_error").text(''); refresh(); });
 
         /* what keeps us from going on */
         function complaint(page) {
@@ -445,6 +509,41 @@
             }
             if (page === 'misp' && (!/^https?:\/\//.test($("#as_misp_url").val()) || (have.misp.enabled !== '1' && !$("#as_misp_key").val()))) {
                 return "{{ lang._('Enter address and key of the MISP server.') }}";
+            }
+            if (page === 'site') {
+                if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test($("#as_site_host").val().trim())) {
+                    return "{{ lang._('Enter the name of the site as in the browser, without https://.') }}";
+                }
+                if (!/^https?:\/\/[^\/\s]+\/?$/.test($("#as_site_backend").val().trim())) {
+                    return "{{ lang._('Enter the address of your web server with http:// or https://.') }}";
+                }
+                if (!picked('#as_site_cert').length || !picked('#as_site_wan').length) {
+                    return "{{ lang._('A certificate and an interface are needed.') }}";
+                }
+            }
+            if (page === 'access' && on('#as_site_device') && !picked('#as_site_ca').length) {
+                return "{{ lang._('Select the authority of the devices.') }}";
+            }
+            if (page === 'access' && on('#as_site_login') && list($("#as_site_allow").val()).split(',').some(x => x && !/^(user:[^@]+@.+|group:.+)$/.test(x))) {
+                return "{{ lang._('Write users as user:name@company and groups as group:name.') }}";
+            }
+            if (page === 'data' && !$(".as_data_kind:checked").length && !$("#as_data_words").val().trim()) {
+                return "{{ lang._('Select at least one kind of data or enter words.') }}";
+            }
+            if (page === 'accounts' && list($("#as_ms_tenants").val()) && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test($("#as_ms_context").val().trim())) {
+                return "{{ lang._('Microsoft also needs the directory ID of your own organisation.') }}";
+            }
+            if (page === 'devices' && $('input[name="as_approval"]:checked').val() !== 'off' && !picked('#as_approval_interfaces').length) {
+                return "{{ lang._('Select the networks in which new devices wait for approval.') }}";
+            }
+            if (page === 'mail' && !list($("#as_mail_to").val())) {
+                return "{{ lang._('Enter an address.') }}";
+            }
+            if (page === 'central' && (!/^https:\/\//.test($("#as_fw_url").val().trim()) || !$("#as_fw_name").val().trim() || !$("#as_fw_key").val().trim() || !$("#as_fw_secret").val().trim())) {
+                return "{{ lang._('Name, address with https://, key and secret are needed.') }}";
+            }
+            if (page === 'central' && !$("#as_fw_fingerprint").val().trim()) {
+                return "{{ lang._('Read the certificate and compare it, otherwise somebody else could receive the key.') }}";
             }
             if (page === 'tls' && have.tls && on('#as_tls')) {
                 if (!on('#as_legal')) {
@@ -702,7 +801,118 @@
                 .then(() => call('/api/bergfried/misp/reconfigure', {})).then(good)
         }];
 
+        plans.website = function () {
+            const host = $("#as_site_host").val().trim().toLowerCase();
+            const old = have.wafSites.find(x => String(x.hosts).split(',').includes(host));
+            const block = $('input[name="as_site_mode"]:checked').val() === 'block';
+            const guards = [block ? "{{ lang._('attacks are blocked') }}" : "{{ lang._('attacks are reported') }}"].concat(
+                on('#as_site_login') ? ["{{ lang._('only after sign-in') }}"] : [], on('#as_site_device') ? ["{{ lang._('only own devices') }}"] : []);
+            const before = chosen(have.waf.interfaces);
+            return [{
+                title: "{{ lang._('Web application firewall on') }} " + picked('#as_site_wan').join(', '),
+                run: () => store('/api/bergfried/waf/set', {waf: {enabled: '1', interfaces: before.concat(picked('#as_site_wan').filter(x => !before.includes(x))).join(',')}})
+            }, {
+                title: (old ? "{{ lang._('Change the site') }}" : "{{ lang._('New site') }}") + ' ' + host + ': ' + guards.join(', '),
+                run: () => store('/api/bergfried/waf/' + (old ? 'set_site/' + old.uuid : 'add_site'), {site: Object.assign(old ? {} : {name: host, hosts: host}, {
+                    enabled: '1', backend: $("#as_site_backend").val().trim().replace(/\/$/, ''), certificates: picked('#as_site_cert').join(','), mode: block ? 'block' : 'detect',
+                    login: on('#as_site_login') ? '1' : '0', allow: on('#as_site_login') ? list($("#as_site_allow").val()) : ''
+                }, have.wafSite.device === undefined ? {} : {device: on('#as_site_device') ? '1' : '0', device_ca: on('#as_site_device') ? picked('#as_site_ca').join(',') : ''})})
+            }, {
+                title: "{{ lang._('Start the service and redirect the public address') }}",
+                run: () => call('/api/bergfried/waf/reconfigure', {}).then(good)
+            }];
+        };
+
+        plans.data = function () {
+            const action = $('input[name="as_data_action"]:checked').val();
+            const kinds = $(".as_data_kind:checked").map(function () { return $(this).val(); }).get();
+            const many = kinds.filter(x => ['iban', 'card', 'taxid', 'pension'].includes(x)), few = kinds.filter(x => !many.includes(x));
+            const words = $("#as_data_words").val().trim();
+            const rules = [
+                many.length ? ['Personal data (assistant)', "{{ lang._('Personal data') }}", {kinds: many.join(','), count: String(parseInt($("#as_data_count").val(), 10) || 3)}] : null,
+                few.length ? ['Keys and passwords (assistant)', "{{ lang._('Private keys and access tokens') }}", {kinds: few.join(','), count: '1'}] : null,
+                words ? ['Own words (assistant)', "{{ lang._('Own words') }}", {words: words, count: '1'}] : null
+            ].filter(x => x);
+            return [{
+                title: "{{ lang._('Data loss prevention on') }}",
+                run: () => store('/api/bergfried/dlp/set', {dlp: {enabled: '1'}})
+            }].concat(rules.map(function (x) {
+                const old = have.dlpRules.find(y => y.name === x[0]);
+                return {
+                    title: x[1] + ': ' + (action === 'block' ? "{{ lang._('stop the upload') }}" : "{{ lang._('only report') }}"),
+                    run: () => store('/api/bergfried/dlp/' + (old ? 'set_rule/' + old.uuid : 'add_rule'), {rule: Object.assign({enabled: '1', name: x[0], action: action}, x[2])})
+                };
+            }), {
+                title: "{{ lang._('Start the check') }}",
+                run: () => call('/api/bergfried/htmlfilter/reconfigure', {}).then(good)
+            });
+        };
+
+        plans.accounts = () => [{
+            title: [list($("#as_ms_tenants").val()) ? 'Microsoft 365: ' + list($("#as_ms_tenants").val()) : '', on('#as_ms_private') ? "{{ lang._('no private Microsoft accounts') }}" : '',
+                list($("#as_google").val()) ? 'Google: ' + list($("#as_google").val()) : ''].filter(x => x).join('; ') || "{{ lang._('No restriction of accounts') }}",
+            run: () => store('/api/bergfried/tls/set', {tls: {ms_tenants: list($("#as_ms_tenants").val()), ms_context: $("#as_ms_context").val().trim(),
+                ms_private: on('#as_ms_private') ? '1' : '0', google_domains: list($("#as_google").val())}}).then(() => call('/api/bergfried/tls/reconfigure', {})).then(good)
+        }];
+
+        plans.devices = function () {
+            const approval = $('input[name="as_approval"]:checked').val();
+            const steps = [];
+            if (approval !== 'off' && on('#as_approval_known')) {
+                /* first, otherwise everybody would be locked out for a moment */
+                steps.push({
+                    title: "{{ lang._('Approve all devices that are known now') }}",
+                    run: () => store('/api/bergfried/devices/approve_all', {})
+                });
+            }
+            steps.push({
+                title: "{{ lang._('Report new devices') }}" + (approval === 'off' ? '' : ', ' + (approval === 'internet' ?
+                    "{{ lang._('only the internet until they are approved') }}" : "{{ lang._('no access until they are approved') }}")),
+                run: () => store('/api/bergfried/settings/set', {bergfried: {general: {enabled: '1'}, devices: {enabled: '1', report: '1', approval: approval,
+                    approval_interfaces: approval === 'off' ? '' : picked('#as_approval_interfaces').join(',')}}})
+            }, applyAll());
+            return steps;
+        };
+
+        plans.mail = () => [{
+            title: "{{ lang._('Report') }} " + $("#as_mail_interval option:selected").text() + ' ' + "{{ lang._('to') }} " + list($("#as_mail_to").val()),
+            run: () => store('/api/bergfried/settings/set', {bergfried: {mail: {enabled: '1', recipients: list($("#as_mail_to").val()), sender: $("#as_mail_from").val().trim(),
+                interval: $("#as_mail_interval").val(), language: $("#as_mail_language").val(), failures: on('#as_mail_failures') ? '1' : '0'}}})
+        }, {
+            title: "{{ lang._('Send a first report now') }}",
+            run: () => call('/api/bergfried/service/mailtest', {}).then(good)
+        }];
+
+        $("#as_fw_read").click(function () {
+            const note = $("#as_fw_note").attr('class', 'text-muted').text('...');
+            /* read as a form field on the other side */
+            $.ajax({url: '/api/bergfried/central/certificate', type: 'POST', dataType: 'json', timeout: 900000, global: false, data: {url: $("#as_fw_url").val().trim()}}).done(function (data) {
+                $("#as_fw_fingerprint").val(data.fingerprint || '');
+                note.attr('class', data.fingerprint ? 'text-muted' : 'text-danger').text(data.error || "{{ lang._('Compare it with the certificate the browser shows on the other firewall.') }}");
+            }).fail(xhr => note.attr('class', 'text-danger').text(xhr.statusText || 'error'));
+        });
+        plans.central = function () {
+            const name = $("#as_fw_name").val().trim();
+            const old = (have.firewalls || []).find(x => x.name === name);
+            return [{
+                title: (old ? "{{ lang._('Change the firewall') }}" : "{{ lang._('Add the firewall') }}") + ' ' + name,
+                run: () => store('/api/bergfried/central/' + (old ? 'set_firewall/' + old.uuid : 'add_firewall'), {firewall: {enabled: '1', name: name,
+                    url: $("#as_fw_url").val().trim().replace(/\/$/, ''), key: $("#as_fw_key").val().trim(), secret: $("#as_fw_secret").val().trim(), fingerprint: $("#as_fw_fingerprint").val().trim()}})
+            }, {
+                title: "{{ lang._('Ask whether it would accept the policies, nothing is changed') }}",
+                run: () => call('/api/bergfried/central/check', {}).then(function (answer) {
+                    const own = (answer.results || []).find(x => x.name === name);
+                    if (!own || !own.ok) {
+                        throw new Error(answer.error || (own ? own.problems.join(' ') : 'no answer'));
+                    }
+                })
+            }];
+        };
+
         const after = {
+            website: ['/ui/bergfried/waf', "{{ lang._('Hits and false alarms') }}"], data: ['/ui/bergfried/dlp', "{{ lang._('Rules and hits') }}"],
+            accounts: ['/ui/bergfried/tls', "{{ lang._('TLS inspection') }}"], devices: ['/ui/bergfried/overview', "{{ lang._('Show the devices') }}"],
+            mail: ['/ui/bergfried/#settings', "{{ lang._('Settings') }}"], central: ['/ui/bergfried/central', "{{ lang._('Distribute the policies') }}"],
             group: ['/ui/bergfried/#security', "{{ lang._('Show the policy') }}"], users: ['/ui/bergfried/identity', "{{ lang._('Logged on users, script for the domain controllers') }}"],
             countries: ['/ui/bergfried/', "{{ lang._('Show the policy') }}"], encdns: ['/ui/bergfried/encdns', "{{ lang._('Addresses for the devices') }}"],
             misp: ['/ui/bergfried/misp', "{{ lang._('Status of MISP') }}"]
@@ -1029,6 +1239,137 @@
                 <label><input type="checkbox" id="as_misp_sightings"/> {{ lang._('Report hits back (sightings)') }}</label>
                 <p class="as_text">{{ lang._('Sends the indicator and the time, never the device. The role needs the permission to add sightings.') }}</p>
             </div>
+        </div>
+
+        <div class="as_page" id="as_page_site">
+            <h2>{{ lang._('Which web site shall be protected?') }}</h2>
+            <p>{{ lang._('HTTPS from the internet then goes to the firewall, which decrypts it, checks every request and hands it to your web server.') }}</p>
+            <div class="as_field"><label for="as_site_host">{{ lang._('Name in the browser') }}</label><input type="text" class="form-control" id="as_site_host" placeholder="cloud.example.com"/>
+                <small class="text-muted">{{ lang._('The name has to lead to the public address of this firewall.') }}</small></div>
+            <div class="as_field"><label for="as_site_backend">{{ lang._('Your web server') }}</label><input type="text" class="form-control" id="as_site_backend" placeholder="https://192.168.1.20"/>
+                <small class="text-muted">{{ lang._('Inside your network: the address of the server or of your reverse proxy.') }}</small></div>
+            <div class="as_field"><label for="as_site_cert">{{ lang._('Certificate') }}</label><select id="as_site_cert" class="selectpicker" multiple data-width="100%"></select>
+                <small class="text-muted">{{ lang._('From System: Trust: Certificates, or free of charge with the ACME client (os-acme-client).') }}</small></div>
+            <div class="as_field"><label for="as_site_wan">{{ lang._('Internet') }}</label><select id="as_site_wan" class="selectpicker" multiple data-width="100%"></select></div>
+            <div class="as_choice">
+                <label><input type="radio" name="as_site_mode" value="detect"/> {{ lang._('Only report attacks') }}</label>
+                <p class="as_text">{{ lang._('Recommended for the first two weeks. False alarms are switched off with one click on the page of the hits.') }}</p>
+            </div>
+            <div class="as_choice">
+                <label><input type="radio" name="as_site_mode" value="block"/> {{ lang._('Block attacks') }}</label>
+                <p class="as_text">{{ lang._('Attackers get an error page. Your own people too, when they do something unusual.') }}</p>
+            </div>
+        </div>
+
+        <div class="as_page" id="as_page_access">
+            <h2>{{ lang._('Who may open it?') }}</h2>
+            <p>{{ lang._('For a public site leave both off.') }}</p>
+            <div class="as_choice">
+                <label><input type="checkbox" id="as_site_login"/> {{ lang._('Only after sign-in') }}</label>
+                <p class="as_text">{{ lang._('For internal pages. Without an account nobody even sees the login page of the server.') }}</p>
+            </div>
+            <div class="as_more" id="as_site_login_more">
+                <div class="alert alert-warning" id="as_site_provider" role="alert">{{ lang._('No provider yet: until it is set up nobody can open the site.') }} <a href="/ui/bergfried/identity" target="_blank">{{ lang._('Set up Microsoft Entra ID') }}</a></div>
+                <div class="as_field"><label for="as_site_allow">{{ lang._('Allowed users and groups') }}</label><input type="text" class="form-control" id="as_site_allow" placeholder="group:Staff, user:anna@example.com"/>
+                <small class="text-muted">{{ lang._('Empty: every account of your organisation.') }}</small></div>
+            </div>
+            <div class="as_choice">
+                <label><input type="checkbox" id="as_site_device"/> {{ lang._('Only on our own devices') }}</label>
+                <p class="as_text">{{ lang._('The browser has to show a certificate of your own authority. A stolen password is then not enough.') }}</p>
+            </div>
+            <div class="as_more" id="as_site_device_more">
+                <div class="as_field"><label for="as_site_ca">{{ lang._('Authority of the devices') }}</label><select id="as_site_ca" class="selectpicker" multiple data-width="100%"></select>
+                <small class="text-muted">{{ lang._('From System: Trust: Authorities. Use one that issues certificates for devices only. The certificates come onto the devices by hand (PKCS 12) or with your device management.') }}</small></div>
+            </div>
+        </div>
+
+        <div class="as_page" id="as_page_data">
+            <h2>{{ lang._('What shall not leave the house?') }}</h2>
+            <p>{{ lang._('Checks forms and files (text, PDF, Office, archives) that devices send to the internet. Clear the legal side first: in many countries the works council has a say.') }}</p>
+            <div class="alert alert-warning" id="as_data_tls" role="alert">{{ lang._('This works in decrypted connections only, and decryption is off. Set it up first: Basic protection, Encrypted traffic.') }}</div>
+            <div class="as_choice">
+                <div><label style="font-weight: normal;"><input type="checkbox" class="as_data_kind" value="iban" checked/> {{ lang._('Bank accounts (IBAN)') }}</label></div>
+                <div><label style="font-weight: normal;"><input type="checkbox" class="as_data_kind" value="card" checked/> {{ lang._('Credit cards') }}</label></div>
+                <div><label style="font-weight: normal;"><input type="checkbox" class="as_data_kind" value="taxid"/> {{ lang._('German tax IDs') }}</label></div>
+                <div><label style="font-weight: normal;"><input type="checkbox" class="as_data_kind" value="pension"/> {{ lang._('German pension insurance numbers') }}</label></div>
+                <div><label style="font-weight: normal;"><input type="checkbox" class="as_data_kind" value="secret" checked/> {{ lang._('Private keys and access tokens') }}</label></div>
+            </div>
+            <div class="as_field"><label for="as_data_count">{{ lang._('From how many in one upload') }}</label><input type="text" class="form-control" id="as_data_count" placeholder="3"/>
+                <small class="text-muted">{{ lang._('One account number is an ordinary order, a list of them is not. Keys count from the first.') }}</small></div>
+            <div class="as_field"><label for="as_data_words">{{ lang._('Own words, one per line') }}</label><textarea class="form-control" id="as_data_words" rows="3" placeholder="{{ lang._('Project names, confidential') }}"></textarea></div>
+            <div class="as_choice">
+                <label><input type="radio" name="as_data_action" value="report"/> {{ lang._('Only report') }}</label>
+                <p class="as_text">{{ lang._('Recommended at first. Shows what happens anyway, nobody is disturbed.') }}</p>
+            </div>
+            <div class="as_choice">
+                <label><input type="radio" name="as_data_action" value="block"/> {{ lang._('Stop the upload') }}</label>
+                <p class="as_text">{{ lang._('The browser shows an error or a page that explains it.') }}</p>
+            </div>
+        </div>
+
+        <div class="as_page" id="as_page_accounts">
+            <h2>{{ lang._('Which accounts are permitted?') }}</h2>
+            <p>{{ lang._('All companies use the same addresses at Microsoft and Google. The firewall tells them which organisations are permitted, they refuse the others.') }}</p>
+            <div class="alert alert-warning" id="as_accounts_tls" role="alert">{{ lang._('This works in decrypted connections only, and decryption is off. Set it up first: Basic protection, Encrypted traffic.') }}</div>
+            <div class="as_field"><label for="as_ms_tenants">{{ lang._('Microsoft 365: own organisation and partners') }}</label><input type="text" class="form-control" id="as_ms_tenants" placeholder="example.com, partner.onmicrosoft.com"/>
+                <small class="text-muted">{{ lang._('Empty: no restriction.') }}</small></div>
+            <div class="as_field"><label for="as_ms_context">{{ lang._('Own directory ID (Entra admin center: Overview: Tenant ID)') }}</label><input type="text" class="form-control" id="as_ms_context" placeholder="01234567-89ab-cdef-0123-456789abcdef"/></div>
+            <div class="as_choice">
+                <label><input type="checkbox" id="as_ms_private"/> {{ lang._('No private Microsoft accounts') }}</label>
+                <p class="as_text">{{ lang._('outlook.com, private OneDrive, Skype, Xbox.') }}</p>
+            </div>
+            <div class="as_field"><label for="as_google">{{ lang._('Google Workspace: own domains') }}</label><input type="text" class="form-control" id="as_google" placeholder="example.com"/>
+                <small class="text-muted">{{ lang._('Blocks all other Google accounts, also gmail.com. Empty: no restriction.') }}</small></div>
+        </div>
+
+        <div class="as_page" id="as_page_devices">
+            <h2>{{ lang._('What about devices nobody knows?') }}</h2>
+            <div class="as_choice">
+                <label><input type="radio" name="as_approval" value="off"/> {{ lang._('Only report them') }}</label>
+                <p class="as_text">{{ lang._('They are in the overview and among the events, with name and manufacturer.') }}</p>
+            </div>
+            <div class="as_choice">
+                <label><input type="radio" name="as_approval" value="internet"/> {{ lang._('Only the internet until I approve them') }}</label>
+                <p class="as_text">{{ lang._('Good for home and guests: the own network stays closed.') }}</p>
+            </div>
+            <div class="as_choice">
+                <label><input type="radio" name="as_approval" value="none"/> {{ lang._('Nothing until I approve them') }}</label>
+                <p class="as_text">{{ lang._('For offices and machines.') }}</p>
+            </div>
+            <div class="as_more" id="as_approval_more">
+                <div class="as_field"><label for="as_approval_interfaces">{{ lang._('Networks in which this counts') }}</label><select id="as_approval_interfaces" class="selectpicker" multiple data-width="100%"></select></div>
+            <div class="as_choice">
+                <label><input type="checkbox" id="as_approval_known"/> {{ lang._('Approve all devices that are known now') }}</label>
+                <p class="as_text">{{ lang._('Otherwise your own devices wait as well, also the one you are using now.') }}</p>
+            </div>
+            </div>
+            <p class="text-muted">{{ lang._('Phones change their hardware address per network. Only what goes through the firewall can be stopped, not what devices do among each other.') }}</p>
+        </div>
+
+        <div class="as_page" id="as_page_mail">
+            <h2>{{ lang._('Who gets the reports?') }}</h2>
+            <p>{{ lang._('The mail server is the one from Services: Monit: Settings.') }}</p>
+            <div class="as_field"><label for="as_mail_to">{{ lang._('To') }}</label><input type="text" class="form-control" id="as_mail_to" placeholder="admin@example.com"/></div>
+            <div class="as_field"><label for="as_mail_from">{{ lang._('From') }}</label><input type="text" class="form-control" id="as_mail_from" placeholder="firewall@example.com"/>
+                <small class="text-muted">{{ lang._('Empty: chosen by the firewall. Some mail servers only accept the address of the account.') }}</small></div>
+            <div class="as_field"><label for="as_mail_interval">{{ lang._('How often') }}</label><select id="as_mail_interval" class="selectpicker" data-width="100%"></select></div>
+            <div class="as_field"><label for="as_mail_language">{{ lang._('Language') }}</label><select id="as_mail_language" class="selectpicker" data-width="100%"></select></div>
+            <div class="as_choice">
+                <label><input type="checkbox" id="as_mail_failures"/> {{ lang._('At once when a protection fails') }}</label>
+                <p class="as_text">{{ lang._('And when it works again.') }}</p>
+            </div>
+        </div>
+
+        <div class="as_page" id="as_page_central">
+            <h2>{{ lang._('Which firewall shall take over the policies?') }}</h2>
+            <p>{{ lang._('You make the policies here and distribute them on the page Central management. Interfaces, addresses and certificates stay as they are there.') }}</p>
+            <p>{{ lang._('On the other firewall: install Bergfried, create a user of its own for this (System: Access: Users) with the single privilege "Firewall: Bergfried: managed by a central firewall", and an API key for it.') }}</p>
+            <div class="as_field"><label for="as_fw_name">{{ lang._('Name') }}</label><input type="text" class="form-control" id="as_fw_name" placeholder="Branch Munich"/></div>
+            <div class="as_field"><label for="as_fw_url">{{ lang._('Address') }}</label><input type="text" class="form-control" id="as_fw_url" placeholder="https://10.20.0.1"/></div>
+            <div class="as_field"><label for="as_fw_key">{{ lang._('API key') }}</label><input type="text" class="form-control" id="as_fw_key"/></div>
+            <div class="as_field"><label for="as_fw_secret">{{ lang._('API secret') }}</label><input type="password" class="form-control" id="as_fw_secret" autocomplete="new-password"/></div>
+            <div class="as_field"><label for="as_fw_fingerprint">{{ lang._('Fingerprint of its certificate') }}</label><input type="text" class="form-control" id="as_fw_fingerprint"/>
+                <button type="button" class="btn btn-default btn-xs" id="as_fw_read" style="margin-top: 5px;">{{ lang._('Read the certificate') }}</button> <small id="as_fw_note"></small></div>
         </div>
 
         <div class="as_page" id="as_page_summary">

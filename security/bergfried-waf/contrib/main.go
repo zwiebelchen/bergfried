@@ -63,6 +63,7 @@ type Site struct {
 	InspectBytes int64    `json:"inspect_bytes"`
 	Exceptions   []string `json:"exceptions"`
 	Login        *Login   `json:"login"`
+	Device       *Device  `json:"device"`
 
 	exceptions []Exception
 	engine     Engine
@@ -159,6 +160,11 @@ func load(path string) (*Config, error) {
 	for _, s := range cfg.Sites {
 		if s.Login != nil {
 			if err := s.Login.prepare(); err != nil {
+				return nil, fmt.Errorf("%s: %w", s.Name, err)
+			}
+		}
+		if s.Device != nil {
+			if err := s.Device.prepare(); err != nil {
 				return nil, fmt.Errorf("%s: %w", s.Name, err)
 			}
 		}
@@ -416,6 +422,9 @@ func (s *Server) https(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusMisdirectedRequest, "There is no such web site here.")
 		return
 	}
+	if site.Device != nil && !s.ownDevice(w, r, site, client, host) {
+		return
+	}
 	user := ""
 	if site.Login != nil {
 		var ok bool
@@ -580,7 +589,7 @@ func main() {
 		return &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10, ErrorLog: quiet}
 	}
 	secure, plain := server(s.https), server(s.http)
-	secure.TLSConfig = &tls.Config{Certificates: certs, MinVersion: tls.VersionTLS12}
+	secure.TLSConfig = perSite(s, &tls.Config{Certificates: certs, MinVersion: tls.VersionTLS12})
 	var secureOn, plainOn []net.Listener
 	listen := func(addresses []string) (result []net.Listener) {
 		for _, a := range addresses {

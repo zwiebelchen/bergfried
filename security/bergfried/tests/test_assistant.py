@@ -47,7 +47,7 @@ def test_recommended_rules_exist():
 def test_missing_plugins_do_not_open_the_error_dialog():
     """ the layout of OPNsense shows a dialog for every failed global request """
     calls = re.findall(r"\$\.ajax\(\{.*?timeout: 900000,([^\n]*)", PAGE, re.S)
-    assert len(calls) == PAGE.count('$.ajax(') == 2
+    assert len(calls) == PAGE.count('$.ajax(') == 3
     assert all('global: false' in x for x in calls)
     assert 'ajaxGet(' not in PAGE and 'ajaxCall(' not in PAGE
 
@@ -55,7 +55,7 @@ def test_missing_plugins_do_not_open_the_error_dialog():
 def test_missing_plugins_can_be_installed():
     block = re.search(r"const plugins = \{(.*?)\n        \};", PAGE, re.S).group(1)
     packages = dict(re.findall(r"(\w+): \['(os-[a-z-]+)'", block))
-    assert len(packages) == 10
+    assert len(packages) == 11
     for name, package in packages.items():
         assert os.path.isfile(os.path.join(SECURITY, package[3:], 'Makefile')), package
         controller = os.path.join(SECURITY, package[3:], 'src', 'opnsense', 'mvc', 'app', 'controllers', 'OPNsense', 'Bergfried',

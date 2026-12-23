@@ -209,7 +209,7 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.41\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.42\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
@@ -218,7 +218,7 @@ os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.6\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.14\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.13\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.3\\
-os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.3\\
+os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.4\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.2\\
 os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer & 0.7\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.7\\
@@ -437,6 +437,12 @@ Recognise users & Benutzer aus VPN, Captive Portal und Active Directory\\
 Block countries & Länder, die eigene Dienste im Internet nicht erreichen sollen\\
 Encrypted DNS & Zertifikat und Netze für DoT und DoH\\
 Threat data from MISP & Adresse, Schlüssel, Rückmeldung von Treffern\\
+Protect a web site of your own & Name, Webserver, Zertifikat; melden oder sperren; nur nach Anmeldung, nur auf eigenen Geräten\\
+Keep data in the house & Kontonummern, Kreditkarten, Schlüssel, eigene Begriffe; melden oder aufhalten\\
+Private and business accounts & Erlaubte Organisationen bei Microsoft 365 und Google\\
+New devices & Nur melden, bis zur Freigabe nur Internet oder gar nichts\\
+Reports by mail & Empfänger, täglich oder wöchentlich, Meldung bei Ausfall; schickt gleich einen ersten Bericht\\
+Several firewalls & Adresse, Schlüssel und Zertifikat der anderen Firewall; fragt sie, ob sie die Policies annähme\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -1556,14 +1562,30 @@ bekommt das gesagt; der Grund steht unter \feld{Sign-ins}.
 
 \begin{itemize}
 \item \textbf{Programme ohne Browser} (Nextcloud-Client, git, Handy-Apps) können sich so nicht anmelden. Für sie gibt es
-  \feld{No sign-in for these paths} und \feld{No sign-in from these networks}, oder ein VPN.
+  \feld{Not for these paths} und \feld{Not from these networks}, oder ein VPN.
 \item Der Webserver erfährt den Benutzer in \texttt{X-Forwarded-User} und \texttt{Remote-User}. Er darf diesen Kopfzeilen nur
   glauben, wenn er allein über die Firewall erreichbar ist.
 \item Wird jemand beim Anbieter gesperrt, wirkt das hier bei der nächsten Anmeldung (Vorgabe: nach 8 Stunden). Sofort geht es
   mit \btn{End all sign-ins}. Änderungen an der Liste der Erlaubten gelten gleich.
 \item Für einen Platzhalter wie \texttt{*.example.com} muss jeder Name einzeln beim Anbieter stehen, Entra nimmt dort keine Sterne.
-\item Der Zustand des Geräts (Updates, Virenschutz) wird nicht geprüft. Bei Entra geht das mit \emph{Conditional Access}.
+\item Ob es ein eigenes Gerät ist, prüft der nächste Abschnitt. Updates und Virenschutz des Geräts prüft die Firewall nicht; bei Entra geht
+  das mit \emph{Conditional Access}.
 \end{itemize}
+
+\subsection*{Nur auf eigenen Geräten}
+
+Ein gestohlenes Passwort soll nicht reichen: Der Browser muss ein Zertifikat Ihrer eigenen CA vorzeigen. Das geht allein oder zusammen mit
+der Anmeldung.
+\begin{enumerate}
+\item Unter \menu{System\gt Trust\gt Authorities} eine CA \emph{nur für Geräte} anlegen. Nicht die der TLS-Inspection nehmen. Haben Sie schon
+  eine (etwa die Zertifikatsdienste von Windows), genügt deren Zertifikat ohne Schlüssel.
+\item Unter \menu{System\gt Trust\gt Certificates} pro Gerät ein Zertifikat der Art \emph{Client Certificate} ausstellen, als \emph{PKCS 12}
+  herunterladen und auf dem Gerät installieren. Bei vielen Geräten verteilt sie die Geräteverwaltung (Intune, Gruppenrichtlinie).
+\item In der Webseite \feld{Only own devices} anhaken, die CA unter \feld{Authority of the devices} wählen, \btn{Apply}.
+\end{enumerate}
+Geht ein Gerät verloren, sperren Sie sein Zertifikat unter \menu{System\gt Trust\gt Revocation} und drücken hier \btn{Apply}. Abgewiesene
+Geräte stehen mit Grund in der Tabelle der Treffer. Firefox benutzt einen eigenen Zertifikatsspeicher, dort muss das Zertifikat zusätzlich
+hinein. Die Ausnahmen \feld{Not for these paths} und \feld{Not from these networks} gelten auch hier.
 
 \textbf{Anmeldeseite für Policies:} Unter \feld{Logon page} geben Sie einen Namen wie \texttt{logon.example.com} an. Wer sich
 dort aus dem internen Netz anmeldet, gilt an seiner Adresse als bekannter Benutzer. Danach wirken Policies für Benutzer und
@@ -1914,6 +1936,7 @@ Alle Tests sind harmlos. Prüfen Sie nur, was Sie eingeschaltet haben, und haken
 \kasten & Benutzer und Gruppen & Anmelden (Windows, VPN oder Anmeldeseite), Seite \emph{Users} ansehen & Name, Adresse und Gruppen stimmen; eine Policy für die Gruppe wirkt nur bei Mitgliedern\\
 \kasten & Web Application Firewall & Von außen (Mobilfunk, ohne VPN): \texttt{https://IHRE-SEITE\allowbreak{}/?q=\allowbreak{}<script>alert(1)</script>} & Treffer in der Tabelle; mit \emph{Block} die Seite \emph{Forbidden}. Die normale Seite geht\\
 \kasten & Anmeldung vor Webseiten (ZTNA) & Seite im privaten Fenster öffnen; einmal mit erlaubtem, einmal mit fremdem Konto & Erst die Anmeldung, dann die Seite; das fremde Konto wird abgewiesen\\
+\kasten & Nur eigene Geräte & Seite auf einem Gerät mit und auf einem ohne Zertifikat öffnen & Mit Zertifikat fragt der Browser einmal, welches er zeigen soll; ohne kommt \emph{This site can only be opened on a device of the company}\\
 \kasten & Verschlüsseltes DNS mit DoQ/DoH3 & \texttt{kdig +quic @FIREWALL example.com} & Eine Adresse als Antwort\\
 \kasten & MISP & In MISP ein Ereignis mit einer harmlosen Domain anlegen, \emph{Apply} in Bergfried, Domain öffnen & Lädt nicht; bei Sightings erscheint der Treffer in MISP\\
 \kasten & Berichte per Mail & \emph{Save and send a report now} & Die Mail kommt an\\

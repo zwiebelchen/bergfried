@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedWaf</mount>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
     <description>Bergfried web application firewall (Coraza, OWASP Core Rule Set)</description>
     <items>
         <enabled type="BooleanField">
@@ -99,6 +99,14 @@
                     <MaskPerItem>Y</MaskPerItem>
                     <ValidationMessage>Enter users as user:max@example.com and groups as group:Name.</ValidationMessage>
                 </allow>
+                <device type="BooleanField">
+                    <Default>0</Default>
+                    <Required>Y</Required>
+                </device>
+                <device_ca type="CertificateField">
+                    <type>ca</type>
+                    <Multiple>Y</Multiple>
+                </device_ca>
                 <login_exempt type="NetworkField">
                     <AsList>Y</AsList>
                     <FieldSeparator>,</FieldSeparator>

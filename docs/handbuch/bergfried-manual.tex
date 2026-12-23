@@ -208,7 +208,7 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.41\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.42\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
@@ -217,7 +217,7 @@ os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.6\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.14\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.13\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.3\\
-os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.3\\
+os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.4\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.2\\
 os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.7\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.7\\
@@ -429,6 +429,12 @@ Recognise users & Users from VPN, captive portal and Active Directory\\
 Block countries & Countries that must not reach your services on the internet\\
 Encrypted DNS & Certificate and networks for DoT and DoH\\
 Threat data from MISP & Address, key, reporting of hits\\
+Protect a web site of your own & Name, web server, certificate; report or block; only after sign-in, only on your own devices\\
+Keep data in the house & Account numbers, credit cards, keys, your own words; report or stop\\
+Private and business accounts & Permitted organisations at Microsoft 365 and Google\\
+New devices & Only report, only the internet until approval, or nothing at all\\
+Reports by mail & Recipients, daily or weekly, message about failures; sends a first report at once\\
+Several firewalls & Address, key and certificate of the other firewall; asks whether it would accept the policies\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -1503,14 +1509,29 @@ Open the site in a private window: the sign-in comes first. Who is signed in but
 
 \begin{itemize}
 \item \textbf{Programs without a browser} (Nextcloud client, git, mobile apps) can not sign in this way. For them there are
-  \feld{No sign-in for these paths} and \feld{No sign-in from these networks}, or a VPN.
+  \feld{Not for these paths} and \feld{Not from these networks}, or a VPN.
 \item The web server learns the user from \texttt{X-Forwarded-User} and \texttt{Remote-User}. It may only trust these headers when
   it can be reached through the firewall alone.
 \item When somebody is locked at the provider, this takes effect here at the next sign-in (default: after 8 hours), or at once
   with \btn{End all sign-ins}. Changes of the list of the allowed apply immediately.
 \item For a wildcard such as \texttt{*.example.com} every name has to be registered at the provider, Entra takes no asterisks there.
-\item The state of the device (updates, virus protection) is not checked. With Entra \emph{Conditional Access} does that.
+\item Whether it is a device of your own is checked by the next section. The firewall does not check updates and virus protection of the
+  device; with Entra \emph{Conditional Access} does that.
 \end{itemize}
+
+\subsection*{Only on your own devices}
+
+A stolen password shall not be enough: the browser has to show a certificate of your own CA. This works alone or together with the sign-in.
+\begin{enumerate}
+\item Create a CA \emph{for devices only} at \menu{System\gt Trust\gt Authorities}. Do not use the one of the TLS inspection. If you already
+  have one (such as the certificate services of Windows), its certificate without the key is enough.
+\item Issue a certificate of the type \emph{Client Certificate} for each device at \menu{System\gt Trust\gt Certificates}, download it as
+  \emph{PKCS 12} and install it on the device. For many devices the device management distributes them (Intune, group policy).
+\item Tick \feld{Only own devices} in the web site, choose the CA at \feld{Authority of the devices}, \btn{Apply}.
+\end{enumerate}
+When a device is lost, revoke its certificate at \menu{System\gt Trust\gt Revocation} and press \btn{Apply} here. Refused devices are listed
+with the reason in the table of the hits. Firefox has a certificate store of its own, the certificate has to go there as well. The exceptions
+\feld{Not for these paths} and \feld{Not from these networks} apply here too.
 
 \textbf{Logon page for policies:} enter a name such as \texttt{logon.example.com} at \feld{Logon page}. Who signs in there from
 the internal network counts as a known user at this address. Policies for users and groups then apply. Enter the internal
@@ -1846,6 +1867,7 @@ All tests are harmless. Only check what you have switched on, and tick it off.
 \kasten & Users and groups & Log on (Windows, VPN or logon page), look at the page \emph{Users} & Name, address and groups are right; a policy for the group only applies to its members\\
 \kasten & Web application firewall & From outside (mobile network, no VPN): \texttt{https://YOUR-SITE\allowbreak{}/?q=\allowbreak{}<script>alert(1)</script>} & Hit in the table; with \emph{Block} the page \emph{Forbidden}. The normal site works\\
 \kasten & Sign-in in front of web sites (ZTNA) & Open the site in a private window; once with an allowed account, once with another one & First the sign-in, then the site; the other account is refused\\
+\kasten & Only own devices & Open the site on a device with and on one without a certificate & With a certificate the browser asks once which one to show; without one comes \emph{This site can only be opened on a device of the company}\\
 \kasten & Encrypted DNS with DoQ/DoH3 & \texttt{kdig +quic @FIREWALL example.com} & An address as answer\\
 \kasten & MISP & Create an event with a harmless domain in MISP, \emph{Apply} in Bergfried, open the domain & Does not load; with sightings the hit appears in MISP\\
 \kasten & Reports by mail & \emph{Save and send a report now} & The mail arrives\\
