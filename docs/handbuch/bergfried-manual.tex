@@ -1083,16 +1083,30 @@ guests, children or a connection with a limited volume. Traffic between your own
 \begin{enumerate}
 \item Switch on \feld{Count the data volume}, \btn{Apply}. The first numbers appear after a minute.
 \item Add a limit with \btn{+} at \feld{Quotas}: an amount in MB per day, week or month, and users, groups, devices or networks.
-\item Watch with \emph{Only report} first, then choose \emph{Block the internet}. \btn{Apply}.
+\item Watch with \emph{Only report} first, then choose \emph{Slow down} (only slow internet) or \emph{Block the internet}. \btn{Apply}.
 \end{enumerate}
 
 \begin{itemize}
 \item \textbf{Everybody has the whole amount}: every user of a group and every device. A user with several devices has one amount for all of
   them.
-\item When the amount is used up, there is no internet until the next day, week or month begins. DNS and your own networks still work.
+\item \textbf{Slow down} limits every device to the speed that you set, in each direction. Bergfried cuts open connections once, so that the limit applies to them,
+  too.
+\item With \emph{Block the internet} there is no internet after the amount is used up until the next day, week or month begins. DNS and your own networks still work.
   \btn{New volume} ends the block earlier.
 \item The firewall looks once a minute. A fast download can therefore go beyond the limit.
 \item In a high availability cluster every firewall counts on its own. After a switch the other one begins with its own numbers.
+\end{itemize}
+
+\subsection*{Time for applications: an hour of YouTube a day}
+At \feld{Time for applications} you set how many minutes somebody may use certain applications, per day or per week. Several applications in one line share
+the time. When it is over, Bergfried only blocks these applications, everything else still works.
+
+\begin{itemize}
+\item A minute counts when more than 100\,kB go through in it: videos, games, scrolling. Single messages and what an app does in the background usually do not.
+\item When somebody uses two devices at the same time, the minute counts once. He has to be known as a user for that, otherwise every device counts on its own.
+\item The devices have to use the DNS of the firewall (tab \menu{DNS enforcement}), because Bergfried learns the addresses of the application from it. Servers that
+  several services share do not count. The time is therefore a good guide, not a stopwatch.
+\item \btn{New volume} also resets the time of this week.
 \end{itemize}
 
 \begin{achtung}[Devices of employees]

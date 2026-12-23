@@ -1121,16 +1121,31 @@ Gäste, Kinder oder einen Anschluss mit begrenztem Volumen. Verkehr zwischen den
 \item \feld{Count the data volume} einschalten, \btn{Apply}. Nach einer Minute erscheinen die ersten Zahlen.
 \item Unter \feld{Quotas} mit \btn{+} eine Grenze anlegen: Menge in MB, pro Tag, Woche oder Monat, dazu Benutzer, Gruppen, Geräte oder
   Netze.
-\item Erst mit \emph{Only report} beobachten, dann auf \emph{Block the internet} stellen. \btn{Apply}.
+\item Erst mit \emph{Only report} beobachten, dann \emph{Slow down} (nur noch langsames Internet) oder \emph{Block the internet} wählen. \btn{Apply}.
 \end{enumerate}
 
 \begin{itemize}
 \item \textbf{Jeder hat die ganze Menge}: jeder Benutzer einer Gruppe und jedes Gerät. Ein Benutzer mit mehreren Geräten hat eine Menge für
   alle zusammen.
-\item Ist die Menge verbraucht, geht bis zum nächsten Tag, zur nächsten Woche oder zum nächsten Monat kein Internet mehr. DNS und die
+\item \textbf{Slow down} begrenzt jedes Gerät auf die eingestellte Geschwindigkeit, je Richtung. Offene Verbindungen trennt Bergfried dabei einmal, damit die
+  Grenze auch für sie gilt.
+\item Mit \emph{Block the internet} geht, sobald die Menge verbraucht ist, bis zum nächsten Tag, zur nächsten Woche oder zum nächsten Monat kein Internet mehr. DNS und die
   eigenen Netze funktionieren weiter. \btn{New volume} hebt die Sperre vorher auf.
 \item Die Firewall sieht einmal pro Minute nach. Ein schneller Download kann deshalb über die Grenze hinausgehen.
 \item Im Hochverfügbarkeitsverbund zählt jede Firewall für sich. Nach einem Wechsel beginnt die andere mit ihrem eigenen Stand.
+\end{itemize}
+
+\subsection*{Zeit für Anwendungen: eine Stunde YouTube am Tag}
+Unter \feld{Time for applications} legen Sie fest, wie viele Minuten jemand bestimmte Anwendungen benutzen darf, pro Tag oder pro Woche. Mehrere
+Anwendungen in einer Zeile teilen sich die Zeit. Ist sie um, sperrt Bergfried nur diese Anwendungen, alles andere geht weiter.
+
+\begin{itemize}
+\item Eine Minute zählt, wenn in ihr mehr als 100\,kB übertragen werden: Videos, Spiele, Scrollen. Einzelne Nachrichten und das, was eine App im Hintergrund
+  tut, meist nicht.
+\item Benutzt jemand zwei Geräte gleichzeitig, zählt die Minute einmal. Dafür muss er als Benutzer bekannt sein, sonst zählt jedes Gerät für sich.
+\item Die Geräte müssen das DNS der Firewall benutzen (Reiter \menu{DNS enforcement}), denn daraus lernt Bergfried die Adressen der Anwendung. Server, die sich
+  mehrere Dienste teilen, zählen nicht. Die Zeit ist deshalb ein guter Anhaltspunkt, keine Stoppuhr.
+\item \btn{New volume} setzt auch die Zeit dieser Woche zurück.
 \end{itemize}
 
 \begin{achtung}[Geräte von Mitarbeitern]

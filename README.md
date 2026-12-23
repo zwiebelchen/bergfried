@@ -278,7 +278,9 @@ Auf Wunsch dürfen neue Geräte nur ins Internet oder gar nichts, bis sie in der
 ### Datenvolumen
 
 Wer verbraucht wie viel? Zählt pro Gerät und Benutzer, was über die Internetverbindung geht. Kontingente pro Tag, Woche oder Monat
-melden oder sperren das Internet, bis der nächste Zeitraum beginnt; DNS und die eigenen Netze funktionieren weiter.
+melden, drosseln oder sperren das Internet, bis der nächste Zeitraum beginnt; DNS und die eigenen Netze funktionieren weiter.
+
+**Zeit für Anwendungen:** zum Beispiel höchstens eine Stunde YouTube am Tag. Danach ist nur diese Anwendung gesperrt.
 
 ### Schwachstellen
 

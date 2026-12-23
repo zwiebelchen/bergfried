@@ -105,7 +105,7 @@ Stand Dezember 2026, nach der Funktionsliste von Sophos und dem Handbuch von For
 | ZTNA | ja | ja | ja, für Webseiten; Gerät über Zertifikat |
 | Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | ja, Nutzung und Hochladen im entschlüsselten Verkehr, dazu Microsoft 365 und Google Workspace über die Schnittstelle (nur lesend) |
 | YouTube nach Kanal filtern | – | ja | ja, im Browser; nicht in der App |
-| Datenkontingente pro Benutzer | ja | – | ja, pro Benutzer und Gerät |
+| Datenkontingente pro Benutzer | ja | – | ja, pro Benutzer und Gerät, dazu Zeit pro Anwendung |
 | NAC mit 802.1X | – | FortiNAC | ja, mit os-freeradius |
 | Zustand der Computer in Policies | Security Heartbeat | FortiClient/EMS | ja, aus Wazuh |
 | Mailschutz | ja | ja | nicht geplant, dafür gibt es eigene Gateways |

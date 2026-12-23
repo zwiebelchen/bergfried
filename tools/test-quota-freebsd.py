@@ -3,6 +3,7 @@
 Data volume on a real FreeBSD with the real pf: client jail - firewall (host) - server jail.
 lib/quota.py counts and blocks, the rules stay over a reload of the main rules.
 """
+import atexit
 import datetime
 import os
 import subprocess
@@ -30,6 +31,8 @@ def result(what, good, detail=''):
         FAILED.append(what)
 
 
+# also after an error, the servers would keep the terminal open
+atexit.register(lambda: sh('pkill -f http.server'))
 sh('kldload -n pf if_epair')
 sh('sysctl net.inet.ip.forwarding=1 net.inet6.ip6.forwarding=1')
 one, two = sh('ifconfig epair create', True)[:-1], sh('ifconfig epair create', True)[:-1]
@@ -115,7 +118,6 @@ for what, url in (('IPv4', 'http://198.51.100.2:8081/big'), ('IPv6', 'http://[20
     size = get(url)
     speed = size * 8 / 1e6 / (time.time() - began)
     result('slowed down to 4 Mbit/s, ' + what, 2 < speed < 5.5, '%.1f Mbit/s, %d bytes; %s' % (speed, size, sh('dnctl pipe show; pfctl -a bergfried_quota -vsr')))
-print(sh('kldstat | grep -E "dummynet|ipfw"; dnctl pipe 64000 config bw 4000Kbit/s mask src-ip /32 2>&1; echo $?; dnctl pipe show 2>&1; sysctl net.inet.ip.dummynet 2>&1 | head -5; pfctl -a bergfried_quota -t slow4000 -T show'), flush=True)
 sh('dnctl -f pipe flush')
 run(20, 'slow')
 began = time.time()

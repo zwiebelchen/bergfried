@@ -122,7 +122,8 @@ class Pf:
 
     @staticmethod
     def pipes(speeds):
-        return {PIPES + 4 * i + j: ['config', 'bw', '%dKbit/s' % speed, 'mask', *mask] for i, speed in enumerate(speeds)
+        # the bandwidth at the end: dnctl takes a last word that begins with "/" for the name of a file
+        return {PIPES + 4 * i + j: ['config', 'mask', *mask, 'bw', '%dKbit/s' % speed] for i, speed in enumerate(speeds)
                 for j, mask in enumerate((('src-ip', '/32'), ('dst-ip', '/32'), ('src-ip6', '/128'), ('dst-ip6', '/128')))}
 
     def shape(self, speeds):

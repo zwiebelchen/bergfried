@@ -261,8 +261,10 @@ On request new devices only reach the internet, or nothing, until they are appro
 
 ### Data volume
 
-Who uses how much? Counts per device and user what goes through the internet connection. Quotas per day, week or month report or block
-the internet until the next period begins; DNS and your own networks still work.
+Who uses how much? Counts per device and user what goes through the internet connection. Quotas per day, week or month report, slow down or
+block the internet until the next period begins; DNS and your own networks still work.
+
+**Time for applications:** an hour of YouTube a day at most, for example. After that only this application is blocked.
 
 ### Vulnerabilities
 
