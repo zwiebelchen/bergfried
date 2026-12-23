@@ -169,3 +169,21 @@ def test_unbound_opens_the_ports(tmp_path):
     for name in ('dnsdist', 'encdns'):
         (folder / ('bergfried_%s.conf' % name)).write_text('# not in use\n')
     assert ports() == ''
+
+
+@pytest.mark.skipif(not shutil.which('php') or not shutil.which('openssl'), reason='php or openssl not installed')
+def test_chain_without_root(tmp_path):
+    def run(*command):
+        subprocess.run(command, cwd=tmp_path, check=True, capture_output=True)
+    run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'root.key', '-out', 'root.crt', '-subj', '/CN=root')
+    for name, parent in (('mid', 'root'), ('leaf', 'mid')):
+        run('openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-keyout', name + '.key', '-out', name + '.csr', '-subj', '/CN=' + name)
+        run('openssl', 'x509', '-req', '-in', name + '.csr', '-CA', parent + '.crt', '-CAkey', parent + '.key', '-CAcreateserial', '-out', name + '.crt')
+    for plugin, name in (('dnsdist', 'dnsdist_apply'), ('encdns', 'encdns_apply')):
+        with open(os.path.join(HERE, '..', '..', 'bergfried-' + plugin, 'src/opnsense/scripts/bergfried', name + '.php')) as handle:
+            function = re.search(r'^function certificate_chain.*?^}', handle.read(), re.S | re.M).group(0)
+        (tmp_path / 'x.php').write_text('<?php\n' + function + "\necho certificate_chain(['crt' => file_get_contents('leaf.crt'), 'ca' => ['crt' => file_get_contents('mid.crt') . file_get_contents('root.crt')]]);"
+                                        "echo '--'; echo certificate_chain(['crt' => file_get_contents('leaf.crt')]);")
+        text = subprocess.run(['php', 'x.php'], cwd=tmp_path, capture_output=True, text=True, check=True).stdout
+        leaf, mid, root = ((tmp_path / (x + '.crt')).read_text().strip() for x in ('leaf', 'mid', 'root'))
+        assert text == leaf + '\n' + mid + '\n--' + leaf + '\n' and root not in text

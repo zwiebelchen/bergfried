@@ -29,7 +29,7 @@ jobs:
             sleep 10
           done
           curl -sk -m 10 -i -H "Authorization: $KEY" -H 'Accept: application/json' https://localhost/servers/getVersion | head -30; curl -sk -i https://localhost/users/heartbeat | head -20; grep -n -i -e ADMIN_ -e BASE_URL template.env
-          docker compose ps; docker compose logs --tail 80; exit 1
+          docker compose logs --tail 15 misp-nginx; docker compose ps; docker compose logs --tail 80; exit 1
       - run: python3 tools/test-misp.py https://localhost "$KEY"
       - if: failure()
         run: cd /tmp/misp && docker compose logs --tail 60 misp-core

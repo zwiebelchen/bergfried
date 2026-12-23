@@ -64,6 +64,23 @@ function running($name, $wait)
     return false;
 }
 
+/**
+ * certificate and intermediates, without a self-signed root: a client has to know it anyway, and dnsdist on FreeBSD
+ * gets stuck in the handshake of DoQ and DoH3 when the chain does not fit into the first two packets
+ */
+function certificate_chain($cert)
+{
+    $result = trim($cert['crt']) . "\n";
+    preg_match_all('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $cert['ca']['crt'] ?? '', $found);
+    foreach ($found[0] as $item) {
+        $data = openssl_x509_parse($item);
+        if ($data === false || ($data['subject'] ?? null) != ($data['issuer'] ?? null)) {
+            $result .= $item . "\n";
+        }
+    }
+    return $result;
+}
+
 function write_if_changed($filename, $content, $mode, $group = null)
 {
     if (@file_get_contents($filename) === $content) {
@@ -145,7 +162,7 @@ if ($quic) {
         echo "ERROR The certificate of encrypted DNS or its private key is missing.\n";
         exit(1);
     }
-    $chain = trim($cert['crt']) . "\n" . (!empty($cert['ca']['crt']) ? trim($cert['ca']['crt']) . "\n" : '');
+    $chain = certificate_chain($cert);
     /* dnsdist reads them again as _dnsdist when reloading certificates */
     write_if_changed(CERT_FILE, $chain, 0640, '_dnsdist');
     write_if_changed(KEY_FILE, trim($cert['prv']) . "\n", 0640, '_dnsdist');
