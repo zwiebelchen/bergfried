@@ -199,7 +199,9 @@ def share_lists():
     from lib.central import Central
     if peer.wanted():
         peer.lists(STATE_DIR, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'peer.php'))
-    Central(STATE_DIR).give_lists(STATE_DIR)
+    for name, answer in Central(STATE_DIR).give_lists(STATE_DIR).items():
+        if isinstance(answer, str):
+            syslog.syslog(syslog.LOG_WARNING, 'bergfried: lists not given to %s, it downloads them itself: %s' % (name, answer))
 
 
 def serve_lists(command, data):

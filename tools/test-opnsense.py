@@ -621,8 +621,10 @@ def pair(image):
         for fw in both:
             fw.post('/api/bergfried/settings/set', {'bergfried': {'threat': {'enabled': '1', 'outbound_interfaces': 'lan', 'lists': 'drop'}}})
             fw.post('/api/bergfried/service/reconfigure')
-        first.run("python3 -c \"import json,hashlib,time; b='/var/db/bergfried/lists/threat/drop'; t='203.0.112.0/24\\n'+open(b+'.txt').read(); open(b+'.txt','w').write(t); "
-                  "m=json.load(open(b+'.json')); m.update(digest=hashlib.sha256(t.encode()).hexdigest(), last_success=time.time()); json.dump(m,open(b+'.json','w'))\"; configctl bergfried update")
+        print('        prepared: %s' % first.run("python3 -c \"import json,hashlib,time; b='/var/db/bergfried/lists/threat/drop'; t='203.0.112.0/24\\n'+open(b+'.txt').read(); open(b+'.txt','w').write(t); "
+                  "m=json.load(open(b+'.json')); m.update(digest=hashlib.sha256(t.encode()).hexdigest(), last_success=time.time()); json.dump(m,open(b+'.json','w'))\"; configctl bergfried update")[1][-900:], flush=True)
+        print('        given: %s' % first.run("cd /usr/local/opnsense/scripts/bergfried; python3 -c \"from lib.central import Central; from lib.share import Shared; c=Central('/var/db/bergfried'); print(c.lists, len(c.firewalls), list(Shared('/var/db/bergfried').offer()), c.give_lists('/var/db/bergfried'))\"; "
+                  "cat /var/db/bergfried/lists/threat/drop.json")[1][-1500:], flush=True)
         result('the list of the central firewall', *until(lambda: ('203.0.112.0/24' in second.run('head -1 /var/db/bergfried/lists/threat/drop.txt')[1],
                                                                    second.run('cat /var/db/bergfried/lists/threat/drop.json; tail -2 /var/log/system/latest.log')[1])))
         first.post('/api/bergfried/security/del_policy/' + rule.get('uuid', ''))
@@ -1101,8 +1103,11 @@ def more(image):
                                                  client('dig +short +time=3 @192.168.1.1 shop.example.test')[1]), flush=True)
         good, bad = ask('shop.example.test'), ask('www.tiktok.com')
         if good.get('DoQ') != '11.11.11.1':
-            print('---- dnsdist\n%s' % fw.run('sockstat -l | grep dnsdist; cat /usr/local/etc/dnsdist/dnsdist.conf; ls -l /usr/local/etc/dnsdist; dnsdist --check-config -C /usr/local/etc/dnsdist/dnsdist.conf; pfctl -vsn | grep -A2 -e 5358 -e 5359; '
-                                               'pfctl -ss | grep -e 5358 -e 5359 -e 5354 | tail; sockstat -l | grep 5354 | head -4; drill -p 5356 @127.0.0.1 shop.example.test 2>&1 | tail -8; grep -h dnsdist /var/log/*/latest.log | tail -15', 60)[1][-9000:], flush=True)
+            print('---- dnsdist')
+            for command in ('sockstat -l | grep dnsdist', 'cat /usr/local/etc/dnsdist/dnsdist.conf', 'ls -l /usr/local/etc/dnsdist; dnsdist --check-config -C /usr/local/etc/dnsdist/dnsdist.conf',
+                            'pfctl -vsn | grep -A2 -e 5358 -e 5359', 'pfctl -ss | grep -e 5358 -e 5359 -e 5354 | tail', 'sockstat -l | grep 5354 | head -4',
+                            'grep -h dnsdist /var/log/system/latest.log | tail -15', 'sysctl net.inet.ip | grep -e loopback -e source_address -e check_interface'):
+                print('-- %s\n%s' % (command, fw.run(command, 60)[1][-4000:]), flush=True)
         for way in ('DoT', 'DoH', 'DoH3', 'DoQ'):
             result('%s: answer' % way, good.get(way) == '11.11.11.1', (good, fw.run('sockstat -l | grep -e unbound -e 853 -e 4443; tail -5 /var/log/resolver/latest.log')[1][-1200:]))
             result('%s: a policy blocks' % way, bad.get(way) in ('0.0.0.0', 'nothing'), bad)

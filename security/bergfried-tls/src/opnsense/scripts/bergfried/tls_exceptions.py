@@ -12,7 +12,7 @@
 
       who      where the user is logged on, all addresses of the device
       server   what the DNS of this firewall has answered for this name
-               (lib/learn.py), and where a program has just refused our
+               (lib/learn.py) and answers now, and where a program has just refused our
                certificate: its next try passes
 
     Limit: big services use the same address for several names, and these are
@@ -27,6 +27,7 @@ import ipaddress
 import json
 import os
 import re
+import socket
 import subprocess
 import time
 
@@ -71,6 +72,18 @@ def _write(filename, text):
     os.replace(filename + '.tmp', filename)
 
 
+def resolve(names):
+    """ :return: {name: addresses}, asked with the DNS of this firewall """
+    result = {}
+    for name in names:
+        try:
+            result[name] = {x[4][0] for x in socket.getaddrinfo(name, 443, type=socket.SOCK_STREAM)}
+        except OSError:
+            # the domain itself often has no address, only its names have
+            continue
+    return result
+
+
 class Exceptions:
     def __init__(self, wanted, state_dir, lookup=None, pfctl=PFCTL, now=None):
         """ :param lookup: function entries -> (addresses, notes), make_lookup() of the compiler """
@@ -106,10 +119,11 @@ class Exceptions:
             return {who}
         return set(self.lookup([who])[0]) if self.lookup else set()
 
-    def update(self, cache, refused=()):
+    def update(self, cache, refused=(), resolved=None):
         """
         :param cache: lines of the DNS cache
         :param refused: [(address of the client, name, address of the server)], programs that did not accept the certificate
+        :param resolved: {name: addresses}, resolve()
         """
         learned, records = _read(os.path.join(self.dir, LEARNED)), parse_cache(cache)
         result = {}
@@ -119,6 +133,9 @@ class Exceptions:
             mine = {x: seen for x, seen in (learned.get(who) or {}).items() if self.now - seen < KEEP}
             names = {'*.' + x for x in hosts}
             mine.update(dict.fromkeys(match(names, *records), int(self.now)))
+            for address in {y for x in hosts for y in (resolved or {}).get(x, ())}:
+                if ipaddress.ip_address(address).is_global:
+                    mine[address] = int(self.now)
             networks = [ipaddress.ip_network(x, strict=False) for x in people]
             for client, name, server in refused:
                 if not any(name == x or name.endswith('.' + x) for x in hosts):

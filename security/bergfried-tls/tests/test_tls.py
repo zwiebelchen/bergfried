@@ -210,6 +210,9 @@ def test_exceptions_for_single_devices(tmp_path):
     people.clear()
     make(1e9 + 4 * 86400).update(cache[:1])
     assert tables('user:lars', item) == [set(), {'142.250.1.1'}]
+    # answers without the cache, for example a name that is set on this firewall
+    make(1e9 + 4 * 86400).update([], resolved={'mail.example': {'9.9.9.7', '192.168.1.9'}, 'www.other.com': {'9.9.9.8'}})
+    assert tables('user:lars', item) == [set(), {'142.250.1.1', '9.9.9.7'}]
     assert make(wanted={}).prepare() and not list(tmp_path.glob('bergfried_tls_*'))
 
 

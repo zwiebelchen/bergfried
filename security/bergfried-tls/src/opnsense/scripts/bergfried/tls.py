@@ -45,7 +45,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tls_exceptions import Exceptions, parse as parse_exceptions  # noqa: E402
+from tls_exceptions import Exceptions, parse as parse_exceptions, resolve  # noqa: E402
 from lib.backends.dns import NetworkResolver  # noqa: E402
 
 SETTINGS = os.environ.get('BERGFRIED_TLS_SETTINGS', '/usr/local/etc/bergfried/tls.json')
@@ -479,12 +479,12 @@ def exceptions(seconds=50, pause=5):
     settings = load_settings()
     if not settings['enabled'] or not settings['exceptions']:
         return 0
-    end = time.time() + seconds
+    end, resolved = time.time() + seconds, resolve(sorted({y for x in settings['exceptions'].values() for y in x})[:200])
     while True:
         refused_now = []
         collect_refused(new=refused_now)
         # the lookup keeps what it has read, who is logged on may change
-        Exceptions(settings['exceptions'], STATE_DIR, make_lookup(STATE_DIR)).update(dump_cache(), refused_now)
+        Exceptions(settings['exceptions'], STATE_DIR, make_lookup(STATE_DIR)).update(dump_cache(), refused_now, resolved)
         if time.time() + pause > end:
             return len(settings['exceptions'])
         time.sleep(pause)
