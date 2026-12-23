@@ -110,8 +110,15 @@ result('open transfer is cut', int(slow.communicate(timeout=60)[0] or 0) < 5 * M
 for what, url in (('IPv4', 'http://198.51.100.2:8081/page'), ('IPv6', 'http://[2001:db8:7::2]:8080/page'), ('proxy', 'http://198.51.100.2:81/page')):
     result('no internet any more, ' + what, get(url) == 0)
 time.sleep(2)
-seen = sh("jexec qclient timeout 15 fetch -T 5 -q -o - 'http://198.51.100.2/generate_204' 2>&1")
-result('a page says why', 'Data volume used up' in seen and 'children, 20 MB per day' in seen, (seen, sh('sockstat -l | grep 8099; fetch -T 3 -q -o - http://127.0.0.1:8099/ 2>&1; pfctl -a bergfried_quota -t over -T show; pfctl -vvsn; pfctl -ss | grep 8099; pfctl -a bergfried_quota -vvsn')))
+PAGE = "jexec qclient timeout 15 fetch -T 5 -q -o - 'http://198.51.100.2/generate_204' 2>&1"
+seen = sh(PAGE)
+good = 'Data volume used up' in seen and 'children, 20 MB per day' in seen
+result('a page says why', good, seen)
+if not good:
+    for what in ('sockstat -l | grep 8099', 'fetch -T 3 -q -o - http://127.0.0.1:8099/ 2>&1 | wc -c', 'cat /var/run/bergfried_notice.json', 'pfctl -a bergfried_quota -vvsn', 'pfctl -a bergfried_quota -vvsr',
+                 '(timeout 8 tcpdump -nn -c 14 -i %sa tcp & timeout 8 tcpdump -nn -c 14 -i lo0 tcp & timeout 8 tcpdump -nn -c 9 -i %sa tcp & sleep 1; %s > /dev/null; pfctl -vvss | grep -A3 8099; wait) 2>&1' % (one, two, PAGE),
+                 'netstat -s -p ip | grep -i bad; netstat -s -p tcp | grep -i check'):
+        print('\n---- %s\n%s' % (what, sh(what)), flush=True)
 result('own network still works', get('http://10.7.0.1:8082/page') == 5)
 run(20, 'report')
 result('only report: works again', get('http://198.51.100.2:8081/page') == 5)
