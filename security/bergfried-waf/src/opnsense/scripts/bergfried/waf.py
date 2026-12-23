@@ -7,6 +7,7 @@
 
         waf.py apply    write the settings, restart the service when they changed
         waf.py renew    the same, only when it runs already (cron, new certificates)
+        waf.py signout  end all sign-ins
         waf.py status   state, counters and hits for the settings page
 
     The settings come straight from config.xml: the private keys must not pass
@@ -34,6 +35,10 @@ PIDFILE = os.environ.get('BERGFRIED_WAF_PID', '/var/run/bergfried_wafd.pid')
 CONFIGCTL = os.environ.get('BERGFRIED_CONFIGCTL', '/usr/local/sbin/configctl')
 HTTPS_PORT, HTTP_PORT = 18443, 18080        # only on 127.0.0.1 and ::1, pf redirects to them
 WEEK = 7 * 86400
+LOGIN = 'https://login.microsoftonline.com/%s/v2.0'
+CALLBACK = '/.bergfried/callback'
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
 def run(args, **kwargs):
@@ -94,10 +99,51 @@ def covers(names, host):
     return not host.startswith('*.') and '*.' + host.partition('.')[2] in names
 
 
+def group_ids(names, config, ask, entra=None):
+    """
+    Microsoft names groups by their object ID in the token, Microsoft is only asked when settings are applied
+    :return: (IDs, [problems]), a name that can not be translated is left out and lets nobody in
+    """
+    from lib import identity_entra
+    known, result, problems = load_json('groups.json'), [], []
+    for name in names:
+        plain = identity_entra.plain_name(name)[0]
+        if not ask:
+            if known.get(plain.lower()):
+                result.append(known[plain.lower()])
+            else:
+                problems.append('group "%s" not found in Entra ID' % plain)
+            continue
+        try:
+            entra = entra or identity_entra.Entra(config)
+            known[plain.lower()] = entra.group_id(plain)
+        except identity_entra.GroupMissing:
+            known.pop(plain.lower(), None)
+            problems.append('group "%s" not found in Entra ID' % plain)
+        except identity_entra.EntraError as exc:
+            problems.append('group "%s": %s' % (plain, exc))
+        if known.get(plain.lower()):
+            result.append(known[plain.lower()])
+    if names and ask:
+        write('groups.json', json.dumps(known))
+    return result, problems
+
+
+def session_key():
+    """ for the cookies of the signed in users, survives restarts """
+    try:
+        with open(path('session.key')) as handle:
+            return handle.read()
+    except OSError:
+        write('session.key', base64.b64encode(os.urandom(32)).decode())
+        return session_key()
+
+
 class Settings:
     """ what config.xml says """
 
-    def __init__(self):
+    def __init__(self, ask=False):
+        self.ask = ask
         root = ET.parse(CONFIG).getroot()
         node = root.find('./OPNsense/BergfriedWaf')
         get = (lambda x: '') if node is None else (lambda x: node.findtext(x) or '')
@@ -105,26 +151,21 @@ class Settings:
         self.interfaces, self.internal = csv(get('interfaces')), csv(get('internal'))
         self.fail_open = get('fail_open') == '1'
         self.problems = []
+        self.provider = None
+        self.redirects = []
+        entra = None
         self.certificates = {}
         authorities = {x.findtext('refid'): x for x in root.findall('./ca')}
         available = {x.findtext('refid'): x for x in root.findall('./cert')}
         self.sites = []
+        if node is not None:
+            entra = self.sign_in(get, root)
         for item in [] if node is None else node.findall('./sites/site'):
             if item.findtext('enabled') != '1':
                 continue
             name, hosts, names = item.findtext('name') or '', csv(item.findtext('hosts')), []
             for refid in csv(item.findtext('certificates')):
-                found = available.get(refid)
-                if found is None or not pem(found.findtext('prv')):
-                    self.problems.append('%s: a certificate is missing or has no private key' % name)
-                    continue
-                if refid not in self.certificates:
-                    self.certificates[refid] = self.certificate(found, authorities)
-                entry = self.certificates[refid]
-                names += entry['names']
-                if entry['expires'] and entry['expires'] < time.time() + 14 * 86400:
-                    self.problems.append('the certificate %s %s' % (entry['name'], time.strftime(
-                        'expires on %Y-%m-%d', time.localtime(entry['expires'])) if entry['expires'] > time.time() else 'has expired'))
+                self.use(refid, name, available, authorities, names)
             missing = [x for x in hosts if not covers(names, x)]
             if missing:
                 self.problems.append('%s: no certificate for %s' % (name, ', '.join(missing)))
@@ -136,11 +177,66 @@ class Settings:
                 'block': item.findtext('mode') == 'block', 'paranoia': int(item.findtext('paranoia') or 1),
                 'inspect_bytes': int(item.findtext('inspect_kb') or 1024) * 1024,
                 # Coraza loads its rules once per site, the order must not matter for "changed"
-                'exceptions': sorted(set(csv(item.findtext('exceptions'))))})
-        self.active = self.enabled and bool(self.interfaces) and bool(self.sites) and bool(self.certificates)
+                'exceptions': sorted(set(csv(item.findtext('exceptions')))),
+                'login': self.login(item, name, entra) if item.findtext('login') == '1' else None})
+            if self.sites[-1]['login']:
+                self.redirects += ['https://%s%s' % (x, CALLBACK) for x in hosts]
+        page = get('logon_host').lower()
+        if page and self.provider:
+            names = []
+            for refid in csv(get('logon_certificate')):
+                self.use(refid, 'logon page', available, authorities, names)
+            if not covers(names, page):
+                self.problems.append('logon page: no certificate for %s' % page)
+            self.redirects.append('https://%s%s' % (page, CALLBACK))
+            self.provider['page'] = page
+        self.active = self.enabled and bool(self.interfaces) and bool(self.sites or (self.provider or {}).get('page')) and bool(self.certificates)
         if self.enabled and not self.active:
             self.problems.append('no interface is chosen' if not self.interfaces else 'no site is switched on' if not self.sites
                                  else 'no usable certificate')
+
+    def sign_in(self, get, root):
+        """ the provider for the sign-in, Entra ID with the application of the page Users """
+        if get('provider') == 'custom':
+            issuer, client, secret, config = get('oidc_issuer').rstrip('/'), get('oidc_client'), get('oidc_secret'), None
+        else:
+            node = root.find('./OPNsense/BergfriedIdentity')
+            values = {k: '' if node is None else (node.findtext('entra_' + k) or '').strip() for k in ('tenant', 'client', 'secret')}
+            issuer, client, secret, config = LOGIN % values['tenant'] if values['tenant'] else '', values['client'], values['secret'], values
+        if issuer and client and secret:
+            self.provider = {'issuer': issuer, 'client': client, 'secret': secret, 'key': session_key(), 'page': ''}
+        elif get('logon_host'):
+            self.problems.append('logon page: the provider is not set up')
+        return config
+
+    def login(self, item, name, entra):
+        if self.provider is None:
+            self.problems.append('%s: sign-in is on, but the provider is not set up' % name)
+        allowed = csv(item.findtext('allow'))
+        users = [x[5:].strip().lower() for x in allowed if x.startswith('user:')]
+        groups = [x[6:].strip() for x in allowed if x.startswith('group:')]
+        if entra is not None and groups and self.provider:
+            groups, problems = group_ids(groups, entra, self.ask)
+            self.problems += ['%s: %s' % (name, x) for x in problems]
+            if not groups and not users:
+                # an empty list would let everybody in
+                groups = ['nobody']
+        return {'users': sorted(users), 'groups': sorted(groups), 'exempt': csv(item.findtext('login_exempt')), 'open': csv(item.findtext('login_open')),
+                'hours': int(item.findtext('login_hours') or 8)}
+
+    def use(self, refid, name, available, authorities, names):
+        """ adds a certificate, names gets the host names in it """
+        found = available.get(refid)
+        if found is None or not pem(found.findtext('prv')):
+            self.problems.append('%s: a certificate is missing or has no private key' % name)
+            return
+        if refid not in self.certificates:
+            self.certificates[refid] = self.certificate(found, authorities)
+        entry = self.certificates[refid]
+        names += entry['names']
+        if entry['expires'] and entry['expires'] < time.time() + 14 * 86400:
+            self.problems.append('the certificate %s %s' % (entry['name'], time.strftime(
+                'expires on %Y-%m-%d', time.localtime(entry['expires'])) if entry['expires'] > time.time() else 'has expired'))
 
     @staticmethod
     def host_of(backend):
@@ -163,7 +259,8 @@ class Settings:
 
     def daemon(self):
         return {'https': ['127.0.0.1:%d' % HTTPS_PORT, '[::1]:%d' % HTTPS_PORT], 'http': ['127.0.0.1:%d' % HTTP_PORT, '[::1]:%d' % HTTP_PORT],
-                'user': 'nobody', 'events': path('events.jsonl'), 'stats': path('stats.json'),
+                'user': 'nobody', 'events': path('events.jsonl'), 'stats': path('stats.json'), 'logons': path('logons.jsonl'),
+                'provider': self.provider,
                 'certificates': [{k: x[k] for k in ('name', 'cert', 'key')} for x in self.certificates.values()], 'sites': self.sites}
 
     def rules(self):
@@ -198,7 +295,7 @@ def redirect(rules):
 
 
 def apply():
-    settings = Settings()
+    settings = Settings(ask=True)
     rules = settings.rules()
     if not settings.active:
         # first the redirection, so that nobody meets a closed door
@@ -266,6 +363,9 @@ def hits(sites, now=None):
             if now - item['time'] > WEEK:
                 continue
             for rule in item['rules'] or []:
+                if not rule['id']:
+                    # a sign-in
+                    continue
                 key = (item['site'], rule['id'])
                 entry = result.setdefault(key, {'text': rule['text'], 'count': 0, 'paths': {}, 'sources': {}, 'last': 0})
                 entry['count'] += 1
@@ -288,6 +388,24 @@ def hits(sites, now=None):
     return sorted(rows, key=lambda x: -x['count'])[:200]
 
 
+def sign_ins():
+    """ the last ones, newest first """
+    rows = []
+    try:
+        with open(path('events.jsonl'), errors='replace') as handle:
+            for line in handle:
+                if '"id":0,' in line:
+                    try:
+                        item = json.loads(line)
+                        rows.append({'time': item['time'], 'site': item['site'], 'user': item.get('user', ''), 'src': item['src'],
+                                     'ok': item['action'] == 'pass', 'text': item['rules'][0]['text']})
+                    except (ValueError, KeyError, IndexError, TypeError):
+                        continue
+    except OSError:
+        pass
+    return rows[:-51:-1]
+
+
 def status():
     settings = Settings()
     stats = load_json('stats.json')
@@ -306,8 +424,9 @@ def status():
             except (OSError, ValueError) as exc:
                 problems.append('%s: the web server %s does not answer (%s)' % (site['name'], site['backend'], exc))
         counts = (stats.get('sites') or {}).get(site['id']) or {}
-        sites.append(dict({k: counts.get(k, 0) for k in ('requests', 'attacks', 'blocked')}, name=site['name'], block=site['block']))
-    return {'enabled': settings.enabled, 'active': active, 'problems': problems, 'sites': sites, 'hits': hits(settings.sites)}
+        sites.append(dict({k: counts.get(k, 0) for k in ('requests', 'attacks', 'blocked')}, name=site['name'], block=site['block'], login=bool(site['login'])))
+    return {'enabled': settings.enabled, 'active': active, 'problems': problems, 'sites': sites, 'hits': hits(settings.sites),
+            'redirects': settings.redirects, 'signins': sign_ins()}
 
 
 def main(argv):
@@ -316,10 +435,14 @@ def main(argv):
         print(apply())
     elif command == 'renew':
         print(apply() if load_json('rules.json').get('active') else 'OK switched off')
+    elif command == 'signout':
+        if os.path.exists(path('session.key')):
+            os.remove(path('session.key'))
+        print(apply() if load_json('rules.json').get('active') else 'OK switched off')
     elif command == 'status':
         print(json.dumps(status()))
     else:
-        print('usage: waf.py apply|renew|status', file=sys.stderr)
+        print('usage: waf.py apply|renew|signout|status', file=sys.stderr)
         return 1
     return 0
 

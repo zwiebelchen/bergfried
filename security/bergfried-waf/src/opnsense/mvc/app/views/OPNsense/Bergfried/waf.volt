@@ -50,6 +50,11 @@
                 if (!rows.children().length) {
                     rows.html('<tr><td colspan="7">' + "{{ lang._('no hits yet') }}" + '</td></tr>');
                 }
+                $("#waf_redirects").html((data.redirects || []).map(x => '<li><code>' + esc(x) + '</code></li>').join(''));
+                $("#waf_signin").toggle((data.redirects || []).length > 0);
+                $("#waf_signins tbody").html((data.signins || []).map(x => '<tr><td>' + esc(new Date(x.time * 1000).toLocaleString()) + '</td><td>' + esc(x.site) +
+                    '</td><td>' + esc(x.user) + '</td><td>' + esc(x.src) + '</td><td class="' + (x.ok ? '' : 'text-danger') + '">' + esc(x.text) + '</td></tr>').join('') ||
+                    '<tr><td colspan="5">' + "{{ lang._('nobody yet') }}" + '</td></tr>');
                 timer = setTimeout(updateStatus, 15000);
             });
         }
@@ -77,6 +82,9 @@
         mapDataToFormUI({'frm_waf': '/api/bergfried/waf/get'}).done(function () {
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');
+            $("#waf\\.provider").on('change', function () {
+                $(".waf_custom").closest('tr').toggle($(this).val() === 'custom');
+            }).trigger('change');
             updateStatus();
         });
 
@@ -89,6 +97,7 @@
             toggle: '/api/bergfried/waf/toggleSite/'
         });
 
+        $("#wafSignout").SimpleActionButton({onAction: updateStatus});
         $("#wafApply").SimpleActionButton({
             onPreAction: function () {
                 const dfObj = new $.Deferred();
@@ -107,7 +116,7 @@
 </script>
 
 <div class="content-box" style="padding: 10px;">
-    <p>{{ lang._('Protects your own web servers from attacks out of the internet. Every request is decrypted here, checked with the OWASP Core Rule Set and then handed to the web server or reverse proxy behind the firewall.') }}</p>
+    <p>{{ lang._('Protects your own web servers from attacks out of the internet and, on request, lets only signed in users in. Every request is decrypted here, checked with the OWASP Core Rule Set and then handed to the web server or reverse proxy behind the firewall.') }}</p>
     <p><span class="label label-default" id="waf_state">...</span></p>
     <ul id="waf_problems" class="text-danger"></ul>
 </div>
@@ -122,6 +131,17 @@
     <div class="alert alert-info" id="waf_changed" style="display: none;">{{ lang._('Exceptions were added. Press Apply to use them.') }}</div>
     <button class="btn btn-primary" id="wafApply" data-endpoint="/api/bergfried/waf/reconfigure" data-label="{{ lang._('Apply') }}"
             data-error-title="{{ lang._('Error applying the web application firewall') }}" type="button"></button>
+</div>
+<div class="content-box" style="padding: 10px; display: none;" id="waf_signin">
+    <h2>{{ lang._('Sign-ins') }}</h2>
+    <p>{{ lang._('Redirect addresses to register at the provider (in Entra ID: Authentication, platform Web):') }}</p>
+    <ul id="waf_redirects"></ul>
+    <button class="btn btn-default btn-sm" id="wafSignout" data-endpoint="/api/bergfried/waf/signout" data-label="{{ lang._('End all sign-ins') }}"
+            data-error-title="{{ lang._('Error') }}" type="button"></button>
+    <table class="table table-condensed table-striped" id="waf_signins">
+        <thead><tr><th>{{ lang._('Time') }}</th><th>{{ lang._('Site') }}</th><th>{{ lang._('User') }}</th><th>{{ lang._('Address') }}</th><th>{{ lang._('Result') }}</th></tr></thead>
+        <tbody></tbody>
+    </table>
 </div>
 <div class="content-box" style="padding: 10px;">
     <h2>{{ lang._('Requests') }}</h2>

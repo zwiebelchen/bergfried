@@ -62,11 +62,13 @@ type Site struct {
 	Paranoia     int      `json:"paranoia"`
 	InspectBytes int64    `json:"inspect_bytes"`
 	Exceptions   []string `json:"exceptions"`
+	Login        *Login   `json:"login"`
 
 	exceptions []Exception
 	engine     Engine
 	proxy      *httputil.ReverseProxy
 	acmeProxy  *httputil.ReverseProxy
+	page       bool
 }
 
 // Config is written by scripts/bergfried/waf.py.
@@ -81,7 +83,11 @@ type Config struct {
 		Cert string `json:"cert"`
 		Key  string `json:"key"`
 	} `json:"certificates"`
-	Sites []*Site `json:"sites"`
+	Sites    []*Site   `json:"sites"`
+	Provider *Provider `json:"provider"`
+	Logons   string    `json:"logons"`
+
+	logon *Site
 }
 
 // Rule is a rule that matched.
@@ -112,6 +118,7 @@ type event struct {
 	Path   string  `json:"path"`
 	Action string  `json:"action"`
 	Rules  []Rule  `json:"rules"`
+	User   string  `json:"user,omitempty"`
 }
 
 type siteStats struct {
@@ -128,6 +135,7 @@ type Server struct {
 	mu      sync.Mutex
 	events  *os.File
 	stats   *os.File
+	logons  *os.File
 	counts  map[string]*siteStats
 }
 
@@ -143,7 +151,17 @@ func load(path string) (*Config, error) {
 	if err := json.Unmarshal(data, cfg); err != nil {
 		return nil, err
 	}
+	if cfg.Provider != nil {
+		if err := cfg.Provider.prepare(); err != nil {
+			return nil, err
+		}
+	}
 	for _, s := range cfg.Sites {
+		if s.Login != nil {
+			if err := s.Login.prepare(); err != nil {
+				return nil, fmt.Errorf("%s: %w", s.Name, err)
+			}
+		}
 		if s.Paranoia < 1 || s.Paranoia > 4 {
 			s.Paranoia = 1
 		}
@@ -175,6 +193,15 @@ func load(path string) (*Config, error) {
 		if s.engine, err = newEngine(s); err != nil {
 			return nil, fmt.Errorf("%s: rules: %w", s.Name, err)
 		}
+	}
+	if cfg.Provider != nil && cfg.Provider.Page != "" {
+		// not among cfg.Sites: there is no server behind it and nothing to check
+		site := &Site{ID: "logon", Name: "Logon page", Hosts: []string{strings.ToLower(cfg.Provider.Page)}, Login: &Login{Hours: 8}, page: true}
+		if !hostLine.MatchString(site.Hosts[0]) || strings.Contains(site.Hosts[0], "*") {
+			return nil, fmt.Errorf("%q is not a host name", cfg.Provider.Page)
+		}
+		_ = site.Login.prepare()
+		cfg.logon = site
 	}
 	return cfg, nil
 }
@@ -341,7 +368,7 @@ func clean(text string, limit int) string {
 	return text
 }
 
-func (s *Server) report(site *Site, r *http.Request, client string, v Verdict) {
+func (s *Server) report(site *Site, r *http.Request, client, user string, v Verdict) {
 	action := "alert"
 	if v.Blocked {
 		action = "block"
@@ -351,17 +378,24 @@ func (s *Server) report(site *Site, r *http.Request, client string, v Verdict) {
 		rules = rules[:20]
 	}
 	// without the query: it can contain passwords and session numbers
-	line, err := json.Marshal(event{float64(time.Now().UnixMilli()) / 1000, site.Name, client, clean(plainHost(r.Host), 253),
-		clean(r.Method, 20), clean(r.URL.Path, 200), action, rules})
-	if err != nil || s.events == nil {
+	s.write(s.events, event{now(), site.Name, client, clean(plainHost(r.Host), 253), clean(r.Method, 20), clean(r.URL.Path, 200), action, rules, user})
+}
+
+func now() float64 {
+	return float64(time.Now().UnixMilli()) / 1000
+}
+
+func (s *Server) write(file *os.File, value any) {
+	line, err := json.Marshal(value)
+	if err != nil || file == nil {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if info, err := s.events.Stat(); err == nil && info.Size() > maxEvents {
-		_ = s.events.Truncate(0)
+	if info, err := file.Stat(); err == nil && info.Size() > maxEvents {
+		_ = file.Truncate(0)
 	}
-	_, _ = s.events.Write(append(line, '\n'))
+	_, _ = file.Write(append(line, '\n'))
 }
 
 func (s *Server) https(w http.ResponseWriter, r *http.Request) {
@@ -371,16 +405,30 @@ func (s *Server) https(w http.ResponseWriter, r *http.Request) {
 		s.selfTest(w)
 		return
 	}
+	if logon := s.cfg.logon; logon != nil && host == logon.Hosts[0] {
+		if user, ok := s.signedIn(w, r, logon, client, host); ok {
+			s.logonPage(w, user, client)
+		}
+		return
+	}
 	site := s.siteFor(host)
 	if site == nil {
 		page(w, http.StatusMisdirectedRequest, "There is no such web site here.")
 		return
 	}
+	user := ""
+	if site.Login != nil {
+		var ok bool
+		if user, ok = s.signedIn(w, r, site, client, host); !ok {
+			return
+		}
+	}
 	port, _ := strconv.Atoi(portText)
-	s.serve(w, r, site, site.proxy, client, port)
+	s.serve(w, r, site, site.proxy, client, user, port)
 }
 
-func (s *Server) serve(w http.ResponseWriter, r *http.Request, site *Site, proxy *httputil.ReverseProxy, client string, port int) {
+func (s *Server) serve(w http.ResponseWriter, r *http.Request, site *Site, proxy *httputil.ReverseProxy, client, user string, port int) {
+	hidden(r)
 	v, err := site.engine.Check(r, client, port)
 	if v.done != nil {
 		// not earlier: the body may still be read from files of the engine
@@ -404,13 +452,17 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, site *Site, proxy
 		return
 	}
 	if v.Hit {
-		s.report(site, r, client, v)
+		s.report(site, r, client, user, v)
 	}
 	if v.Blocked {
 		// the rest of the body is of no interest
 		w.Header().Set("Connection", "close")
 		page(w, http.StatusForbidden, "The firewall has blocked this request because it looks like an attack.")
 		return
+	}
+	if user != "" {
+		r.Header.Set("X-Forwarded-User", user)
+		r.Header.Set("Remote-User", user)
 	}
 	proxy.ServeHTTP(w, r)
 }
@@ -426,7 +478,7 @@ func (s *Server) http(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, acme) && !strings.Contains(r.URL.Path, "..") && site.acmeProxy != nil {
 		client, portText, _ := net.SplitHostPort(r.RemoteAddr)
 		port, _ := strconv.Atoi(portText)
-		s.serve(w, r, site, site.acmeProxy, client, port)
+		s.serve(w, r, site, site.acmeProxy, client, "", port)
 		return
 	}
 	w.Header().Set("Location", "https://"+host+r.URL.RequestURI())
@@ -522,7 +574,7 @@ func main() {
 		fmt.Println("OK")
 		return
 	}
-	s := &Server{cfg: cfg, started: time.Now(), counts: map[string]*siteStats{}, events: open(cfg.Events, os.O_WRONLY|os.O_APPEND), stats: open(cfg.Stats, os.O_RDWR)}
+	s := &Server{cfg: cfg, started: time.Now(), counts: map[string]*siteStats{}, events: open(cfg.Events, os.O_WRONLY|os.O_APPEND), stats: open(cfg.Stats, os.O_RDWR), logons: open(cfg.Logons, os.O_WRONLY|os.O_APPEND)}
 	quiet := log.New(io.Discard, "", 0) // failed handshakes of scanners
 	server := func(h http.HandlerFunc) *http.Server {
 		return &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10, ErrorLog: quiet}

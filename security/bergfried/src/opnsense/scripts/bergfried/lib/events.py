@@ -376,6 +376,11 @@ class Collector:
                 item = json.loads(line)
             except ValueError:
                 continue
+            if any(not x.get('id') for x in item.get('rules') or []):
+                result.append(self.event(time=item.get('time') or self.now, layer='waf', action='block' if item.get('action') == 'block' else 'pass',
+                                         policy=item.get('site'), src=item.get('src'), dst=item.get('host'), user=item.get('user') or None,
+                                         detail=item['rules'][0].get('text')))
+                continue
             rules = ', '.join('%s (%s)' % (x.get('text'), x.get('id')) for x in (item.get('rules') or [])[:3])
             result.append(self.event(time=item.get('time') or self.now, layer='waf', action='block' if item.get('action') == 'block' else 'alert',
                                      policy=item.get('site'), src=item.get('src'), dst=item.get('host'), proto='tcp', severity=2,

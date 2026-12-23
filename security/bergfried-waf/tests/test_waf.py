@@ -23,6 +23,9 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'bergfried'))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'bergfried', 'src', 'opnsense', 'scripts', 'bergfried'))
+# both plugins put their files into one directory on the firewall
+import lib  # noqa: E402
+lib.__path__.append(os.path.join(HERE, '..', '..', 'bergfried-identity', 'src', 'opnsense', 'scripts', 'bergfried', 'lib'))
 
 import waf  # noqa: E402
 from lib.events import Collector  # noqa: E402
@@ -55,7 +58,7 @@ def pki(tmp_path_factory):
     for name, subject in (('root', '/CN=Root'), ('mid', '/CN=Intermediate'), ('web', '/CN=www.example.com')):
         openssl('req', '-newkey', 'rsa:2048', '-nodes', '-keyout', name + '.key', '-out', name + '.csr', '-subj', subject, cwd=d)
     (d / 'ca.ext').write_text('basicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign\n')
-    (d / 'web.ext').write_text('subjectAltName=DNS:www.example.com,DNS:*.cloud.example.com\n')
+    (d / 'web.ext').write_text('subjectAltName=DNS:www.example.com,DNS:*.cloud.example.com,DNS:logon.example.com,DNS:localhost\n')
     openssl('x509', '-req', '-in', 'root.csr', '-signkey', 'root.key', '-days', '60', '-extfile', 'ca.ext', '-out', 'root.crt', cwd=d)
     openssl('x509', '-req', '-in', 'mid.csr', '-CA', 'root.crt', '-CAkey', 'root.key', '-CAcreateserial', '-days', '60', '-extfile', 'ca.ext', '-out', 'mid.crt', cwd=d)
     openssl('x509', '-req', '-in', 'web.csr', '-CA', 'mid.crt', '-CAkey', 'mid.key', '-CAcreateserial', '-days', '60', '-extfile', 'web.ext', '-out', 'web.crt', cwd=d)
@@ -123,7 +126,7 @@ def web(pki):
 
 
 class Waf:
-    def __init__(self, daemon, pki, web, tmp_path, sites):
+    def __init__(self, daemon, pki, web, tmp_path, sites, **more):
         self.ports = {'https': free(), 'http': free()}
         self.dir, self.pki = tmp_path, pki
         self.config = {
@@ -132,8 +135,10 @@ class Waf:
             'certificates': [{'name': 'web', 'cert': (pki / 'web.crt').read_text() + (pki / 'mid.crt').read_text(), 'key': (pki / 'web.key').read_text()}],
             'sites': [dict({'id': x['name'], 'backend': 'https://127.0.0.1:%d' % web['https'], 'http_backend': 'http://127.0.0.1:%d' % web['http'],
                             'block': True, 'paranoia': 1, 'inspect_bytes': 1 << 20, 'exceptions': []}, **x) for x in sites]}
+        self.config.update(more)
         (tmp_path / 'wafd.json').write_text(json.dumps(self.config))
-        self.process = subprocess.Popen([daemon, '-c', str(tmp_path / 'wafd.json')], stderr=subprocess.PIPE, text=True)
+        self.process = subprocess.Popen([daemon, '-c', str(tmp_path / 'wafd.json')], stderr=subprocess.PIPE, text=True,
+                                        env=dict(os.environ, SSL_CERT_FILE=str(pki / 'root.crt'), NO_PROXY='*'))
         for _ in range(600):
             try:
                 socket.create_connection(('127.0.0.1', self.ports['https']), 1).close()
@@ -169,9 +174,9 @@ class Waf:
 def start(daemon, pki, web, tmp_path):
     running = []
 
-    def run(*sites):
+    def run(*sites, **more):
         Web.seen.clear()
-        running.append(Waf(daemon, pki, web, tmp_path, sites))
+        running.append(Waf(daemon, pki, web, tmp_path, sites, **more))
         return running[-1]
     yield run
     for x in running:
@@ -319,7 +324,9 @@ def test_model(tmp_path, pki):
     cases = [(good, []), (dict(good, hosts='*.example.com,example.com'), []), (dict(good, backend='https://[fd00::1]:8443'), []),
              (dict(good, hosts='a b'), ['hosts']), (dict(good, hosts='192.168.1.1'), ['hosts']), (dict(good, backend='192.168.1.1'), ['backend']),
              (dict(good, backend='http://x/path'), ['backend']), (dict(good, certificates='zz'), ['certificates']), (dict(good, certificates=''), ['certificates']),
-             (dict(good, exceptions='12'), ['exceptions']), (dict(good, exceptions='942100 /a"b'), ['exceptions'])]
+             (dict(good, login='1', allow='user:max@example.com,group:Team A', login_exempt='192.168.1.0/24,10.0.0.1', login_open='/api/hook/'), []),
+             (dict(good, allow='max'), ['allow']), (dict(good, login_open='/'), ['login_open']), (dict(good, login_exempt='any'), ['login_exempt']),
+             (dict(good, login_hours='0'), ['login_hours']), (dict(good, exceptions='12'), ['exceptions']), (dict(good, exceptions='942100 /a"b'), ['exceptions'])]
     for site, wrong in cases:
         result = subprocess.run(['php', os.path.join(HERE, 'model_harness.php'), str(tree), str(tmp_path), json.dumps(site)], capture_output=True, text=True)
         answer = json.loads(result.stdout or '{}')

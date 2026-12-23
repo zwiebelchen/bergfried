@@ -83,4 +83,60 @@
         </grid_view>
         <help>Only when the web server behind the firewall has a valid certificate for the host names.</help>
     </field>
+    <field>
+        <type>header</type>
+        <label>Sign-in</label>
+    </field>
+    <field>
+        <id>site.login</id>
+        <label>Only after sign-in</label>
+        <type>checkbox</type>
+        <grid_view>
+            <type>boolean</type>
+            <formatter>boolean</formatter>
+        </grid_view>
+        <help>Nobody reaches the web server without an account at the provider: attackers do not even see its login page. Programs without a browser (git, sync clients) can not sign in, use the exceptions below or a VPN for them.</help>
+    </field>
+    <field>
+        <id>site.allow</id>
+        <label>Allowed users and groups</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>user:max@example.com, group:Developers. Empty: every account of the provider.</help>
+    </field>
+    <field>
+        <id>site.login_exempt</id>
+        <label>No sign-in from these networks</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>For example 192.168.1.0/24, the address of a partner.</help>
+    </field>
+    <field>
+        <id>site.login_open</id>
+        <label>No sign-in for these paths</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>Beginnings of paths, for example /api/hook/. They can be reached by everybody.</help>
+    </field>
+    <field>
+        <id>site.login_hours</id>
+        <label>Sign in again after (hours)</label>
+        <type>text</type>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>Changes of groups at the provider apply at the next sign-in.</help>
+    </field>
 </form>

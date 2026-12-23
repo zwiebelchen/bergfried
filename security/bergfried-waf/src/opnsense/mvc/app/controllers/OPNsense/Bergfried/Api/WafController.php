@@ -111,6 +111,18 @@ class WafController extends ApiMutableModelControllerBase
         return ['status' => strpos($output, 'OK') === 0 ? 'ok' : 'failed', 'message' => $output];
     }
 
+    /**
+     * everybody has to sign in again
+     */
+    public function signoutAction()
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'failed'];
+        }
+        $output = trim((new Backend())->configdRun('bergfried_waf signout', false, 180));
+        return ['status' => strpos($output, 'OK') === 0 ? 'ok' : 'failed', 'message' => $output];
+    }
+
     public function statusAction()
     {
         $data = json_decode((new Backend())->configdRun('bergfried_waf status'), true);

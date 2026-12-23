@@ -50,6 +50,8 @@ CONFIGCTL = '/usr/local/sbin/configctl'
 DIRECTORY = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'identity_groups.php'), 'list']
 # do not recompile the policies more often than this
 MIN_APPLY_INTERVAL = 30
+# written by the logon page of os-bergfried-waf
+LOGON_PAGE = os.environ.get('BERGFRIED_LOGON_PAGE', '/var/db/bergfried-waf/logons.jsonl')
 
 
 def load_settings(filename=SETTINGS):
@@ -99,6 +101,8 @@ def process(store, settings, entries, now=None, apply=apply_policies, local=iden
         else:
             store.save_local_groups({})
             store.sync_local([], now=now)
+        if settings['enabled']:
+            store.read_logon_page(LOGON_PAGE)
         used = store.process(settings['timeout'], settings['ignore'], now=now) if settings['enabled'] else 0
         if not settings['enabled']:
             # switched off: no user is known any more

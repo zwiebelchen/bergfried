@@ -46,6 +46,19 @@ class Waf extends BaseModel
         if ((string)$this->enabled == '1' && (string)$this->interfaces == '') {
             $messages->appendMessage(new Message(gettext('Choose the interface with the public address.'), 'interfaces'));
         }
+        if ((string)$this->provider == 'custom') {
+            foreach (['oidc_issuer', 'oidc_client', 'oidc_secret'] as $name) {
+                if ($this->$name->isEmpty()) {
+                    $messages->appendMessage(new Message(gettext('Needed for this provider.'), $name));
+                }
+            }
+            if ((string)$this->oidc_issuer != '' && strpos((string)$this->oidc_issuer, 'https://') !== 0) {
+                $messages->appendMessage(new Message(gettext('The provider needs HTTPS.'), 'oidc_issuer'));
+            }
+        }
+        if ((string)$this->logon_host != '' && (string)$this->logon_certificate == '') {
+            $messages->appendMessage(new Message(gettext('The logon page needs a certificate.'), 'logon_certificate'));
+        }
         return $messages;
     }
 }

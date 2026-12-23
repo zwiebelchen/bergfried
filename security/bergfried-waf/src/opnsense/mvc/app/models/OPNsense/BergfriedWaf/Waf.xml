@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedWaf</mount>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <description>Bergfried web application firewall (Coraza, OWASP Core Rule Set)</description>
     <items>
         <enabled type="BooleanField">
@@ -17,6 +17,25 @@
             <Default>0</Default>
             <Required>Y</Required>
         </fail_open>
+        <provider type="OptionField">
+            <Default>entra</Default>
+            <Required>Y</Required>
+            <OptionValues>
+                <entra>Microsoft Entra ID, as on the page Users</entra>
+                <custom>Another provider (OpenID Connect)</custom>
+            </OptionValues>
+        </provider>
+        <oidc_issuer type="UrlField">
+            <ValidationMessage>Enter the address of the provider (issuer) with https.</ValidationMessage>
+        </oidc_issuer>
+        <oidc_client type="TextField">
+            <Mask>/^[\x21-\x7e]{1,200}$/</Mask>
+        </oidc_client>
+        <oidc_secret type="UpdateOnlyTextField"/>
+        <logon_host type="HostnameField">
+            <IpAllowed>N</IpAllowed>
+        </logon_host>
+        <logon_certificate type="CertificateField"/>
         <sites>
             <site type="ArrayField">
                 <enabled type="BooleanField">
@@ -71,6 +90,31 @@
                     <Default>0</Default>
                     <Required>Y</Required>
                 </verify>
+                <login type="BooleanField">
+                    <Default>0</Default>
+                    <Required>Y</Required>
+                </login>
+                <allow type="CSVListField">
+                    <Mask>/^(user:[^,:@\s]{1,100}@[^,:@\s]{1,150}|group:[^,:]{1,200})$/u</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter users as user:max@example.com and groups as group:Name.</ValidationMessage>
+                </allow>
+                <login_exempt type="NetworkField">
+                    <AsList>Y</AsList>
+                    <FieldSeparator>,</FieldSeparator>
+                    <WildcardEnabled>N</WildcardEnabled>
+                </login_exempt>
+                <login_open type="CSVListField">
+                    <Mask>/^\/[A-Za-z0-9._~\/@+-]+$/</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter beginnings of paths like /api/hook/, not / alone.</ValidationMessage>
+                </login_open>
+                <login_hours type="IntegerField">
+                    <Required>Y</Required>
+                    <Default>8</Default>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>720</MaximumValue>
+                </login_hours>
                 <exceptions type="CSVListField">
                     <Mask>/^(\d{6}( \/[A-Za-z0-9._~\/%@:+-]*)?)(,\d{6}( \/[A-Za-z0-9._~\/%@:+-]*)?)*$/</Mask>
                     <ValidationMessage>Number of a rule with six digits, optionally a blank and a path: 942100 /api/</ValidationMessage>

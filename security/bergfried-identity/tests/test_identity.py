@@ -487,3 +487,16 @@ def test_groups_of_security_policies_are_synchronised():
     result = subprocess.run(['php', '-r', function + " echo json_encode(used_groups(simplexml_load_string('%s')));" % xml],
                             capture_output=True, text=True)
     assert json.loads(result.stdout) == {'marketing': 'Marketing', 'mitarbeiter': 'Mitarbeiter'}, result.stdout + result.stderr
+
+
+def test_logon_page(tmp_path):
+    """ sign-ins at the logon page of the web application firewall, each only once and not listed as an agent """
+    store = IdentityStore(str(tmp_path / 'identity'))
+    file = tmp_path / 'logons.jsonl'
+    now = time.time()
+    file.write_text(json.dumps({'time': now, 'user': 'max@example.com', 'ip': '192.168.1.5'}) + '\nbroken\n')
+    assert store.read_logon_page(str(file)) == 1 and store.read_logon_page(str(file)) == 0
+    assert store.read_logon_page(str(tmp_path / 'missing')) == 0
+    assert store.process(480, [], now=now + 1) == 1
+    session = store.sessions()['192.168.1.5']
+    assert (session['user'], session['domain'], session['dc']) == ('max', 'example.com', 'logon page') and store.agents() == {}

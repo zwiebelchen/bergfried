@@ -23,4 +23,45 @@
         <type>checkbox</type>
         <help>Off: when the service fails, the web sites can not be reached until it runs again. On: the redirection is taken away after about two minutes and your own port forward applies, without protection.</help>
     </field>
+    <field>
+        <type>header</type>
+        <label>Sign-in in front of web sites</label>
+    </field>
+    <field>
+        <id>waf.provider</id>
+        <label>Provider</label>
+        <type>dropdown</type>
+        <help>Where users sign in, with everything the provider demands, multi-factor authentication included. For Entra ID the application of Firewall: Bergfried: Users is used. Register there the redirect addresses that this page shows below (type Web) and add the groups claim to the ID token, best only "groups assigned to the application".</help>
+    </field>
+    <field>
+        <id>waf.oidc_issuer</id>
+        <label>Address of the provider</label>
+        <type>text</type>
+        <style>waf_custom</style>
+        <help>Issuer, for example https://keycloak.example.com/realms/company.</help>
+    </field>
+    <field>
+        <id>waf.oidc_client</id>
+        <label>Client ID</label>
+        <type>text</type>
+        <style>waf_custom</style>
+    </field>
+    <field>
+        <id>waf.oidc_secret</id>
+        <label>Client secret</label>
+        <type>password</type>
+        <style>waf_custom</style>
+        <help>Empty: unchanged.</help>
+    </field>
+    <field>
+        <id>waf.logon_host</id>
+        <label>Logon page</label>
+        <type>text</type>
+        <help>Optional, for example logon.example.com. Who signs in there from the internal network is known at this address: policies for users and groups apply without an agent on a domain controller. Needs the internal networks above and a name that points to the public address.</help>
+    </field>
+    <field>
+        <id>waf.logon_certificate</id>
+        <label>Certificate of the logon page</label>
+        <type>dropdown</type>
+    </field>
 </form>

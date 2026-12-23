@@ -254,7 +254,8 @@ class IdentityStore:
             filename = os.path.join(self.spool, name)
             batch = _read_json(filename, {})
             dc = str(batch.get('dc') or 'unknown')[:64]
-            agent = agents.setdefault(dc, {'events': 0})
+            # not an agent: the logon page of the web application firewall
+            agent = agents.setdefault(dc, {'events': 0}) if not batch.get('page') else {}
             agent['last_seen'] = max(agent.get('last_seen', 0), float(batch.get('received') or now))
             agent['version'] = str(batch.get('version') or '')[:32]
             agent['address'] = str(batch.get('remote') or '')[:64]
@@ -299,6 +300,28 @@ class IdentityStore:
         _write_json(self.path('sessions.json'), sessions)
         _write_json(self.path('agents.json'), agents)
         return used
+
+    def read_logon_page(self, filename):
+        """ sign-ins at the logon page (os-bergfried-waf) since the last run, handed over like the events of an agent """
+        state = self.state()
+        last = float(state.get('logon_page') or 0)
+        events = []
+        try:
+            with open(filename, errors='replace') as handle:
+                for line in handle:
+                    try:
+                        item = json.loads(line)
+                        if float(item['time']) > last:
+                            name, _, domain = str(item['user']).partition('@')
+                            events.append({'user': name, 'domain': domain, 'ip': item['ip'], 'time': item['time']})
+                    except (ValueError, KeyError, TypeError):
+                        continue
+        except OSError:
+            return 0
+        if events:
+            _write_json(os.path.join(self.spool, 'logon-page.json'), {'dc': 'logon page', 'page': True, 'events': events})
+            self.save_state(dict(state, logon_page=max(float(x['time']) for x in events)))
+        return len(events)
 
     def remove_all(self):
         if self.sessions():
