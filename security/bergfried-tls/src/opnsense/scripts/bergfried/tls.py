@@ -515,7 +515,7 @@ def people():
 def person(address, sessions, devices):
     """ the best name for an exception: an address may belong to somebody else tomorrow """
     user = (sessions.get(address) or {}).get('user')
-    if user and re.fullmatch(r'[^\s,=]{1,115}', user):
+    if user and re.fullmatch(r'[^,=\r\n]{1,115}', user):
         return {'value': 'user:' + user, 'label': user}
     device = devices.get(address)
     if device:

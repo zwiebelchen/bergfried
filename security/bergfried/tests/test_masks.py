@@ -27,6 +27,8 @@ GOOD = {
     'print': ['1:AAAAAAAA'],
     'users': ['group:Domain Users', 'user:anna@example.org'],
 }
+# the same name in another model
+OTHER = {('Tls.xml', 'exceptions'): ['www.google.com=user:lars', 'www.google.com=group:Domain Users', 'a.example=device:aa:bb:cc:00:11:22', 'a.example=192.168.1.0/24', 'a.example=fd00::5']}
 BAD = {'urls': ['block a b', 'block example.com/a\nblock "x"', 'deny example.com/a b'], 'entries': ['app:x', 'app:x=block,'], 'recipients': ['a@b,c']}
 
 
@@ -37,7 +39,7 @@ def test_whole_value():
         for node in ET.parse(filename).iter():
             mask = node.findtext('Mask')
             if mask:
-                questions += [(os.path.basename(filename), node.tag, mask, x, True) for x in GOOD.get(node.tag, [])]
+                questions += [(os.path.basename(filename), node.tag, mask, x, True) for x in OTHER.get((os.path.basename(filename), node.tag), GOOD.get(node.tag, []))]
                 questions += [(os.path.basename(filename), node.tag, mask, x, False) for x in BAD.get(node.tag, [])]
     assert {'urls', 'entries', 'own_lists'} <= {x[1] for x in questions}
     answer = json.loads(subprocess.run(['php', '-r', PHP], input=json.dumps([x[2:4] for x in questions]), capture_output=True, text=True, check=True).stdout)

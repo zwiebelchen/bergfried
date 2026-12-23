@@ -181,8 +181,9 @@ def test_accounts_of_others(env):
 
 def test_exceptions_for_single_devices(tmp_path):
     import tls_exceptions
-    wanted = tls_exceptions.parse('www.google.com=user:lars,mail.example=user:lars,www.google.com=192.168.1.20,evil=x,a.b=user:x y,www.x.de=$(id)')
+    wanted = tls_exceptions.parse('www.google.com=user:lars,mail.example=user:lars,www.google.com=192.168.1.20,evil=x,a.b=user:,www.x.de=$(id)')
     assert wanted == {'user:lars': {'www.google.com', 'mail.example'}, '192.168.1.20/32': {'www.google.com'}}
+    assert tls_exceptions.parse('a.example=group:Domain Users') == {'group:Domain Users': {'a.example'}}
     pfctl, log = tmp_path / 'pfctl', tmp_path / 'pf.log'
     pfctl.write_text('#!/bin/sh\necho "$@" >> %s\n' % log)
     pfctl.chmod(0o755)

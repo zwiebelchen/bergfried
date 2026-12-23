@@ -36,7 +36,7 @@ PFCTL = '/sbin/pfctl'
 RULES, LEARNED = 'tls_exceptions.json', 'tls_exceptions_learned.json'
 KEEP = 3 * 86400
 MAX_ADDRESSES = 2000
-ENTRY = re.compile(r'^([a-z0-9][a-z0-9.-]*\.[a-z0-9-]+)=((?:user|group|device):\S{1,120}|[0-9a-fA-F.:/]+)$')
+ENTRY = re.compile(r'^([a-z0-9][a-z0-9.-]*\.[a-z0-9-]+)=((?:user|group|device):[^,=\r\n]{1,120}|[0-9a-fA-F.:/]+)$')
 
 
 def parse(text):
