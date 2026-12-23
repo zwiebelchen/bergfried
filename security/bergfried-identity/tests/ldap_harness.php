@@ -33,12 +33,12 @@ namespace {
         return $GLOBALS['data']['servers'][$name] ?? null;
     }
 
-    function ldap_set_option(...$args)
+    function fake_ldap_set_option(...$args)
     {
         return true;
     }
 
-    function ldap_connect($url)
+    function fake_ldap_connect($url)
     {
         foreach ($GLOBALS['data']['servers'] as $name => $server) {
             if (str_contains($url, $server['host'])) {
@@ -47,17 +47,17 @@ namespace {
         }
     }
 
-    function ldap_bind($link, $dn, $password)
+    function fake_ldap_bind($link, $dn, $password)
     {
         return empty($GLOBALS['data']['servers'][$link]['down']);
     }
 
-    function ldap_error($link)
+    function fake_ldap_error($link)
     {
         return "Can't contact LDAP server";
     }
 
-    function ldap_escape($text, $ignore, $flags)
+    function fake_ldap_escape($text, $ignore, $flags)
     {
         return $text;
     }
@@ -77,12 +77,12 @@ namespace {
         return $result;
     }
 
-    function ldap_read($link, ...$args)
+    function fake_ldap_read($link, ...$args)
     {
         return [['configurationnamingcontext' => 'CN=Configuration']];
     }
 
-    function ldap_search($link, $base, $filter, ...$args)
+    function fake_ldap_search($link, $base, $filter, ...$args)
     {
         $server = $GLOBALS['data']['servers'][$link];
         if (str_starts_with($base, 'CN=Partitions')) {
@@ -104,12 +104,12 @@ namespace {
         return $result;
     }
 
-    function ldap_get_entries($link, $rows)
+    function fake_ldap_get_entries($link, $rows)
     {
         return entries($rows);
     }
 
-    function ldap_parse_result(...$args)
+    function fake_ldap_parse_result(...$args)
     {
         return true;
     }
@@ -117,6 +117,8 @@ namespace {
     /* the script itself, only its folder is replaced */
     $code = str_replace("const BASE_DIR = '/var/db/bergfried/identity';", "const BASE_DIR = '{$base}';", file_get_contents($script));
     $code = preg_replace('/^require_once.*$/m', '', $code);
+    /* PHP may have the real functions */
+    $code = preg_replace('/\bldap_(\w+)\(/', 'fake_ldap_$1(', $code);
     $argv = [$script, $argv[4] ?? 'sync'];
     eval('?>' . preg_replace('/^#!.*\n/', '', $code));
 }
