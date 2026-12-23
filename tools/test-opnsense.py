@@ -1176,7 +1176,13 @@ def more(image):
         good, bad = ask('shop.example.test'), ask('www.tiktok.com')
         if good.get('DoQ') != '11.11.11.1':
             print('---- dnsdist')
-            for command in ('sockstat -l | grep dnsdist', 'cat /usr/local/etc/dnsdist/dnsdist.conf', 'ls -l /usr/local/etc/dnsdist; dnsdist --check-config -C /usr/local/etc/dnsdist/dnsdist.conf',
+            sh('timeout 30 tcpdump -i br-lan -w /tmp/quic.pcap -U "udp port 853" >/dev/null 2>&1 &')
+            time.sleep(1)
+            ask('shop.example.test')
+            time.sleep(1)
+            print(sh('tcpdump -vvnr /tmp/quic.pcap | head -60')[1][-6000:])
+            for command in ('id _dnsdist; ps aux | grep "[d]nsdist"', 'service dnsdist onestop; sleep 1; (timeout 5 su -m _dnsdist -c "/usr/local/sbin/dnsdist --supervised -C /usr/local/etc/dnsdist/dnsdist.conf") 2>&1 | tail -20; service dnsdist onestart',
+                            'sockstat -l | grep dnsdist', 'cat /usr/local/etc/dnsdist/dnsdist.conf', 'ls -l /usr/local/etc/dnsdist; dnsdist --check-config -C /usr/local/etc/dnsdist/dnsdist.conf',
                             'pfctl -vsn | grep -A2 -e 5358 -e 5359', 'pfctl -ss | grep -e 5358 -e 5359 -e 5354 | tail', 'sockstat -l | grep 5354 | head -4',
                             'drill -p 5356 @127.0.0.1 shop.example.test 2>&1 | tail -12', 'drill -t -p 5356 @127.0.0.1 shop.example.test 2>&1 | tail -12',
                             '(tcpdump -c 12 -w /tmp/x.pcap -i lo0 port 5354 or port 5358 2>/dev/null & sleep 1; drill -p 5356 @127.0.0.1 shop.example.test > /dev/null; sleep 2; pkill tcpdump; sleep 1; tcpdump -nr /tmp/x.pcap)',

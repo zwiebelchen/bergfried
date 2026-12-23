@@ -67,13 +67,17 @@ function running($name, $wait)
 function write_if_changed($filename, $content, $mode, $group = null)
 {
     if (@file_get_contents($filename) === $content) {
+        if ($group !== null) {
+            @chgrp($filename, $group);
+        }
         return false;
     }
     @mkdir(dirname($filename), 0755, true);
     file_put_contents($filename . '.tmp', $content);
     chmod($filename . '.tmp', $mode);
-    if ($group !== null && function_exists('posix_getgrnam') && posix_getgrnam($group) !== false) {
-        chgrp($filename . '.tmp', $group);
+    if ($group !== null) {
+        /* the PHP of OPNsense has no posix functions to ask first */
+        @chgrp($filename . '.tmp', $group);
     }
     rename($filename . '.tmp', $filename);
     return true;
