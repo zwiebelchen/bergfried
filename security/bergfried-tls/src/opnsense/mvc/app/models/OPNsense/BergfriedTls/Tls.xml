@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedTls</mount>
-    <version>0.2.1</version>
+    <version>0.3.0</version>
     <description>Bergfried TLS inspection with the Squid web proxy</description>
     <items>
         <enabled type="BooleanField">
@@ -65,6 +65,25 @@
                 <archives>Archives (zip, rar, 7z, cab)</archives>
             </OptionValues>
         </block_filetypes>
+        <!-- accounts of other organisations at Microsoft 365 and Google -->
+        <ms_tenants type="CSVListField">
+            <Mask>/^([0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z0-9-]{2,63})$/</Mask>
+            <MaskPerItem>Y</MaskPerItem>
+            <ValidationMessage>Domains like example.com or example.onmicrosoft.com, or directory IDs.</ValidationMessage>
+        </ms_tenants>
+        <ms_context type="TextField">
+            <Mask>/^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/</Mask>
+            <ValidationMessage>The directory ID looks like 01234567-89ab-cdef-0123-456789abcdef.</ValidationMessage>
+        </ms_context>
+        <ms_private type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </ms_private>
+        <google_domains type="CSVListField">
+            <Mask>/^(([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z0-9-]{2,63}|visitor_accounts|consumer_accounts)$/</Mask>
+            <MaskPerItem>Y</MaskPerItem>
+            <ValidationMessage>Domains like example.com.</ValidationMessage>
+        </google_domains>
         <http type="BooleanField">
             <Default>1</Default>
             <Required>Y</Required>

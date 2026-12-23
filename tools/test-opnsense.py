@@ -169,7 +169,7 @@ class Firewall:
             value = answer.json()
         except (requests.RequestException, ValueError) as exc:
             value = {'error': str(exc)}
-        good = value.get('result') == 'saved' or str(value.get('status')).strip().lower() in ('ok', 'done')
+        good = value.get('result') in ('saved', 'ok', 'deleted') or str(value.get('status')).strip().lower() in ('ok', 'done')
         if check:
             result('setting ' + path, good, '' if good else value)
         return value
@@ -404,7 +404,8 @@ def pair(image):
         first.post('/api/bergfried/service/reconfigure')
         state = lambda fw: fw.run('ifconfig vtnet0 | grep carp')[1]  # noqa: E731
         result('one is the master, one waits', *until(lambda: ('MASTER' in state(first) and 'BACKUP' in state(second), state(first) + ' / ' + state(second))))
-        print(first.run('/usr/local/etc/rc.filter_synchronize')[1][-600:], flush=True)
+        print(first.run('/usr/local/etc/rc.filter_synchronize restart_services', 900)[1][-600:], flush=True)
+        # the button "Synchronize and reconfigure all" of OPNsense does the same
         result('the second one knows the policy', *until(lambda: (any(x['name'] == 'Everybody' for x in second.post_search('/api/bergfried/security/search_policy', {})), '')))
         result('and blocks', *until(lambda: (blocked(second.address), second.run('configctl bergfried status | cut -c1-300')[1]), 240))
         through = lambda: client("curl -s -m 3 -o /dev/null -w '%{http_code}' --resolve shop.example.test:80:11.11.11.1 http://shop.example.test/x")[1]  # noqa: E731

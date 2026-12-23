@@ -125,6 +125,11 @@ def _read(filename):
         return None
 
 
+MICROSOFT = ['login.microsoftonline.com', 'login.microsoft.com', 'login.windows.net']
+PRIVATE = ['login.live.com']
+GOOGLE = ['accounts.google.com']
+# Microsoft: the sign-in of devices uses certificates and must not be decrypted
+DEVICES = ['device.login.microsoftonline.com', 'enterpriseregistration.windows.net']
 PROTECTIONS = ('proxy', 'malware', 'attacks', 'urls', 'data')
 
 
@@ -145,6 +150,9 @@ def load_settings(filename=SETTINGS):
         'bypass_categories': _csv(tls.get('bypass_categories')),
         'bypass_pinned': tls.get('bypass_pinned', '1') == '1',
         'bypass_domains': [x.lower().lstrip('*.').rstrip('.') for x in _csv(tls.get('bypass_domains'))],
+        # sign-in pages that have to be decrypted, so that Squid can say which organisations are permitted
+        'signin': (MICROSOFT if _csv(tls.get('ms_tenants')) and tls.get('ms_context') else []) + (PRIVATE if tls.get('ms_private') == '1' else []) +
+                  (GOOGLE if _csv(tls.get('google_domains')) else []),
         'http': tls.get('http', '1') == '1',
         'block_filetypes': [x for x in _csv(tls.get('block_filetypes')) if x in FILE_TYPES],
         'cicap': raw.get('cicap') or {},
@@ -277,6 +285,9 @@ def bypass_list(settings, providers=None, update=False):
                 domains.update(x.strip().lower() for x in handle if x.strip() and not x.startswith('#'))
         except OSError:
             notes.append('list of applications with certificate pinning missing')
+    if settings['signin']:
+        domains.difference_update(settings['signin'])
+        domains.update(DEVICES)
     domains.update(settings['bypass_domains'])
     if settings['bypass_categories']:
         provider = (providers or {}).get('category')
@@ -308,6 +319,11 @@ def bypass_list(settings, providers=None, update=False):
         if any('.'.join(parts[i:]) in covered for i in range(1, len(parts) - 1)):
             continue
         result.append('.' + entry)
+    for name in settings['signin']:
+        parts = name.split('.')
+        hidden = [x for x in ('.'.join(parts[i:]) for i in range(len(parts))) if x in covered]
+        if hidden:
+            notes.append('%s is never decrypted because of the exception %s: accounts of other organisations are not refused there' % (name, hidden[0]))
     return result, notes
 
 

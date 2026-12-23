@@ -209,13 +209,13 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.40\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.41\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.6\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren & 0.13\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.14\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.13\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.3\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.3\\
@@ -1165,6 +1165,23 @@ verlangt, dass Sie die Hinweise bestätigen.
   Disk-Images, Archive.
 \end{enumerate}
 
+\subsection*{Private und geschäftliche Konten trennen}
+Microsoft 365 und Google benutzen für alle Firmen dieselben Adressen. Eine Sperre nach Namen kann deshalb nicht verhindern, dass jemand
+Dateien in sein privates OneDrive oder in das einer anderen Firma legt. Bergfried trägt in die Anmeldung ein, welche Organisationen erlaubt
+sind; abgelehnt wird dann von Microsoft oder Google selbst.
+\begin{enumerate}
+\item \menu{Firewall\gt Bergfried\gt TLS inspection}, Abschnitt \feld{Accounts of other organisations}.
+\item \textbf{Microsoft:} unter \feld{permitted organisations} die eigene Domain und die der Partner eintragen, dazu die eigene
+  \feld{directory ID} (Entra Admin Center, \emph{Übersicht}, \emph{Mandanten-ID}). \feld{block private accounts} sperrt Konten von
+  outlook.com, OneDrive privat und Xbox.
+\item \textbf{Google:} die Domains von Google Workspace eintragen. Private Gmail-Konten sind damit gesperrt, außer Sie tragen zusätzlich
+  \texttt{consumer\_accounts} ein.
+\item \btn{Apply}.
+\end{enumerate}
+Die Anmeldeseiten werden dafür entschlüsselt, auch wenn \feld{certificate pinning} angehakt ist. Nur die Anmeldung der Windows-Geräte selbst
+bleibt unberührt, wie Microsoft es verlangt. Wer schon angemeldet ist, bleibt es, bis das Programm sich neu anmeldet. Die Regel gilt für alle
+entschlüsselten Netze. Gäste mit eigenem Firmenkonto gehören in ein Netz, das nicht entschlüsselt wird.
+
 \textbf{Virenprüfung:} im selben Dialog anhaken oder später über \btn{Set up the malware
 scan now}. ClamAV lädt seine Signaturen im Hintergrund, die Seite zeigt den
 Fortschritt. Erst wenn ClamAV antwortet, wird es an den Webproxy angeschlossen. Am Ende
@@ -1877,6 +1894,7 @@ Alle Tests sind harmlos. Prüfen Sie nur, was Sie eingeschaltet haben, und haken
 \midrule
 \kasten & TLS-Inspection & Zertifikat einer gewöhnlichen Seite und das Ihrer Bank ansehen & Aussteller ist Ihre eigene CA, bei der Bank das Original\\
 \kasten & QUIC gesperrt & \texttt{https://www.cloudflare.com\allowbreak{}/cdn-cgi\allowbreak{}/trace} im Browser öffnen & Zeile \texttt{http=} nennt nicht \texttt{http/3}\\
+\kasten & Private und geschäftliche Konten & Im privaten Fenster bei {\ttfamily office.com} mit einem privaten oder fremden Konto anmelden, dann mit dem eigenen & Microsoft lehnt das fremde Konto ab (\emph{Zugriff blockiert}), das eigene geht\\
 \kasten & HTML-Filter & Eine Nachrichtenseite mit viel Werbung öffnen & Werbeplätze und Cookie-Hinweis fehlen; in der Übersicht steigt \emph{Pages filtered}\\
 \kasten & URL-Regeln & \texttt{example.com/test} sperren und öffnen, danach \texttt{example.com} & Zuerst die Sperrseite, dann die normale Seite\\
 \kasten & Virenprüfung & EICAR-Testdatei von \texttt{https://www.eicar.org} laden (harmlos, dafür gemacht) & Statt der Datei kommt eine Sperrseite; Ereignis der Schicht \emph{Malware}\\

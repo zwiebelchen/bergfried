@@ -4,14 +4,17 @@ repository. With squid and openssl installed, a real Squid checks that the
 Bergfried ACL extends the no-bump list of os-squid: a listed site is passed
 through (spliced), any other site is decrypted (bumped).
 """
+import http.server
 import json
 import os
 import pathlib
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import xml.etree.ElementTree as ET
 
@@ -153,6 +156,28 @@ def test_squid_include(tmp_path):
                                 'squid.conf')
 
 
+ACCOUNTS = ('<ms_tenants>example.com,partner.onmicrosoft.com</ms_tenants><ms_context>01234567-89ab-cdef-0123-456789abcdef</ms_context>'
+            '<ms_private>1</ms_private><google_domains>example.com</google_domains>')
+RESTRICTED = CONFIG.replace('<http>1</http>', ACCOUNTS + '<http>1</http>')
+
+
+def test_accounts_of_others(env):
+    """ the sign-in pages have to be decrypted, only then """
+    run, tmp_path = env
+    acl = lambda: (tmp_path / 'bergfried_nobump.acl').read_text().split()  # noqa: E731
+    run()
+    assert '.login.microsoftonline.com' in acl() and '.login.live.com' in acl()
+    status = run(RESTRICTED)
+    assert not [x for x in acl() if x in ('.login.microsoftonline.com', '.login.live.com', '.microsoftonline.com')]
+    assert '.device.login.microsoftonline.com' in acl() and '.enterpriseregistration.windows.net' in acl()
+    assert not [x for x in status['notes'] if 'organisations' in x]
+    # without the own directory ID nothing is sent, so nothing has to be decrypted
+    run(RESTRICTED.replace('01234567-89ab-cdef-0123-456789abcdef', ''))
+    assert '.login.microsoftonline.com' in acl() and '.login.live.com' not in acl()
+    status = run(RESTRICTED.replace('example-health.de,', 'google.com,example-health.de,', 1))
+    assert [x for x in status['notes'] if 'accounts.google.com is never decrypted because of the exception google.com' in x]
+
+
 def _free_port():
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
@@ -181,14 +206,14 @@ def test_squid_splices_listed_sites(tmp_path):
     run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(d / 'srv.key'), '-out',
         str(d / 'srv.crt'), '-days', '2', '-subj', '/CN=origin', '-addext',
         'subjectAltName=DNS:bank.example,DNS:news.example')
-    (d / 'hosts').write_text('127.0.0.1 bank.example news.example\n')
+    (d / 'hosts').write_text('127.0.0.1 bank.example news.example login.microsoftonline.com login.live.com drive.google.com\n')
     (d / 'own.acl').write_text('# os-squid list\n')
     (d / 'bergfried.acl').write_text('# Bergfried\n.bank.example\n')
     (d / 'src.acl').write_text('127.0.0.0/8\n')
     regex, mimes = tls.file_type_lists({'block_filetypes': ['executables']})
     (d / 'filetypes.acl').write_text('\n'.join(regex) + '\n')
     (d / 'mimetypes.acl').write_text('\n'.join(mimes) + '\n')
-    (d / 'include.conf').write_text(render(tmp_path, CONFIG, 'squid.conf')
+    (d / 'include.conf').write_text(render(tmp_path, RESTRICTED, 'squid.conf')
                                     .replace('/usr/local/etc/squid/bergfried_nobump.acl', str(d / 'bergfried.acl'))
                                     .replace('/usr/local/etc/squid/bergfried_src.acl', str(d / 'src.acl'))
                                     .replace('/usr/local/etc/squid/bergfried_filetypes.acl', str(d / 'filetypes.acl'))
@@ -228,9 +253,22 @@ coredump_dir {d}
     os.chmod(d, 0o777)
     parse = subprocess.run(['squid', '-k', 'parse', '-f', str(d / 'squid.conf')], capture_output=True, text=True)
     assert parse.returncode == 0, parse.stderr
-    origin = subprocess.Popen(['openssl', 's_server', '-accept', str(origin_port), '-cert', str(d / 'srv.crt'),
-                               '-key', str(d / 'srv.key'), '-www', '-quiet'],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    class Origin(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = str(self.headers).encode()
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(str(d / 'srv.crt'), str(d / 'srv.key'))
+    origin = http.server.ThreadingHTTPServer(('127.0.0.1', origin_port), Origin)
+    origin.socket = context.wrap_socket(origin.socket, server_side=True, do_handshake_on_connect=False)
+    threading.Thread(target=origin.serve_forever, daemon=True).start()
     squid = subprocess.Popen(['squid', '-N', '-f', str(d / 'squid.conf')],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -256,14 +294,26 @@ coredump_dir {d}
                                           'https://news.example:%d%s' % (origin_port, path)],
                                          capture_output=True, text=True).stdout
         assert codes == {'/setup.exe': '403', '/index.html': '200'}, codes
+
+        def received(host):
+            # the client tries to permit its own organisation
+            out = subprocess.run(['curl', '-s', '-k', '--max-time', '5', '-x', 'http://127.0.0.1:%d' % proxy_port, '-H', 'Restrict-Access-To-Tenants: evil.com',
+                                  '-H', 'X-GoogApps-Allowed-Domains: evil.com', '-H', 'sec-Restrict-Tenant-Access-Policy: none',
+                                  'https://%s:%d/' % (host, origin_port)], capture_output=True, text=True).stdout
+            return sorted(x for x in out.splitlines() if x.lower().startswith(('restrict-', 'x-goog', 'sec-restrict')))
+        assert received('login.microsoftonline.com') == ['Restrict-Access-Context: 01234567-89ab-cdef-0123-456789abcdef',
+                                                         'Restrict-Access-To-Tenants: example.com,partner.onmicrosoft.com']
+        assert received('login.live.com') == ['sec-Restrict-Tenant-Access-Policy: restrict-msa']
+        assert received('drive.google.com') == ['X-GoogApps-Allowed-Domains: example.com,gserviceaccounts.com']
+        assert received('news.example') == []
     finally:
         squid.terminate()
-        origin.terminate()
+        origin.shutdown()
         try:
             squid.wait(timeout=20)
         except subprocess.TimeoutExpired:
             squid.kill()
-        origin.wait(timeout=5)
+        origin.server_close()
         shutil.rmtree(d, ignore_errors=True)
 
 

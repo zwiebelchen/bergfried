@@ -46,6 +46,12 @@ class Tls extends BaseModel
                 'tls.legal_ack'
             ));
         }
+        if (!$this->ms_tenants->isEmpty() && $this->ms_context->isEmpty()) {
+            $messages->appendMessage(new Message(
+                gettext('Microsoft also needs the directory ID of your own organisation.'),
+                'ms_context'
+            ));
+        }
         return $messages;
     }
 }

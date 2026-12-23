@@ -208,13 +208,13 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.40\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.41\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.6\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types & 0.13\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.14\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.13\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.3\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.3\\
@@ -1124,6 +1124,23 @@ asks you to confirm the notes.
 \item Optionally \feld{Block downloads}: programs, scripts, Office macros, disk images, archives.
 \end{enumerate}
 
+\subsection*{Separate private and business accounts}
+Microsoft 365 and Google use the same addresses for all companies. Blocking names can therefore not prevent that somebody puts files into a
+private OneDrive or that of another company. Bergfried adds to the sign-in which organisations are permitted; Microsoft or Google themselves
+then refuse the others.
+\begin{enumerate}
+\item \menu{Firewall\gt Bergfried\gt TLS inspection}, section \feld{Accounts of other organisations}.
+\item \textbf{Microsoft:} enter your own domain and those of partners at \feld{permitted organisations}, and your own \feld{directory ID}
+  (Entra admin center, \emph{Overview}, \emph{Tenant ID}). \feld{block private accounts} blocks accounts of outlook.com, private OneDrive
+  and Xbox.
+\item \textbf{Google:} enter the domains of Google Workspace. Private Gmail accounts are blocked as well, unless you add
+  \texttt{consumer\_accounts}.
+\item \btn{Apply}.
+\end{enumerate}
+The sign-in pages are decrypted for this, even if \feld{certificate pinning} is ticked. Only the sign-in of the Windows devices themselves is
+left alone, as Microsoft demands. Whoever is signed in already stays so until the program signs in again. The rule applies to all decrypted
+networks. Guests with an account of their own company belong into a network that is not decrypted.
+
 \textbf{Malware scan:} tick it in the same dialog or set it up later with \btn{Set up the malware scan
 now}. ClamAV downloads its signatures in the background, the page shows the progress. It is only connected
 to the web proxy once it answers. At the end the page says in green \enquote{Downloads are scanned for
@@ -1809,6 +1826,7 @@ All tests are harmless. Only check what you have switched on, and tick it off.
 \midrule
 \kasten & TLS inspection & Look at the certificate of an ordinary site and at that of your bank & The issuer is your own CA, the original one for the bank\\
 \kasten & QUIC blocked & Open \texttt{https://www.cloudflare.com\allowbreak{}/cdn-cgi\allowbreak{}/trace} in the browser & The line \texttt{http=} does not say \texttt{http/3}\\
+\kasten & Private and business accounts & In a private window sign in at {\ttfamily office.com} with a private or foreign account, then with your own & Microsoft refuses the foreign account (\emph{Access is blocked}), your own works\\
 \kasten & HTML filter & Open a news site with a lot of advertisements & Advertisements and the cookie notice are gone; \emph{Pages filtered} goes up in the overview\\
 \kasten & URL rules & Block \texttt{example.com/test} and open it, then \texttt{example.com} & First the page of the block, then the normal site\\
 \kasten & Malware scan & Download the EICAR test file from \texttt{https://www.eicar.org} (harmless, made for this) & A page of the block instead of the file; event of the layer \emph{Malware}\\

@@ -60,6 +60,38 @@
         <help>Block these file types for the inspected networks, by file name and by the type the server reports. Works for HTTPS only together with the inspection. Malware scanning of all downloads: see below.</help>
     </field>
     <field>
+        <type>header</type>
+        <label>Accounts of other organisations</label>
+    </field>
+    <field>
+        <id>tls.ms_tenants</id>
+        <label>Microsoft 365: permitted organisations</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Own organisation and partners, as domain or directory ID. Microsoft then refuses the sign-in to every other organisation from the inspected networks. Empty: no restriction. The sign-in pages of Microsoft are decrypted for this, the sign-in of Windows devices is not.</help>
+    </field>
+    <field>
+        <id>tls.ms_context</id>
+        <label>Microsoft 365: own directory ID</label>
+        <type>text</type>
+        <help>Entra admin center: Overview: Tenant ID. Refused sign-ins are logged there.</help>
+    </field>
+    <field>
+        <id>tls.ms_private</id>
+        <label>Microsoft: block private accounts</label>
+        <type>checkbox</type>
+        <help>No sign-in with private accounts (outlook.com, OneDrive, Skype, Xbox).</help>
+    </field>
+    <field>
+        <id>tls.google_domains</id>
+        <label>Google: permitted organisations</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Domains of Google Workspace. Google refuses all other accounts, also private ones (gmail.com). "consumer_accounts" permits private accounts. Empty: no restriction.</help>
+    </field>
+    <field>
         <id>tls.http</id>
         <label>Redirect HTTP too</label>
         <type>checkbox</type>

@@ -337,7 +337,7 @@
                     </OptionValues>
                 </safesearch>
                 <urls type="TextField">
-                    <Mask>/\A(?!(?s:.*)^(?![ \t]*(?:#.*|(?:(?:block|allow)[ \t]+)?[^\s"#][^\s"]*[ \t]*)?\r?$))/imu</Mask>
+                    <Mask>/\A(?!(?s:.*)^(?![ \t]*(?:#.*|(?:(?:block|allow)[ \t]+)?[^\s"#][^\s"]*[ \t]*)?\r?$))(?s:.*)\z/imu</Mask>
                     <ValidationMessage>One rule per line: block example.com/games or allow example.com/games/chess</ValidationMessage>
                 </urls>
                 <ips type="OptionField">
