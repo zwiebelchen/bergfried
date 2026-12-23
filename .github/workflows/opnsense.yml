@@ -1,0 +1,44 @@
+# Installs the published packages on the official image of OPNsense and tries them there
+name: opnsense
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [packages]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opnsense
+  cancel-in-progress: true
+
+env:
+  IMAGE: OPNsense-26.7-nano-amd64.img.bz2
+  # from the announcement of the release
+  SHA256: 28d5e2f37e40d87468a924e3006ef10e2ddc6de485b85333d9e3958c84d0cb9d
+
+jobs:
+  single:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: QEMU
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils
+          pip install pexpect requests
+      - name: Image of OPNsense
+        run: |
+          curl -fsSL --retry 3 -o /tmp/image.bz2 "https://pkg.opnsense.org/releases/26.7/$IMAGE" ||
+            curl -fsSL --retry 3 -o /tmp/image.bz2 "https://opnsense.c0urier.net/releases/26.7/$IMAGE"
+          echo "$SHA256  /tmp/image.bz2" | sha256sum -c
+          bunzip2 -c /tmp/image.bz2 > /tmp/opnsense.img && rm /tmp/image.bz2
+      - run: python3 tools/test-opnsense.py /tmp/opnsense.img
+      - if: failure()
+        run: tail -c 6000 /tmp/console.log | cat -v
