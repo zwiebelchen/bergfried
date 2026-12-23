@@ -183,7 +183,7 @@ class Overview:
         allowed = self.tls.get('fail_open') or []
         effect = {
             'TLS inspection': 'proxy' in allowed, 'Malware scan': 'malware' in allowed, 'HTML filter': 'urls' in allowed,
-            'Intrusion prevention in decrypted traffic': 'attacks' in allowed, 'Deep packet inspection': True,
+            'Intrusion prevention in decrypted traffic': 'attacks' in allowed, 'Deep packet inspection': True, 'Data loss prevention': 'data' in allowed,
         }
         return [{'name': k, 'failed': bool(v.get('failed')), 'detail': v.get('detail', ''), 'since': v.get('since'),
                  'passes': effect.get(k)} for k, v in (self.health.get('checks') or {}).items()]

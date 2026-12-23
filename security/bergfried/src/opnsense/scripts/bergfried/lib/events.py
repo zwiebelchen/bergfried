@@ -34,6 +34,7 @@
       av      malware found in downloads     /var/log/cicap/latest.log (c-icap)
       url     URL rules in decrypted pages   bergfried-icapd (os-bergfried-htmlfilter)
       ips     alerts in decrypted traffic    bergfried-icapd (os-bergfried-htmlfilter)
+      dlp     data in uploads                bergfried-icapd (os-bergfried-htmlfilter)
       waf     attacks on own web servers     bergfried-wafd (os-bergfried-waf)
       quarantine                             lib/quarantine.py
 
@@ -56,6 +57,7 @@ FILTER_LOG = '/var/log/filter/latest.log'
 EVE_LOG = '/var/log/suricata/eve.json'
 CICAP_LOG = '/var/log/cicap/latest.log'
 URL_EVENTS = '/var/db/bergfried-htmlfilter/stats/url_events.jsonl'
+DLP_EVENTS = '/var/db/bergfried-htmlfilter/stats/dlp_events.jsonl'
 IPS_EVENTS = '/var/db/bergfried-htmlfilter/stats/ips_events.jsonl'
 WAF_EVENTS = '/var/db/bergfried-waf/events.jsonl'
 SESSIONS_FILE = '/var/db/bergfried/identity/sessions.json'
@@ -237,7 +239,7 @@ def _syslog_time(line, now):
 class Collector:
     def __init__(self, state_dir, policy, label_map, users=None, filter_log=FILTER_LOG, eve_log=EVE_LOG,
                  cicap_log=CICAP_LOG, dpi_events=None, url_events=URL_EVENTS, now=None,
-                 ips_events=IPS_EVENTS, waf_events=WAF_EVENTS):
+                 ips_events=IPS_EVENTS, waf_events=WAF_EVENTS, dlp_events=DLP_EVENTS):
         self.state_dir = state_dir
         self.policy = policy
         self.label_map = label_map
@@ -248,6 +250,7 @@ class Collector:
         self.url_events = url_events
         self.ips_events = ips_events
         self.waf_events = waf_events
+        self.dlp_events = dlp_events
         self.dpi_events = dpi_events or os.path.join(state_dir, 'dpi_events.jsonl')
         self.now = now or time.time()
         self.state_file = os.path.join(state_dir, 'collect_state.json')
@@ -387,6 +390,18 @@ class Collector:
                                      detail='%s on %s %s' % (rules or 'too many points', item.get('method'), item.get('path'))))
         return result
 
+    def dlp(self):
+        result = []
+        for line in self.tail.lines(self.dlp_events, 'dlp'):
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            result.append(self.event(time=item.get('time') or self.now, layer='dlp', action='block' if item.get('blocked') else 'alert',
+                                     policy=item.get('rule'), src=item.get('src'), dst=item.get('host'), dport=443, proto='tcp',
+                                     detail=item.get('what', '') + (' in %s' % item['file'] if item.get('file') else '')))
+        return result
+
     def decrypted(self):
         """ intrusion prevention in decrypted traffic, the same copies of the rules """
         result = []
@@ -446,7 +461,7 @@ class Collector:
     def collect(self, include_pass=False):
         events = []
         for name, source in (('pf', lambda: self.pf(include_pass)), ('dns', self.dns), ('eve', self.eve),
-                             ('dpi', self.dpi), ('url', self.url), ('decrypted', self.decrypted), ('waf', self.waf),
+                             ('dpi', self.dpi), ('url', self.url), ('decrypted', self.decrypted), ('waf', self.waf), ('dlp', self.dlp),
                              ('av', self.av)):
             try:
                 events.extend(source())

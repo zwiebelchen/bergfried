@@ -21,7 +21,7 @@ TEXTS = {
         'nothing': 'nothing', 'more': 'Details: Firewall: Bergfried: Events', 'test': 'This is a test.', 'unknown': 'not checked yet',
         'layers': {'pf': 'Firewall rules', 'dns': 'DNS', 'sni': 'Server names (TLS/QUIC)', 'url': 'URL rules', 'ips': 'Attacks (IPS)',
                    'dpi': 'Protocols (DPI)', 'av': 'Malware', 'quarantine': 'Quarantine', 'health': 'Failures', 'behavior': 'Behaviour', 'device': 'New devices',
-                   'waf': 'Web application firewall'},
+                   'waf': 'Web application firewall', 'dlp': 'Data in uploads'},
         'actions': {'block': 'blocked', 'alert': 'reported', 'pass': 'passed', 'quarantine': 'isolated', 'release': 'released'},
     },
     'de': {
@@ -32,7 +32,7 @@ TEXTS = {
         'nothing': 'nichts', 'more': 'Einzelheiten: Firewall: Bergfried: Events', 'test': 'Das ist ein Test.', 'unknown': 'noch nicht geprüft',
         'layers': {'pf': 'Firewall-Regeln', 'dns': 'DNS', 'sni': 'Servernamen (TLS/QUIC)', 'url': 'URL-Regeln', 'ips': 'Angriffe (IPS)',
                    'dpi': 'Protokolle (DPI)', 'av': 'Schadsoftware', 'quarantine': 'Quarantäne', 'health': 'Ausfälle', 'behavior': 'Verhalten', 'device': 'Neue Geräte',
-                   'waf': 'Web Application Firewall'},
+                   'waf': 'Web Application Firewall', 'dlp': 'Daten in Uploads'},
         'actions': {'block': 'gesperrt', 'alert': 'gemeldet', 'pass': 'erlaubt', 'quarantine': 'isoliert', 'release': 'freigegeben'},
     },
 }

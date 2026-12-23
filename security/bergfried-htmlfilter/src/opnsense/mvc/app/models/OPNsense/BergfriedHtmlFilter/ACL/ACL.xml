@@ -6,4 +6,11 @@
             <pattern>api/bergfried/htmlfilter/*</pattern>
         </patterns>
     </page-firewall-bergfried-htmlfilter>
+    <page-firewall-bergfried-dlp>
+        <name>Firewall: Bergfried: Data loss prevention</name>
+        <patterns>
+            <pattern>ui/bergfried/dlp</pattern>
+            <pattern>api/bergfried/dlp/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-dlp>
 </acl>

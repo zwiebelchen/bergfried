@@ -10,6 +10,8 @@
 //!   icap://127.0.0.1:1345/ips-request   shows both to Suricata (mirror.rs)
 //!   icap://127.0.0.1:1345/ips-response
 //!
+//!   icap://127.0.0.1:1345/data-request  looks for data that must not leave (dlp.rs)
+//!
 //! URL rules of the security policies answer with a page that says so.
 //!
 //! No script is ever added to a page, unless the administrator lets the filter
@@ -18,12 +20,14 @@
 
 mod answers;
 mod codec;
+mod dlp;
 mod html;
 mod icap;
 mod mirror;
 mod rules;
 mod urls;
 
+use dlp::Dlp;
 use icap::{Head, Message};
 use mirror::{Mirror, Verdict};
 use rules::{is_youtube, Config, Rules};
@@ -42,6 +46,8 @@ const MAX_NAMES: usize = 5000;
 /// content collected before it goes on together, when it waits for the intrusion prevention
 const HOLD: usize = 256 * 1024;
 const HOLD_TIME: Duration = Duration::from_millis(200);
+/// memory for all uploads that are held back at the same time
+const MAX_HELD: usize = 384 * 1024 * 1024;
 const EMPTY_ANSWER: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
 
 /// what the filter did for one device
@@ -60,6 +66,12 @@ struct Service {
     clients: Mutex<HashMap<IpAddr, Client>>,
     rules: RwLock<Arc<Rules>>,
     urls: RwLock<Arc<UrlRules>>,
+    dlp: RwLock<Arc<Dlp>>,
+    held: AtomicUsize,
+    uploads: AtomicU64,
+    leaks: AtomicU64,
+    leaks_blocked: AtomicU64,
+    unchecked: AtomicU64,
     mirror: RwLock<Arc<Mirror>>,
     journal: Journal,
     denied: AtomicU64,
@@ -193,6 +205,7 @@ impl Service {
                 }
                 "REQMOD" if inspect => self.inspect_request(&rules, &mut message, &mut reader, &mut writer)?,
                 "RESPMOD" if inspect => self.inspect_response(&rules, &mut message, &mut reader, &mut writer)?,
+                "REQMOD" if message.icap.start.contains("/data-") => self.data(&rules, &mut message, &mut reader, &mut writer)?,
                 "REQMOD" => self.request(&rules, &mut message, &mut reader, &mut writer)?,
                 "RESPMOD" => self.response(&rules, &mut message, &mut reader, &mut writer)?,
                 _ => {
@@ -611,6 +624,73 @@ impl Service {
         Ok(Verdict::Pass)
     }
 
+    /// Holds an upload back until it is known what is in it.
+    fn data(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write) -> io::Result<()> {
+        let dlp = self.dlp.read().unwrap().clone();
+        let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
+        let request = message.request.clone();
+        let parts = request.as_ref().and_then(request_line).and_then(|(_, x)| split_url(x)).map(|x| (x.1, x.2.to_string()));
+        let (Some(client), Some(request), Some((host, path)), true) = (client, request, parts, message.body.present) else {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        };
+        if !dlp.wanted(client, &host) {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        }
+        self.uploads.fetch_add(1, Relaxed);
+        struct Held<'a>(&'a AtomicUsize, usize);
+        impl Drop for Held<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(self.1, Relaxed);
+            }
+        }
+        let mut held = Held(&self.held, 0);
+        let mut body: Vec<u8> = Vec::new();
+        let mut whole = false;
+        while body.len() < dlp.settings.limit && self.held.load(Relaxed) < MAX_HELD {
+            let Some(data) = message.body.read(reader, writer)? else {
+                whole = true;
+                break;
+            };
+            held.1 += data.len();
+            self.held.fetch_add(data.len(), Relaxed);
+            body.extend_from_slice(&data);
+        }
+        // a mistake in the reading of files must not decide what happens
+        let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dlp.check(client, &host, &request, &path, &body)));
+        let incomplete = !whole || found.is_err();
+        let found = found.unwrap_or_default();
+        for x in &found {
+            self.leaks.fetch_add(1, Relaxed);
+            if !dlp.settings.events.is_empty() {
+                urls::append(&dlp.settings.events, &serde_json::json!({"time": now(), "src": client.to_canonical().to_string(), "host": host,
+                    "rule": x.rule, "what": x.what, "file": x.file, "blocked": x.block || found[0].block}));
+            }
+        }
+        if incomplete {
+            self.unchecked.fetch_add(1, Relaxed);
+        }
+        let stop = found.first().filter(|x| x.block).map(|x| x.rule.clone());
+        if stop.is_some() || incomplete && dlp.settings.required {
+            self.leaks_blocked.fetch_add(1, Relaxed);
+            let rule = stop.unwrap_or_else(|| "too large to be checked".into());
+            let page = if is_navigation(&request) {
+                urls::data_page(&host, &rule, request.get("Accept-Language").unwrap_or(""))
+            } else {
+                String::new()
+            };
+            let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Bergfried", "blocked")];
+            return self.answer(rules, message, reader, writer, "403 Forbidden", &fields, page.as_bytes());
+        }
+        icap::write_head(writer, &rules.version, "req", &request, true)?;
+        icap::write_chunk(writer, &body)?;
+        drop(body);
+        drop(held);
+        while let Some(data) = message.body.read(reader, writer)? {
+            icap::write_chunk(writer, &data)?;
+        }
+        icap::write_end(writer)
+    }
+
     /// the page of a transfer that was stopped
     #[allow(clippy::too_many_arguments)]
     fn stopped(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write,
@@ -676,6 +756,8 @@ impl Service {
             "youtube": self.videos.load(Relaxed), "url_rules": self.urls.read().unwrap().count(),
             "inspection": {"active": mirror.active(), "attached": mirror.attached(), "watching": mirror.watching(), "packets": mirror.sent.load(Relaxed),
                 "lost": mirror.lost.load(Relaxed), "alerts": mirror.alerts.load(Relaxed), "blocked": mirror.blocked.load(Relaxed)},
+            "dlp": {"rules": self.dlp.read().unwrap().count(), "uploads": self.uploads.load(Relaxed), "found": self.leaks.load(Relaxed),
+                "blocked": self.leaks_blocked.load(Relaxed), "unchecked": self.unchecked.load(Relaxed)},
             "clients": *self.clients.lock().unwrap(),
             "url_blocked": self.denied.load(Relaxed), "top_blocked": names,
         });
@@ -725,6 +807,11 @@ fn file_stamp(filename: &str) -> Option<(SystemTime, u64)> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    match args.get(1).map(String::as_str) {
+        Some("-pdf") => dlp::pdf_process(),
+        Some("-fingerprint") => dlp::fingerprint_process(args.get(2).map_or("", String::as_str)),
+        _ => {}
+    }
     let (test, filename) = match args.iter().map(String::as_str).collect::<Vec<_>>()[1..] {
         ["-c", x] => (false, x.to_string()),
         ["-t", "-c", x] => (true, x.to_string()),
@@ -740,6 +827,8 @@ fn main() {
     let mut last = stamp(&filename, &config);
     let listen = config.listen.clone();
     let mut last_urls = file_stamp(&config.url_rules);
+    let mut last_dlp = file_stamp(&config.dlp);
+    let data = Dlp::load(&config.dlp);
     let urls = UrlRules::load(&config.url_rules);
     let inspect = config.mirror.clone();
     let rules = Rules::load(config);
@@ -755,6 +844,12 @@ fn main() {
         rules: RwLock::new(Arc::new(rules)),
         urls: RwLock::new(Arc::new(urls)),
         mirror: RwLock::new(Mirror::new(inspect)),
+        dlp: RwLock::new(Arc::new(data)),
+        held: AtomicUsize::new(0),
+        uploads: AtomicU64::new(0),
+        leaks: AtomicU64::new(0),
+        leaks_blocked: AtomicU64::new(0),
+        unchecked: AtomicU64::new(0),
         clients: Mutex::default(),
         journal: Journal::default(),
         denied: AtomicU64::new(0),
@@ -777,6 +872,11 @@ fn main() {
                     if current != last_urls {
                         last_urls = current;
                         *service.urls.write().unwrap() = Arc::new(UrlRules::load(&config.url_rules));
+                    }
+                    let current = file_stamp(&config.dlp);
+                    if current != last_dlp {
+                        last_dlp = current;
+                        *service.dlp.write().unwrap() = Arc::new(Dlp::load(&config.dlp));
                     }
                     let current = stamp(&filename, &config);
                     if current != last {

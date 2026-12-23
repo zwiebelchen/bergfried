@@ -185,15 +185,18 @@ impl Journal {
             recent.clear();
         }
         recent.insert(key, Instant::now());
-        if std::fs::metadata(filename).is_ok_and(|x| x.len() > MAX_JOURNAL) {
-            let _ = std::fs::rename(filename, format!("{filename}.0"));
-        }
-        let line = serde_json::json!({"time": time, "src": client.to_canonical().to_string(), "host": host,
-            "policy": verdict.policy, "rule": verdict.rule});
-        let file = std::fs::OpenOptions::new().create(true).append(true).open(filename);
-        if let Err(e) = file.and_then(|mut x| x.write_all(format!("{line}\n").as_bytes())) {
-            eprintln!("{filename}: {e}");
-        }
+        append(filename, &serde_json::json!({"time": time, "src": client.to_canonical().to_string(), "host": host,
+            "policy": verdict.policy, "rule": verdict.rule}));
+    }
+}
+
+pub fn append(filename: &str, line: &serde_json::Value) {
+    if std::fs::metadata(filename).is_ok_and(|x| x.len() > MAX_JOURNAL) {
+        let _ = std::fs::rename(filename, format!("{filename}.0"));
+    }
+    let file = std::fs::OpenOptions::new().create(true).append(true).open(filename);
+    if let Err(e) = file.and_then(|mut x| x.write_all(format!("{line}\n").as_bytes())) {
+        eprintln!("{filename}: {e}");
     }
 }
 
@@ -230,6 +233,16 @@ pub fn attack_page(host: &str, rule: &str, language: &str) -> String {
         ("de", "Verbindung gesperrt", "Die Firewall hat in dieser Verbindung einen Angriff oder Schadsoftware erkannt.", "Regel")
     } else {
         ("en", "Connection blocked", "The firewall found an attack or malware in this connection.", "Rule")
+    })
+}
+
+/// an upload with data that has to stay in the network
+pub fn data_page(host: &str, rule: &str, language: &str) -> String {
+    let german = language.trim_start().to_ascii_lowercase().starts_with("de");
+    render(host, rule, if german {
+        ("de", "Übertragung gestoppt", "Diese Daten dürfen das Netz nicht verlassen. Es wurde nichts übertragen.", "Regel")
+    } else {
+        ("en", "Transfer stopped", "This data must not leave the network. Nothing was transferred.", "Rule")
     })
 }
 

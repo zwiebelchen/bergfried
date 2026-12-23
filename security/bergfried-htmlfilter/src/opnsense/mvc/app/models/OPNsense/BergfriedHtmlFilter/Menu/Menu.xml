@@ -1,6 +1,7 @@
 <menu>
     <Firewall>
         <Bergfried>
+            <Dlp VisibleName="Data loss prevention" order="46" url="/ui/bergfried/dlp"/>
             <HtmlFilter VisibleName="HTML filter" order="45" url="/ui/bergfried/htmlfilter"/>
         </Bergfried>
     </Firewall>

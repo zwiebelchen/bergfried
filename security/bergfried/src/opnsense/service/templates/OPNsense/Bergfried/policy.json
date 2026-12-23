@@ -32,7 +32,12 @@
 {% set extensions = {} %}
 {% for key, value in (OPNsense|default({})).items() %}
 {%   if key.startswith('Bergfried') and key != 'Bergfried' %}
-{%     do extensions.update({key: value}) %}
+{#     secrets and the words of the data loss prevention stay in config.xml #}
+{%     set seen = {} %}
+{%     for name, item in (value or {}).items() if not name.endswith('_secret') and (key != 'BergfriedDlp' or name == 'enabled') %}
+{%       do seen.update({name: item}) %}
+{%     endfor %}
+{%     do extensions.update({key: seen}) %}
 {%   endif %}
 {% endfor %}
 {{ {'bergfried': OPNsense.Bergfried|default({}), 'interfaces': ifaces,

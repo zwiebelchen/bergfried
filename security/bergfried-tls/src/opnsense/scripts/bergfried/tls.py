@@ -125,7 +125,7 @@ def _read(filename):
         return None
 
 
-PROTECTIONS = ('proxy', 'malware', 'attacks', 'urls')
+PROTECTIONS = ('proxy', 'malware', 'attacks', 'urls', 'data')
 
 
 def load_settings(filename=SETTINGS):

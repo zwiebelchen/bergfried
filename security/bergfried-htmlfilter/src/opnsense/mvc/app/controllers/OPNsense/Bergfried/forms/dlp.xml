@@ -1,0 +1,14 @@
+<form>
+    <field>
+        <id>dlp.enabled</id>
+        <label>Enable</label>
+        <type>checkbox</type>
+        <help>Uploads and forms of the networks of the TLS inspection are held back until they were checked. What the inspection leaves out (exceptions, apps with their own certificates) is not seen here either.</help>
+    </field>
+    <field>
+        <id>dlp.limit</id>
+        <label>Check the first (MB)</label>
+        <type>text</type>
+        <help>More of an upload is passed on without a look at it. All uploads together never take more than 384 MB of memory. What happens to uploads that can not be checked is chosen on the page TLS inspection: Block traffic when these fail.</help>
+    </field>
+</form>

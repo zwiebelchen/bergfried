@@ -263,6 +263,14 @@ class SelfTest:
                      'bergfried-icapd or the second Suricata is not running' if not ok else
                      'Suricata does not report the test request, it still loads its rules or hangs' if silent else
                      '%d rules, the test request was found' % rules)
+        dlp = self.policy['extensions'].get('BergfriedDlp')
+        if dlp is not None and str(dlp.get('enabled')) == '1' and os.path.exists(self.icapd):
+            ok = running('bergfried-icapd', self.run)
+            rules = (self.filter_stats().get('dlp') or {}).get('rules')
+            seen = tls and tls.get('active')
+            self.add('Data loss prevention', 'fail' if not ok or rules == 0 else 'ok' if seen else 'warn', 'bergfried-icapd is not running' if not ok else
+                     'the service has no rules, press Apply on the page Data loss prevention' if rules == 0 else
+                     '%s rules' % (rules or 'loading') if seen else 'running, but TLS inspection is not active')
         waf = self.policy['extensions'].get('BergfriedWaf')
         if waf is not None and str(waf.get('enabled')) == '1':
             self.add('Web application firewall', *self.web_attack())

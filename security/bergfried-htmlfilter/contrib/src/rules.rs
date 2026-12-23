@@ -50,6 +50,8 @@ pub struct Config {
     /// rules of the security policies, a file of its own: it changes with every logon
     pub url_rules: String,
     pub url_events: String,
+    /// data loss prevention, a file of its own that nobody else can read
+    pub dlp: String,
     /// nothing passes while the intrusion prevention does not work
     pub ips_required: bool,
     /// intrusion prevention for decrypted traffic

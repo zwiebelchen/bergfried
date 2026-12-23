@@ -1,0 +1,106 @@
+<form>
+    <field>
+        <id>rule.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <grid_view>
+            <width>6em</width>
+            <type>boolean</type>
+            <formatter>rowtoggle</formatter>
+        </grid_view>
+        <help></help>
+    </field>
+    <field>
+        <id>rule.name</id>
+        <label>Name</label>
+        <type>text</type>
+        <help>Shown to the user when the rule blocks.</help>
+    </field>
+    <field>
+        <id>rule.action</id>
+        <label>Action</label>
+        <type>dropdown</type>
+        <help>Start with "Only report" and look at the hits for some days.</help>
+    </field>
+    <field>
+        <id>rule.kinds</id>
+        <label>Look for</label>
+        <type>select_multiple</type>
+        <help>Numbers are only counted when their check digits are right.</help>
+    </field>
+    <field>
+        <id>rule.count</id>
+        <label>From this number of hits</label>
+        <type>text</type>
+        <help>A single IBAN is in every online order, a hundred of them are a list of customers. Different numbers are counted, own patterns included. Words and documents below always count.</help>
+    </field>
+    <field>
+        <id>rule.words</id>
+        <label>Words</label>
+        <type>textbox</type>
+        <help>One word or phrase per line, for example Project Titan or VS-NfD. Upper and lower case do not matter.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>rule.patterns</id>
+        <label>Own patterns</label>
+        <type>textbox</type>
+        <help>One regular expression per line, for example KD-[0-9]{6} for customer numbers.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>rule.documents</id>
+        <label>Documents</label>
+        <type>select_multiple</type>
+        <help>Parts of these documents, also in another file format. Add them below the rules.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>rule.share</id>
+        <label>Part of the document (%)</label>
+        <type>text</type>
+        <help>So much of a document has to be in the upload.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>rule.clients</id>
+        <label>Only for these clients</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Addresses or networks, empty: all.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>rule.clients_exempt</id>
+        <label>Not for these clients</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>For example the accounting.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>rule.allowed</id>
+        <label>Allowed destinations</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Servers that may get the data, for example datev.de. Subdomains are included.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+</form>

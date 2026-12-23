@@ -49,7 +49,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 
+CONFIG = os.environ.get('BERGFRIED_CONFIG', '/conf/config.xml')
+ICAPD = os.environ.get('BERGFRIED_ICAPD', '/usr/local/sbin/bergfried-icapd')
 SETTINGS = os.environ.get('BERGFRIED_HTML_SETTINGS', '/usr/local/etc/bergfried/htmlfilter.json')
 # own directory: bergfried-icapd runs as nobody and can not read /var/db/bergfried
 STATE_DIR = os.environ.get('BERGFRIED_HTML_STATE', '/var/db/bergfried-htmlfilter')
@@ -111,6 +114,30 @@ def _csv(value):
     return [x.strip() for x in (value or '').split(',') if x.strip()]
 
 
+def dlp_settings(filename=None):
+    """ Data loss prevention. Read here and not by a template: the words themselves can be confidential. """
+    try:
+        node = ET.parse(filename or CONFIG).getroot().find('./OPNsense/BergfriedDlp')
+    except (OSError, ET.ParseError):
+        node = None
+    result = {'enabled': node is not None and node.findtext('enabled') == '1', 'limit': 20, 'rules': []}
+    if node is None:
+        return result
+    result['limit'] = int(node.findtext('limit') or 20)
+    documents = {x.get('uuid'): {'name': x.findtext('name') or '', 'print': x.findtext('print') or ''} for x in node.findall('./documents/document')}
+    for item in node.findall('./rules/rule'):
+        if item.findtext('enabled') != '1':
+            continue
+        lines = {x: [y.strip() for y in (item.findtext(x) or '').splitlines() if y.strip()] for x in ('words', 'patterns')}
+        result['rules'].append({
+            'name': item.findtext('name') or '', 'block': item.findtext('action') == 'block', 'kinds': _csv(item.findtext('kinds')),
+            'count': int(item.findtext('count') or 1), 'words': lines['words'], 'patterns': lines['patterns'],
+            'documents': [documents[x] for x in _csv(item.findtext('documents')) if x in documents], 'share': int(item.findtext('share') or 10),
+            'clients': _csv(item.findtext('clients')), 'clients_exempt': _csv(item.findtext('clients_exempt')),
+            'allowed': [x.lower().lstrip('*.').rstrip('.') for x in _csv(item.findtext('allowed'))]})
+    return result
+
+
 def load_settings(filename=None):
     data = _read_json(filename or SETTINGS)
     raw = data.get('htmlfilter') or {}
@@ -127,6 +154,8 @@ def load_settings(filename=None):
         'own_lists': [x for x in (raw.get('own_lists') or '').split() if re.match(r'^https://[^\s"\'<>]+$', x)],
         'youtube': raw.get('youtube') == '1',
         'ips': raw.get('ips') == '1',
+        'dlp': dlp_settings(),
+        'dlp_required': 'data' in _csv(data.get('fail_closed')),
         # page TLS inspection: is traffic blocked when this protection fails?
         'ips_required': 'attacks' in _csv(data.get('fail_closed')),
         'exempt': [x.lower().lstrip('*.').rstrip('.') for x in _csv(raw.get('exempt'))],
@@ -268,6 +297,84 @@ def _ips_required(settings):
     return settings['ips'] and settings['ips_required'] and bool(_read_json(os.path.join(INSPECTION, 'state.json')).get('rules'))
 
 
+def write_dlp(settings, stats):
+    """ :return: file for bergfried-icapd, readable for nobody else """
+    filename = os.path.join(STATE_DIR, 'dlp.json')
+    dlp = settings['dlp']
+    if not dlp['enabled']:
+        if os.path.exists(filename):
+            os.remove(filename)
+        return ''
+    content = json.dumps({'rules': dlp['rules'], 'limit': dlp['limit'] << 20, 'required': settings['dlp_required'],
+                          'events': os.path.join(stats, 'dlp_events.jsonl')})
+    try:
+        with open(filename) as handle:
+            if handle.read() == content:
+                return filename
+    except OSError:
+        pass
+    tmp = filename + '.tmp'
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as handle:
+        handle.write(content)
+    if os.geteuid() == 0:
+        os.chown(tmp, pwd.getpwnam(USER).pw_uid, -1)
+    os.replace(tmp, filename)
+    return filename
+
+
+def fingerprint(name):
+    """ of a document that Api/DlpController.php has put into /tmp, read without rights and then deleted """
+    match = re.match(r'^/tmp/bergfried_dlp_[A-Za-z0-9]+$', name)
+    if not match:
+        return {'error': 'unexpected file'}
+    try:
+        with open(name, 'rb') as handle:
+            data = handle.read()
+    except OSError as exc:
+        return {'error': str(exc)}
+    finally:
+        if os.path.exists(name):
+            os.remove(name)
+    as_user = {'user': USER} if os.geteuid() == 0 else {}
+    try:
+        out = subprocess.run([ICAPD, '-fingerprint'], input=data, capture_output=True, timeout=60, **as_user).stdout
+        return json.loads(out)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        return {'error': 'the document can not be read (%s)' % exc}
+
+
+def dlp_status(settings, is_running=None):
+    dlp = settings['dlp']
+    problems = []
+    seen = _read_json(os.path.join(STATE_DIR, 'stats', 'stats.json')).get('dlp') or {} if dlp['enabled'] else {}
+    if dlp['enabled']:
+        if not _read_json(TLS_STATUS).get('active'):
+            problems.append('TLS inspection is not active: without it no upload can be seen')
+        if not dlp['rules']:
+            problems.append('no rule is switched on')
+        if not (running() if is_running is None else is_running):
+            problems.append('the service (bergfried-icapd) does not run')
+        elif dlp['rules'] and seen and not seen.get('rules'):
+            problems.append('the service has no rules: press Apply')
+    rows = []
+    try:
+        with open(os.path.join(STATE_DIR, 'stats', 'dlp_events.jsonl'), errors='replace') as handle:
+            for line in handle.readlines()[-100:]:
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    continue
+    except OSError:
+        pass
+    return {'enabled': dlp['enabled'], 'active': dlp['enabled'] and not problems, 'problems': problems, 'stats': seen, 'hits': rows[::-1]}
+
+
+def service_wanted(settings):
+    return settings['enabled'] or settings['ips'] or settings['dlp']['enabled']
+
+
 def apply(settings, lists=None):
     lists = (lists or Lists()).add_own(settings)
     _public_directory(STATE_DIR)
@@ -282,7 +389,7 @@ def apply(settings, lists=None):
             pass
     if settings['ips'] and os.path.isfile(INSPECTION_RC):
         subprocess.run([INSPECTION_RC, 'oneinterface'], capture_output=True)
-    if settings['enabled'] or settings['ips']:
+    if service_wanted(settings):
         # the Squid include refers to this list of os-bergfried-tls, Squid does not start without it
         if not os.path.exists(SOURCES_ACL) and os.path.isdir(os.path.dirname(SOURCES_ACL)):
             _write_changed(SOURCES_ACL, '0.0.0.0/32\n')
@@ -304,6 +411,7 @@ def apply(settings, lists=None):
         'stats': os.path.join(stats, 'stats.json'),
         'url_rules': url_rules_file(),
         'url_events': os.path.join(stats, 'url_events.jsonl'),
+        'dlp': write_dlp(settings, stats),
         'mirror': {
             'device': DEVICE,
             'output': OUTPUT,
@@ -323,7 +431,7 @@ def _changed_since(filename, other):
 
 def upgrade(settings, run=subprocess.run):
     """ after the installation of a new version: the running services still use the old one """
-    if not (settings['enabled'] or settings['ips']) or not os.path.exists(os.path.join(STATE_DIR, 'icapd.json')):
+    if not service_wanted(settings) or not os.path.exists(os.path.join(STATE_DIR, 'icapd.json')):
         return 'nothing to do'
     apply(settings)
     if settings['ips']:
@@ -437,6 +545,12 @@ def main(argv):
         return 0
     if command == 'upgrade':
         print('OK %s' % upgrade(settings))
+        return 0
+    if command == 'dlp':
+        print(json.dumps(dlp_status(settings)))
+        return 0
+    if command == 'fingerprint':
+        print(json.dumps(fingerprint(argv[2] if len(argv) > 2 else '')))
         return 0
     if command == 'status':
         print(json.dumps(status(settings)))

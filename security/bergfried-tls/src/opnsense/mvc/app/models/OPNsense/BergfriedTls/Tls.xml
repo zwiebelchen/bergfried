@@ -81,6 +81,7 @@
                 <malware>Malware scan</malware>
                 <attacks>Attack detection in decrypted traffic</attacks>
                 <urls>HTML filter and URL rules</urls>
+                <data>Data loss prevention (also for uploads that are too large to be checked)</data>
             </OptionValues>
         </fail_closed>
     </items>

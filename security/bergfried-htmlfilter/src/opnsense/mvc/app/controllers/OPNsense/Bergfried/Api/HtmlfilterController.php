@@ -29,6 +29,8 @@
 namespace OPNsense\Bergfried\Api;
 
 use OPNsense\Base\ApiMutableModelControllerBase;
+use OPNsense\BergfriedHtmlFilter\Dlp;
+use OPNsense\BergfriedHtmlFilter\HtmlFilter;
 use OPNsense\Core\Backend;
 
 /**
@@ -48,8 +50,9 @@ class HtmlfilterController extends ApiMutableModelControllerBase
             return ['status' => 'failed'];
         }
         $backend = new Backend();
-        /* one service for the filter and the intrusion prevention */
-        $wanted = (string)$this->getModel()->enabled == '1' || (string)$this->getModel()->ips == '1';
+        /* one service for the filter, the intrusion prevention and the data loss prevention */
+        $html = new HtmlFilter();
+        $wanted = (string)$html->enabled == '1' || (string)$html->ips == '1' || (string)(new Dlp())->enabled == '1';
         $before = @md5_file(self::SQUID_INCLUDE);
         $backend->configdRun('template reload OPNsense/BergfriedHtmlFilter');
         /* downloads missing lists, may take a while */

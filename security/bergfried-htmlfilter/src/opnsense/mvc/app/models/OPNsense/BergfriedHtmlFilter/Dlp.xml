@@ -1,0 +1,98 @@
+<model>
+    <mount>//OPNsense/BergfriedDlp</mount>
+    <version>0.1.0</version>
+    <description>Bergfried data loss prevention in uploads</description>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <limit type="IntegerField">
+            <Required>Y</Required>
+            <Default>20</Default>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>100</MaximumValue>
+        </limit>
+        <rules>
+            <rule type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <name type="DescriptionField">
+                    <Required>Y</Required>
+                </name>
+                <action type="OptionField">
+                    <Required>Y</Required>
+                    <Default>report</Default>
+                    <OptionValues>
+                        <report>Only report</report>
+                        <block>Block</block>
+                    </OptionValues>
+                </action>
+                <kinds type="OptionField">
+                    <Multiple>Y</Multiple>
+                    <OptionValues>
+                        <iban>Bank accounts (IBAN)</iban>
+                        <card>Credit cards</card>
+                        <taxid>German tax IDs</taxid>
+                        <pension>German pension insurance numbers</pension>
+                        <secret>Private keys and access tokens</secret>
+                        <encrypted>Files that can not be read (password, 7z, RAR)</encrypted>
+                    </OptionValues>
+                </kinds>
+                <count type="IntegerField">
+                    <Required>Y</Required>
+                    <Default>1</Default>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>100000</MaximumValue>
+                </count>
+                <words type="TextField"/>
+                <patterns type="TextField"/>
+                <documents type="ModelRelationField">
+                    <Multiple>Y</Multiple>
+                    <Model>
+                        <documents>
+                            <source>OPNsense.BergfriedHtmlFilter.Dlp</source>
+                            <items>documents.document</items>
+                            <display>name</display>
+                        </documents>
+                    </Model>
+                </documents>
+                <share type="IntegerField">
+                    <Required>Y</Required>
+                    <Default>10</Default>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>100</MaximumValue>
+                </share>
+                <clients type="NetworkField">
+                    <AsList>Y</AsList>
+                    <FieldSeparator>,</FieldSeparator>
+                    <WildcardEnabled>N</WildcardEnabled>
+                </clients>
+                <clients_exempt type="NetworkField">
+                    <AsList>Y</AsList>
+                    <FieldSeparator>,</FieldSeparator>
+                    <WildcardEnabled>N</WildcardEnabled>
+                </clients_exempt>
+                <allowed type="CSVListField">
+                    <Mask>/^([a-zA-Z0-9\.\-\*]+,)*([a-zA-Z0-9\.\-\*]+)?$/</Mask>
+                    <ValidationMessage>Enter domain names separated by commas.</ValidationMessage>
+                </allowed>
+            </rule>
+        </rules>
+        <documents>
+            <document type="ArrayField">
+                <name type="DescriptionField">
+                    <Required>Y</Required>
+                </name>
+                <words type="IntegerField"/>
+                <added type="TextField"/>
+                <print type="TextField">
+                    <Required>Y</Required>
+                    <Mask>/^\d{1,12}:[A-Za-z0-9+\/=]{8,30000}$/</Mask>
+                </print>
+            </document>
+        </documents>
+    </items>
+</model>

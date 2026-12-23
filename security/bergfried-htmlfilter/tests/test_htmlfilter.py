@@ -426,6 +426,10 @@ drop tls [127.0.0.0/8] any -> any any (msg:"Not HTTP"; tls.sni; content:"x"; sid
 '''
 
 
+DLP = {'limit': 4 << 20, 'rules': [
+    {'name': 'Customers', 'block': True, 'kinds': ['iban', 'card'], 'count': 3}, {'name': 'Project', 'words': ['Projekt Titan']}]}
+
+
 @pytest.fixture(params=['alone', 'chained', 'inspected'])
 def proxy(request):
     # strict: nothing passes without the filter and the intrusion prevention
@@ -457,17 +461,19 @@ def proxy(request):
         'listen': '127.0.0.1:%d' % icap_port, 'token': 'test', 'youtube': True, 'exempt': ['shop.example'],
         'answer_clients': ['127.0.0.0/8'] if request.param == 'chained' else ['192.0.2.1'],
         'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True, 'answer': True}], 'stats': str(d / 'stats.json'),
-        'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
+        'dlp': str(d / 'dlp.json'), 'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
         'mirror': {'device': 'tap:bftest0', 'socket': str(d / 'alerts.sock'), 'events': str(d / 'ips_events.jsonl'),
                    'output': 'tap:bftest1' if waiting else ''}
         if inspected else {}, 'ips_required': strict}))
+    (d / 'dlp.json').write_text(json.dumps(dict(DLP, events=str(d / 'dlp_events.jsonl'), required=strict)))
     other = OtherService()
     other.start()
     config = CONFIG if request.param == 'alone' else CONFIG.replace('<enable>0</enable>', '<enable>1</enable>')
     if inspected:
         config = config.replace('<youtube>1<', '<ips>1</ips><youtube>1<')
+    config = config.replace('</OPNsense>', '<BergfriedDlp><enabled>1</enabled></BergfriedDlp></OPNsense>')
     if strict:
-        config = config.replace('<fail_closed>proxy,malware</fail_closed>', '<fail_closed>proxy,attacks,urls</fail_closed>')
+        config = config.replace('<fail_closed>proxy,malware</fail_closed>', '<fail_closed>proxy,attacks,urls,data</fail_closed>')
     include = render(config, 'squid.conf').replace('127.0.0.1:1345', '127.0.0.1:%d' % icap_port) \
         .replace('/usr/local/etc/squid/bergfried_src.acl', str(d / 'src.acl'))
     icap = 'icap_enable off' if request.param == 'alone' else \

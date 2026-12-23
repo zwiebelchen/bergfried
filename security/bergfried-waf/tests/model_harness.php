@@ -40,16 +40,19 @@ namespace {
         }
         return array_values(array_unique($result));
     }
-    $model = new OPNsense\BergfriedWaf\Waf();
+    /* also used for other models: name of the class and place of the entries */
+    $class = $argv[4] ?? 'OPNsense\\BergfriedWaf\\Waf';
+    $place = $argv[5] ?? 'sites.site';
+    $model = new $class();
     $answer = ['stored' => wrong($model, '')];
     if (!empty($argv[3])) {
-        $site = $model->sites->site->Add();
-        $names = ['enabled', 'mode', 'paranoia', 'inspect_kb', 'verify'];
+        $site = $model->getNodeByReference($place)->Add();
+        $names = $place == 'sites.site' ? ['enabled', 'mode', 'paranoia', 'inspect_kb', 'verify'] : [];
         $answer['defaults'] = array_map(fn($x) => (string)$site->$x, $names);
         foreach (json_decode($argv[3], true) as $key => $value) {
             $site->$key = $value;
         }
-        $answer['new'] = wrong($model, 'sites.site.' . $site->getAttributes()['uuid']);
+        $answer['new'] = wrong($model, $place . '.' . $site->getAttributes()['uuid']);
     }
     echo json_encode($answer);
 }
