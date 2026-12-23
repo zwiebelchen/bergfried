@@ -103,4 +103,13 @@ python3 -m pytest -q -rs security/*/tests
 python3 -m pytest -q -rP security/bergfried-htmlfilter/tests/test_dlp_load.py    # Last, mit Messwerten
 ```
 
+Durchsatz und Latenz durch eine Firewall misst `tools/benchmark.py` mit zwei Rechnern, einem auf jeder Seite:
+
+```sh
+python3 benchmark.py serve                                      # Rechner hinter der Firewall
+python3 benchmark.py run 192.0.2.10 --label "ohne Schutz"       # Rechner davor, Schutzarten aus
+python3 benchmark.py run 192.0.2.10 --label "IPS"               # noch einmal mit eingeschalteter Schutzart
+python3 benchmark.py compare                                    # Tabelle mit allen Messungen
+```
+
 Der vollständige Aufbau steht in `.github/workflows/packages.yml`.

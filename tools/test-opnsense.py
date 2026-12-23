@@ -40,6 +40,8 @@ class Firewall:
         self.console.logfile_read = open('/tmp/console.log', 'w')
         self.web = requests.Session()
         self.web.verify = False
+        # the redirect after the login has a body that is longer than announced
+        self.web.headers['Connection'] = 'close'
 
     def login(self):
         self.console.expect('login: ')
@@ -58,9 +60,18 @@ class Firewall:
         """ :return: (exit code, output) """
         self.console.sendline('%s; echo "RC""=$?="' % command)
         self.console.expect(r'RC=(\d+)=', timeout=timeout)
-        output, code = self.console.before, int(self.console.match.group(1))
+        # the shell repeats the command while it is typed
+        output, code = self.console.before.split('echo "RC""=$?="')[-1], int(self.console.match.group(1))
         self.console.expect('READY> ')
         return code, output.replace('\r', '').strip()
+
+    def get(self, path):
+        try:
+            return self.web.get(WEB + path, timeout=180)
+        except requests.RequestException as exc:
+            answer = requests.Response()
+            answer.status_code, answer._content = 0, str(exc).encode()
+            return answer
 
     def open_web(self):
         for _ in range(60):
@@ -96,11 +107,11 @@ def main(image):
         result('web login', fw.open_web())
         fw.run('rm -f /tmp/PHP_errors.log /var/lib/php/tmp/PHP_errors.log')
         for page in PAGES:
-            answer = fw.web.get('%s/ui/bergfried/%s' % (WEB, page), timeout=120)
+            answer = fw.get('/ui/bergfried/' + page)
             result('page /ui/bergfried/' + page, answer.status_code == 200 and 'id="navigation"' in answer.text and 'usernamefld' not in answer.text, answer.status_code)
-        result('page /ui/geoblock', fw.web.get(WEB + '/ui/geoblock', timeout=120).status_code == 200)
+        result('page /ui/geoblock', fw.get('/ui/geoblock').status_code == 200)
         for name in STATUS:
-            answer = fw.web.get('%s/api/bergfried/%s' % (WEB, name), timeout=180)
+            answer = fw.get('/api/bergfried/' + name)
             try:
                 data = answer.json()
             except ValueError:
