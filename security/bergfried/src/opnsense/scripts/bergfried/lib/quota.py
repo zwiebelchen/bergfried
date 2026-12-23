@@ -205,7 +205,11 @@ class Usage:
                               'CREATE TABLE IF NOT EXISTS last (address TEXT PRIMARY KEY, up INTEGER, down INTEGER);'
                               'CREATE TABLE IF NOT EXISTS credit (day TEXT, who TEXT, bytes INTEGER);'
                               'CREATE TABLE IF NOT EXISTS minutes (day TEXT, quota TEXT, who TEXT, count INTEGER, PRIMARY KEY (day, quota, who)) WITHOUT ROWID;'
-                              'CREATE TABLE IF NOT EXISTS over (quota TEXT, who TEXT, first TEXT, PRIMARY KEY (quota, who));')
+                              'CREATE TABLE IF NOT EXISTS over (quota TEXT, who TEXT, first TEXT, PRIMARY KEY (quota, who));'
+                              # of the other firewall of a high availability pair
+                              'CREATE TABLE IF NOT EXISTS peer_usage (day TEXT, who TEXT, up INTEGER, down INTEGER);'
+                              'CREATE TABLE IF NOT EXISTS peer_credit (day TEXT, who TEXT, bytes INTEGER);'
+                              'CREATE TABLE IF NOT EXISTS peer_minutes (day TEXT, quota TEXT, who TEXT, count INTEGER);')
 
     def last(self):
         return {x[0]: (x[1], x[2]) for x in self.db.execute('SELECT address, up, down FROM last')}
@@ -225,8 +229,8 @@ class Usage:
 
     def total(self, first):
         """ :return: {who: [up, down, credit]} since this day """
-        result = {x[0]: [x[1], x[2], 0] for x in self.db.execute('SELECT who, SUM(up), SUM(down) FROM usage WHERE day >= ? GROUP BY who', [first.isoformat()])}
-        for who, amount in self.db.execute('SELECT who, SUM(bytes) FROM credit WHERE day >= ? GROUP BY who', [first.isoformat()]):
+        result = {x[0]: [x[1], x[2], 0] for x in self.db.execute('SELECT who, SUM(up), SUM(down) FROM (SELECT * FROM usage UNION ALL SELECT * FROM peer_usage) WHERE day >= ? GROUP BY who', [first.isoformat()])}
+        for who, amount in self.db.execute('SELECT who, SUM(bytes) FROM (SELECT * FROM credit UNION ALL SELECT * FROM peer_credit) WHERE day >= ? GROUP BY who', [first.isoformat()]):
             if who in result:
                 result[who][2] = amount
         return result
@@ -236,10 +240,10 @@ class Usage:
             self.db.executemany('INSERT INTO minutes VALUES (?, ?, ?, 1) ON CONFLICT (day, quota, who) DO UPDATE SET count = count + 1', [(day, quota, x) for x in people])
 
     def minutes(self, quota, first):
-        return dict(self.db.execute('SELECT who, SUM(count) FROM minutes WHERE quota = ? AND day >= ? GROUP BY who', [quota, first.isoformat()]))
+        return dict(self.db.execute('SELECT who, SUM(count) FROM (SELECT * FROM minutes UNION ALL SELECT * FROM peer_minutes) WHERE quota = ? AND day >= ? GROUP BY who', [quota, first.isoformat()]))
 
     def days(self, first):
-        return [list(x) for x in self.db.execute("SELECT day, SUM(up), SUM(down) FROM usage WHERE day >= ? AND who NOT LIKE 'user:%' GROUP BY day ORDER BY day", [first.isoformat()])]
+        return [list(x) for x in self.db.execute("SELECT day, SUM(up), SUM(down) FROM (SELECT * FROM usage UNION ALL SELECT * FROM peer_usage) WHERE day >= ? AND who NOT LIKE 'user:%' GROUP BY day ORDER BY day", [first.isoformat()])]
 
     def forgive(self, who, today):
         """ what was used up to now does not count any more, in every period that is running """
@@ -250,7 +254,29 @@ class Usage:
                     # the day of today is in every period, older use is credited on its own days
                     self.db.execute('INSERT INTO credit VALUES (?, ?, ?)', [start.isoformat(), who, used[0] + used[1] - used[2]])
             self.db.execute('DELETE FROM over WHERE who = ?', [who])
-            self.db.execute('DELETE FROM minutes WHERE who = ? AND day >= ?', [who, period('week', today)[0].isoformat()])
+            first = min(period('month', today)[0], period('week', today)[0]).isoformat()
+            self.db.execute('DELETE FROM minutes WHERE who = ? AND day >= ?', [who, first])
+            # the minutes on the other firewall come again with the next exchange
+            self.db.execute('INSERT INTO minutes SELECT day, quota, who, -SUM(count) FROM peer_minutes WHERE who = ? AND day >= ? GROUP BY day, quota, who', [who, first])
+
+    def here(self, who, first):
+        """ has this firewall seen something of it, or only the other one? """
+        return self.db.execute('SELECT 1 FROM usage WHERE who = ? AND day >= ? AND up + down > 0 LIMIT 1', [who, first.isoformat()]).fetchone() is not None
+
+    PEER = {'usage': 4, 'credit': 3, 'minutes': 4}
+
+    def own(self, today):
+        """ what the other firewall has to know, never what it told us """
+        first = min(period('month', today)[0], period('week', today)[0]).isoformat()
+        return {x: self.db.execute('SELECT * FROM %s WHERE day >= ?' % x, [first]).fetchall() for x in self.PEER}
+
+    def learn(self, data):
+        with self.db:
+            for table, width in self.PEER.items():
+                texts = width - 1 if table != 'usage' else 2
+                rows = [x for x in data.get(table) or [] if isinstance(x, list) and len(x) == width and all(isinstance(y, str) for y in x[:texts]) and all(isinstance(y, int) for y in x[texts:])]
+                self.db.execute('DELETE FROM peer_' + table)
+                self.db.executemany('INSERT INTO peer_%s VALUES (%s)' % (table, ', '.join('?' * width)), rows)
 
     def over(self):
         return {(x[0], x[1]): x[2] for x in self.db.execute('SELECT quota, who, first FROM over')}
@@ -378,7 +404,7 @@ class Quota:
                 elif quota['action'] == 'slow':
                     # of two quotas the lower speed
                     slow.update({x: min(quota['speed'], slow.get(x, quota['speed'])) for x in addresses})
-                if known.get((quota['uuid'], who)) != first.isoformat():
+                if known.get((quota['uuid'], who)) != first.isoformat() and store.here(who, first):
                     events.append({'time': time.time(), 'layer': 'quota', 'action': 'block' if quota['action'] == 'block' else 'alert', 'src': addresses[0], 'dst': None, 'severity': 3,
                                    'user': who[5:] if who.startswith('user:') else None, 'detail': '%s has used %s MB, quota "%s"' % (self.name(who), round((used[0] + used[1]) / 1e6), quota['name'])})
         events += self.clock(store, known, found, counted)
@@ -485,6 +511,16 @@ class Quota:
         result['rows'].sort(key=lambda x: -sum(x['day']))
         result['rows'] = result['rows'][:2000]
         return result
+
+    def exchange(self, data=None):
+        """ :param data: of the other firewall, None: only tell  :return: ours """
+        store = Usage(self.file)
+        try:
+            if isinstance(data, dict):
+                store.learn(data)
+            return store.own(self.today)
+        finally:
+            store.close()
 
     def forgive(self, who):
         store = Usage(self.file)

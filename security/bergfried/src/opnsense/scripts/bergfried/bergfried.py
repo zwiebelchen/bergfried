@@ -55,6 +55,7 @@ import subprocess
 import sys
 import syslog
 import time
+import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -183,11 +184,30 @@ def make_quota(policy):
     return quota.Quota(quota.settings(policy), STATE_DIR, devices.by_address(STATE_DIR), {x: view.name_of(x) for x in users if view.name_of(x)}, make_lookup(STATE_DIR), resolver.resolve, networks)
 
 
+def exchange_volume(item):
+    """ high availability: both firewalls know what was used on the other one """
+    try:
+        to = ET.parse(os.environ.get('BERGFRIED_CONFIG', '/conf/config.xml')).getroot().findtext('./hasync/synchronizetoip')
+    except (OSError, ET.ParseError):
+        to = None
+    if not to:
+        return
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'quota_peer.php')
+    try:
+        done = subprocess.run([script], input=json.dumps(item.exchange()), capture_output=True, text=True, timeout=30)
+        item.exchange(json.loads(done.stdout))
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        # switched off or older: everybody counts alone, page High Availability tells about the connection
+        pass
+
+
 def count_volume(policy):
     """ page Data volume, a failure there does not stop the event log """
     try:
         item = make_quota(policy)
         events = item.run()
+        if item.wanted['enabled'] and int(time.time() / 60) % 5 == 0:
+            exchange_volume(item)
         if item.changed:
             # the policies follow who has no time left
             apply_identity()
@@ -586,6 +606,14 @@ def main(argv):
                 time.sleep(15)
                 policy = load_policy(POLICY_FILE)
         print('OK %d new' % count)
+        return 0
+    if command == 'quotapeer' and len(argv) > 2 and argv[2].startswith('bergfried_usage_') and '/' not in argv[2]:
+        filename = os.path.join('/tmp', argv[2])
+        with open(filename) as handle:
+            data = json.load(handle)
+        os.unlink(filename)
+        item = make_quota(load_policy(POLICY_FILE))
+        print(json.dumps(item.exchange(data)) if item.wanted['enabled'] else '')
         return 0
     if command == 'quota':
         # list, or forgive one: what was used up to now does not count any more

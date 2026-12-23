@@ -911,10 +911,50 @@ def look(image):
     return False
 
 
+def volume(image):
+    """ only the data volume, with everything that shows why it does not count """
+    network()
+    folder = tempfile.mkdtemp()
+    os.chmod(folder, 0o755)
+    material = servers(folder)
+    fw = Firewall(image)
+
+    def show(command, on=None):
+        print('---- %s\n%s' % (command, (on or fw.run)(command)[1][-5000:]), flush=True)
+    try:
+        install(fw)
+        fw.open_web()
+        fw.post('/api/unbound/settings/addHostOverride', {'host': {'enabled': '1', 'domain': 'example.test', 'rr': 'A', 'server': '11.11.11.1', 'hostname': 'shop'}})
+        fw.run('configctl unbound restart')
+        fw.post('/api/bergfried/settings/set', {'bergfried': {'general': {'enabled': '1'}}})
+        fw.post('/api/bergfried/service/reconfigure')
+        for proxy in (False, True):
+            if proxy:
+                fw.post('/api/trust/ca/add', {'ca': {'action': 'existing', 'descr': 'Test CA', 'crt_payload': material[0]}})
+                fw.run('configctl system trust configure')
+                fw.post('/api/bergfried/tls/set', {'tls': {'enabled': '1', 'legal_ack': '1', 'interfaces': 'lan'}})
+                fw.post('/api/bergfried/tls/setup', {'legal': '1', 'proxy': '1', 'malware': '0'}, form=True)
+                time.sleep(20)
+            fw.post('/api/bergfried/quota/set', {'quota': {'enabled': '1'}})
+            if not proxy:
+                fw.post('/api/bergfried/quota/add_item', {'item': {'enabled': '1', 'name': 'test', 'limit': '200', 'period': 'day', 'action': 'block', 'networks': '192.168.1.0/24'}})
+            fw.post('/api/bergfried/quota/reconfigure')
+            time.sleep(70)
+            section('with the proxy' if proxy else 'without the proxy')
+            show("curl -s -m 60 -o /dev/null -w '%{http_code} %{size_download}\\n' http://shop.example.test/40000000", client)
+            show('grep -n -e bergfried_quota -e "^rdr" -e "^anchor" /tmp/rules.debug | head -20; pfctl -sn | head -20; pfctl -sr | head -12')
+            show('pfctl -a bergfried_quota -vvsn; pfctl -a bergfried_quota -vvsr | grep -v -e Inserted -e Source')
+            show('for t in usage inside near over; do echo $t; pfctl -a bergfried_quota -t $t -T show -v | head -30; done')
+            show('sqlite3 /var/db/bergfried/usage.db "select * from usage; select * from last" 2>&1; pfctl -vvss | grep -A3 192.168.1 | head -20; configctl bergfried quota | cut -c1-1500')
+    finally:
+        fw.console.terminate(True)
+    return False
+
+
 if __name__ == '__main__':
     try:
         what = sys.argv[2] if len(sys.argv) > 2 else ''
-        code = main(sys.argv[1], int(sys.argv[3])) if what == 'soak' else {'pair': pair, 'ipv6': look, 'failures': lambda x: main(x, broken=True)}.get(what, main)(sys.argv[1])
+        code = main(sys.argv[1], int(sys.argv[3])) if what == 'soak' else {'pair': pair, 'ipv6': look, 'quota': volume, 'failures': lambda x: main(x, broken=True)}.get(what, main)(sys.argv[1])
     finally:
         report()
     sys.exit(code)

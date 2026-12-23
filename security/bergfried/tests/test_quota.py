@@ -228,6 +228,43 @@ def test_new_volume(world):
     assert [x['detail'][-3:] for x in make(quotas).run()] == ['"q"'] and make(quotas).status()['days'][-1][2] == 210 * MB
 
 
+def test_two_firewalls(world, tmp_path):
+    """ high availability: one quota for both, nothing counts twice, and a new volume counts on both """
+    pf, make = world
+    quotas = [one(users=['user:max'])]
+    make(quotas).run()
+    pf.move('10.0.0.5', 0, 60 * MB)
+    assert make(quotas).run() == []
+    other_pf, folder = Pf(), tmp_path / 'other'
+    folder.mkdir()
+
+    def other():
+        return quota.Quota({'enabled': True, 'quotas': quotas, 'times': []}, str(folder), KNOWN, USERS, make(quotas).lookup, lambda x: [x], [], other_pf, datetime.date(2026, 12, 23))
+
+    def exchange():
+        # as over the wire
+        import json
+        answer = other().exchange(json.loads(json.dumps(make(quotas).exchange())))
+        make(quotas).exchange(json.loads(json.dumps(answer)))
+    other().run()
+    exchange()
+    # after a failover the other one goes on with 60 MB
+    assert other().status()['days'][-1][2] == 60 * MB and other().run() == [] and not other_pf.tables['over']
+    other_pf.move('10.0.0.5', 0, 50 * MB)
+    assert [x['detail'] for x in other().run()] == ['max has used 110 MB, quota "q"'] and other_pf.tables['over']
+    for _ in range(3):
+        exchange()
+    # known on both, blocked on both, and the numbers do not go back and forth
+    make(quotas).run()
+    assert pf.tables['over'] and make(quotas).status()['days'][-1][2] == other().status()['days'][-1][2] == 110 * MB
+    make(quotas).forgive('user:max')
+    exchange()
+    assert make(quotas).run() == other().run() == [] and not pf.tables['over'] and not other_pf.tables['over']
+    # rubbish is not taken
+    make(quotas).exchange({'usage': [['2026-12-23', 'user:max', 'x', 1], 5], 'minutes': 'x' and None})
+    assert make(quotas).status()['days'][-1][2] == 60 * MB
+
+
 def test_off(world, tmp_path):
     pf, make = world
     make([]).run()
