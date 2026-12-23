@@ -126,7 +126,10 @@ def test_rules_of_pf(tmp_path):
     lines = rules('none')
     assert lines[0] == 'table bergfried_newdevices' and any('port {53}' in x and 'pass' in x for x in lines)
     assert [x for x in lines if 'block' in x and 'to {any}' in x]
-    lines = [x for x in rules('internet') if 'block' in x]
+    lines = rules('internet')
+    # web traffic goes to these rules and not to the web proxy, before anything is redirected
+    assert len([x for x in lines if 'no rdr on vtnet1' in x and '<bergfried_newdevices>' in x]) == 4
+    lines = [x for x in lines if ' block ' in x]
     for target in ('(self)', '10.0.0.0/8', '192.168.40.0/24', 'fc00::/7', '2001:db8:40::/64'):
         found = [x for x in lines if '{%s}' % target in x]
         assert found and all('quick' in x and '<bergfried_newdevices>' in x for x in found), (target, lines)

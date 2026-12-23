@@ -511,7 +511,7 @@ def test_squid_reads_what_configd_created(monkeypatch):
         'http_port': '3128', 'http': True}),
 ])
 def test_redirection_passes(plugin, name, rules):
-    """ "pass" as OPNsense wants it: without it a strict rule set blocks what was redirected """
+    """ a rule of its own: without it a strict rule set blocks what was redirected """
     target = pathlib.Path('/var/db/bergfried') / name
     before = target.read_text() if target.exists() else None
     target.write_text(json.dumps(rules))
@@ -521,9 +521,12 @@ def test_redirection_passes(plugin, name, rules):
     finally:
         target.unlink() if before is None else target.write_text(before)
     lines = [x for x in result.stdout.splitlines() if x.strip()]
-    assert len(lines) == 4, result.stdout + result.stderr
-    assert lines[0].startswith('rdr pass on openvpn inet proto tcp from {<bergfried_tls_src>} to {!(self)} port {443} -> 127.0.0.1 port 3129')
-    assert all(x.startswith('rdr pass on openvpn ') for x in lines)
+    redirections, passes = [x for x in lines if x.startswith('rdr')], [x for x in lines if not x.startswith('rdr')]
+    assert len(redirections) == len(passes) == 4, result.stdout + result.stderr
+    assert redirections[0].startswith('rdr on openvpn inet proto tcp from {<bergfried_tls_src>} to {!(self)} port {443} -> 127.0.0.1 port 3129')
+    # "rdr pass" would go past quarantine, new devices and the counter of the data volume
+    assert not [x for x in redirections if ' pass ' in x]
+    assert passes[0].startswith('149900 pass in quick on openvpn inet proto tcp from {<bergfried_tls_src>} to {127.0.0.1} port {3129}'), passes[0]
 
 
 @pytest.mark.skipif(not shutil.which('php') or not os.environ.get('OPNSENSE_CORE') or not os.access('/var/db/bergfried', os.W_OK),
@@ -540,7 +543,7 @@ def test_no_redirection_to_a_dead_proxy():
             marker.touch() if dead else marker.unlink(missing_ok=True)
             result = subprocess.run(['php', os.path.join(HERE, 'nat_harness.php'), os.environ['OPNSENSE_CORE'], os.path.join(
                 HERE, '..', 'src/etc/inc/plugins.inc.d/bergfried_tls.inc'), 'bergfried_tls_firewall'], capture_output=True, text=True)
-            assert len([x for x in result.stdout.splitlines() if x.strip()]) == count, result.stdout + result.stderr
+            assert len([x for x in result.stdout.splitlines() if x.startswith('rdr')]) == count, result.stdout + result.stderr
     finally:
         target.unlink(missing_ok=True)
         marker.unlink(missing_ok=True)
@@ -554,8 +557,7 @@ def test_what_passes_when_something_fails(tmp_path):
 
 
 def test_redirections_use_the_value_of_opnsense():
-    for plugin in ('bergfried/src/etc/inc/plugins.inc.d/bergfried.inc', 'bergfried-tls/src/etc/inc/plugins.inc.d/bergfried_tls.inc',
-                   'bergfried-dnsdist/src/etc/inc/plugins.inc.d/bergfried_dnsdist.inc'):
+    for plugin in ('bergfried/src/etc/inc/plugins.inc.d/bergfried.inc', 'bergfried-dnsdist/src/etc/inc/plugins.inc.d/bergfried_dnsdist.inc'):
         text = open(os.path.join(HERE, '..', '..', plugin)).read()
         assert "'pass' => 'pass'" in text and "'pass' => true" not in text
 

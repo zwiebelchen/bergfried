@@ -81,6 +81,12 @@ Von den 10.000 meistbesuchten Domains sperrt die Liste 20, darunter `mybluehost.
 
 Nicht gemessen ist die Erkennung von Dateien. Dafür braucht es die Liste neuer Schadprogramme von abuse.ch, und die verlangt einen kostenlosen Schlüssel.
 
+### Agent für Domänencontroller unter Windows
+
+`tools/test-agent-windows.py`, Ablauf `agent`: echter Windows Server 2022 und 2025 mit Windows PowerShell 5.1, 23. Dezember 2026, alles bestanden. Installation als geplante Aufgabe,
+Zertifikat geprüft, Schlüssel verschlüsselt abgelegt und nur für SYSTEM und Administratoren lesbar, echte Anmeldungen über das Netz aus dem Sicherheitsprotokoll, Umlaute, keine Wiederholungen,
+Lebenszeichen, Nachliefern nach Ausfall der Firewall und Neustart des Agenten, Entfernen. Nachgebaut sind nur die Kerberos-Ereignisse 4768 und 4769, denn dort gibt es keine Domäne.
+
 ## 3. Automatisch geprüft
 
 ### Gesamtlauf unter Linux
@@ -159,6 +165,8 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * Allow- und Pass-Regeln beendeten in Suricata auch die Angriffserkennung.
 * URL-Regeln für Benutzer wirkten nicht, wenn die Policy zusätzlich ein Netz nannte.
 * Policies nur mit URL-Regeln bekamen An- und Abmeldungen nicht mit.
+* **TLS-Inspection, bis 0.52:** Die Umleitung zum Webproxy ging am Filter von pf vorbei. In entschlüsselten Netzen griffen Quarantäne, Freigabe neuer Geräte, Policies nach Adresse oder Land und das Datenvolumen bei Webverkehr nicht. Aufgefallen, weil das Datenvolumen auf der echten OPNsense nichts zählte. Seit 0.53 behoben, der Test auf der echten OPNsense prüft es bei eingeschalteter Entschlüsselung.
+* Listen mit Adressen: Ein Eintrag `0.0.0.0/0` wäre angenommen worden und hätte alles gesperrt. Zu große Netze werden jetzt übergangen.
 * DLP: Die Speichergrenze galt nicht fürs Entpacken, und ein Gerät konnte sie allein ausschöpfen.
 * Die Überwachung hielt die Suricata von OPNsense für lebendig, solange nur die zweite lief.
 * Die Übersicht zeigte Schutzarten als aktiv, die nur einen Teil des Verkehrs sehen.
@@ -181,7 +189,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * Microsoft 365 und Google Workspace mit einem echten Mandanten, Wazuh mit einem echten Server (getestet: nachgebaute Antworten).
 * Bricht das IPS eine schon laufende Übertragung ohne Längenangabe ab, meldet Squid dem Programm keinen Fehler: Die Datei ist unvollständig, der Schadcode fehlt.
 * Zwei Knoten mit Hochverfügbarkeit auf echter Hardware.
-* Echtes Active Directory mit dem Agenten unter Windows, mehrere Domänen, echtes Entra ID.
+* Agent in einer echten Domäne (Kerberos), Gruppen aus einem echten Active Directory, mehrere Domänen, echtes Entra ID.
 * Durchsatz, neue Verbindungen pro Sekunde und Latenz auf echter Hardware, mit 1 GBit/s und mehr.
 * Dauerbetrieb über Wochen.
 

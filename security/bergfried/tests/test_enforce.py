@@ -127,6 +127,10 @@ echo json_encode(['tables' => $fw->tables, 'nat' => $fw->nat, 'filter' => $fw->f
 """)
     out = json.loads(subprocess.run(['php', str(script)], capture_output=True, text=True, check=True).stdout)
     assert out['tables'] == ['bergfried_enf_excl', 'bergfried_enf_doh']
+    # DNS over HTTPS by address: to the rule that blocks, not to the web proxy
+    direct = [x for x in out['nat'] if x.get('nordr')]
+    assert [(x['interface'], x['to'], x['to_port']) for x in direct] == [(y, '<bergfried_enf_doh>', '443') for y in ('lan', 'opt1')]
+    out['nat'] = [x for x in out['nat'] if not x.get('nordr')]
     # 2 interfaces x IPv4/IPv6
     assert len(out['nat']) == 4
     nat = out['nat'][0]

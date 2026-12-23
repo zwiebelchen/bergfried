@@ -164,6 +164,7 @@ function bergfried_enforce_firewall($fw)
                 'descr' => 'Bergfried DNS enforcement: block DNS over TLS/QUIC'];
         }
         if ($doh) {
+            bergfried_not_to_proxy($fw, ['interface' => $intf, 'from' => $excl, 'from_not' => true, 'to' => '<' . $rules['doh_table'] . '>'], ['443']);
             $blocks[] = ['label' => 'bergfried_enf_doh', 'to' => '<' . $rules['doh_table'] . '>', 'to_not' => false, 'port' => '443',
                 'proto' => 'tcp/udp', 'descr' => 'Bergfried DNS enforcement: block DNS over HTTPS servers'];
         }
@@ -195,6 +196,22 @@ function bergfried_enforce_firewall($fw)
 }
 
 /**
+ * Web traffic of inspected networks is redirected to the web proxy (os-bergfried-tls), and pf translates before it filters: a rule that blocks
+ * would only see the address of the proxy. What a rule blocks is therefore not redirected, but goes to this rule.
+ * @param array $conf interface, ipprotocol, from, to and so on
+ * @param array $ports
+ */
+function bergfried_not_to_proxy($fw, $conf, $ports = ['80', '443'])
+{
+    foreach ($ports as $port) {
+        $fw->registerDestinationNatRule(230, array_filter($conf, fn($x) => $x !== null && $x !== '') + [
+            'nordr' => true, 'ipprotocol' => 'inet46', 'protocol' => 'tcp', 'to' => 'any', 'to_port' => $port, 'natreflection' => 'disable',
+            'descr' => 'Bergfried: blocked, not to the web proxy',
+        ]);
+    }
+}
+
+/**
  * devices that wait for an approval (lib/devices.py)
  * @param \OPNsense\Firewall\Plugin $fw
  */
@@ -220,6 +237,7 @@ function bergfried_newdevices_firewall($fw)
         array_filter(bergfried_own_networks($fw), fn($x) => strpos($x, 'fe80:') !== 0 && !str_ends_with($x, '/0'))
     ));
     foreach (explode(',', (string)$d->approval_interfaces) as $intf) {
+        bergfried_not_to_proxy($fw, ['interface' => $intf, 'from' => '<bergfried_newdevices>']);
         $fw->registerFilterRule(147010, [
             'type' => 'pass', 'interface' => $intf, 'ipprotocol' => 'inet46', 'protocol' => 'tcp/udp',
             'direction' => 'in', 'quick' => true, 'from' => '<bergfried_newdevices>', 'to' => '(self)',
@@ -257,6 +275,7 @@ function bergfried_quarantine_firewall($fw)
     }
     $fw->registerTable('bergfried_quarantine', true, $file);
     foreach (explode(',', (string)$q->interfaces) as $intf) {
+        bergfried_not_to_proxy($fw, ['interface' => $intf, 'from' => '<bergfried_quarantine>']);
         /* DNS to the firewall still works, so the user sees what happens instead of a dead network */
         $fw->registerFilterRule(147000, [
             'type' => 'pass', 'interface' => $intf, 'ipprotocol' => 'inet46', 'protocol' => 'tcp/udp',
@@ -288,6 +307,7 @@ function bergfried_quota_firewall($fw)
             }
             $fw->registerTable("bergfried_{$name}", true, $file);
         }
+        bergfried_not_to_proxy($fw, ['from' => '<bergfried_over>', 'to' => '<bergfried_near>', 'to_not' => true]);
         foreach (['inet' => '127.0.0.1', 'inet6' => 'fd62:6572:6766::1'] as $family => $target) {
             $fw->registerDestinationNatRule(1, [
                 'pass' => 'pass', 'ipprotocol' => $family, 'protocol' => 'tcp', 'from' => '<bergfried_over>', 'to' => '<bergfried_near>', 'to_not' => true,
@@ -339,6 +359,9 @@ function bergfried_firewall($fw)
         }
         @file_put_contents($item['pf_file'], implode("\n", $entries) . "\n");
         $fw->registerTable($item['table'], true, $item['pf_file']);
+        if (in_array($item['rule']['type'] ?? '', ['block', 'reject']) && ($item['rule']['to'] ?? '') === "<{$item['table']}>") {
+            bergfried_not_to_proxy($fw, array_intersect_key($item['rule'], array_flip(['interface', 'ipprotocol', 'from', 'to'])));
+        }
         /* the table name as label: the event log maps log lines back to the policy */
         $fw->registerFilterRule($priority, array_merge($item['rule'], ['label' => $item['table']]), null, 'bergfried');
     }

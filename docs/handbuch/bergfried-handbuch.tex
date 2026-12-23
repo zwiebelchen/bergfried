@@ -215,7 +215,7 @@ os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.5\\
 os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.8\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.18\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.19\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.20\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.5\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
@@ -310,7 +310,8 @@ Datenvolumen und Zeit & \textsf{\textbf{A}} & läuft durch\\
 YouTube nach Kanal & \textsf{\textbf{N}} & läuft durch\\
 Sandbox (CAPEv2) & \textsf{\textbf{N}} & wählbar\\
 MISP, Schwachstellen (Greenbone) & \textsf{\textbf{N}} & letzte Daten gelten\\
-Active Directory, Entra ID & \textsf{\textbf{N}} & letzte Gruppen gelten\\
+Agent für Domänencontroller (Windows Server 2022, 2025) & \textsf{\textbf{A}} & letzte Anmeldungen gelten\\
+Gruppen aus Active Directory und Entra ID & \textsf{\textbf{N}} & letzte Gruppen gelten\\
 Microsoft 365, Google Workspace, Wazuh & \textsf{\textbf{N}} & letzter Stand gilt\\
 \bottomrule
 \end{tabularx}
@@ -1379,6 +1380,12 @@ Dann kommt der Verkehr nicht beim Webproxy an. Bei VPN-Clients muss \emph{aller}
 durch den Tunnel gehen (\menu{VPN\gt OpenVPN\gt Instances}, \feld{Redirect gateway}),
 auch IPv6: Hat das Handy im Mobilfunk IPv6 und der Tunnel nicht, geht es daran vorbei.
 \end{hinweis}
+
+\begin{achtung}[Eigene Regeln der Firewall]
+In entschlüsselten Netzen geht Webverkehr zuerst zum Webproxy. Regeln, die Sie selbst unter \menu{Firewall\gt Rules} für Port 80 und 443 anlegen, auch mit
+Aliasen von GeoBlock, greifen dort nicht. Legen Sie solche Sperren als Policy von Bergfried an (\texttt{country:CN}, eigene Objekte): Policies, Quarantäne, Freigabe neuer
+Geräte und Datenvolumen kommen vor dem Webproxy. \textbf{Bis Version 0.52 war das nicht so}: Dort gingen sie bei Webverkehr in entschlüsselten Netzen ins Leere.
+\end{achtung}
 
 \subsection*{Eine App geht nicht, der Browser schon}
 Viele Apps, unter Android fast alle, nehmen eine selbst installierte CA nicht an. Sie legen dann selbst auf, die Firewall sperrt sie nicht.

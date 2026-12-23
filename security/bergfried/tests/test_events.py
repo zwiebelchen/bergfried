@@ -2,6 +2,8 @@
 Tests for threat protection (virtual policies), the event log, the
 quarantine and the self test.
 """
+import shutil
+import subprocess
 import json
 import os
 import time
@@ -256,3 +258,24 @@ def test_collect_dns(logs):
     events = c.dns(db_path)
     assert [(e['dst'], e['policy'], e['user']) for e in events] == [('doubleclick.net', 'Ad blocking', 'jdoe')]
     assert c.dns(db_path) == []
+
+
+@pytest.mark.skipif(not shutil.which('php') or not os.environ.get('OPNSENSE_CORE') or not os.access('/var/db', os.W_OK), reason='PHP or OPNSENSE_CORE missing')
+def test_blocks_come_before_the_web_proxy(tmp_path):
+    """ quarantine and policies with addresses: pf translates before it filters, web traffic to the proxy would go past them """
+    os.makedirs('/var/db/bergfried', exist_ok=True)
+    here = os.path.dirname(os.path.abspath(__file__))
+    rule = {'type': 'block', 'interface': 'lan', 'ipprotocol': 'inet', 'direction': 'in', 'quick': True, 'from': 'lan', 'to': '<bergfried_aa>', 'descr': 'x'}
+    items = [{'table': 'bergfried_aa', 'file': str(tmp_path / 'aa.txt'), 'pf_file': str(tmp_path / 'aa.pf'), 'rule': rule},
+             {'table': 'bergfried_bb', 'file': str(tmp_path / 'bb.txt'), 'pf_file': str(tmp_path / 'bb.pf'), 'rule': dict(rule, type='pass', to='<bergfried_bb>')},
+             {'table': 'bergfried_cc', 'file': str(tmp_path / 'cc.txt'), 'pf_file': str(tmp_path / 'cc.pf'), 'rule': dict(rule, to='', **{'from': '<bergfried_cc>'})}]
+    (tmp_path / 'rules.json').write_text(json.dumps({'priority': 150000, 'protect_local': False, 'exclude_file': str(tmp_path / 'x'), 'rules': items}))
+    plugin = open(os.path.join(here, '..', 'src/etc/inc/plugins.inc.d/bergfried.inc')).read().replace('/var/db/bergfried/pf_rules.json', str(tmp_path / 'rules.json'))
+    (tmp_path / 'bergfried.inc').write_text(plugin)
+    (tmp_path / 'config.xml').write_text('<opnsense><OPNsense><Bergfried><general><enabled>1</enabled></general><quarantine><enabled>1</enabled><interfaces>lan</interfaces></quarantine></Bergfried></OPNsense></opnsense>')
+    done = subprocess.run(['php', os.path.join(here, 'rules_harness.php'), os.environ['OPNSENSE_CORE'], str(tmp_path / 'bergfried.inc'), 'bergfried_firewall', str(tmp_path / 'config.xml')],
+                          capture_output=True, text=True)
+    direct = [x.strip() for x in done.stdout.splitlines() if 'no rdr' in x]
+    assert not done.stderr and len([x for x in direct if '<bergfried_quarantine>' in x]) == 4, done.stdout + done.stderr
+    assert [x.split(' # ')[0] for x in direct if 'quarantine' not in x] == [
+        '230 no rdr on vtnet1 inet proto tcp from {(vtnet1:network)} to {<bergfried_aa>} port {%s}' % x for x in ('80', '443')]

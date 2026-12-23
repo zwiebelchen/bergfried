@@ -783,7 +783,7 @@ Proxy mit, sondern steuert das Squid-Plugin (os-squid):
 | Teil | Wer | Wie |
 |---|---|---|
 | Entschlüsseln (SSL-Bump, CA, Zertifikatserzeugung) | os-squid | unverändert, eigene Einstellungen |
-| Umleitung | Bergfried | `bergfried_tls_firewall()`: `rdr pass` TCP 443 → `127.0.0.1`/`::1` Port *SSL inspection* von Squid, optional 80 → Proxy-Port; nur für Tabelle `bergfried_tls_src` |
+| Umleitung | Bergfried | `bergfried_tls_firewall()`: `rdr` TCP 443 mit eigener Regel im Filter (Priorität 149900; `rdr pass` ginge an Quarantäne, neuen Geräten und Datenvolumen vorbei; was eine Sperre nach Adresse trifft, nimmt `bergfried_not_to_proxy()` vorher mit `no rdr` aus) → `127.0.0.1`/`::1` Port *SSL inspection* von Squid, optional 80 → Proxy-Port; nur für Tabelle `bergfried_tls_src` |
 | QUIC | Bergfried | `block` UDP 443 aus derselben Tabelle (Priorität 150000) |
 | Nie entschlüsseln | Bergfried | `/usr/local/etc/squid/pre-auth/30-bergfried-tls.conf` ergänzt die ACL `bump_nobumpsites` von os-squid um `bergfried_nobump.acl` |
 

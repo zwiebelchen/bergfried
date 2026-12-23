@@ -301,6 +301,8 @@ def test_rules_of_the_notice(tmp_path):
         return ' '.join(done.stdout.split())
     assert rules(0) == ''
     text = rules(1)
+    # encrypted traffic of them is blocked by the anchor and does not go to the web proxy before
+    assert 'no rdr inet proto tcp from {<bergfried_over>} to {!<bergfried_near>} port {443}' in text
     assert 'table bergfried_over table bergfried_near' in text and 'anchor fw bergfried_quota head' in text
     for family, target in (('inet', '127.0.0.1'), ('inet6', 'fd62:6572:6766::1')):
         assert '1 rdr pass %s proto tcp from {<bergfried_over>} to {!<bergfried_near>} port {80} -> %s port 8099' % (family, target) in text, text

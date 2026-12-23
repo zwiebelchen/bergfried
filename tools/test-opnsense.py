@@ -388,6 +388,26 @@ def protection(fw, ca, certificate, key):
 
     matrix('decrypted', names=True, trojan=True, decrypted=True)
 
+    section('blocked although it would be decrypted')
+    # pf translates before it filters: what goes to the web proxy must not go past these rules
+    both = lambda: (curl(tls + 'https://shop.example.test/x', 6)[1][:5], curl('http://shop.example.test/x', 6)[1][:5])  # noqa: E731
+    result('before', *until(lambda: (both() == ('hello', 'hello'), both())))
+    fw.post('/api/bergfried/policy/add_object', {'object': {'enabled': '1', 'name': 'server', 'networks': '11.11.11.1/32'}})
+    rule = fw.post('/api/bergfried/policy/add_policy', {'policy': {'enabled': '1', 'action': 'block', 'traffic': 'outbound', 'interfaces': 'lan', 'network': 'any', 'selectors': 'custom:server', 'description': 'address'}})
+    fw.post('/api/bergfried/service/reconfigure')
+    result('policy with an address', *until(lambda: ('hello' not in both(), (both(), fw.run('pfctl -sn | grep "no rdr"; pfctl -sr | grep "Bergfried" | head; ls /var/db/bergfried/pf_tables')[1][-900:]))))
+    fw.post('/api/bergfried/policy/del_policy/' + rule.get('uuid', ''))
+    fw.post('/api/bergfried/service/reconfigure')
+    result('allowed again', *until(lambda: (both() == ('hello', 'hello'), both())))
+    fw.post('/api/bergfried/settings/set', {'bergfried': {'quarantine': {'enabled': '1', 'interfaces': 'lan', 'triggers': 'av', 'minutes': '600'}}})
+    fw.post('/api/bergfried/service/reconfigure')
+    fw.run("python3 -c \"import json,time; t=time.time(); json.dump({'192.168.1.50': {'since': t, 'until': t+36000, 'reason': 'test', 'user': None}}, open('/var/db/bergfried/quarantine.json','w'))\"")
+    result('quarantine', *until(lambda: ('hello' not in both(), (both(), fw.run('pfctl -t bergfried_quarantine -T show')[1])), 150))
+    fw.post('/api/bergfried/events/release', {'address': '192.168.1.50'}, form=True, check=False)
+    result('released', *until(lambda: (both() == ('hello', 'hello'), both())))
+    fw.post('/api/bergfried/settings/set', {'bergfried': {'quarantine': {'enabled': '0'}}})
+    fw.post('/api/bergfried/service/reconfigure')
+
     section('data loss prevention')
     fw.post('/api/bergfried/dlp/set', {'dlp': {'enabled': '1'}})
     fw.post('/api/bergfried/dlp/add_rule', {'rule': {'enabled': '1', 'name': 'Accounts', 'action': 'block', 'kinds': 'iban', 'count': '3'}})

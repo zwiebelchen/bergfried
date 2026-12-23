@@ -45,6 +45,12 @@ namespace {
         public function __call($name, $args)
         {
         }
+        public function registerFilterRule($priority, $conf)
+        {
+            $gateways = null;
+            $mapping = ['openvpn' => ['if' => 'openvpn', 'descr' => 'OpenVPN']];
+            echo $priority . ' ' . trim(new \OPNsense\Firewall\FilterRule($mapping, $gateways, $conf)) . "\n";
+        }
         public function registerDestinationNatRule($priority, $conf)
         {
             $mapping = ['openvpn' => ['if' => 'openvpn', 'descr' => 'OpenVPN'], 'lan' => ['if' => 'vtnet1', 'descr' => 'LAN']];

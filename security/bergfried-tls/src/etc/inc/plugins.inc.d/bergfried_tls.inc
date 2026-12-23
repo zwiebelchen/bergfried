@@ -71,7 +71,6 @@ function bergfried_tls_firewall($fw)
             foreach (['inet' => '127.0.0.1', 'inet6' => function_exists('bergfried_loopback6') ? bergfried_loopback6() : '::1'] as $proto => $target) {
                 $fw->registerDestinationNatRule(250, [
                     'interface' => $intf,
-                    'pass' => 'pass',
                     'ipprotocol' => $proto,
                     'protocol' => 'tcp',
                     'from' => $table,
@@ -84,6 +83,25 @@ function bergfried_tls_firewall($fw)
                     'descr' => "Bergfried TLS inspection: {$port[2]} to web proxy",
                     '#ref' => 'ui/bergfried/tls',
                 ]);
+                /*
+                 * not "rdr pass": that would go past every rule of the filter, also those that count.
+                 * After quarantine and new devices, before the policies (150000), so a strict rule set needs no rule of its own.
+                 */
+                $fw->registerFilterRule(149900, [
+                    'type' => 'pass',
+                    'interface' => $intf,
+                    'ipprotocol' => $proto,
+                    'protocol' => 'tcp',
+                    'direction' => 'in',
+                    'quick' => true,
+                    'from' => $table,
+                    'to' => $target,
+                    'to_port' => $port[1],
+                    'statetype' => 'keep',
+                    'descr' => "Bergfried TLS inspection: {$port[2]} to web proxy",
+                    'label' => 'bergfried_tls_proxy',
+                    '#ref' => 'ui/bergfried/tls',
+                ], null, 'bergfried');
             }
         }
         if (!empty($rules['block_quic'])) {
