@@ -1199,16 +1199,13 @@ def more(image, only_dns=False):
             for command in ('ldd /usr/local/sbin/dnsdist', 'ls -l /usr/local/lib/libquiche*; nm -D /usr/local/lib/libquiche.so | grep -c " T SSL_"; nm -D /usr/local/lib/libquiche.so | grep " T " | grep -v quiche_ | head -5',
                             'pgrep -f /tmp/d.conf; P=$(pgrep -f "supervised -C /tmp/d.conf" | head -1); procstat -t $P; procstat -kk $P; which lldb gdb truss'):
                 print('-- %s\n%s' % (command, fw.run(command, 60)[1][-6000:]), flush=True)
-            script = base64.b64encode(b"".join(b'pid$target::%s:return { printf("%s %%d\\n", (int)arg1); }\n' % (x, x) for x in (
-                b'quiche_conn_send', b'quiche_conn_recv', b'quiche_conn_is_closed', b'quiche_conn_is_established', b'quiche_conn_timeout_as_millis'))).decode()
-            for i in range(0, len(script), 400):
-                fw.run("printf '%%s' '%s' >> /tmp/q.b64" % script[i:i + 400])
-            fw.run('openssl base64 -d -A -in /tmp/q.b64 -out /tmp/q.d; kldload dtraceall')
-            fw.run('(timeout 25 dtrace -q -s /tmp/q.d -p $(pgrep -f "supervised -C /tmp/d.conf" | tail -1) > /tmp/dtrace.log 2>&1 < /dev/null &); sleep 9')
+            fw.run('openssl x509 -in /usr/local/etc/dnsdist/bergfried.crt -out /tmp/leaf.crt; sed -e "s#^local cert.*#local cert = \\"/tmp/leaf.crt\\"#" -e "s/:635/:645/" /tmp/d.conf > /tmp/e.conf; grep -e cert -e DOQ /tmp/e.conf')
+            fw.run('(timeout 60 /usr/local/sbin/dnsdist --supervised -C /tmp/e.conf > /tmp/e.log 2>&1 < /dev/null &); sleep 3')
+            print('without the root in the chain: %s' % client('/opt/quic/bin/python %s 192.168.1.1 6458 shop.example.test /tmp/internet.crt' % os.path.join(HERE, 'quic-trace.py'), 60)[1], flush=True)
+            print(fw.run('grep -e cert -e DOQ /tmp/e.conf; tail -5 /tmp/e.log')[1][-1500:], flush=True)
             print('frames: %s' % client('/opt/quic/bin/python %s 192.168.1.1 6358 shop.example.test /tmp/internet.crt' % os.path.join(HERE, 'quic-trace.py'), 60)[1])
             fw.run('(timeout 60 /usr/local/sbin/dnsdist --supervised -C /tmp/d.conf > /tmp/d.log 2>&1 &); sleep 2; (timeout 20 truss -H -p $(pgrep -f "supervised -C /tmp/d.conf" | tail -1) -o /tmp/truss.log > /dev/null 2>&1 &); sleep 1')
             print('traced: %s' % client('/opt/quic/bin/python %s 192.168.1.1 shop.example.test /tmp/internet.crt shop.example.test 6358' % os.path.join(HERE, 'encdns-query.py'), 60)[1])
-            print(fw.run('uniq -c /tmp/dtrace.log | head -60')[1][-4000:], flush=True)
             print(fw.run('grep -v -e clock_gettime -e "= 0 (0x0)$" /tmp/truss.log | cut -c1-230 | head -90; wc -l /tmp/truss.log', 60)[1][-14000:], flush=True)
             for command in ('id _dnsdist; ps aux | grep "[d]nsdist"', 'service dnsdist onestop; sleep 1; (timeout 5 su -m _dnsdist -c "/usr/local/sbin/dnsdist --supervised -C /usr/local/etc/dnsdist/dnsdist.conf") 2>&1 | tail -20; service dnsdist onestart',
                             'sockstat -l | grep dnsdist', 'cat /usr/local/etc/dnsdist/dnsdist.conf', 'ls -l /usr/local/etc/dnsdist; dnsdist --check-config -C /usr/local/etc/dnsdist/dnsdist.conf',
