@@ -1146,7 +1146,7 @@ def look(image):
     return False
 
 
-def more(image):
+def more(image, only_dns=False):
     """ parts that need a firewall of their own: YARA and checksums, encrypted DNS, deep packet inspection """
     network()
     folder = tempfile.mkdtemp()
@@ -1196,6 +1196,12 @@ def more(image):
             time.sleep(3)
             print('directly: %s' % client('/opt/quic/bin/python %s 192.168.1.1 shop.example.test /tmp/internet.crt shop.example.test 6358' % os.path.join(HERE, 'encdns-query.py'), 60)[1])
             print(fw.run('cat /tmp/d.conf; tail -40 /tmp/d.log')[1][-6000:], flush=True)
+            for command in ('ldd /usr/local/sbin/dnsdist', 'ls -l /usr/local/lib/libquiche*; nm -D /usr/local/lib/libquiche.so | grep -c " T SSL_"; nm -D /usr/local/lib/libquiche.so | grep " T " | grep -v quiche_ | head -5',
+                            'pgrep -f /tmp/d.conf; P=$(pgrep -f "supervised -C /tmp/d.conf" | head -1); procstat -t $P; procstat -kk $P; which lldb gdb truss'):
+                print('-- %s\n%s' % (command, fw.run(command, 60)[1][-6000:]), flush=True)
+            fw.run('(timeout 60 /usr/local/sbin/dnsdist --supervised -C /tmp/d.conf > /tmp/d.log 2>&1 &); sleep 2; (timeout 20 truss -H -p $(pgrep -f "supervised -C /tmp/d.conf" | tail -1) -o /tmp/truss.log > /dev/null 2>&1 &); sleep 1')
+            print('traced: %s' % client('/opt/quic/bin/python %s 192.168.1.1 shop.example.test /tmp/internet.crt shop.example.test 6358' % os.path.join(HERE, 'encdns-query.py'), 60)[1])
+            print(fw.run('grep -v -e clock_gettime -e "= 0 (0x0)$" /tmp/truss.log | cut -c1-230 | head -90; wc -l /tmp/truss.log', 60)[1][-14000:], flush=True)
             for command in ('id _dnsdist; ps aux | grep "[d]nsdist"', 'service dnsdist onestop; sleep 1; (timeout 5 su -m _dnsdist -c "/usr/local/sbin/dnsdist --supervised -C /usr/local/etc/dnsdist/dnsdist.conf") 2>&1 | tail -20; service dnsdist onestart',
                             'sockstat -l | grep dnsdist', 'cat /usr/local/etc/dnsdist/dnsdist.conf', 'ls -l /usr/local/etc/dnsdist; dnsdist --check-config -C /usr/local/etc/dnsdist/dnsdist.conf',
                             'pfctl -vsn | grep -A2 -e 5358 -e 5359', 'pfctl -ss | grep -e 5358 -e 5359 -e 5354 | tail', 'sockstat -l | grep 5354 | head -4',
@@ -1207,6 +1213,8 @@ def more(image):
             result('%s: answer' % way, good.get(way) == '11.11.11.1', (good, fw.run('sockstat -l | grep -e unbound -e 853 -e 4443; tail -5 /var/log/resolver/latest.log')[1][-1200:]))
             result('%s: a policy blocks' % way, bad.get(way) in ('0.0.0.0', 'nothing'), bad)
 
+        if only_dns:
+            return bool(failed)
         section('deep packet inspection')
         fw.post('/api/bergfried/dpi/set', {'dpi': {'enabled': '1', 'in_path': '1'}})
         fw.post('/api/bergfried/dpi/reconfigure')
@@ -1334,7 +1342,7 @@ def volume(image):
 if __name__ == '__main__':
     try:
         what = sys.argv[2] if len(sys.argv) > 2 else ''
-        code = main(sys.argv[1], int(sys.argv[3])) if what == 'soak' else {'pair': pair, 'ipv6': look, 'quota': volume, 'more': more, 'failures': lambda x: main(x, broken=True)}.get(what, main)(sys.argv[1])
+        code = main(sys.argv[1], int(sys.argv[3])) if what == 'soak' else {'pair': pair, 'ipv6': look, 'quota': volume, 'more': more, 'doq': lambda x: more(x, True), 'failures': lambda x: main(x, broken=True)}.get(what, main)(sys.argv[1])
     finally:
         report()
     sys.exit(code)
