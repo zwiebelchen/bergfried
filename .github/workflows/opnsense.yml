@@ -34,7 +34,8 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils dnsmasq-base dnsutils python3-pexpect python3-requests
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils dnsmasq-base dnsutils python3-pexpect python3-requests python3-pip
+          sudo /usr/bin/python3 -m pip install -q --break-system-packages aioquic==1.10.0
       - name: Image of OPNsense
         run: |
           curl -fsSL --retry 3 -o /tmp/image.bz2 "https://pkg.opnsense.org/releases/26.7/$IMAGE" ||

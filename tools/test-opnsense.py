@@ -13,6 +13,7 @@ a virtual address (CARP) and the failure of the first one.
 import os
 import json
 import re
+import socket
 import subprocess
 import ssl
 import sys
@@ -31,6 +32,7 @@ STATUS = ['tls/refused', 'service/status', 'service/overview', 'service/selftest
           'dlp/searchRule', 'dlp/get', 'waf/status', 'waf/searchSite', 'waf/get', 'tls/status', 'identity/get', 'yara/status', 'misp/status', 'remote/status']
 # netmap needs whole packets with checksums
 PLAIN = ','.join(x + '=off' for x in ('csum', 'gso', 'guest_csum', 'guest_tso4', 'guest_tso6', 'guest_ecn', 'guest_ufo', 'host_tso4', 'host_tso6', 'host_ecn', 'host_ufo'))
+HERE = os.path.dirname(os.path.abspath(__file__))
 failed = []
 rows = []
 
@@ -83,6 +85,8 @@ ip netns add client; ip link add veth-c type veth peer name eth0 netns client; i
 ip netns exec client ip link set lo up; ip netns exec client ip addr add 192.168.1.50/24 dev eth0
 ip netns exec client ip link set eth0 up; ip netns exec client ip route add default via 192.168.1.1
 mkdir -p /etc/netns/client; echo 'nameserver 192.168.1.1' > /etc/netns/client/resolv.conf
+ip -6 addr add fd11::1/64 dev br-wan nodad; ip -6 route add fd00:1::/64 via fd11::10
+ip netns exec client ip -6 addr add fd00:1::50/64 dev eth0 nodad; ip netns exec client ip -6 route add default via fd00:1::1
 iptables -I FORWARD -j ACCEPT; iptables -t nat -I POSTROUTING -s 11.11.11.0/24 ! -d 11.11.11.0/24 -j MASQUERADE
 dnsmasq --interface=br-wan --bind-interfaces --port=0 --dhcp-range=11.11.11.10,11.11.11.12,12h --dhcp-host=52:54:00:01:00:02,11.11.11.10 --dhcp-host=52:54:00:02:00:02,11.11.11.12 --dhcp-option=6,8.8.8.8""")
     if code:
@@ -115,22 +119,27 @@ class Site(benchmark.Handler):
         self.wfile.write(body)
 
 
+class Server6(benchmark.Server):
+    address_family = socket.AF_INET6
+
+
 def servers(folder):
     """ :return: (own CA, certificate, key) in PEM """
     code, text = sh("""cd %s && set -e
 openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj '/CN=Test CA of the internet' -addext keyUsage=critical,keyCertSign
 openssl req -newkey rsa:2048 -nodes -keyout web.key -out web.csr -subj /CN=shop.example.test
-printf 'subjectAltName=DNS:shop.example.test,DNS:intern.example.test\nextendedKeyUsage=serverAuth\n' > ext
+printf 'subjectAltName=DNS:shop.example.test,DNS:shop6.example.test,DNS:intern.example.test\nextendedKeyUsage=serverAuth\n' > ext
 openssl x509 -req -in web.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -extfile ext -out web.crt""" % folder)
     if code:
         sys.exit('certificates: ' + text)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(folder + '/web.crt', folder + '/web.key')
-    for port in (80, 443):
-        server = benchmark.Server(('11.11.11.1', port), Site)
+    for address, port in ((x, y) for x in ('11.11.11.1', 'fd11::1') for y in (80, 443)):
+        server = (Server6 if ':' in address else benchmark.Server)((address, port), Site)
         if port == 443:
             server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
         threading.Thread(target=server.serve_forever, daemon=True).start()
+    subprocess.Popen(['python3', os.path.join(HERE, 'quic.py'), 'server', folder + '/web.crt', folder + '/web.key', '11.11.11.1', 'fd11::1'])
     os.makedirs(folder + '/intern')
     with open(folder + '/intern/index.html', 'w') as handle:
         handle.write('internal application')
@@ -231,6 +240,41 @@ def until(question, seconds=90):
         time.sleep(3)
 
 
+def matrix(label, names, trojan=False, decrypted=False):
+    """
+    The same questions for IPv4 and IPv6, TLS 1.2 and 1.3, TCP and QUIC: what is allowed passes, what is not does not
+
+    :param names: is www.tiktok.com blocked?
+    :param decrypted: TLS inspection is on, QUIC has to be blocked then: nobody could look into it
+    """
+    for version, address in (('IPv4', '11.11.11.1'), ('IPv6', 'fd11::1')):
+        target = '[%s]' % address if ':' in address else address
+
+        def fetch(name, options='', path='x', scheme='https'):
+            # a new connection every time, the certificate is not the question here
+            code, out = client("curl -sSk -m 8 %s --resolve '%s:%d:%s' %s://%s/%s" % (options, name, 443 if scheme == 'https' else 80, target, scheme, name, path), 30)
+            return 'hello' in out, out[-160:]
+
+        def quic(name):
+            out = client('python3 %s client %s %s' % (os.path.join(HERE, 'quic.py'), address, name), 30)[1]
+            return 'no connection' not in out and 'connected' in out, out[-160:]
+
+        def expect(what, question, wanted):
+            result('%s, %s: %s' % (label, version, what + (' passes' if wanted else ' is blocked')), *until(lambda: (lambda x: (x[0] == wanted, x[1]))(question()), 20))
+        expect('HTTP', lambda: fetch('shop.example.test', scheme='http'), True)
+        for tls, option in (('TLS 1.2', '--tls-max 1.2'), ('TLS 1.3', '--tlsv1.3')):
+            expect(tls, lambda: fetch('shop.example.test', option), True)  # noqa: B023
+            if names:
+                expect(tls + ' to a blocked name', lambda: fetch('www.tiktok.com', option), False)  # noqa: B023
+        expect('QUIC', lambda: quic('shop.example.test'), not decrypted)
+        if names and not decrypted:
+            expect('QUIC to a blocked name', lambda: quic('www.tiktok.com'), False)
+        if trojan:
+            expect('trojan', lambda: fetch('shop.example.test', '-A BlackSun', scheme='http'), False)
+        if trojan and decrypted:
+            expect('trojan in decrypted traffic', lambda: fetch('shop.example.test', '-A BlackSun'), False)
+
+
 def protection(fw, ca, certificate, key):
     """ from the first policy to the login in front of a web page, as chapter 6 of the manual describes it """
     def ask(name, server='192.168.1.1', kind='A'):
@@ -245,6 +289,13 @@ def protection(fw, ca, certificate, key):
     fw.run('configctl system trust configure; configctl unbound restart')
     result('client: internet without policies', *until(lambda: (curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1] == '200', curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1])))
     result('client: web server', *until(lambda: ('hello' in curl('http://shop.example.test/x')[1], curl('http://shop.example.test/x')[1])))
+    # IPv6 with fixed addresses, the rules of OPNsense allow it from the LAN
+    fw.run("php -r 'require_once(\"config.inc\"); require_once(\"util.inc\"); $config[\"interfaces\"][\"lan\"][\"ipaddrv6\"] = \"fd00:1::1\"; $config[\"interfaces\"][\"lan\"][\"subnetv6\"] = \"64\"; "
+           "$config[\"interfaces\"][\"wan\"][\"ipaddrv6\"] = \"fd11::10\"; $config[\"interfaces\"][\"wan\"][\"subnetv6\"] = \"64\"; write_config(\"IPv6\");'")
+    fw.run('configctl interface reconfigure lan; configctl interface reconfigure wan; configctl filter reload')
+    result('client: internet after the change', *until(lambda: (curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1] == '200', ''), 120))
+    result('client: IPv6', *until(lambda: (lambda x: ('hello' in x, x[-200:]))(curl("--resolve 'shop.example.test:80:[fd11::1]' http://shop.example.test/x")[1])))
+    matrix('no protection', names=False)
     speed('without policies')
 
     section('names')
@@ -259,6 +310,7 @@ def protection(fw, ca, certificate, key):
     result('application blocked by name', *until(lambda: (ask('www.tiktok.com') in ('0.0.0.0', ''), ask('www.tiktok.com'))))
     result('another DNS server is redirected', ask('www.tiktok.com', '8.8.8.8') in ('0.0.0.0', ''), ask('www.tiktok.com', '8.8.8.8'))
     result('SafeSearch', 'forcesafesearch' in ask('www.google.de') or '216.239.38.120' in ask('www.google.de'), ask('www.google.de'))
+    result('application blocked by name, over IPv6', ask('www.tiktok.com', 'fd00:1::1', 'AAAA') in ('::', '') and ask('www.tiktok.com', 'fd00:1::1') in ('0.0.0.0', ''), ask('www.tiktok.com', 'fd00:1::1', 'AAAA'))
     result('canary of Firefox', 'NXDOMAIN' in client('dig @192.168.1.1 use-application-dns.net')[1])
     result('other names go on', bool(re.match(r'[0-9.]+', ask('www.example.org'))), ask('www.example.org'))
 
@@ -275,6 +327,7 @@ def protection(fw, ca, certificate, key):
     result('internet through Suricata', *until(normal, 300))
     result('blocked by the server name, past the DNS', *until(lambda: (lambda x: (x[0] != 0, x[1][-160:]))(curl('-o /dev/null --resolve www.tiktok.com:443:%s https://www.tiktok.com/' % address, 10)), 300))
     result('known pattern of a trojan', *until(lambda: (lambda x: ('hello' not in x[1], x[1][-160:]))(curl('-A BlackSun http://shop.example.test/x', 8)), 120))
+    matrix('IPS', names=True, trojan=True)
     speed('IPS and server names')
 
     section('decryption')
@@ -316,6 +369,8 @@ def protection(fw, ca, certificate, key):
     result('URL rule', *until(lambda: (lambda x: ('hello' not in x and x.endswith('403'), x[-200:]))(curl(browser + "-w '%{http_code}' https://shop.example.test/secret")[1])))
     result('the rest of the site', 'hello' in curl(tls + 'https://shop.example.test/public')[1])
     result('trojan in decrypted traffic', *until(lambda: (lambda x: ('hello' not in x, x[-200:]))(curl(tls + '-A BlackSun https://shop.example.test/x', 15)[1]), 120))
+
+    matrix('decrypted', names=True, trojan=True, decrypted=True)
 
     section('data loss prevention')
     fw.post('/api/bergfried/dlp/set', {'dlp': {'enabled': '1'}})
