@@ -1176,11 +1176,13 @@ def more(image):
         good, bad = ask('shop.example.test'), ask('www.tiktok.com')
         if good.get('DoQ') != '11.11.11.1':
             print('---- dnsdist')
-            sh('timeout 30 tcpdump -i br-lan -w /tmp/quic.pcap -U "udp port 853" >/dev/null 2>&1 &')
-            time.sleep(1)
+            sh('timeout 30 tcpdump -i veth-c -w /tmp/quic.pcap -U "udp port 853 or icmp" >/dev/null 2>&1 &')
+            fw.run('(timeout 25 tcpdump -ni pflog0 -w /tmp/log.pcap >/dev/null 2>&1 &); (timeout 25 tcpdump -ni vtnet0 -w /tmp/lan.pcap "udp port 853 or udp port 5358 or icmp" >/dev/null 2>&1 &)')
+            time.sleep(2)
             ask('shop.example.test')
-            time.sleep(1)
+            time.sleep(12)
             print(sh('tcpdump -vvnr /tmp/quic.pcap | head -60')[1][-6000:])
+            print('at the firewall\n%s' % fw.run('tcpdump -vvnr /tmp/lan.pcap | head -40')[1][-5000:])
             for command in ('id _dnsdist; ps aux | grep "[d]nsdist"', 'service dnsdist onestop; sleep 1; (timeout 5 su -m _dnsdist -c "/usr/local/sbin/dnsdist --supervised -C /usr/local/etc/dnsdist/dnsdist.conf") 2>&1 | tail -20; service dnsdist onestart',
                             'sockstat -l | grep dnsdist', 'cat /usr/local/etc/dnsdist/dnsdist.conf', 'ls -l /usr/local/etc/dnsdist; dnsdist --check-config -C /usr/local/etc/dnsdist/dnsdist.conf',
                             'pfctl -vsn | grep -A2 -e 5358 -e 5359', 'pfctl -ss | grep -e 5358 -e 5359 -e 5354 | tail', 'sockstat -l | grep 5354 | head -4',
