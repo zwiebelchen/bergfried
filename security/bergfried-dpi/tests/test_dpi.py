@@ -263,6 +263,32 @@ def test_daemon_unknown(tmp_path):
     assert not [x for x in lines if 'pfctl' in x], lines
 
 
+def dhcp_pcap(tmp_path, *requests):
+    import struct
+    data = struct.pack('<IHHiIII', 0xa1b2c3d4, 2, 4, 0, 0, 65535, 1)
+    for mac, options, port in requests:
+        bootp = struct.pack('>BBBB', 1, 1, 6, 0) + bytes(24) + bytes.fromhex(mac.replace(':', '')) + bytes(202) + b'\x63\x82\x53\x63' + options
+        udp = struct.pack('>HHHH', 68, port, 8 + len(bootp), 0) + bootp
+        frame = b'\xff' * 6 + bytes.fromhex(mac.replace(':', '')) + b'\x08\x00' + struct.pack('>BBHHHBBH4s4s', 0x45, 0, 20 + len(udp), 1, 0, 64, 17, 0, bytes(4), b'\xff' * 4) + udp
+        data += struct.pack('<IIII', 1700000000, 0, len(frame), len(frame)) + frame
+    (tmp_path / 'dhcp.pcap').write_bytes(data)
+    return str(tmp_path / 'dhcp.pcap')
+
+
+@pytest.mark.skipif(not HAVE_DAEMON, reason='bergfried-dpid missing')
+def test_daemon_dhcp(tmp_path):
+    """ what devices say about themselves when they want an address """
+    def option(number, value):
+        return bytes([number, len(value)]) + value
+    windows = option(53, b'\x01') + option(60, b'MSFT 5.0') + option(55, bytes([1, 3, 6, 15])) + b'\xff'
+    pcap = dhcp_pcap(tmp_path, ('02:00:00:00:00:01', windows, 67), ('02:00:00:00:00:02', option(53, b'\x03') + option(60, b'a"]\n\xffb' + b'x' * 200) + b'\xff', 67),
+                     # an answer, a length beyond the end, nothing of interest, another port
+                     ('02:00:00:00:00:03', option(53, b'\x05') + option(60, b'x') + b'\xff', 67), ('02:00:00:00:00:04', option(53, b'\x01') + b'\x3c\xf0ab', 67),
+                     ('02:00:00:00:00:05', option(53, b'\x01') + b'\xff', 67), ('02:00:00:00:00:06', windows, 68), ('02:00:00:00:00:07', b'\x3c', 67))
+    lines = [x for x in run_pcap(tmp_path, pcap, ['license lgpl', 'rule bergfried_dpi_0123456789abcdef any wireguard']) if x.startswith('DHCP')]
+    assert lines == ['DHCP 02:00:00:00:00:01 [MSFT 5.0] [1,3,6,15]', 'DHCP 02:00:00:00:00:02 [a"]  b%s] []' % ('x' * 57)]
+
+
 def random_pcap(tmp_path, syn):
     import random
     import struct

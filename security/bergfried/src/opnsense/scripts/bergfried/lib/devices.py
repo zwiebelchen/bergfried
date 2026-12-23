@@ -121,15 +121,16 @@ def refresh(networks, state_dir, runner=run, now=None, asked=devicetype.asked):
     # the names a day has seen: once an hour is enough
     look = now - (state or {}).get('typed', 0) >= 3600
     servers = asked() if look else {}
+    asks = devicetype.dhcp(state_dir)
     for mac, item in seen.items():
         before = known.get(mac)
         # one IPv4 address and the newest of the many temporary ones of IPv6
         recent = [x[0] for x in sorted(item['addresses'].items(), key=lambda x: (':' in x[0], -x[1])) if item['last'] - x[1] < 86400][:8]
         entry = {'name': names.get(mac) or (before or {}).get('name', ''), 'maker': 'private address' if private_mac(mac) else item['maker'],
                  'interface': item['interface'], 'addresses': recent, 'first': before['first'] if before else now, 'last': item['last']}
-        kind, why = devicetype.kind_of(entry['name'], entry['maker'], {y for x in recent for y in servers.get(x, ())})
+        kind, why = devicetype.kind_of(entry['name'], entry['maker'], {y for x in recent for y in servers.get(x, ())}, asks.get(mac, ('', '')))
         # what it asked for once says more than its maker, and it does not ask every hour
-        if (before or {}).get('why', '').startswith('asks for') and not why.startswith(('asks for', 'its name')):
+        if (before or {}).get('why', '').startswith(('asks for', 'its DHCP')) and not why.startswith(('asks for', 'its')):
             kind, why = before['type'], before['why']
         entry.update(type=kind, why=why)
         if before is None:

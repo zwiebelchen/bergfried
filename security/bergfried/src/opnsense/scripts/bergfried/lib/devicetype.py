@@ -3,11 +3,14 @@
 
     What kind of device is it: camera, printer, television ...? Guessed from what
     the network knows anyway: the name it asks an address with, the maker of its
-    network card and the servers it asks for. Nothing is sent to the device. A
+    network card, the servers it asks for and what it says when it wants an address
+    (DHCP, only with os-bergfried-dpi, which sees these packets). Nothing is sent to the device. A
     device can pretend to be something else, so this sorts and does not prove.
 
     Policies name a kind as "device:*camera", "*" is not possible in real names.
 """
+import json
+import os
 import re
 import time
 
@@ -39,11 +42,43 @@ NAMES = {'camera': 'Cameras', 'printer': 'Printers', 'tv': 'Televisions', 'speak
 # not a kind, but used like one: the state from Wazuh
 HEALTH = {'healthy': 'Computers that are healthy', 'attention': 'Computers that need attention', 'compromised': 'Computers that reported an attack', 'missing': 'Computers whose agent does not answer',
           'unmanaged': 'Computers without an agent'}
+# class of the device in DHCP, the first that fits
+CLASSES = [(x, re.compile(y, re.I)) for x, y in (
+    ('console', r'^MSFT 5\.0 XBOX|^PS[3-6]\b|playstation|nintendo'),
+    ('computer', r'^MSFT '),
+    ('printer', r'jetdirect|officejet|laserjet|^HP Printer|^EPSON|^Canon|^Brother|^KYOCERA|^Lexmark|^RICOH|^XEROX|^Mfg=(Hewlett|Xerox|Lexmark)'),
+    ('phone', r'^yealink|^snom|IP Phone|^Polycom|^Grandstream|avaya|^Gigaset|^Mitel|^Aastra'),
+    ('camera', r'^HIKVISION|^dahua|^AXIS|Network Camera|^IP-?Cam'),
+    ('nas', r'^synology|^qnap'),
+    ('industrial', r'^SIMATIC|^Siemens'))]
 COMPILED = {k: (re.compile(v[0], re.I), re.compile(v[1], re.I)) for k, v in KINDS.items()}
 SERVERS = {x: k for k, v in KINDS.items() for x in v[2]}
 
 
-def kind_of(name, maker, servers=()):
+def dhcp_kind(name, params, maker):
+    """ :param name: option 60, :param params: option 55 as "1,3,6" """
+    for kind, words in CLASSES:
+        if name and words.search(name):
+            return kind, 'its DHCP class %s' % name[:40]
+    # televisions run Android, too, but only telephones and tablets make up an address
+    if name.startswith(('android-dhcp', 'HUAWEI:android')) and maker == 'private address':
+        return 'mobile', 'its DHCP class %s' % name[:40]
+    # macOS asks for name servers of Windows networks, other devices of Apple do not
+    if params.startswith('1,121,3,6,15,') and {'119', '252', '95', '44', '46'} <= set(params.split(',')):
+        return 'computer', 'its DHCP request, like macOS'
+    return '', ''
+
+
+def dhcp(state_dir):
+    """ :return: {MAC address: (class, params)}, bergfried-dpid writes it """
+    try:
+        with open(os.path.join(state_dir, 'dpi_stats.json')) as handle:
+            return {str(x['mac']): (str(x['class']), str(x['params'])) for x in json.load(handle).get('dhcp') or []}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def kind_of(name, maker, servers=(), asks=('', '')):
     """ :return: (kind or '', reason) """
     for kind, (names, _) in COMPILED.items():
         if name and names.search(name):
@@ -53,6 +88,9 @@ def kind_of(name, maker, servers=()):
         for i in range(len(labels) - 1):
             if '.'.join(labels[i:]) in SERVERS:
                 return SERVERS['.'.join(labels[i:])], 'asks for %s' % '.'.join(labels[i:])
+    kind, why = dhcp_kind(asks[0], asks[1], maker)
+    if kind:
+        return kind, why
     for kind, (_, makers) in COMPILED.items():
         if maker and makers.search(maker):
             return kind, 'made by %s' % maker

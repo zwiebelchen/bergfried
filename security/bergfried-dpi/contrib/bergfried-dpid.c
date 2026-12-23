@@ -1285,6 +1285,81 @@ guard(const char *config)
 }
 #endif
 
+/*
+ * What a device says about itself when it asks for an address: its class
+ * (option 60, "MSFT 5.0", "android-dhcp-14") and the list of what it wants to
+ * know (option 55). Sorts devices for policies, see devicetype.py.
+ */
+#define MAX_DHCP 4096
+struct dhcp_entry {
+	uint8_t mac[6];
+	char class[64], params[128];
+	time_t seen;
+};
+static struct dhcp_entry *dhcp;
+static int num_dhcp;
+
+static void
+dhcp_seen(const uint8_t *ip, size_t len, time_t now)
+{
+	const uint8_t *p, *end;
+	struct dhcp_entry found, *e = NULL;
+	size_t hl, i, n = 0, udp;
+	int kind = 0;
+
+	if (len < 28 || (ip[0] >> 4) != 4 || ip[9] != 17 || (ip[6] & 0x1f) || ip[7])
+		return;
+	hl = (size_t)(ip[0] & 15) * 4;
+	if (hl < 20 || len < hl + 8 || ((ip[hl + 2] << 8) | ip[hl + 3]) != 67)
+		return;
+	udp = (size_t)((ip[hl + 4] << 8) | ip[hl + 5]);
+	if (udp < 8 + 240 || len < hl + udp)
+		return;
+	p = ip + hl + 8;
+	end = ip + hl + udp;
+	/* a question of an Ethernet device itself, a relay would show the wrong side */
+	if (p[0] != 1 || p[1] != 1 || p[2] != 6 || (p[28] & 1) || memcmp(p + 236, "\x63\x82\x53\x63", 4) != 0)
+		return;
+	memset(&found, 0, sizeof(found));
+	memcpy(found.mac, p + 28, 6);
+	for (p += 240; p < end && *p != 255;) {
+		if (*p == 0) {
+			p++;
+			continue;
+		}
+		if (p + 2 > end || p + 2 + p[1] > end)
+			return;
+		if (*p == 53 && p[1] == 1)
+			kind = p[2];
+		for (i = 0; *p == 60 && i < p[1] && i < sizeof(found.class) - 1; i++)
+			found.class[i] = p[2 + i] >= 32 && p[2 + i] < 127 ? (char)p[2 + i] : ' ';
+		for (i = 0; *p == 55 && i < p[1] && n < sizeof(found.params) - 5; i++)
+			n += (size_t)snprintf(found.params + n, sizeof(found.params) - n, "%s%d", n ? "," : "", p[2 + i]);
+		p += 2 + p[1];
+	}
+	/* discover and request, nothing else has the whole list */
+	if ((kind != 1 && kind != 3) || (found.class[0] == '\0' && found.params[0] == '\0'))
+		return;
+	found.seen = now;
+	if (dhcp == NULL && (dhcp = calloc(MAX_DHCP, sizeof(*dhcp))) == NULL)
+		return;
+	for (i = 0; i < (size_t)num_dhcp; i++) {
+		if (memcmp(dhcp[i].mac, found.mac, 6) == 0) {
+			e = &dhcp[i];
+			break;
+		}
+		if (e == NULL || dhcp[i].seen < e->seen)
+			e = &dhcp[i];
+	}
+	if (i == (size_t)num_dhcp && num_dhcp < MAX_DHCP)
+		e = &dhcp[num_dhcp++];
+	/* the oldest makes room when somebody invents devices */
+	*e = found;
+	if (dry_run)
+		printf("DHCP %02x:%02x:%02x:%02x:%02x:%02x [%s] [%s]\n", found.mac[0], found.mac[1], found.mac[2], found.mac[3],
+		    found.mac[4], found.mac[5], found.class, found.params);
+}
+
 static void
 on_packet(u_char *user, const struct pcap_pkthdr *hdr, const u_char *data)
 {
@@ -1325,6 +1400,7 @@ on_packet(u_char *user, const struct pcap_pkthdr *hdr, const u_char *data)
 		}
 		return;
 	}
+	dhcp_seen(data + off, hdr->caplen - off, hdr->ts.tv_sec);
 	process_ip(&watched, data + off, hdr->caplen - off, time_ms);
 }
 
@@ -1370,6 +1446,14 @@ write_stats(time_t now)
 		json_string(fp, e->proto);
 		fprintf(fp, ", \"flows\": %lu, \"blocked\": %lu}", (unsigned long)e->flows, (unsigned long)e->blocked);
 		first = 0;
+	}
+	fprintf(fp, "], \"dhcp\": [");
+	for (i = 0; i < num_dhcp; i++) {
+		const uint8_t *m = dhcp[i].mac;
+
+		fprintf(fp, "%s{\"mac\": \"%02x:%02x:%02x:%02x:%02x:%02x\", \"class\": ", i ? ", " : "", m[0], m[1], m[2], m[3], m[4], m[5]);
+		json_string(fp, dhcp[i].class);
+		fprintf(fp, ", \"params\": \"%s\"}", dhcp[i].params);
 	}
 	fprintf(fp, "]}\n");
 	fclose(fp);

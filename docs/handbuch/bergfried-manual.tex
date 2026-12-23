@@ -213,7 +213,7 @@ os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.6\\
-os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.7\\
+os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.8\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.18\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.19\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.5\\
@@ -1061,6 +1061,9 @@ assigning fixed addresses.
 Instead of a single device you can also choose a \emph{kind}, e.g. \texttt{device:*camera} or \texttt{device:*iot} (cameras, televisions,
 speakers, smart home). Bergfried concludes it from the name, the maker and the servers that the device asks for; the page \feld{Overview} shows the
 kind and the reason for it. This is a guess: check there whether all devices are included.
+
+While the application detection runs (os-bergfried-dpi, as soon as a policy uses \texttt{dpi:}), it also listens how a device introduces
+itself when it gets its address (DHCP). Bergfried then also recognizes Windows, macOS, Android, printers and telephones without a telling name.
 
 \begin{hinweis}[Not a passport]
 Name and MAC address can be forged. That is usually good enough to block something; for exceptions with special rights better

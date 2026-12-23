@@ -53,3 +53,32 @@ def test_remembered(tmp_path):
     assert refresh(1e9 + 60, {'192.168.1.9': {'x.reolink.com'}}) == 'smarthome'
     assert refresh(1e9 + 3700, {'192.168.1.9': {'x.reolink.com'}}) == 'camera'
     assert refresh(1e9 + 9000, {}) == 'camera' and asked == [1e9, 1e9 + 3700, 1e9 + 9000]
+
+
+@pytest.mark.parametrize('name, params, maker, expected', [
+    ('MSFT 5.0', '1,3', '', 'computer'), ('MSFT 5.0 XBOX', '', 'Microsoft', 'console'), ('android-dhcp-14', '', 'private address', 'mobile'), ('android-dhcp-9', '', 'Hisense', ''),
+    ('', '1,121,3,6,15,108,114,119,252,95,44,46', 'private address', 'computer'), ('', '1,121,3,6,15,108,114,119,252', 'private address', ''), ('udhcp 1.31', '1,3', '', ''),
+    ('Hewlett-Packard OfficeJet', '', '', 'printer'), ('yealink', '', '', 'phone'), ('HIKVISION', '', '', 'camera')])
+def test_dhcp(name, params, maker, expected):
+    kind, why = devicetype.kind_of('', maker, (), (name, params))
+    assert kind == expected and why.startswith('its DHCP') == bool(kind)
+    # the name and the servers say more
+    assert devicetype.kind_of('LGwebOSTV', maker, (), (name, params))[0] == 'tv'
+
+
+def test_dhcp_remembered(tmp_path):
+    """ a device asks for an address once in some days, bergfried-dpid forgets with a restart """
+    import ipaddress
+    stats = tmp_path / 'dpi_stats.json'
+
+    def refresh(now):
+        rows = json.dumps({'rows': [['em1', 'a4:cf:12:00:00:01', '192.168.1.9', 'Espressif Inc.']]})
+        devices.refresh([('lan', ipaddress.ip_network('192.168.1.0/24'))], str(tmp_path), runner=lambda x: rows if x == devices.HOSTS else '', now=now, asked=dict)
+        return devices.load(str(tmp_path))['devices']['a4:cf:12:00:00:01']['type']
+    for text in ('', '[]', '{"dhcp": [1]}', '{"dhcp": null}'):
+        stats.write_text(text)
+        assert refresh(1e9) == 'smarthome'
+    stats.write_text(json.dumps({'dhcp': [{'mac': 'a4:cf:12:00:00:01', 'class': 'HIKVISION', 'params': ''}]}))
+    assert refresh(1e9 + 60) == 'camera'
+    stats.unlink()
+    assert refresh(1e9 + 120) == 'camera'
