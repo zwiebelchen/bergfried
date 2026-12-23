@@ -1,4 +1,11 @@
 <acl>
+    <page-firewall-bergfried-endpoints>
+        <name>Firewall: Bergfried: Endpoint health</name>
+        <patterns>
+            <pattern>ui/bergfried/endpoints</pattern>
+            <pattern>api/bergfried/endpoints/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-endpoints>
     <page-firewall-bergfried-m365>
         <name>Firewall: Bergfried: Microsoft 365</name>
         <patterns>

@@ -6,10 +6,12 @@
     see lib/devices.py. Both can be forged by somebody who tries, so this sorts
     devices, it does not prove who they are.
 """
+import json
+import os
 import re
 
 from ..devices import by_address
-from ..devicetype import NAMES, members
+from ..devicetype import HEALTH, NAMES, members
 
 
 def normal(text):
@@ -24,6 +26,20 @@ class Source:
     def __init__(self, state_dir):
         # an address belongs to the device that was seen with it last
         self.known = by_address(state_dir)
+        # state of the computers from Wazuh, endpoint.py of os-bergfried-identity
+        try:
+            with open(os.path.join(state_dir, 'endpoint.json')) as handle:
+                self.states = json.load(handle).get('states')
+        except (OSError, ValueError, AttributeError):
+            self.states = None
+
+    def health(self, state):
+        if state == 'unmanaged':
+            # computers in the network that have no agent
+            return {a for a, x in self.known.items() if x.get('type') == 'computer' and not any(y in self.states for y in x['addresses'])}
+        found = {a for a, x in self.states.items() if x == state}
+        # all addresses of the same device, Wazuh only knows one
+        return found | {y for a in found for y in (self.known.get(a) or {}).get('addresses', [])}
 
     def resolve(self, entries):
         addresses, notes = set(), []
@@ -31,6 +47,12 @@ class Source:
             wanted = entry.split(':', 1)[1].strip()
             if wanted.startswith('*'):
                 kind = wanted[1:].lower()
+                if kind in HEALTH:
+                    if self.states is None:
+                        notes.append('the state of the computers is not known, set up Wazuh on the page Endpoint health')
+                    else:
+                        addresses.update(self.health(kind))
+                    continue
                 if kind not in NAMES:
                     notes.append('there is no kind of device called "%s"' % wanted)
                 addresses.update(a for a, x in self.known.items() if x.get('type') and x['type'] in members(kind))

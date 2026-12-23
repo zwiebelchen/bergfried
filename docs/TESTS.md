@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 23. Dezember 2026, `os-bergfried` 0.46. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 23. Dezember 2026, `os-bergfried` 0.50; auf der echten OPNsense zuletzt vollständig 0.48. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -44,7 +44,7 @@ dieselben Schnittstellen wie von der Oberfläche; danach probiert der Client, ob
 | Data Loss Prevention | Datei mit drei IBAN kommt nicht an, andere Datei schon |
 | Web Application Firewall | interne Seite von außen erreichbar, `<script>` in der Adresse abgewiesen |
 | IPv4: HTTP, TLS 1.2, TLS 1.3 und QUIC | Erlaubtes geht, gesperrte Namen und der Trojaner nicht; mit Entschlüsselung ist QUIC gesperrt |
-| IPv6: dasselbe | DNS-Sperre, Servernamen und QUIC greifen. **Gefunden mit 0.46:** Seiten in entschlüsselten Netzen öffnen sich nicht, weil FreeBSD Umleitungen auf `::1` verwirft; behoben in 0.48 (os-bergfried-tls 0.18), Nachweis im nächsten Lauf |
+| IPv6: dasselbe | **0.48:** HTTP, TLS 1.2, TLS 1.3, QUIC, DNS-Umleitung und entschlüsselte Seiten bestanden, gesperrte Namen gesperrt. Trojaner-Regeln griffen nur im entschlüsselten Verkehr, behoben in 0.49 (`HOME_NET`). |
 | Zentrale Verwaltung, zwei Firewalls | nur prüfen, verteilen, bestätigen, wieder entfernen: alles richtig; die zweite Firewall sperrt nach dem Verteilen und lässt nach dem Entfernen durch |
 | Hochverfügbarkeit, zwei Firewalls mit CARP | alle elf Bereiche werden abgeglichen; nach dem Ausfall des Hauptknotens ist das Internet nach 6 Sekunden wieder da; nicht angewendete Einstellungen meldet der zweite Knoten; der erste übernimmt nach der Rückkehr wieder |
 
@@ -157,6 +157,8 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * Schwachstellen: Bericht einer echten Greenbone-Installation (getestet: nachgebauter Bericht im selben Format, echtes Verzeichnis der CISA).
 * 802.1X mit einem echten Switch oder Access Point (getestet: echter FreeRADIUS mit der Konfiguration von os-freeradius, PEAP, TTLS, EAP-TLS mit `eapol_test`).
 * Sandbox mit einem echten CAPEv2-Server.
+* Microsoft 365 mit einem echten Mandanten, Wazuh mit einem echten Server (getestet: nachgebaute Antworten).
+* Bricht das IPS eine schon laufende Übertragung ohne Längenangabe ab, meldet Squid dem Programm keinen Fehler: Die Datei ist unvollständig, der Schadcode fehlt.
 * Zwei Knoten mit Hochverfügbarkeit auf echter Hardware.
 * Echtes Active Directory mit dem Agenten unter Windows, mehrere Domänen, echtes Entra ID.
 * Durchsatz, neue Verbindungen pro Sekunde und Latenz auf echter Hardware, mit 1 GBit/s und mehr.

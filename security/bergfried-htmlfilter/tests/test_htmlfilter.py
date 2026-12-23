@@ -907,8 +907,9 @@ def test_hardening(proxy):
     # many at once: nothing gets lost, nothing gets through
     with ThreadPoolExecutor(50) as pool:
         found = list(pool.map(lambda x: proxy.fetch('/evil/scattered' if x % 10 == 0 else '/page'), range(300)))
-    # a slow transfer may be on its way already, then it is cut off
-    assert all(b'EVIL-PAYLOAD' not in x[1] and (x[0] == 403 or x[2]) for x in found[::10])
+    # On a slow machine the transfer may be on its way already, then it is cut off before the payload is complete.
+    # Squid does not report that as an error when the length was not known.
+    assert all(b'EVIL-PAYLOAD' not in x[1] and (x[0] == 403 or x[2] or len(x[1]) < 2012) for x in found[::10]), [(x[0], len(x[1]), x[2]) for x in found[::10]]
     assert all(x[0] == 200 and len(x[1]) == 20000 for i, x in enumerate(found) if i % 10)
     # many cut transfers do not make Squid leave the inspection out
     assert all(proxy.fetch('/evil/late')[2] for _ in range(15))

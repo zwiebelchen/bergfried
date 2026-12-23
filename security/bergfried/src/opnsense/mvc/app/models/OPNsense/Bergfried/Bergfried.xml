@@ -142,6 +142,7 @@
                     <av>Malware found in a download (ClamAV)</av>
                     <sandbox>Download found to be malware by the sandbox</sandbox>
                     <dpi>Protocol blocked by deep packet inspection</dpi>
+                    <endpoint>Computer that reported an attack to Wazuh</endpoint>
                 </OptionValues>
             </triggers>
             <minutes type="IntegerField">

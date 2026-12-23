@@ -29,14 +29,14 @@ dass sich alles wie ein Teil von OPNsense anfühlt.
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Freigabe neuer Geräte, zentrale Verwaltung mehrerer Firewalls, Einrichtungsassistent | 0.49 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Freigabe neuer Geräte, zentrale Verwaltung mehrerer Firewalls, Einrichtungsassistent | 0.50 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.1 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.4 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.6 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`); auf Wunsch im Datenpfad | 0.7 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.18 |
-| `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (mehrere Domänen, nach dem Vorbild von FortiGate FSSO), Entra ID und lokale Benutzer von OpenVPN, IPsec und Captive Portal, Anmeldungen an Switch und WLAN (802.1X mit os-freeradius) | 0.11 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Cloud-Dienste (CASB); Sandbox mit eigenem CAPEv2; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.18 |
+| `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (mehrere Domänen, nach dem Vorbild von FortiGate FSSO), Entra ID und lokale Benutzer von OpenVPN, IPsec und Captive Portal, Anmeldungen an Switch und WLAN (802.1X mit os-freeradius) | 0.12 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Cloud-Dienste (CASB); Sandbox mit eigenem CAPEv2; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.19 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.3 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.5 |
 | `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren; Anmeldung mit Entra ID oder OpenID Connect vor internen Seiten (ZTNA) | 0.6 |
@@ -428,8 +428,11 @@ freigegebenen Dienste“. Wirkt im entschlüsselten Verkehr.
 
 ### Sandbox (os-bergfried-htmlfilter)
 
-*Firewall ▸ Bergfried ▸ Sandbox* führt Downloads auf einem eigenen [CAPEv2](https://github.com/kevoreilly/CAPEv2)-Server aus. Der Download wartet
-nicht; Schadsoftware wird gemeldet, für alle Weiteren gesperrt und kann das Gerät in Quarantäne bringen. Öffentliche Dienste sind ausgeschlossen.
+*Firewall ▸ Bergfried ▸ Sandbox* führt Downloads auf einem eigenen [CAPEv2](https://github.com/kevoreilly/CAPEv2)-Server aus.
+Schadsoftware wird gemeldet, für alle Weiteren gesperrt und kann das Gerät in Quarantäne bringen. Öffentliche Dienste sind ausgeschlossen.
+
+Auf Wunsch wartet der Browser auf einer Warteseite und bekommt die Datei erst nach dem Ergebnis. Ohne diese Option bekommt der Erste die Datei
+sofort.
 
 ### Data Loss Prevention (os-bergfried-htmlfilter)
 
@@ -438,6 +441,11 @@ Kreditkarten, Steuer-ID und Rentenversicherungsnummer (nur mit richtiger Prüfzi
 Muster sowie Teile eigener Dokumente. Regeln gelten für alle oder für einzelne Benutzer, Gruppen, Geräte und Netze. Liest auch Office-Dateien, PDF und Archive. Erst melden, dann sperren. Das Protokoll
 nennt Regel, Zahl der Treffer und Dateinamen, nie die Daten selbst; von Dokumenten bleibt nur ein Fingerabdruck auf der
 Firewall. Nicht sichtbar ist, was nicht entschlüsselt wird, etwa Ende-zu-Ende verschlüsselte Messenger.
+
+### Versionen und Prüfbericht
+
+Jede Änderung an Bergfried ist eine Version, mit Benutzer und lesbarem Unterschied. Zurückgehen ändert nur Bergfried, der Rest von OPNsense
+bleibt. Der Prüfbericht stellt Schutz, Ausfälle, Änderungen und offene Lücken zusammen, mit Bezug zu BSI-Grundschutz, ISO 27001 und NIS2.
 
 ### Zentrale Verwaltung
 
@@ -480,6 +488,14 @@ Ein LDAP-Server ist dafür nicht nötig.
 
 **802.1X:** Wer sich am Switch oder im WLAN anmeldet, ist ebenfalls bekannt. Geprüft wird die Anmeldung von os-freeradius, das auch
 das VLAN zuweist. Bergfried nimmt den geprüften Namen aus dem verschlüsselten Teil der Anmeldung, nicht den frei wählbaren offenen.
+
+### Microsoft 365 und Endpoint Health (os-bergfried-identity)
+
+**Microsoft 365:** Dateien in SharePoint, Teams und OneDrive, die jeder mit dem Link oder Personen von außerhalb öffnen können, und Programme
+mit Zugriff auf Mail und Dateien. Nur mit Leserechten.
+
+**Endpoint Health:** Zustand der Computer aus Wazuh (4 und 5) als Bedingung in Policies (`device:*healthy`, `device:*compromised` …) und als
+Auslöser der Quarantäne.
 
 ### Verschlüsseltes DNS (os-bergfried-encdns)
 
@@ -525,8 +541,8 @@ Im Vergleich mit einer kommerziellen NGFW (z. B. FortiGate):
    die Überwachung, nDPI im Datenpfad, Mailberichte und das IPS im entschlüsselten Verkehr in seiner heutigen Form sind bisher
    nur automatisch getestet, ebenso Entra ID, mehrere Domänen, die Anmeldung vor Webseiten, DLP und die zentrale Verwaltung.
    Der DC-Agent ist unter Windows ungetestet.
-2. Updates und Virenschutz der Geräte beim Zugriff (ZTNA).
-3. Identity: Terminalserver.
+2. Identity: Terminalserver.
+3. Google Workspace wie Microsoft 365, Antworten der Webseiten in der Web Application Firewall.
 
 Reihenfolge und Lösungsweg: [docs/FAHRPLAN.md](docs/FAHRPLAN.md). Was getestet ist, mit Ergebnissen: [docs/TESTS.md](docs/TESTS.md).
 

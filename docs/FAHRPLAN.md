@@ -80,7 +80,11 @@ Zustand an einer Stelle.
 | Weitere Sprachen der Oberfläche | Englisch und Deutsch sind vollständig, der Weg für weitere steht in ARCHITEKTUR.md. Offen: Menüs, Auswahlwerte und Meldungen der Prüfungen | klein |
 | Tiefere Verkehrsanalyse | Zeek optional auf einem Spiegelport | mittel |
 | Identity | 802.1X ist gebaut; offen ist ein Terminalserver-Agent | mittel |
-| NAC, Gerätezustand | NAC: 802.1X mit os-freeradius ist gebaut. ZTNA: Client-Zertifikate sind gebaut; offen sind Updates und Virenschutz des Geräts | groß |
+| NAC, Gerätezustand | gebaut: 802.1X mit os-freeradius, Zustand der Computer aus Wazuh, Client-Zertifikate für ZTNA | – |
+| Sandbox | gebaut: eigener CAPEv2-Server, auf Wunsch wartet der Browser auf das Ergebnis | – |
+| CASB | gebaut: Regeln im Webverkehr, Microsoft 365 über die Schnittstelle (nur lesend). Offen: Google Workspace | mittel |
+| Verwaltung | gebaut: Verteilung, ein Log für alle Firewalls, Versionen mit Zurückgehen, Prüfbericht. Offen: Beschreibung der API | klein |
+| Web Application Firewall | Antworten der Webseiten prüfen | mittel |
 
 ## Vergleich mit Sophos Firewall und FortiGate
 

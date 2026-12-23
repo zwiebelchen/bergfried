@@ -36,6 +36,7 @@
       ips     Suricata alert with severity 1
       av      malware found in a download (c-icap/ClamAV)
       dpi     protocol blocked by deep packet inspection
+      endpoint  computer that reported an attack to Wazuh
 """
 import ipaddress
 import json
@@ -88,6 +89,8 @@ class Quarantine:
         if 'av' in triggers and layer == 'av':
             return event.get('src'), 'malware %s' % event.get('detail')
         if 'sandbox' in triggers and layer == 'sandbox':
+            return event.get('src'), event.get('detail')
+        if 'endpoint' in triggers and layer == 'endpoint':
             return event.get('src'), event.get('detail')
         if 'dpi' in triggers and layer == 'dpi' and event.get('action') == 'block':
             return event.get('src'), 'protocol %s' % event.get('detail')

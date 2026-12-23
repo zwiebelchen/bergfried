@@ -208,18 +208,18 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.49\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.50\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.18\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.18\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.19\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.5\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.6\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
-os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.11\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.12\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.3\\
 \bottomrule
@@ -1441,8 +1441,22 @@ possible on the firewall itself.
 \item Switch on \feld{Enable}, \btn{Apply}. After the next download the file appears in the table, the result after some minutes.
 \end{enumerate}
 
-\begin{achtung}[The first one gets the file]
-The download does not wait for the result. When the file turns out to be malware, Bergfried reports who has it, and the malware scan
+\subsection*{Holding files back until there is a result}
+Choose the kinds of files at \feld{Hold these files back}, for example programs. The browser then shows a page that waits instead of the
+file. The download starts by itself when the sandbox has found nothing; malware does not arrive at all. A file that somebody has
+downloaded before does not wait again.
+
+\begin{itemize}
+\item Expect three to six minutes for every new file. Begin with \emph{Programs and scripts}.
+\item \feld{Wait at most} and \feld{Without a result} decide what happens when the sandbox does not answer.
+\item Programs can not show the page and get their file at once, also PowerShell and \texttt{curl}. With \feld{Also for programs that are no
+  browser} they get an error and have to try again later. This also stops malware that loads something, but disturbs many updates:
+  enter their servers at \feld{Not from these servers}.
+\item Files above the size limit are neither examined nor held back.
+\end{itemize}
+
+\begin{achtung}[Without holding back the first one gets the file]
+The download does not wait for the result then. When the file turns out to be malware, Bergfried reports who has it, and the malware scan
 blocks it for everybody from then on. Switch on the trigger \enquote{Download found to be malware by the sandbox} at \feld{Quarantine}, then the
 device is isolated at once.
 \end{achtung}
@@ -1649,6 +1663,58 @@ members read last stay valid.
 Bergfried now knows the groups, but not yet who sits at which device. In hybrid environments the agent on the domain controllers
 reports that. Without an AD of your own use the \emph{logon page} (chapter~\ref{sec:waf}): who signs in there is known at this
 address.
+
+\subsection*{Microsoft 365: what is open to the outside?}\label{sec:m365}
+The web proxy sees what leaves, but not what is in the cloud already. The page \menu{Microsoft 365} shows files in SharePoint, Teams and
+OneDrive that everybody with the link or people from outside can open, and programs that may read mail and files.
+
+\begin{enumerate}
+\item Give the application of the section before more application permissions: \texttt{Files.Read.All} and \texttt{Sites.Read.All}, for the
+  programs \texttt{Application.Read.All} and \texttt{DelegatedPermissionGrant.Read.All}. Do not forget the admin consent.
+\item Tab \menu{Settings}: \feld{Look for shared files in Microsoft 365}. \btn{Apply}.
+\item The first run can take hours in large tenants and goes on every hour. Afterwards Bergfried only reports what is new, also in the
+  event log.
+\end{enumerate}
+
+\begin{itemize}
+\item Bergfried only reads and changes nothing. Take a link back in SharePoint, a click on the name of the file leads there.
+\item Confirm what is supposed to be like that with \btn{This is wanted}, then it does not disturb any more.
+\item Microsoft does not reliably announce mere changes of permissions to applications that may only read. Bergfried therefore looks at
+  known findings again every day and at everything else once a week.
+\end{itemize}
+
+\begin{achtung}[Data of single persons]
+Names of files in OneDrive can reveal personal things. Talk to your works council and data protection officer first, or switch off
+\feld{Also the OneDrive of the users}.
+\end{achtung}
+
+\subsection*{State of the computers (Wazuh)}\label{sec:endpoint}
+Wazuh is an open source tool that watches computers with an agent. Bergfried asks your Wazuh server every five minutes, and policies can
+use the state:
+
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{In policies} & \textbf{Meaning}\\
+\midrule
+\texttt{device:*healthy} & the agent is running, nothing conspicuous\\
+\texttt{device:*attention} & too many critical holes or unsafe settings (the limits can be set)\\
+\texttt{device:*compromised} & reported a severe alert within the last 24 hours\\
+\texttt{device:*missing} & the agent does not answer, also when the computer is switched off\\
+\texttt{device:*unmanaged} & a computer in the network without an agent\\
+\bottomrule
+\end{tabularx}
+
+\begin{enumerate}
+\item Create a user of its own for the server API of Wazuh with the role \texttt{readonly}, and for alerts and holes a user of the indexer
+  that may read \texttt{wazuh-alerts-*}, \texttt{wazuh-findings-*} and \texttt{wazuh-states-*}.
+\item Enter the CA of Wazuh at \menu{System\gt Trust\gt Authorities}.
+\item \menu{Firewall\gt Bergfried\gt Users}, tab \menu{Settings}, section \emph{Endpoint health (Wazuh)}, \btn{Apply}. On the page \menu{Endpoint health}
+  \btn{Test the connection} shows whether Wazuh answers.
+\item Only watch for a week first. Then create for example a security policy for \texttt{device:*compromised} that blocks everything, or
+  switch on the trigger \enquote{Computer that reported an attack to Wazuh} of the quarantine.
+\end{enumerate}
+When Wazuh does not answer, the last state counts for one more day. The state belongs to the IP address that the agent tells. It sorts
+devices, it does not prove who they are. Wazuh 4 and 5 are supported; only Wazuh 4 provides the safety of the settings.
 
 \subsection*{High availability and log}
 With high availability give the agent both firewalls. The log of the agent is at\\
@@ -1960,6 +2026,26 @@ protection does not work and how much it has blocked in 24 hours.
 Never open the web interface of the branches to the internet, manage them through a VPN. The API key of the central firewall can
 only change the parts named above, but that includes removing blocks.
 \end{achtung}
+
+\subsection*{One event log for all}
+With \feld{One event log for all firewalls} the central firewall fetches the new events of the others every minute. Choose one
+firewall or all of them on the page \menu{Events}. When one was not reachable, the rest is fetched later.
+
+\section{Versions – what was changed, and back}\label{sec:versionen}
+\menu{Firewall\gt Bergfried\gt Versions} records every change of Bergfried with time and user, the last 200. \btn{What was changed} shows the
+change in readable lines. Passwords never appear, only that they were changed.
+
+\btn{Go back} first shows what would change. \emph{Only Bergfried} goes back: interfaces, firewall rules and users of OPNsense stay as
+they are now. When something is missing that the old version needs, for example an interface, nothing is changed and Bergfried says why.
+Going back is a version, too, so you can undo it.
+
+\section{Report for an audit}\label{sec:audit}
+\menu{Firewall\gt Bergfried\gt Audit report} collects what an auditor wants to see for a period: which protection is in use and whether it
+worked all the time, what was blocked, who changed what and which known holes are open. Next to every protection are the numbers of
+BSI IT-Grundschutz, ISO/IEC 27001:2022 and NIS2 it usually belongs to. \btn{Print or save as PDF} makes the document.
+
+The report has facts, no verdict: it is no certificate, because most requirements are also about people, contracts and written rules.
+Raise the retention of the events for long periods (\menu{Settings}, 365 days at most).
 
 \section{Troubleshooting}
 

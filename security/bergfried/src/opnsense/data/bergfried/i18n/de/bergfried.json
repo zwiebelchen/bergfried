@@ -213,6 +213,7 @@
  "Encrypted DNS for your devices": "Verschlüsseltes DNS für Ihre Geräte",
  "Encrypted traffic": "Verschlüsselter Verkehr",
  "Encrypted traffic is inspected": "Verschlüsselter Verkehr wird geprüft",
+ "Endpoint health": "Zustand der Computer",
  "Enforce the own DNS": "Eigenes DNS erzwingen",
  "Enforce the policies below. When disabled, no rules or tables are generated.": "Die Policies unten durchsetzen. Ausgeschaltet werden keine Regeln und Tabellen erzeugt.",
  "Enter a name: letters, digits, spaces.": "Geben Sie einen Namen ein: Buchstaben, Ziffern, Leerzeichen.",

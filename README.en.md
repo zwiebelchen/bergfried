@@ -29,14 +29,14 @@ everything feels like a part of OPNsense.
 
 | Directory | Package | Content | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.49 |
+| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.50 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.1 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.4 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.6 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`); optionally in the data path | 0.7 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.18 |
-| `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal, logons at switches and in wireless networks (802.1X with os-freeradius) | 0.11 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; cloud services (CASB); sandbox with your own CAPEv2; data loss prevention in uploads; ICAP service with adblock-rust | 0.18 |
+| `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal, logons at switches and in wireless networks (802.1X with os-freeradius) | 0.12 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; cloud services (CASB); sandbox with your own CAPEv2; data loss prevention in uploads; ICAP service with adblock-rust | 0.19 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.3 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.5 |
 | `security/bergfried-waf` | `os-bergfried-waf` | Web application firewall in front of own web servers: Coraza with the OWASP Core Rule Set, first report, then block; sign-in with Entra ID or OpenID Connect in front of internal sites (ZTNA) | 0.6 |
@@ -392,8 +392,10 @@ decrypted traffic.
 
 ### Sandbox (os-bergfried-htmlfilter)
 
-*Firewall ▸ Bergfried ▸ Sandbox* runs downloads on a [CAPEv2](https://github.com/kevoreilly/CAPEv2) server of your own. The download does not wait;
-malware is reported, blocked for everybody after that and can isolate the device. Public services are refused.
+*Firewall ▸ Bergfried ▸ Sandbox* runs downloads on a [CAPEv2](https://github.com/kevoreilly/CAPEv2) server of your own.
+Malware is reported, blocked for everybody after that and can isolate the device. Public services are refused.
+
+If you like, the browser waits on a page and only gets the file after the result. Without this option the first one gets the file at once.
 
 ### Data loss prevention (os-bergfried-htmlfilter)
 
@@ -402,6 +404,11 @@ IDs and pension insurance numbers (only with a correct check digit), private key
 own documents. Rules apply to everybody or to single users, groups, devices and networks. Also reads office files, PDF and archives. First report, then block. The log names the rule, the number of hits
 and the file, never the data; only a fingerprint of documents stays on the firewall. What is not decrypted, such as messengers
 with end-to-end encryption, can not be seen.
+
+### Versions and audit report
+
+Every change of Bergfried is a version, with user and readable difference. Going back only changes Bergfried, the rest of OPNsense stays. The
+audit report collects protections, failures, changes and open holes, with references to BSI IT-Grundschutz, ISO 27001 and NIS2.
 
 ### Central management
 
@@ -441,6 +448,14 @@ names a group without doubt.
 **Entra ID:** groups come from Microsoft Graph (`group:Marketing@entra`), with read permissions only. Who sits at which device
 is reported by the agent (hybrid environments) or by the logon page of the web application firewall.
 
+### Microsoft 365 and endpoint health (os-bergfried-identity)
+
+**Microsoft 365:** files in SharePoint, Teams and OneDrive that everybody with the link or people from outside can open, and programs with
+access to mail and files. With permissions to read only.
+
+**Endpoint health:** state of the computers from Wazuh (4 and 5) as a condition in policies (`device:*healthy`, `device:*compromised` …) and as
+trigger of the quarantine.
+
 ### Encrypted DNS (os-bergfried-encdns)
 
 DoT and DoH for your own clients, answered by the Unbound of the firewall itself – OPNsense builds Unbound with HTTP/2
@@ -477,8 +492,8 @@ Compared with a commercial NGFW (e.g. FortiGate):
    data path, reports by mail and the IPS in decrypted traffic in its present form have only been tested automatically so far, as have Entra ID, several domains, the sign-in in front of web sites, data loss
    prevention and the central management. The DC agent is untested on
    Windows.
-2. Updates and virus protection of the devices for access (ZTNA).
-3. Identity: terminal servers.
+2. Identity: terminal servers.
+3. Google Workspace like Microsoft 365, answers of the web sites in the web application firewall.
 
 Order and approach: [docs/FAHRPLAN.md](docs/FAHRPLAN.md) (German). What was tested, with results: [docs/TESTS.md](docs/TESTS.md) (German).
 

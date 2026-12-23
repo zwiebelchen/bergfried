@@ -34,6 +34,60 @@
             <Default>1</Default>
             <Required>Y</Required>
         </m365_personal>
+        <wazuh_enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </wazuh_enabled>
+        <wazuh_url type="TextField">
+            <Mask>/^https:\/\/([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(:[0-9]{1,5})?\/?$/</Mask>
+            <ValidationMessage>Enter an address like https://wazuh.example.com:55000</ValidationMessage>
+        </wazuh_url>
+        <wazuh_user type="TextField">
+            <Mask>/^[A-Za-z0-9_.@-]{1,100}$/</Mask>
+        </wazuh_user>
+        <wazuh_secret type="UpdateOnlyTextField"/>
+        <wazuh_verify type="BooleanField">
+            <Default>1</Default>
+            <Required>Y</Required>
+        </wazuh_verify>
+        <wazuh_indexer_url type="TextField">
+            <Mask>/^https:\/\/([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(:[0-9]{1,5})?\/?$/</Mask>
+            <ValidationMessage>Enter an address like https://wazuh.example.com:55000</ValidationMessage>
+        </wazuh_indexer_url>
+        <wazuh_indexer_user type="TextField">
+            <Mask>/^[A-Za-z0-9_.@-]{1,100}$/</Mask>
+        </wazuh_indexer_user>
+        <wazuh_indexer_secret type="UpdateOnlyTextField"/>
+        <wazuh_level type="IntegerField">
+            <Required>Y</Required>
+            <Default>12</Default>
+            <MinimumValue>5</MinimumValue>
+            <MaximumValue>16</MaximumValue>
+        </wazuh_level>
+        <wazuh_hours type="IntegerField">
+            <Required>Y</Required>
+            <Default>24</Default>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>720</MaximumValue>
+        </wazuh_hours>
+        <wazuh_holes type="IntegerField">
+            <Required>Y</Required>
+            <Default>0</Default>
+            <MinimumValue>0</MinimumValue>
+            <MaximumValue>1000</MaximumValue>
+        </wazuh_holes>
+        <wazuh_score type="IntegerField">
+            <Required>Y</Required>
+            <Default>0</Default>
+            <MinimumValue>0</MinimumValue>
+            <MaximumValue>100</MaximumValue>
+        </wazuh_score>
+        <wazuh_silent type="IntegerField">
+            <Required>Y</Required>
+            <Default>60</Default>
+            <MinimumValue>15</MinimumValue>
+            <MaximumValue>43200</MaximumValue>
+        </wazuh_silent>
         <local_users type="BooleanField">
             <Default>1</Default>
             <Required>Y</Required>

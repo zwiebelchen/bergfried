@@ -383,6 +383,18 @@ class Collector:
                                      detail=item.get('protocol')))
         return result
 
+    def endpoint(self):
+        """ a computer that reported an attack to Wazuh """
+        result = []
+        for line in self.tail.lines(os.path.join(self.state_dir, 'endpoint_events.jsonl'), 'endpoint'):
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            result.append(self.event(time=item.get('time') or self.now, layer='endpoint', action='alert', severity=1, src=item.get('src'),
+                                     detail='%s: %s' % (item.get('name'), item.get('detail'))))
+        return result
+
     def url(self):
         result = []
         for line in self.tail.lines(self.url_events, 'url'):
@@ -508,7 +520,7 @@ class Collector:
     def collect(self, include_pass=False):
         events = []
         for name, source in (('pf', lambda: self.pf(include_pass)), ('dns', self.dns), ('eve', self.eve),
-                             ('dpi', self.dpi), ('url', self.url), ('decrypted', self.decrypted), ('waf', self.waf), ('dlp', self.dlp), ('cloud', self.cloud), ('sandbox', self.sandbox),
+                             ('dpi', self.dpi), ('url', self.url), ('decrypted', self.decrypted), ('waf', self.waf), ('dlp', self.dlp), ('cloud', self.cloud), ('sandbox', self.sandbox), ('endpoint', self.endpoint),
                              ('av', self.av)):
             try:
                 events.extend(source())

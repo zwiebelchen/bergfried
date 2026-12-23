@@ -39,6 +39,10 @@ function bergfried_identity_enabled()
 function bergfried_identity_cron()
 {
     $jobs = [];
+    if ((string)(\OPNsense\Core\Config::getInstance()->object()->OPNsense->BergfriedIdentity->wazuh_enabled ?? '') == '1' || is_file('/var/db/bergfried/endpoint.json')) {
+        /* state of the computers; switched off: forgotten with the next run */
+        $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_identity endpointrun', '*/5'];
+    }
     if ((string)(\OPNsense\Core\Config::getInstance()->object()->OPNsense->BergfriedIdentity->m365_enabled ?? '') == '1') {
         /* shared files in Microsoft 365, also without the user identification */
         $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_identity m365run', '37'];

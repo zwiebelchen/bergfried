@@ -209,18 +209,18 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.49\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.50\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.18\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.18\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.19\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.5\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.6\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
-os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.11\\
+os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.12\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.3\\
 \bottomrule
@@ -1484,8 +1484,22 @@ Auf der Firewall selbst geht das nicht.
 \item \feld{Enable} einschalten, \btn{Apply}. Nach dem nächsten Download erscheint die Datei in der Tabelle, das Ergebnis nach einigen Minuten.
 \end{enumerate}
 
-\begin{achtung}[Der Erste bekommt die Datei]
-Der Download wartet nicht auf das Ergebnis. Stellt sich die Datei als Schadsoftware heraus, meldet Bergfried, wer sie hat, und
+\subsection*{Dateien zurückhalten, bis das Ergebnis da ist}
+Unter \feld{Hold these files back} wählen Sie die Dateiarten, zum Beispiel Programme. Der Browser zeigt dann statt der Datei eine
+Warteseite. Der Download startet von selbst, sobald die Sandbox nichts gefunden hat, bei Schadsoftware kommt er gar nicht. Eine
+Datei, die schon jemand geladen hat, wartet nicht noch einmal.
+
+\begin{itemize}
+\item Rechnen Sie mit drei bis sechs Minuten pro neuer Datei. Fangen Sie mit \emph{Programs and scripts} an.
+\item \feld{Wait at most} und \feld{Without a result} legen fest, was geschieht, wenn die Sandbox nicht antwortet.
+\item Programme können die Seite nicht anzeigen und bekommen ihre Datei sofort, auch PowerShell und \texttt{curl}. Mit
+  \feld{Also for programs that are no browser} bekommen sie einen Fehler und müssen es später noch einmal versuchen. Das hält auch
+  Schadsoftware auf, die etwas nachlädt, stört aber viele Updates: Tragen Sie deren Server unter \feld{Not from these servers} ein.
+\item Dateien über der Größengrenze werden nicht geprüft und nicht zurückgehalten.
+\end{itemize}
+
+\begin{achtung}[Ohne Zurückhalten bekommt der Erste die Datei]
+Der Download wartet dann nicht auf das Ergebnis. Stellt sich die Datei als Schadsoftware heraus, meldet Bergfried, wer sie hat, und
 die Malware-Prüfung sperrt sie ab dann für alle. Schalten Sie dazu unter \feld{Quarantine} den Auslöser
 \enquote{Download found to be malware by the sandbox} ein, dann wird das Gerät sofort isoliert.
 \end{achtung}
@@ -1702,6 +1716,60 @@ nennen Sie mit \texttt{group:Marketing@intern.example.com} oder
 Damit kennt Bergfried die Gruppen, aber noch nicht, wer an welchem Gerät sitzt. Das meldet in hybriden Umgebungen der Agent
 auf den Domänencontrollern. Ohne eigenes AD nehmen Sie die \emph{Logon page} (Kapitel~\ref{sec:waf}): Wer sich dort anmeldet,
 ist an seiner Adresse bekannt.
+
+\subsection*{Microsoft 365: was ist von außen offen?}\label{sec:m365}
+Der Webproxy sieht, was hinausgeht, aber nicht, was schon in der Cloud liegt. Die Seite \menu{Microsoft 365} zeigt Dateien in
+SharePoint, Teams und OneDrive, die jeder mit dem Link oder Personen von außerhalb öffnen können, und Programme, die Mails und
+Dateien lesen dürfen.
+
+\begin{enumerate}
+\item Der Anwendung aus dem Abschnitt davor weitere Anwendungsberechtigungen geben: \texttt{Files.Read.All} und
+  \texttt{Sites.Read.All}, für die Programme \texttt{Application.Read.All} und \texttt{DelegatedPermissionGrant.Read.All}.
+  Administratorzustimmung nicht vergessen.
+\item Reiter \menu{Settings}: \feld{Look for shared files in Microsoft 365}. \btn{Apply}.
+\item Der erste Lauf kann in großen Mandanten Stunden dauern und geht jede Stunde weiter. Danach meldet Bergfried nur noch Neues,
+  auch im Ereignis-Log.
+\end{enumerate}
+
+\begin{itemize}
+\item Bergfried liest nur und ändert nichts. Einen Link nehmen Sie in SharePoint zurück, der Klick auf den Dateinamen führt dorthin.
+\item Was so sein soll, bestätigen Sie mit \btn{This is wanted}, dann stört es nicht mehr.
+\item Microsoft meldet reine Rechteänderungen nicht zuverlässig an Anwendungen, die nur lesen dürfen. Bekannte Funde prüft
+  Bergfried deshalb täglich nach, alles andere einmal pro Woche.
+\end{itemize}
+
+\begin{achtung}[Daten einzelner Personen]
+Dateinamen im OneDrive können Persönliches verraten. Sprechen Sie vorher mit Betriebsrat und Datenschutzbeauftragten, oder schalten
+Sie \feld{Also the OneDrive of the users} aus.
+\end{achtung}
+
+\subsection*{Zustand der Computer (Wazuh)}\label{sec:endpoint}
+Wazuh ist ein Open-Source-Werkzeug, das Computer mit einem Agenten überwacht. Bergfried fragt Ihren Wazuh-Server alle fünf Minuten,
+und Policies können den Zustand verwenden:
+
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{In Policies} & \textbf{Bedeutung}\\
+\midrule
+\texttt{device:*healthy} & der Agent läuft, nichts Auffälliges\\
+\texttt{device:*attention} & zu viele kritische Lücken oder unsichere Einstellungen (Grenzen einstellbar)\\
+\texttt{device:*compromised} & hat in den letzten 24 Stunden einen schweren Alarm gemeldet\\
+\texttt{device:*missing} & der Agent antwortet nicht, auch bei ausgeschalteten Computern\\
+\texttt{device:*unmanaged} & ein Computer im Netz ohne Agent\\
+\bottomrule
+\end{tabularx}
+
+\begin{enumerate}
+\item In Wazuh einen eigenen Benutzer für die Server-API mit der Rolle \texttt{readonly} anlegen, für Alarme und Lücken dazu einen
+  Benutzer des Indexers, der \texttt{wazuh-alerts-*}, \texttt{wazuh-findings-*} und \texttt{wazuh-states-*} lesen darf.
+\item Die CA von Wazuh unter \menu{System\gt Trust\gt Authorities} eintragen.
+\item \menu{Firewall\gt Bergfried\gt Users}, Reiter \menu{Settings}, Abschnitt \emph{Endpoint health (Wazuh)} ausfüllen, \btn{Apply}. Auf der
+  Seite \menu{Endpoint health} zeigt \btn{Test the connection}, ob Wazuh antwortet.
+\item Erst eine Woche nur beobachten. Dann zum Beispiel eine Security policy für \texttt{device:*compromised} anlegen, die alles
+  sperrt, oder in der Quarantäne den Auslöser \enquote{Computer that reported an attack to Wazuh} einschalten.
+\end{enumerate}
+Antwortet Wazuh nicht, gilt der letzte Stand noch einen Tag. Der Zustand hängt an der IP-Adresse, die der Agent nennt. Er sortiert
+Geräte, er beweist nicht, wer sie sind. Unterstützt werden Wazuh 4 und 5; die Sicherheit der Einstellungen liefert nur Wazuh 4.
 
 \subsection*{Hochverfügbarkeit und Log}
 Bei Hochverfügbarkeit beide Firewalls beim Agenten angeben. Das Log des
@@ -2028,6 +2096,27 @@ nicht arbeitet und wie viel sie in 24 Stunden gesperrt hat.
 Öffnen Sie die Oberfläche der Außenstellen nie ins Internet, sondern verwalten Sie sie durch ein VPN. Der API-Schlüssel der
 Zentrale kann nur die genannten Teile ändern, damit aber auch Sperren aufheben.
 \end{achtung}
+
+\subsection*{Ein Ereignis-Log für alle}
+Mit \feld{One event log for all firewalls} holt die Zentrale jede Minute die neuen Ereignisse der anderen. Auf der Seite
+\menu{Events} wählen Sie dann eine Firewall oder alle. War eine nicht erreichbar, holt die Zentrale den Rest später nach.
+
+\section{Versionen – was wurde geändert, und zurück}\label{sec:versionen}
+\menu{Firewall\gt Bergfried\gt Versions} hält jede Änderung an Bergfried fest, mit Zeit und Benutzer, die letzten 200.
+\btn{What was changed} zeigt die Änderung in lesbaren Zeilen. Kennwörter erscheinen nie, nur dass sie geändert wurden.
+
+\btn{Go back} zeigt zuerst, was sich ändern würde. Zurückgesetzt wird \emph{nur Bergfried}: Schnittstellen, Firewall-Regeln und
+Benutzer von OPNsense bleiben, wie sie jetzt sind. Fehlt etwas, das die alte Version braucht, etwa eine Schnittstelle, ändert sich
+nichts, und Bergfried nennt den Grund. Auch das Zurückgehen ist eine Version, Sie können es also selbst wieder rückgängig machen.
+
+\section{Bericht für eine Prüfung}\label{sec:audit}
+\menu{Firewall\gt Bergfried\gt Audit report} stellt für einen Zeitraum zusammen, was ein Prüfer sehen will: welcher Schutz aktiv ist und
+ob er durchgehend gearbeitet hat, was gesperrt wurde, wer was geändert hat und welche bekannten Lücken offen sind. Neben jedem
+Schutz stehen die Nummern aus BSI-Grundschutz, ISO/IEC 27001:2022 und NIS2, zu denen er üblicherweise gehört.
+\btn{Print or save as PDF} erzeugt das Dokument.
+
+Der Bericht enthält Fakten, kein Urteil: Er ist kein Zertifikat, denn die meisten Anforderungen betreffen auch Menschen, Verträge und
+schriftliche Regeln. Für lange Zeiträume stellen Sie die Aufbewahrung der Ereignisse hoch (\menu{Settings}, höchstens 365 Tage).
 
 \section{Fehlersuche}
 

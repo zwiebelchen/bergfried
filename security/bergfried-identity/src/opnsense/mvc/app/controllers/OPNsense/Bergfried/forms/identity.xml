@@ -85,4 +85,88 @@
         <allownew>true</allownew>
         <help>Service accounts that log on everywhere (backup, monitoring, admin tools) and would otherwise take over the address of the real user. Computer accounts and system accounts are always ignored.</help>
     </field>
+    <field>
+        <type>header</type>
+        <label>Endpoint health (Wazuh)</label>
+    </field>
+    <field>
+        <id>identity.wazuh_enabled</id>
+        <label>Use the state of the computers</label>
+        <type>checkbox</type>
+        <help>Asks your Wazuh server every five minutes how the computers are. Policies then know device:*healthy, device:*attention, device:*compromised, device:*missing (its agent does not answer) and device:*unmanaged (a computer without an agent). Page Endpoint health.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_url</id>
+        <label>Address of the server API</label>
+        <type>text</type>
+        <hint>https://wazuh.example.com:55000</hint>
+        <help>Port 55000 of the Wazuh server.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_user</id>
+        <label>User of the server API</label>
+        <type>text</type>
+        <help>A user of its own with the role readonly.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_secret</id>
+        <label>Password of the server API</label>
+        <type>password</type>
+        <help>Empty: unchanged.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_verify</id>
+        <label>Check the certificates</label>
+        <type>checkbox</type>
+        <help>Wazuh makes its own certificates when it is installed. Better than switching this off: enter its CA at System: Trust: Authorities.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_indexer_url</id>
+        <label>Address of the indexer</label>
+        <type>text</type>
+        <hint>https://wazuh.example.com:9200</hint>
+        <help>Port 9200, needed for alerts and open holes. Empty: only whether the agents answer and the safety of the settings.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_indexer_user</id>
+        <label>User of the indexer</label>
+        <type>text</type>
+        <help>May read wazuh-alerts-*, wazuh-findings-* and wazuh-states-*, nothing else.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_indexer_secret</id>
+        <label>Password of the indexer</label>
+        <type>password</type>
+        <help>Leave it empty to keep it.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_level</id>
+        <label>Attack from this level on</label>
+        <type>text</type>
+        <help>Alerts of this level or higher make a computer compromised. 12 and more are severe in Wazuh 4. Wazuh 5 has names instead: from 12 on only critical counts, below also high.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_hours</id>
+        <label>How long an alert counts (hours)</label>
+        <type>text</type>
+        <help>After this time without another alert the computer is healthy again.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_holes</id>
+        <label>Attention from so many critical holes on</label>
+        <type>text</type>
+        <help>0: holes are not judged.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_score</id>
+        <label>Attention below this safety of the settings</label>
+        <type>text</type>
+        <help>Result of the security configuration assessment, 0 to 100. 0: not judged. Only up to Wazuh 4.</help>
+    </field>
+    <field>
+        <id>identity.wazuh_silent</id>
+        <label>An agent is missing after (minutes)</label>
+        <type>text</type>
+        <help>Computers that are switched off are missing, too.</help>
+    </field>
 </form>

@@ -36,6 +36,9 @@ KINDS = {
 GROUPS = {'iot': ('camera', 'tv', 'speaker', 'smarthome')}
 NAMES = {'camera': 'Cameras', 'printer': 'Printers', 'tv': 'Televisions', 'speaker': 'Speakers', 'smarthome': 'Smart home', 'console': 'Game consoles', 'phone': 'Desk telephones',
          'nas': 'Network storage', 'industrial': 'Industrial controllers', 'mobile': 'Mobile phones and tablets', 'computer': 'Computers', 'iot': 'IoT: cameras, televisions, speakers, smart home'}
+# not a kind, but used like one: the state from Wazuh
+HEALTH = {'healthy': 'Computers that are healthy', 'attention': 'Computers that need attention', 'compromised': 'Computers that reported an attack', 'missing': 'Computers whose agent does not answer',
+          'unmanaged': 'Computers without an agent'}
 COMPILED = {k: (re.compile(v[0], re.I), re.compile(v[1], re.I)) for k, v in KINDS.items()}
 SERVERS = {x: k for k, v in KINDS.items() for x in v[2]}
 
