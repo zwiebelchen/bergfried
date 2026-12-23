@@ -105,6 +105,9 @@ class Site(benchmark.Handler):
             return super().do_GET()
         body = (b'<!DOCTYPE html><html><head><title>News</title></head><body><h1>Welcome</h1><div class="ad-banner ad_banner adbanner" id="ad_banner">Buy now</div>'
                 b'<div id="onetrust-consent-sdk">We value your privacy</div></body></html>') if self.path.startswith('/page') else b'hello from ' + self.path.encode()
+        if self.path.startswith('/eicar'):
+            # the harmless test file every scanner knows, in two parts so that this file here is not taken for it
+            body = b'X5O!P%@AP[4\\PZX54(P^)7CC)7}$' + b'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
         self.reply(body)
 
     def do_POST(self):
@@ -621,7 +624,7 @@ def pair(image):
     return bool(failed)
 
 
-def main(image, minutes=0):
+def main(image, minutes=0, broken=False):
     started = time.time()
     network()
     folder = tempfile.mkdtemp()
@@ -662,6 +665,8 @@ def main(image, minutes=0):
         protection(fw, *material)
         if minutes:
             soak(fw, minutes)
+        if broken:
+            failures(fw)
         errors = fw.run('cat /tmp/PHP_errors.log /var/lib/php/tmp/PHP_errors.log 2>/dev/null | grep -v "^$" | sort | uniq -c | tail -20')[1]
         result('no errors of PHP', not errors, errors)
         errors = fw.run('grep -h -i -e traceback -e "bergfried.*error" -e "error.*bergfried" /var/log/configd/latest.log /var/log/system/latest.log | cut -c1-300 | tail -20')[1]
@@ -775,6 +780,87 @@ print(n, bad, size)
         json.dump({'samples': samples, 'work': work, 'broken': broken}, handle)
 
 
+# what is killed, name of the check that has to notice it, what a client gets meanwhile: page over HTTPS, download that is malware (EICAR)
+# "open": arrives, "closed": does not arrive, None: no matter
+FAILURES = (
+    ('decryption (squid)', 'squid', 'TLS inspection', 'closed', 'closed', 'configctl proxy start'),
+    ('malware scan (clamd)', 'clamd', 'Malware', None, 'closed', 'service clamav-clamd start'),
+    ('ICAP service (c-icap)', 'c-icap', 'Malware', None, 'closed', 'configctl cicap start'),
+    ('HTML filter (bergfried-icapd)', 'bergfried-icapd', 'HTML filter', 'open', 'closed', 'configctl bergfried_htmlfilter start'),
+    ('intrusion prevention (suricata)', 'suricata', 'Intrusion prevention', None, 'closed', 'configctl ids start; configctl bergfried_htmlfilter inspect'),
+    ('web application firewall (bergfried-wafd)', 'bergfried-wafd', 'Web application firewall', 'open', 'closed', 'configctl bergfried_waf start'),
+    ('name server (unbound)', 'unbound', 'DNS', None, None, 'configctl unbound start'))
+
+
+def failures(fw):
+    """ every service dies once: is it noticed, what passes meanwhile, does it come back? Then there is no memory left. """
+    section('failures')
+    # without a look at the certificate: also what goes past the inspection has to be seen
+    tls = '-k --resolve shop.example.test:443:11.11.11.1 '
+    # the monitoring is silent for ten minutes after a start
+    started = [int(x) for x in re.findall(r'\d{9,}', fw.run('sysctl -n kern.boottime; date +%s')[1])]
+    time.sleep(max(0, 640 - (started[-1] - started[0])))
+
+    def pids(name):
+        return set(fw.run("pgrep -x '%s' || pgrep -f 'sbin/%s'" % (name, name))[1].split())
+
+    def alerts():
+        return [x for x in fw.post_search('/api/bergfried/events/search', {'current': 1, 'rowCount': 500, 'hours': 24, 'layer': 'health'})]
+
+    def page():
+        return client('curl -s %s -m 8 -o /dev/null -w "%%{http_code}" https://shop.example.test/page' % tls, 20)[1][-3:] == '200'
+
+    def malware():
+        return 'EICAR' in client('curl -s %s -m 8 https://shop.example.test/eicar' % tls, 20)[1]
+    result('page before', page())
+    result('malware is stopped before', not malware())
+    for what, name, check, wanted, wanted_malware, start in FAILURES:
+        before, old = len(alerts()), pids(name)
+        if not old:
+            result(what, False, 'does not run')
+            continue
+        fw.run('kill -9 %s' % ' '.join(old))
+        began, seen, passed, infected, told, back = time.time(), None, 0, 0, None, None
+        tries = 0
+        while time.time() - began < 330 and not (told and back) and not (back and time.time() - began > 150):
+            tries += 1
+            passed += page()
+            infected += malware()
+            now = pids(name)
+            if back is None and now and now != old:
+                back = round(time.time() - began)
+            if told is None and len(alerts()) > before:
+                told = round(time.time() - began)
+            time.sleep(8)
+        text = 'noticed after %s s, back after %s s, page came through %d of %d times, malware %d' % (told, back, passed, tries, infected)
+        rows.append(('failure, ' + what, 'ℹ️', text))
+        print('        %s: %s' % (what, text), flush=True)
+        result('noticed or repaired: ' + what, bool(told or back and back < 60), text)
+        if wanted == 'closed':
+            result('nothing unchecked for two minutes: ' + what, passed <= max(0, tries - 120 // 10), text)
+        if wanted == 'open':
+            result('pages still work: ' + what, passed >= tries * .7, text)
+        if wanted_malware == 'closed':
+            result('no malware comes through: ' + what, infected == 0, text)
+        if not back:
+            fw.run(start)
+        result('works again: ' + what, *until(lambda: (page() and not malware() and bool(pids(name)), text), 240))
+
+    section('no memory left')
+    before, services = len(alerts()), {x: pids(x) for x in ('suricata', 'squid', 'clamd', 'bergfried-icapd', 'bergfried-wafd', 'unbound', 'lighttpd', 'configd.py')}
+    fw.run("cat > /tmp/hog.py <<'EOF'\nimport time\nblocks = []\nend = time.time() + 150\nwhile time.time() < end:\n    try:\n        blocks.append(bytearray(b'x' * (32 << 20)))\n    except MemoryError:\n        pass\n    time.sleep(.2)\nEOF\n(python3 /tmp/hog.py > /dev/null 2>&1 &)")
+    time.sleep(170)
+    dead = [k for k, v in services.items() if v and not (pids(k) & v)]
+    text = fw.run('dmesg | grep -i -e "was killed" -e "out of swap" | tail -8')[1]
+    rows.append(('no memory left', 'ℹ️', 'ended: %s; %s' % (', '.join(dead) or 'nothing of ours', ' '.join(text.split())[:400])))
+    print('        ended: %s\n%s' % (dead, text), flush=True)
+    result('the firewall still answers', fw.get('/ui/bergfried/overview').status_code == 200)
+    result('works again by itself or is reported', *until(lambda: (len(alerts()) > before or all(pids(x) for x in dead), (dead, alerts()[:3])), 300))
+    for start in {x[5] for x in FAILURES}:
+        fw.run(start)
+    result('works again', *until(lambda: (page() and not malware(), ''), 300))
+
+
 def look(image):
     """ the parts between client and server for IPv4 and IPv6, to find out why something does not work """
     network()
@@ -824,7 +910,7 @@ def look(image):
 if __name__ == '__main__':
     try:
         what = sys.argv[2] if len(sys.argv) > 2 else ''
-        code = main(sys.argv[1], int(sys.argv[3])) if what == 'soak' else {'pair': pair, 'ipv6': look}.get(what, main)(sys.argv[1])
+        code = main(sys.argv[1], int(sys.argv[3])) if what == 'soak' else {'pair': pair, 'ipv6': look, 'failures': lambda x: main(x, broken=True)}.get(what, main)(sys.argv[1])
     finally:
         report()
     sys.exit(code)

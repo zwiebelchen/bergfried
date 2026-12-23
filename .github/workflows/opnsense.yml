@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["", "pair"]') }}
+        what: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["", "pair", "failures"]') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
