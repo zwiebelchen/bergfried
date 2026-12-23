@@ -36,6 +36,7 @@ class M365Controller extends Page
 {
     public function indexAction()
     {
+        $this->view->service = 'm365';
         $this->view->pick('OPNsense/Bergfried/m365');
     }
 }

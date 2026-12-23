@@ -208,7 +208,7 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.50\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.51\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
@@ -219,7 +219,7 @@ os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, 
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.5\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
-os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.12\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.13\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.3\\
 \bottomrule
@@ -1687,6 +1687,28 @@ OneDrive that everybody with the link or people from outside can open, and progr
 Names of files in OneDrive can reveal personal things. Talk to your works council and data protection officer first, or switch off
 \feld{Also the OneDrive of the users}.
 \end{achtung}
+
+\subsection*{Google Workspace: what is open to the outside?}\label{sec:gworkspace}
+The same for Google Drive, on the page \menu{Google Workspace}. The notes about Microsoft 365 apply here, too.
+
+\begin{enumerate}
+\item Create a project in the Google Cloud console and switch on \emph{Admin SDK API} and \emph{Google Drive API} there.
+\item Create a service account without roles and a key of the type JSON for it. Keep the file safe or delete it after pasting.
+\item In the admin console of Google at Security, API controls, \emph{Domain-wide delegation} add the client ID of the service
+  account with exactly these three scopes, all of them only to read:\\
+  \texttt{https://www.googleapis.com/auth/admin.directory.user.readonly}\\
+  \texttt{https://www.googleapis.com/auth/drive.metadata.readonly}\\
+  \texttt{https://www.googleapis.com/auth/admin.reports.audit.readonly}
+\item Page \menu{Users}, tab \menu{Settings}: switch on \feld{Look for shared files in Google Workspace}, enter an
+  \feld{Administrator}, paste the content of the JSON file at \feld{Key of the service account}. \btn{Apply}.
+\end{enumerate}
+
+\begin{itemize}
+\item The firewall sees names, shares and permissions, not the content of the files.
+\item In shared drives the first run only finds links for everybody. Shares to single people from outside appear there only when
+  something about the file changes. The page does not show people who are members of the whole drive.
+\item Programs come from the log of Google. It goes back about half a year, older grants are missing.
+\end{itemize}
 
 \subsection*{State of the computers (Wazuh)}\label{sec:endpoint}
 Wazuh is an open source tool that watches computers with an agent. Bergfried asks your Wazuh server every five minutes, and policies can

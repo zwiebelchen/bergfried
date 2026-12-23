@@ -250,11 +250,13 @@ class Scan:
         self.state['apps'] = sorted(rows, key=lambda x: (x['own'], bool(x['publisher']), x['name'].lower()))
         self.state['apps_time'] = self.now
 
+    PARTS = (('apps', 'Application.Read.All and DelegatedPermissionGrant.Read.All'), ('files', 'Files.Read.All and Sites.Read.All'))
+
     def run(self):
         self.state.update(notes=[], new=[], error='', time=self.now, busy=False)
-        for part, permission in ((self.apps, 'Application.Read.All and DelegatedPermissionGrant.Read.All'), (self.files, 'Files.Read.All and Sites.Read.All')):
+        for part, permission in self.PARTS:
             try:
-                part()
+                getattr(self, part)()
             except Budget:
                 # goes on with the next run
                 self.state['busy'] = True

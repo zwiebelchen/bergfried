@@ -2,6 +2,7 @@
     <Firewall>
         <Bergfried>
             <M365 VisibleName="Microsoft 365" order="57" url="/ui/bergfried/m365"/>
+            <GoogleWorkspace VisibleName="Google Workspace" order="58" url="/ui/bergfried/gworkspace"/>
             <Endpoints VisibleName="Endpoint health" order="28" url="/ui/bergfried/endpoints"/>
             <Users VisibleName="Users" order="25" url="/ui/bergfried/identity"/>
         </Bergfried>

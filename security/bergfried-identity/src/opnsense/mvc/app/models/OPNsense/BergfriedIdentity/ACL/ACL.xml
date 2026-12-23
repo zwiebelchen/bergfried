@@ -13,6 +13,13 @@
             <pattern>api/bergfried/m365/*</pattern>
         </patterns>
     </page-firewall-bergfried-m365>
+    <page-firewall-bergfried-gworkspace>
+        <name>Firewall: Bergfried: Google Workspace</name>
+        <patterns>
+            <pattern>ui/bergfried/gworkspace</pattern>
+            <pattern>api/bergfried/gworkspace/*</pattern>
+        </patterns>
+    </page-firewall-bergfried-gworkspace>
     <page-firewall-bergfried-identity>
         <name>Firewall: Bergfried: Users</name>
         <patterns>

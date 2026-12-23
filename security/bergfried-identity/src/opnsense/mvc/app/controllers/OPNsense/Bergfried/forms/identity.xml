@@ -64,6 +64,28 @@
     </field>
     <field>
         <type>header</type>
+        <label>Google Workspace</label>
+    </field>
+    <field>
+        <id>identity.google_enabled</id>
+        <label>Look for shared files in Google Workspace</label>
+        <type>checkbox</type>
+        <help>Finds files in Google Drive that everybody with a link or people from outside can open, and programs with access to mail and files. Page Google Workspace. It only reads names and who may open them. Ask your works council and data protection officer first: names of files of single persons become visible to administrators.</help>
+    </field>
+    <field>
+        <id>identity.google_admin</id>
+        <label>Administrator</label>
+        <type>text</type>
+        <help>Mail address of an administrator who may see users and reports. The firewall lists the users in the name of this account.</help>
+    </field>
+    <field>
+        <id>identity.google_secret</id>
+        <label>Key of the service account</label>
+        <type>password</type>
+        <help>Content of the JSON file with the key, paste it as it is. In the admin console of Google, Security, API controls, domain-wide delegation, the client ID of the service account needs these permissions: https://www.googleapis.com/auth/admin.directory.user.readonly, https://www.googleapis.com/auth/drive.metadata.readonly, https://www.googleapis.com/auth/admin.reports.audit.readonly. Empty: unchanged.</help>
+    </field>
+    <field>
+        <type>header</type>
         <label>Logons</label>
     </field>
     <field>

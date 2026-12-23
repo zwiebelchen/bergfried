@@ -34,6 +34,14 @@
             <Default>1</Default>
             <Required>Y</Required>
         </m365_personal>
+        <google_enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </google_enabled>
+        <google_admin type="EmailField">
+            <ValidationMessage>Enter the mail address of an administrator of Google Workspace.</ValidationMessage>
+        </google_admin>
+        <google_secret type="UpdateOnlyTextField"/>
         <wazuh_enabled type="BooleanField">
             <Default>0</Default>
             <Required>Y</Required>

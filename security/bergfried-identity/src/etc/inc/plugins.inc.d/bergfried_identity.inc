@@ -47,6 +47,9 @@ function bergfried_identity_cron()
         /* shared files in Microsoft 365, also without the user identification */
         $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_identity m365run', '37'];
     }
+    if ((string)(\OPNsense\Core\Config::getInstance()->object()->OPNsense->BergfriedIdentity->google_enabled ?? '') == '1') {
+        $jobs[]['autocron'] = ['/usr/local/sbin/configctl -d bergfried_identity googlerun', '47'];
+    }
     if (!bergfried_identity_enabled()) {
         return $jobs;
     }

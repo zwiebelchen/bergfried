@@ -9,6 +9,7 @@
         /* an address of a file is shown as a link only when it is one */
         const link = (url, text) => /^https:\/\//i.test(url || '') ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + '</a>' : esc(text);
         const accept = x => '<button type="button" class="btn btn-default btn-xs m365_accept" data-id="' + esc(x.id) + '">' + (x.accepted ? "{{ lang._('Not wanted any more') }}" : "{{ lang._('This is wanted') }}") + '</button>';
+        const google = '{{ service }}' === 'gworkspace';
         let data = {files: [], apps: []};
 
         function table() {
@@ -20,18 +21,19 @@
                 '</td><td>' + esc(x.by) + '</td><td>' + day(x.first) + '</td><td class="text-right">' + accept(x) + '</td></tr>').join('') || '<tr><td colspan="6">' + "{{ lang._('nothing found') }}" + '</td></tr>');
             $("#m365_more").text(files.length > 300 ? files.length - 300 + " {{ lang._('more, use the search') }}" : '');
             $("#m365_apps").html(data.apps.filter(x => all || !x.accepted).map(x => '<tr' + (x.accepted ? ' class="text-muted"' : '') + '><td>' + esc(x.name) + '</td><td>' +
-                (x.own ? "{{ lang._('own application') }}" : x.publisher ? esc(x.publisher) : badge('danger', "{{ lang._('not verified') }}")) + '</td><td>' + esc(x.roles.concat(x.scopes).join(', ')) + '</td><td>' +
+                (google ? '' : x.own ? "{{ lang._('own application') }}" : x.publisher ? esc(x.publisher) : badge('danger', "{{ lang._('not verified') }}")) + '</td><td>' + esc(x.roles.concat(x.scopes).join(', ')) + '</td><td>' +
                 (x.all ? badge('warning', "{{ lang._('all') }}") : x.users) + '</td><td class="text-right">' + accept(Object.assign({}, x, {id: 'app/' + x.id})) + '</td></tr>').join('') || '<tr><td colspan="5">' + "{{ lang._('nothing found') }}" + '</td></tr>');
         }
 
         function show() {
-            $.get('/api/bergfried/m365/status').done(function (x) {
+            $.get('/api/bergfried/{{ service }}/status').done(function (x) {
                 data = x;
                 $("#m365_off").toggle(!x.enabled || !x.ready);
                 $("#m365_on").toggle(!!x.enabled && !!x.ready);
                 const open = x.files.filter(y => !y.accepted), count = kind => open.filter(y => y.links.some(z => z.kind === kind)).length;
                 $("#m365_sum").html([[count('anyone'), "{{ lang._('files for everybody with the link') }}"], [count('guest'), "{{ lang._('files for people from outside') }}"],
-                    [x.apps.filter(y => !y.accepted && !y.own && !y.publisher).length, "{{ lang._('programs that are not verified') }}"], [x.places, "{{ lang._('libraries examined') }}"]]
+                    [x.apps.filter(y => !y.accepted && !y.own && !y.publisher).length, google ? "{{ lang._('programs with access') }}" : "{{ lang._('programs that are not verified') }}"],
+                    [x.places, google ? "{{ lang._('users examined') }}" : "{{ lang._('libraries examined') }}"]]
                     .map(y => '<div class="col-xs-6 col-md-3"><strong style="font-size: 20px;">' + y[0] + '</strong><br/>' + y[1] + '</div>').join(''));
                 $("#m365_state").text((x.time ? "{{ lang._('Last run:') }} " + new Date(x.time * 1000).toLocaleString() : "{{ lang._('The first run starts within an hour, or now with the button.') }}") +
                     (x.time && !x.complete ? ". {{ lang._('The first examination is not finished yet, it goes on every hour.') }}" : ''));
@@ -42,9 +44,9 @@
         $("#m365_search").on('input', table);
         $("#m365_all").change(table);
         $("#m365_on").on('click', '.m365_accept', function () {
-            $.post('/api/bergfried/m365/accept', {id: $(this).data('id')}).done(show);
+            $.post('/api/bergfried/{{ service }}/accept', {id: $(this).data('id')}).done(show);
         });
-        $("#m365_run").click(() => $.post('/api/bergfried/m365/run', {}).done(function () {
+        $("#m365_run").click(() => $.post('/api/bergfried/{{ service }}/run', {}).done(function () {
             $("#m365_state").text("{{ lang._('Started, look again in some minutes.') }}");
         }));
         show();
@@ -52,8 +54,13 @@
 </script>
 
 <div class="content-box" style="padding: 10px;">
+{% if service == 'gworkspace' %}
+    <p>{{ lang._('Which files in Google Drive can be opened from outside, and which programs got access to mail and files? The firewall asks Google for it. It only reads and changes nothing: take a link back in Google Drive, a click on the name leads there.') }}</p>
+    <p id="m365_off" style="display: none;">{{ lang._('Not set up yet: page Users, tab Settings, Google Workspace.') }} <a href="/ui/bergfried/identity#settings">{{ lang._('Settings') }}</a></p>
+{% else %}
     <p>{{ lang._('Which files in SharePoint, Teams and OneDrive can be opened from outside, and which programs may read mail and files? The firewall asks Microsoft 365 for it. It only reads and changes nothing: take a link back in SharePoint, a click on the name leads there.') }}</p>
     <p id="m365_off" style="display: none;">{{ lang._('Not set up yet: page Users, tab Settings, Microsoft Entra ID.') }} <a href="/ui/bergfried/identity#settings">{{ lang._('Settings') }}</a></p>
+{% endif %}
 </div>
 <div id="m365_on" style="display: none;">
     <div class="content-box" style="padding: 10px;">

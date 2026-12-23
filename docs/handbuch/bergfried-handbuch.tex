@@ -209,7 +209,7 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.50\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.51\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
@@ -220,7 +220,7 @@ os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.5\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
-os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.12\\
+os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.13\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.3\\
 \bottomrule
@@ -1742,6 +1742,28 @@ Dateien lesen dürfen.
 Dateinamen im OneDrive können Persönliches verraten. Sprechen Sie vorher mit Betriebsrat und Datenschutzbeauftragten, oder schalten
 Sie \feld{Also the OneDrive of the users} aus.
 \end{achtung}
+
+\subsection*{Google Workspace: was ist von außen offen?}\label{sec:gworkspace}
+Dasselbe für Google Drive, auf der Seite \menu{Google Workspace}. Die Hinweise zu Microsoft 365 gelten auch hier.
+
+\begin{enumerate}
+\item In der Google Cloud Console ein Projekt anlegen und dort \emph{Admin SDK API} und \emph{Google Drive API} einschalten.
+\item Ein Dienstkonto ohne Rollen anlegen, dazu einen Schlüssel vom Typ JSON. Die Datei gut aufbewahren oder nach dem Einfügen löschen.
+\item In der Admin-Konsole von Google unter Sicherheit, API-Steuerung, \emph{Domainweite Delegierung} die Client-ID des Dienstkontos
+  eintragen, mit genau diesen drei Bereichen, alle nur zum Lesen:\\
+  \texttt{https://www.googleapis.com/auth/admin.directory.user.readonly}\\
+  \texttt{https://www.googleapis.com/auth/drive.metadata.readonly}\\
+  \texttt{https://www.googleapis.com/auth/admin.reports.audit.readonly}
+\item Seite \menu{Users}, Reiter \menu{Settings}: \feld{Look for shared files in Google Workspace} einschalten, einen
+  \feld{Administrator} eintragen, den Inhalt der JSON-Datei bei \feld{Key of the service account} einfügen. \btn{Apply}.
+\end{enumerate}
+
+\begin{itemize}
+\item Die Firewall sieht Namen, Freigaben und Rechte, nicht den Inhalt der Dateien.
+\item In geteilten Ablagen findet der erste Lauf nur Links für alle. Freigaben an einzelne Personen von außerhalb erscheinen dort erst,
+  wenn sich an der Datei etwas ändert. Personen, die Mitglied der ganzen Ablage sind, zeigt die Seite nicht.
+\item Programme kommen aus dem Protokoll von Google. Es reicht etwa ein halbes Jahr zurück, ältere Zugriffe fehlen.
+\end{itemize}
 
 \subsection*{Zustand der Computer (Wazuh)}\label{sec:endpoint}
 Wazuh ist ein Open-Source-Werkzeug, das Computer mit einem Agenten überwacht. Bergfried fragt Ihren Wazuh-Server alle fünf Minuten,

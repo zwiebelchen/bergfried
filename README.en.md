@@ -29,13 +29,13 @@ everything feels like a part of OPNsense.
 
 | Directory | Package | Content | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.50 |
+| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.51 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.1 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.4 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 146 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.6 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`); optionally in the data path | 0.7 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.18 |
-| `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal, logons at switches and in wireless networks (802.1X with os-freeradius) | 0.12 |
+| `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal, logons at switches and in wireless networks (802.1X with os-freeradius) | 0.13 |
 | `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; cloud services (CASB); sandbox with your own CAPEv2; data loss prevention in uploads; ICAP service with adblock-rust | 0.19 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.3 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.5 |
@@ -449,10 +449,12 @@ names a group without doubt.
 **Entra ID:** groups come from Microsoft Graph (`group:Marketing@entra`), with read permissions only. Who sits at which device
 is reported by the agent (hybrid environments) or by the logon page of the web application firewall.
 
-### Microsoft 365 and endpoint health (os-bergfried-identity)
+### Microsoft 365, Google Workspace and endpoint health (os-bergfried-identity)
 
 **Microsoft 365:** files in SharePoint, Teams and OneDrive that everybody with the link or people from outside can open, and programs with
 access to mail and files. With permissions to read only.
+
+**Google Workspace:** the same for Google Drive and shared drives, also with permissions to read only.
 
 **Endpoint health:** state of the computers from Wazuh (4 and 5) as a condition in policies (`device:*healthy`, `device:*compromised` …) and as
 trigger of the quarantine.
@@ -494,7 +496,7 @@ Compared with a commercial NGFW (e.g. FortiGate):
    prevention and the central management. The DC agent is untested on
    Windows.
 2. Identity: terminal servers.
-3. Google Workspace like Microsoft 365, answers of the web sites in the web application firewall.
+3. More applications, IoT detection with DHCP.
 
 Order and approach: [docs/FAHRPLAN.md](docs/FAHRPLAN.md) (German). What was tested, with results: [docs/TESTS.md](docs/TESTS.md) (German).
 

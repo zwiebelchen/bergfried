@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 23. Dezember 2026, `os-bergfried` 0.50; auf der echten OPNsense zuletzt 0.49. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 23. Dezember 2026, `os-bergfried` 0.51; auf der echten OPNsense zuletzt 0.49. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -157,7 +157,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * Schwachstellen: Bericht einer echten Greenbone-Installation (getestet: nachgebauter Bericht im selben Format, echtes Verzeichnis der CISA).
 * 802.1X mit einem echten Switch oder Access Point (getestet: echter FreeRADIUS mit der Konfiguration von os-freeradius, PEAP, TTLS, EAP-TLS mit `eapol_test`).
 * Sandbox mit einem echten CAPEv2-Server.
-* Microsoft 365 mit einem echten Mandanten, Wazuh mit einem echten Server (getestet: nachgebaute Antworten).
+* Microsoft 365 und Google Workspace mit einem echten Mandanten, Wazuh mit einem echten Server (getestet: nachgebaute Antworten).
 * Bricht das IPS eine schon laufende Übertragung ohne Längenangabe ab, meldet Squid dem Programm keinen Fehler: Die Datei ist unvollständig, der Schadcode fehlt.
 * Zwei Knoten mit Hochverfügbarkeit auf echter Hardware.
 * Echtes Active Directory mit dem Agenten unter Windows, mehrere Domänen, echtes Entra ID.

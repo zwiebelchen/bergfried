@@ -268,6 +268,16 @@ State of the computers from Wazuh. Plugin `os-bergfried-identity`.
 | `test` | POST | test the connection with the settings that were saved |
 | `run` | POST | start it now |
 
+## /api/bergfried/gworkspace
+
+Shared files and programs in Google Workspace. Plugin `os-bergfried-identity`.
+
+| Call | Method | |
+|---|---|---|
+| `status` | GET | state of this part, with problems and what they mean |
+| `run` | POST | start it now |
+| `accept` | POST | fields: `id` |
+
 ## /api/bergfried/identity
 
 User identification: settings, the endpoint for the domain controller agents, the user monitor. Plugin `os-bergfried-identity`.

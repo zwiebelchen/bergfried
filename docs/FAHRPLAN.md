@@ -82,7 +82,7 @@ Zustand an einer Stelle.
 | Identity | 802.1X ist gebaut; offen ist ein Terminalserver-Agent | mittel |
 | NAC, Gerätezustand | gebaut: 802.1X mit os-freeradius, Zustand der Computer aus Wazuh, Client-Zertifikate für ZTNA | – |
 | Sandbox | gebaut: eigener CAPEv2-Server, auf Wunsch wartet der Browser auf das Ergebnis | – |
-| CASB | gebaut: Regeln im Webverkehr, Microsoft 365 über die Schnittstelle (nur lesend). Offen: Google Workspace | mittel |
+| CASB | gebaut: Regeln im Webverkehr, Microsoft 365 und Google Workspace über die Schnittstelle (nur lesend) | – |
 | Verwaltung | gebaut: Verteilung, ein Log für alle Firewalls, Versionen mit Zurückgehen, Prüfbericht. Beschreibung der API: API.md | – |
 | Web Application Firewall | gebaut: Antworten der Webseiten prüfen | – |
 
@@ -102,7 +102,7 @@ Stand Dezember 2026, nach der Funktionsliste von Sophos und dem Handbuch von For
 | Sandbox | ja, Cloud | ja, mit eigenem CAPEv2-Server; auf Wunsch wartet der Browser auf das Ergebnis |
 | DLP | in E-Mails | ja | ja, in Uploads |
 | ZTNA | ja | ja | ja, für Webseiten; Gerät über Zertifikat |
-| Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | ja, Nutzung und Hochladen im entschlüsselten Verkehr, dazu Microsoft 365 über die Schnittstelle (nur lesend) |
+| Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | ja, Nutzung und Hochladen im entschlüsselten Verkehr, dazu Microsoft 365 und Google Workspace über die Schnittstelle (nur lesend) |
 | YouTube nach Kanal filtern | – | ja | nein, nur eingeschränkter Modus |
 | Datenkontingente pro Benutzer | ja | – | nein |
 | NAC mit 802.1X | – | FortiNAC | ja, mit os-freeradius |
