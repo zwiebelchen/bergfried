@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["", "pair", "failures"]') }}
+        what: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["", "pair", "more", "failures"]') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +39,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils dnsmasq-base dnsutils python3-pexpect python3-requests python3-venv
-          sudo /usr/bin/python3 -m venv /opt/quic && sudo /opt/quic/bin/pip install -q aioquic==1.10.0
+          sudo /usr/bin/python3 -m venv /opt/quic && sudo /opt/quic/bin/pip install -q aioquic==1.10.0 dnspython 'httpx[http2]'
       - name: Image of OPNsense
         run: |
           curl -fsSL --retry 3 -o /tmp/image.bz2 "https://pkg.opnsense.org/releases/26.7/$IMAGE" ||

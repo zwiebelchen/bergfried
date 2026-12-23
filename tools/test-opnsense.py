@@ -12,6 +12,7 @@ a virtual address (CARP) and the failure of the first one.
 """
 import os
 import json
+import hashlib
 import random
 import re
 import socket
@@ -105,6 +106,8 @@ class Site(benchmark.Handler):
             return super().do_GET()
         body = (b'<!DOCTYPE html><html><head><title>News</title></head><body><h1>Welcome</h1><div class="ad-banner ad_banner adbanner" id="ad_banner">Buy now</div>'
                 b'<div id="onetrust-consent-sdk">We value your privacy</div></body></html>') if self.path.startswith('/page') else b'hello from ' + self.path.encode()
+        if self.path.startswith('/yara'):
+            body = b'MZ harmless, but the word bergfried-yara-test is in it' + b'.' * 3000
         if self.path.startswith('/eicar'):
             # the harmless test file every scanner knows, in two parts so that this file here is not taken for it
             body = b'X5O!P%@AP[4\\PZX54(P^)7CC)7}$' + b'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
@@ -1024,6 +1027,96 @@ def look(image):
     return False
 
 
+def more(image):
+    """ parts that need a firewall of their own: YARA and checksums, encrypted DNS, deep packet inspection """
+    network()
+    folder = tempfile.mkdtemp()
+    os.chmod(folder, 0o755)
+    ca, certificate, key = servers(folder)
+    open('/tmp/internet.crt', 'w').write(ca)
+    fw = Firewall(image)
+    try:
+        install(fw)
+        result('web login', fw.open_web())
+        for name in ('shop', 'intern'):
+            fw.post('/api/unbound/settings/addHostOverride', {'host': {'enabled': '1', 'domain': 'example.test', 'rr': 'A', 'server': '11.11.11.1', 'hostname': name}})
+        fw.run('configctl unbound restart')
+        fw.post('/api/trust/ca/add', {'ca': {'action': 'existing', 'descr': 'Test CA', 'crt_payload': ca}})
+        fw.run('configctl system trust configure')
+        fw.post('/api/bergfried/settings/set', {'bergfried': {'general': {'enabled': '1'}}})
+        fw.post('/api/bergfried/security/add_policy', {'security': {'enabled': '1', 'name': 'Devices', 'interfaces': 'lan', 'network': 'any', 'entries': 'app:tiktok=block,dpi:bittorrent=block', 'log': '1'}})
+        fw.post('/api/bergfried/service/reconfigure')
+
+        section('encrypted DNS')
+        fw.post('/api/trust/cert/add', {'cert': {'action': 'import', 'descr': 'intern', 'crt_payload': certificate, 'prv_payload': key}})
+        refid = [x['refid'] for x in fw.get('/api/trust/cert/search').json()['rows'] if x['descr'] == 'intern']
+        fw.post('/api/bergfried/encdns/set', {'encdns': {'enabled': '1', 'interfaces': 'lan', 'certificate': (refid or [''])[0]}})
+        fw.post('/api/bergfried/encdns/reconfigure')
+
+        def ask(question):
+            text = client('/opt/quic/bin/python %s 192.168.1.1 shop.example.test /tmp/internet.crt %s' % (os.path.join(HERE, 'encdns-query.py'), question), 60)[1]
+            return dict(x.split('=', 1) for x in text.splitlines() if re.match(r'Do\w+=', x))
+        until(lambda: (ask('shop.example.test').get('DoT') == '11.11.11.1', ''), 120)
+        good, bad = ask('shop.example.test'), ask('www.tiktok.com')
+        for way in ('DoT', 'DoH', 'DoH3', 'DoQ'):
+            result('%s: answer' % way, good.get(way) == '11.11.11.1', (good, fw.run('sockstat -l | grep -e unbound -e 853 -e 4443; tail -5 /var/log/resolver/latest.log')[1][-1200:]))
+            result('%s: a policy blocks' % way, bad.get(way) in ('0.0.0.0', 'nothing'), bad)
+
+        section('deep packet inspection')
+        fw.post('/api/bergfried/dpi/set', {'dpi': {'enabled': '1', 'in_path': '1'}})
+        fw.post('/api/bergfried/dpi/reconfigure')
+        fw.post('/api/bergfried/service/reconfigure')
+        peer = threading.Thread(target=torrent, daemon=True)
+        peer.start()
+        talk = lambda kind: client('python3 -c "%s"' % (  # noqa: E731
+            "import socket;s=socket.create_connection(('11.11.11.1',6881),5);s.settimeout(5);h=b'%s';n=0\n"
+            "for i in range(12):\n  s.sendall(h);d=s.recv(999);n+=len(d)>0\nprint('through',n)" % (
+                kind)), 60)[1][-200:]
+        hello = "\\x13BitTorrent protocol'+b'\\0'*8+b'a'*20+b'-TR3000-abcdefghijkl"
+        result('something else passes', 'through 12' in talk('hello world, nothing special'), talk('hello world, nothing special'))
+        result('BitTorrent is recognised and blocked', *until(lambda: (lambda x: ('through 12' not in x, x))(talk(hello)), 90))
+        print('        DPI:', fw.get('/api/bergfried/dpi/stats').text[:900], fw.run('ipfw list | head -8; cat /var/db/bergfried/dpi_stats.json | cut -c1-600')[1][-1500:], flush=True)
+
+        section('YARA and checksums')
+        fw.post('/api/bergfried/tls/set', {'tls': {'enabled': '1', 'legal_ack': '1', 'interfaces': 'lan'}})
+        fw.post('/api/bergfried/tls/setup', {'legal': '1', 'proxy': '1', 'malware': '1'}, form=True)
+        open('/tmp/firewall.crt', 'w').write(fw.get('/api/bergfried/tls/ca').text)
+        load = lambda path: client('curl -s --cacert /tmp/firewall.crt -m 15 https://shop.example.test' + path, 30)[1]  # noqa: E731
+        result('malware scan', *until(lambda: (load('/x').startswith('hello') and 'EICAR-STANDARD' not in load('/eicar'), fw.get('/api/bergfried/tls/status').text[:600]), 900))
+        result('before: the files arrive', 'bergfried-yara-test' in load('/yara') and load('/known').startswith('hello'), load('/yara')[:200])
+        rule = 'rule bergfried_test { strings: $a = "bergfried-yara-test" condition: $a }'
+        fw.post('/api/bergfried/yara/set', {'yara': {'enabled': '1', 'public': '1', 'rules': rule, 'hashes': '1', 'hash_sources': 'eset,sigbase',
+                                                      'hash_block': hashlib.sha256(b'hello from /known').hexdigest() + ' test'}})
+        fw.post('/api/bergfried/yara/reconfigure')
+        result('own YARA rule', *until(lambda: ('bergfried-yara-test' not in load('/yara'), (load('/yara')[:100], fw.get('/api/bergfried/yara/status').text[:900])), 300))
+        result('own checksum', *until(lambda: (not load('/known').startswith('hello'), (load('/known')[:100], fw.get('/api/bergfried/yara/status').text[:900])), 120))
+        result('everything else still arrives', load('/x').startswith('hello') and load('/3000000')[:10] != '', load('/x')[:100])
+        print('        YARA:', fw.get('/api/bergfried/yara/status').text[:1200], fw.run('top -b -o res 8 | tail -9')[1], flush=True)
+        errors = fw.run('grep -h -i -e traceback -e "bergfried.*error" -e "error.*bergfried" /var/log/configd/latest.log /var/log/system/latest.log | cut -c1-300 | tail -20')[1]
+        result('no errors in the log', not errors, errors)
+    finally:
+        fw.console.terminate(True)
+    return bool(failed)
+
+
+def torrent():
+    """ the other side: sends back what it gets """
+    server = socket.create_server(('11.11.11.1', 6881))
+
+    def serve(connection):
+        with connection:
+            try:
+                while True:
+                    data = connection.recv(999)
+                    if not data:
+                        return
+                    connection.sendall(data)
+            except OSError:
+                pass
+    while True:
+        threading.Thread(target=serve, args=(server.accept()[0],), daemon=True).start()
+
+
 def volume(image):
     """ only the data volume, with everything that shows why it does not count """
     network()
@@ -1067,7 +1160,7 @@ def volume(image):
 if __name__ == '__main__':
     try:
         what = sys.argv[2] if len(sys.argv) > 2 else ''
-        code = main(sys.argv[1], int(sys.argv[3])) if what == 'soak' else {'pair': pair, 'ipv6': look, 'quota': volume, 'failures': lambda x: main(x, broken=True)}.get(what, main)(sys.argv[1])
+        code = main(sys.argv[1], int(sys.argv[3])) if what == 'soak' else {'pair': pair, 'ipv6': look, 'quota': volume, 'more': more, 'failures': lambda x: main(x, broken=True)}.get(what, main)(sys.argv[1])
     finally:
         report()
     sys.exit(code)
