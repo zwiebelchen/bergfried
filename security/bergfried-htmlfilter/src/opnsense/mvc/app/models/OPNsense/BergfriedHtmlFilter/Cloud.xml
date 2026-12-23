@@ -1,0 +1,208 @@
+<model>
+    <mount>//OPNsense/BergfriedCloud</mount>
+    <version>0.1.0</version>
+    <description>Bergfried: use of cloud services</description>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <approved type="OptionField">
+            <Multiple>Y</Multiple>
+            <OptionValues>
+                <dropbox>Cloud storage: Dropbox</dropbox>
+                <onedrive>Cloud storage: OneDrive (private accounts)</onedrive>
+                <sharepoint>Cloud storage: SharePoint and OneDrive for Business</sharepoint>
+                <googledrive>Cloud storage: Google Drive and Docs</googledrive>
+                <googlephotos>Cloud storage: Google Photos</googlephotos>
+                <box>Cloud storage: Box</box>
+                <icloud>Cloud storage: iCloud</icloud>
+                <mega>Cloud storage: MEGA</mega>
+                <pcloud>Cloud storage: pCloud</pcloud>
+                <protondrive>Cloud storage: Proton Drive</protondrive>
+                <magentacloud>Cloud storage: MagentaCLOUD</magentacloud>
+                <wetransfer>File transfer and conversion: WeTransfer</wetransfer>
+                <swisstransfer>File transfer and conversion: SwissTransfer</swisstransfer>
+                <mediafire>File transfer and conversion: MediaFire</mediafire>
+                <gofile>File transfer and conversion: Gofile</gofile>
+                <smash>File transfer and conversion: Smash</smash>
+                <filemail>File transfer and conversion: Filemail</filemail>
+                <sendgb>File transfer and conversion: SendGB</sendgb>
+                <smallpdf>File transfer and conversion: Smallpdf</smallpdf>
+                <ilovepdf>File transfer and conversion: iLovePDF</ilovepdf>
+                <convertio>File transfer and conversion: Convertio</convertio>
+                <gmail>Webmail: Gmail</gmail>
+                <outlookcom>Webmail: Outlook.com (private accounts)</outlookcom>
+                <outlook>Webmail: Outlook of Microsoft 365</outlook>
+                <yahoomail>Webmail: Yahoo Mail</yahoomail>
+                <protonmail>Webmail: Proton Mail</protonmail>
+                <tuta>Webmail: Tuta</tuta>
+                <teams>Chat and meetings: Microsoft Teams</teams>
+                <slack>Chat and meetings: Slack</slack>
+                <discord>Chat and meetings: Discord</discord>
+                <zoom>Chat and meetings: Zoom</zoom>
+                <webex>Chat and meetings: Webex</webex>
+                <whatsapp>Chat and meetings: WhatsApp Web</whatsapp>
+                <telegram>Chat and meetings: Telegram Web</telegram>
+                <chatgpt>AI services: ChatGPT / OpenAI</chatgpt>
+                <claude>AI services: Claude / Anthropic</claude>
+                <gemini>AI services: Google Gemini</gemini>
+                <notebooklm>AI services: NotebookLM</notebooklm>
+                <copilot>AI services: Microsoft Copilot</copilot>
+                <perplexity>AI services: Perplexity</perplexity>
+                <deepseek>AI services: DeepSeek</deepseek>
+                <mistral>AI services: Mistral AI</mistral>
+                <grok>AI services: Grok</grok>
+                <poe>AI services: Poe</poe>
+                <huggingface>AI services: Hugging Face</huggingface>
+                <deepl>AI services: DeepL</deepl>
+                <github>Code and snippets: GitHub</github>
+                <gitlab>Code and snippets: GitLab.com</gitlab>
+                <bitbucket>Code and snippets: Bitbucket</bitbucket>
+                <pastebin>Code and snippets: Pastebin</pastebin>
+                <notion>Projects, notes and CRM: Notion</notion>
+                <evernote>Projects, notes and CRM: Evernote</evernote>
+                <trello>Projects, notes and CRM: Trello</trello>
+                <atlassian>Projects, notes and CRM: Atlassian (Jira, Confluence)</atlassian>
+                <asana>Projects, notes and CRM: Asana</asana>
+                <monday>Projects, notes and CRM: monday.com</monday>
+                <miro>Projects, notes and CRM: Miro</miro>
+                <figma>Projects, notes and CRM: Figma</figma>
+                <canva>Projects, notes and CRM: Canva</canva>
+                <airtable>Projects, notes and CRM: Airtable</airtable>
+                <salesforce>Projects, notes and CRM: Salesforce</salesforce>
+                <hubspot>Projects, notes and CRM: HubSpot</hubspot>
+                <zendesk>Projects, notes and CRM: Zendesk</zendesk>
+            </OptionValues>
+        </approved>
+        <min_kb type="IntegerField">
+            <Required>Y</Required>
+            <Default>256</Default>
+            <MinimumValue>1</MinimumValue>
+            <MaximumValue>102400</MaximumValue>
+        </min_kb>
+        <rules>
+            <rule type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <sequence type="IntegerField">
+                    <Required>Y</Required>
+                    <Default>100</Default>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>9999</MaximumValue>
+                </sequence>
+                <name type="DescriptionField">
+                    <Required>Y</Required>
+                </name>
+                <services type="OptionField">
+                    <Required>Y</Required>
+                    <Multiple>Y</Multiple>
+                    <OptionValues>
+                        <all>All services of the list</all>
+                        <unapproved>All services that are not approved</unapproved>
+                        <kind_storage>All: Cloud storage</kind_storage>
+                        <kind_transfer>All: File transfer and conversion</kind_transfer>
+                        <kind_mail>All: Webmail</kind_mail>
+                        <kind_chat>All: Chat and meetings</kind_chat>
+                        <kind_ai>All: AI services</kind_ai>
+                        <kind_code>All: Code and snippets</kind_code>
+                        <kind_work>All: Projects, notes and CRM</kind_work>
+                        <dropbox>Cloud storage: Dropbox</dropbox>
+                        <onedrive>Cloud storage: OneDrive (private accounts)</onedrive>
+                        <sharepoint>Cloud storage: SharePoint and OneDrive for Business</sharepoint>
+                        <googledrive>Cloud storage: Google Drive and Docs</googledrive>
+                        <googlephotos>Cloud storage: Google Photos</googlephotos>
+                        <box>Cloud storage: Box</box>
+                        <icloud>Cloud storage: iCloud</icloud>
+                        <mega>Cloud storage: MEGA</mega>
+                        <pcloud>Cloud storage: pCloud</pcloud>
+                        <protondrive>Cloud storage: Proton Drive</protondrive>
+                        <magentacloud>Cloud storage: MagentaCLOUD</magentacloud>
+                        <wetransfer>File transfer and conversion: WeTransfer</wetransfer>
+                        <swisstransfer>File transfer and conversion: SwissTransfer</swisstransfer>
+                        <mediafire>File transfer and conversion: MediaFire</mediafire>
+                        <gofile>File transfer and conversion: Gofile</gofile>
+                        <smash>File transfer and conversion: Smash</smash>
+                        <filemail>File transfer and conversion: Filemail</filemail>
+                        <sendgb>File transfer and conversion: SendGB</sendgb>
+                        <smallpdf>File transfer and conversion: Smallpdf</smallpdf>
+                        <ilovepdf>File transfer and conversion: iLovePDF</ilovepdf>
+                        <convertio>File transfer and conversion: Convertio</convertio>
+                        <gmail>Webmail: Gmail</gmail>
+                        <outlookcom>Webmail: Outlook.com (private accounts)</outlookcom>
+                        <outlook>Webmail: Outlook of Microsoft 365</outlook>
+                        <yahoomail>Webmail: Yahoo Mail</yahoomail>
+                        <protonmail>Webmail: Proton Mail</protonmail>
+                        <tuta>Webmail: Tuta</tuta>
+                        <teams>Chat and meetings: Microsoft Teams</teams>
+                        <slack>Chat and meetings: Slack</slack>
+                        <discord>Chat and meetings: Discord</discord>
+                        <zoom>Chat and meetings: Zoom</zoom>
+                        <webex>Chat and meetings: Webex</webex>
+                        <whatsapp>Chat and meetings: WhatsApp Web</whatsapp>
+                        <telegram>Chat and meetings: Telegram Web</telegram>
+                        <chatgpt>AI services: ChatGPT / OpenAI</chatgpt>
+                        <claude>AI services: Claude / Anthropic</claude>
+                        <gemini>AI services: Google Gemini</gemini>
+                        <notebooklm>AI services: NotebookLM</notebooklm>
+                        <copilot>AI services: Microsoft Copilot</copilot>
+                        <perplexity>AI services: Perplexity</perplexity>
+                        <deepseek>AI services: DeepSeek</deepseek>
+                        <mistral>AI services: Mistral AI</mistral>
+                        <grok>AI services: Grok</grok>
+                        <poe>AI services: Poe</poe>
+                        <huggingface>AI services: Hugging Face</huggingface>
+                        <deepl>AI services: DeepL</deepl>
+                        <github>Code and snippets: GitHub</github>
+                        <gitlab>Code and snippets: GitLab.com</gitlab>
+                        <bitbucket>Code and snippets: Bitbucket</bitbucket>
+                        <pastebin>Code and snippets: Pastebin</pastebin>
+                        <notion>Projects, notes and CRM: Notion</notion>
+                        <evernote>Projects, notes and CRM: Evernote</evernote>
+                        <trello>Projects, notes and CRM: Trello</trello>
+                        <atlassian>Projects, notes and CRM: Atlassian (Jira, Confluence)</atlassian>
+                        <asana>Projects, notes and CRM: Asana</asana>
+                        <monday>Projects, notes and CRM: monday.com</monday>
+                        <miro>Projects, notes and CRM: Miro</miro>
+                        <figma>Projects, notes and CRM: Figma</figma>
+                        <canva>Projects, notes and CRM: Canva</canva>
+                        <airtable>Projects, notes and CRM: Airtable</airtable>
+                        <salesforce>Projects, notes and CRM: Salesforce</salesforce>
+                        <hubspot>Projects, notes and CRM: HubSpot</hubspot>
+                        <zendesk>Projects, notes and CRM: Zendesk</zendesk>
+                    </OptionValues>
+                </services>
+                <activity type="OptionField">
+                    <Required>Y</Required>
+                    <Default>upload</Default>
+                    <OptionValues>
+                        <upload>Upload files</upload>
+                        <use>Any use</use>
+                    </OptionValues>
+                </activity>
+                <limit_mb type="IntegerField">
+                    <Required>Y</Required>
+                    <Default>0</Default>
+                    <MinimumValue>0</MinimumValue>
+                    <MaximumValue>100000</MaximumValue>
+                </limit_mb>
+                <action type="OptionField">
+                    <Required>Y</Required>
+                    <Default>report</Default>
+                    <OptionValues>
+                        <allow>Allow</allow>
+                        <report>Only report</report>
+                        <block>Block</block>
+                    </OptionValues>
+                </action>
+                <users type="CSVListField">
+                    <Mask>/^((user|group|device):[^,:]{1,128}|[0-9]{1,3}(\.[0-9]{1,3}){3}(\/[0-9]{1,2})?|[0-9a-fA-F]*:[0-9a-fA-F:.]*(\/[0-9]{1,3})?)$/u</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Addresses, networks, user:name, group:name or device:name.</ValidationMessage>
+                </users>
+            </rule>
+        </rules>
+    </items>
+</model>

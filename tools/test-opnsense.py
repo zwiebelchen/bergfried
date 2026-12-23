@@ -27,9 +27,9 @@ import requests
 import benchmark
 
 requests.packages.urllib3.disable_warnings()
-PAGES = ['', 'assistant', 'overview', 'report', 'events', 'central', 'tls', 'htmlfilter', 'dlp', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns']
+PAGES = ['', 'assistant', 'overview', 'report', 'events', 'central', 'tls', 'htmlfilter', 'dlp', 'cloud', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns']
 STATUS = ['tls/refused', 'service/status', 'service/overview', 'service/selftest', 'service/report', 'central/status', 'central/searchFirewall', 'htmlfilter/status', 'dlp/status',
-          'dlp/searchRule', 'dlp/get', 'waf/status', 'waf/searchSite', 'waf/get', 'tls/status', 'identity/get', 'yara/status', 'misp/status', 'remote/status']
+          'dlp/searchRule', 'cloud/status', 'cloud/searchRule', 'cloud/get', 'dlp/get', 'waf/status', 'waf/searchSite', 'waf/get', 'tls/status', 'identity/get', 'yara/status', 'misp/status', 'remote/status']
 # netmap needs whole packets with checksums
 PLAIN = ','.join(x + '=off' for x in ('csum', 'gso', 'guest_csum', 'guest_tso4', 'guest_tso6', 'guest_ecn', 'guest_ufo', 'host_tso4', 'host_tso6', 'host_ecn', 'host_ufo'))
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -128,7 +128,7 @@ def servers(folder):
     code, text = sh("""cd %s && set -e
 openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj '/CN=Test CA of the internet' -addext keyUsage=critical,keyCertSign
 openssl req -newkey rsa:2048 -nodes -keyout web.key -out web.csr -subj /CN=shop.example.test
-printf 'subjectAltName=DNS:shop.example.test,DNS:shop6.example.test,DNS:intern.example.test\nextendedKeyUsage=serverAuth\n' > ext
+printf 'subjectAltName=DNS:shop.example.test,DNS:shop6.example.test,DNS:www.fromsmash.com,DNS:intern.example.test\nextendedKeyUsage=serverAuth\n' > ext
 openssl x509 -req -in web.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -extfile ext -out web.crt""" % folder)
     if code:
         sys.exit('certificates: ' + text)
@@ -385,6 +385,20 @@ def protection(fw, ca, certificate, key):
         return not any(b'DE8937' in x for x in Site.got), Site.got and 'arrived' or answer[-200:]
     result('three accounts do not leave', *until(lambda: upload('file=@/tmp/customers.csv')))
     result('another upload arrives', 'received' in curl(tls + '-F file=@/etc/hostname https://shop.example.test/upload')[1])
+
+    section('cloud services')
+    fw.post('/api/unbound/settings/addHostOverride', {'host': dict(host, hostname='www', domain='fromsmash.com')})
+    fw.run('configctl unbound restart')
+    fw.post('/api/bergfried/cloud/set', {'cloud': {'enabled': '1', 'approved': 'dropbox'}})
+    fw.post('/api/bergfried/cloud/add_rule', {'rule': {'enabled': '1', 'name': 'Not approved', 'services': 'unapproved', 'activity': 'upload', 'action': 'block'}})
+    fw.post('/api/bergfried/cloud/reconfigure')
+    sh('head -c 200000 /dev/urandom > /tmp/file.bin')
+    send = lambda name: curl(tls + "-F file=@/tmp/file.bin -w ' %%{http_code}' https://%s/upload" % name)[1][-120:]  # noqa: E731
+    result('upload to a cloud service that is not approved', *until(lambda: (lambda x: (x.endswith('403'), x))(send('www.fromsmash.com'))))
+    result('reading there', 'hello' in curl(tls + 'https://www.fromsmash.com/x')[1])
+    result('upload to another site', 'received' in send('shop.example.test'))
+    used = lambda: [x for x in fw.get('/api/bergfried/cloud/status').json().get('services') or [] if x['id'] == 'smash']  # noqa: E731
+    result('table of the services in use', *until(lambda: (lambda x: (bool(x) and x[0]['blocked'] > 0, x))(used())))
     speed('IPS, decryption and content', tls=True)
 
     section('web application firewall')
@@ -595,7 +609,7 @@ def main(image):
         except ValueError:
             result('self test', False, text)
         # a form is filled from "model.field": the settings have to be directly below the name
-        for name in ('settings', 'tls', 'htmlfilter', 'dlp', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns', 'central'):
+        for name in ('settings', 'tls', 'htmlfilter', 'dlp', 'cloud', 'waf', 'yara', 'misp', 'identity', 'dpi', 'encdns', 'central'):
             answer = fw.get('/api/bergfried/%s/get' % name)
             model = 'bergfried' if name == 'settings' else name
             fields = answer.json().get(model, {}) if answer.status_code == 200 else {}

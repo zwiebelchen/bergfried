@@ -209,18 +209,18 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.46\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.47\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.17\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.16\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.17\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.4\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.5\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
-os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer & 0.9\\
+os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer & 0.10\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.2\\
 \bottomrule
@@ -1436,6 +1436,35 @@ irgendwo hoch. Nach wenigen Sekunden steht der Treffer in der Tabelle. Mit \emph
 \end{itemize}
 
 % ---------------------------------------------------------------- YARA
+\section{Cloud-Dienste – was genutzt wird und was erlaubt ist (CASB)}\label{sec:cloud}
+
+\steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt Cloud services}}
+{Zeigt, welche von 63 Cloud-Diensten genutzt werden, von wem und wie viel dort hochgeladen wird, und regelt es: Dateien bei Dropbox lesen ja, hochladen nein.}
+
+\begin{enumerate}
+\item \feld{Enable} einschalten, \btn{Apply}. Nach einigen Stunden zeigt die Tabelle \feld{Services in use}, was in Ihrem Netz benutzt wird.
+\item Unter \feld{Approved services} wählen, wofür sich Ihre Organisation entschieden hat, z.\,B. SharePoint und Teams.
+\item Eine Regel anlegen: \feld{Services} \enquote{All services that are not approved}, \feld{Activity} \enquote{Upload files},
+  \feld{Action} \enquote{Only report}. Sperren Sie erst, wenn die Ereignisse einige Tage unauffällig waren.
+\item Ausnahmen kommen mit \enquote{Allow} und einer kleineren \feld{Order} davor, auch nur für Benutzer oder Gruppen.
+\end{enumerate}
+
+\begin{hinweis}[Was als Hochladen gilt]
+Dateien, Formulare mit Dateien und Daten in unbekannten Formaten immer; Texte, die eine Seite im Hintergrund sendet, erst ab
+256\,KB. Wer einen kurzen Text in einen KI-Chat tippt, lädt also nichts hoch. Für den \emph{Inhalt} ist Data Loss Prevention
+da (Abschnitt~\ref{sec:dlp}), beides arbeitet zusammen.
+\end{hinweis}
+
+\begin{achtung}[Grenzen]
+\begin{itemize}
+\item Regeln wirken nur im entschlüsselten Verkehr. Programme mit eigenem Zertifikat, etwa manche Synchronisation von Dropbox oder
+  OneDrive, sehen Sie nur in der Tabelle (\enquote{only seen in the DNS}). Solche sperren Sie mit einer Security policy als Anwendung.
+\item Private und geschäftliche Konten desselben Dienstes trennt die Seite \feld{TLS inspection}, für Microsoft 365 und Google.
+\item Herunterladen, Freigeben und Löschen unterscheidet Bergfried nicht. Was schon in der Cloud liegt, durchsucht es nicht;
+  dafür bräuchte es Zugang zur Schnittstelle jedes Anbieters.
+\end{itemize}
+\end{achtung}
+
 \section{YARA – eigene Muster gegen Malware}
 
 \steckbrief{os-bergfried-yara}{\menu{Firewall\gt Bergfried\gt YARA}}
@@ -2014,6 +2043,7 @@ Alle Tests sind harmlos. Prüfen Sie nur, was Sie eingeschaltet haben, und haken
 \kasten & Virenprüfung & EICAR-Testdatei von \texttt{https://www.eicar.org} laden (harmlos, dafür gemacht) & Statt der Datei kommt eine Sperrseite; Ereignis der Schicht \emph{Malware}\\
 \kasten & YARA & Eigene Regel mit dem Wort \texttt{bergfried-yara-test}; Textdatei mit dem Wort von einem Server im Internet laden & Datei kommt nicht an; Ereignis nennt die Regel\\
 \kasten & IPS & \texttt{http://testmynids.org\allowbreak{}/uid\allowbreak{}/index.html} öffnen (harmlos, dafür gemacht) & Ereignis der Schicht \emph{Attacks}. Ob es sperrt, hängt vom Profil ab. Ob das IPS im entschlüsselten Verkehr arbeitet, prüft Bergfried selbst alle paar Sekunden\\
+\kasten & Cloud-Dienste & Regel \enquote{Pastebin, Upload files, Block}; eine Datei dorthin senden & Hinweisseite \enquote{Hochladen gesperrt}, Seite selbst öffnet sich\\
 \kasten & Data Loss Prevention & Regel mit IBAN ab 3 Treffern; Datei mit drei Test-IBAN hochladen: \texttt{DE89370400440532013000}, \texttt{AT611904300234573201}, \texttt{NL91ABNA0417164300} & Treffer in der Tabelle \emph{Hits}; mit \emph{Block} erscheint \emph{Übertragung gestoppt} oder ein Fehler der Seite\\
 \bottomrule
 \end{tabularx}

@@ -60,6 +60,7 @@ ICAPD = os.environ.get('BERGFRIED_ICAPD', '/usr/local/sbin/bergfried-icapd')
 SETTINGS = os.environ.get('BERGFRIED_HTML_SETTINGS', '/usr/local/etc/bergfried/htmlfilter.json')
 # own directory: bergfried-icapd runs as nobody and can not read /var/db/bergfried
 STATE_DIR = os.environ.get('BERGFRIED_HTML_STATE', '/var/db/bergfried-htmlfilter')
+CLOUD = os.environ.get('BERGFRIED_CLOUD', '/usr/local/opnsense/data/bergfried/htmlfilter/cloud.json')
 CATALOG = os.environ.get('BERGFRIED_HTML_LISTS', '/usr/local/opnsense/data/bergfried/htmlfilter/lists.json')
 TLS_STATUS = os.environ.get('BERGFRIED_TLS_STATUS', '/var/db/bergfried/tls_status.json')
 SOURCES_ACL = os.environ.get('BERGFRIED_TLS_SOURCES', '/usr/local/etc/squid/bergfried_src.acl')
@@ -143,6 +144,25 @@ def dlp_settings(filename=None):
     return result
 
 
+def cloud_settings(raw):
+    """ rules for cloud services, the page Cloud services; "unapproved" and the kinds become names of services """
+    result = {'enabled': raw.get('enabled') == '1', 'approved': _csv(raw.get('approved')), 'min': int(raw.get('min_kb') or 256) << 10, 'rules': []}
+    services = cloud_catalog()['services']
+    items = (raw.get('rules') or {}).get('rule') or []
+    for item in sorted((x for x in (items if isinstance(items, list) else [items]) if x.get('enabled', '1') == '1'), key=lambda x: int(x.get('sequence') or 100)):
+        chosen = _csv(item.get('services'))
+        users = _csv(item.get('users'))
+        result['rules'].append({
+            'id': item.get('@uuid') or '', 'name': item.get('name') or '', 'upload': item.get('activity', 'upload') != 'use', 'action': item.get('action') or 'report',
+            'limit': int(item.get('limit_mb') or 0) << 20, 'networks': _addresses(item.get('users')), 'users': len(users) > len(_addresses(item.get('users'))),
+            'services': [k for k, x in services.items() if k in chosen or 'all' in chosen or 'kind_' + x['kind'] in chosen or 'unapproved' in chosen and k not in result['approved']]})
+    return result
+
+
+def cloud_catalog():
+    return _read_json(CLOUD) or {'kinds': {}, 'services': {}}
+
+
 def _addresses(text):
     return [x for x in _csv(text) if not x.startswith(('user:', 'group:', 'device:'))]
 
@@ -170,6 +190,7 @@ def load_settings(filename=None):
         'youtube': raw.get('youtube') == '1',
         'ips': raw.get('ips') == '1',
         'dlp': dlp_settings(),
+        'cloud': cloud_settings(data.get('cloud') or {}),
         'dlp_required': 'data' in _csv(data.get('fail_closed')),
         # page TLS inspection: is traffic blocked when this protection fails?
         'ips_required': 'attacks' in _csv(data.get('fail_closed')),
@@ -346,6 +367,79 @@ def write_dlp(settings, stats):
     return filename
 
 
+def write_cloud(settings, stats):
+    cloud = settings['cloud']
+    filename = os.path.join(STATE_DIR, 'cloud.json')
+    if not cloud['enabled']:
+        return ''
+    _write_changed(filename, json.dumps({
+        'domains': {x: k for k, v in cloud_catalog()['services'].items() for x in v['domains']}, 'rules': cloud['rules'], 'min': cloud['min'],
+        'events': os.path.join(stats, 'cloud_events.jsonl'), 'usage': os.path.join(stats, 'cloud_usage.json')}, indent=1))
+    return filename
+
+
+def cloud_status(settings, days=30, is_running=None, now=None, names=None):
+    """ which services are used, by whom, and how much was uploaded; clients that are not decrypted are only known from the DNS """
+    now, cloud, catalog = now or time.time(), settings['cloud'], cloud_catalog()
+    problems, notes = [], []
+    if cloud['enabled']:
+        if not _read_json(TLS_STATUS).get('active'):
+            problems.append('TLS inspection is not active: without it uploads can not be seen')
+        if not (running() if is_running is None else is_running):
+            problems.append('the service (bergfried-icapd) does not run')
+        elif (_read_json(os.path.join(STATE_DIR, 'stats', 'stats.json')).get('cloud') or {}).get('rules', len(cloud['rules'])) != len(cloud['rules']):
+            notes.append('the service has other rules than the settings: press Apply, or wait for some seconds')
+        members = _read_json(dlp_users_file())
+        for rule in cloud['rules']:
+            if rule['users']:
+                notes += ['%s: %s' % (rule['name'], x) for x in (members.get('cloud:' + rule['id']) or {'notes': ['the users are not known yet: press Apply']})['notes']]
+    users = load_users()
+    rows = {}
+
+    def entry(service, client):
+        row = rows.setdefault(service, {'requests': 0, 'uploads': 0, 'bytes': 0, 'blocked': 0, 'last': 0, 'clients': {}})
+        return row, row['clients'].setdefault(client, {'client': client, 'user': (users.get(client) or {}).get('user') or '', 'uploads': 0, 'bytes': 0, 'blocked': 0, 'last': 0, 'dns': True})
+    for day, services in _read_json(os.path.join(STATE_DIR, 'stats', 'cloud_usage.json')).items():
+        if not day.isdigit() or int(day) * 86400 < now - days * 86400:
+            continue
+        for service, clients in services.items():
+            for client, used in clients.items():
+                row, mine = entry(service, client)
+                mine['dns'] = False
+                for x in (row, mine):
+                    for key in ('uploads', 'bytes', 'blocked'):
+                        x[key] += used.get(key, 0)
+                    x['last'] = max(x['last'], used.get('last', 0))
+                row['requests'] += used.get('requests', 0)
+    table = {x: k for k, v in catalog['services'].items() for x in v['domains'] if '/' not in x}
+    for name, client, last in (dns_names(days) if names is None else names):
+        parts = name.lower().rstrip('.').split('.')
+        service = next((table[x] for x in ('.'.join(parts[i:]) for i in range(len(parts) - 1)) if x in table), None)
+        if service:
+            for x in entry(service, client):
+                x['last'] = max(x['last'], int(last))
+    return {'enabled': cloud['enabled'], 'active': cloud['enabled'] and not problems, 'problems': problems, 'notes': notes, 'days': days, 'services': [
+        dict(rows[k], id=k, name=catalog['services'][k]['name'], kind=catalog['kinds'].get(catalog['services'][k]['kind'], ''), approved=k in cloud['approved'],
+             client_count=len(rows[k]['clients']), clients=sorted(rows[k]['clients'].values(), key=lambda x: (-x['bytes'], -x['last']))[:50])
+        for k in sorted((x for x in rows if x in catalog['services']), key=lambda x: (-rows[x]['bytes'], -len(rows[x]['clients']), x))]}
+
+
+def dns_names(days):
+    """ :return: [(name, client, time)] from the reports of Unbound, when they are switched on """
+    try:
+        from lib.report import UNBOUND_DB, _connection, _rows
+        if not os.path.isfile(UNBOUND_DB):
+            return []
+        with _connection(UNBOUND_DB) as db:
+            if db.connection is None:
+                return []
+            return [(str(x['domain'] or ''), x['client'], x['last']) for x in _rows(
+                db.connection, "SELECT domain, client, MAX(time) AS last FROM query WHERE time >= ? AND client NOT IN ('127.0.0.1', '::1') GROUP BY domain, client", [int(time.time()) - days * 86400])]
+    except Exception as exc:
+        print('names of the DNS: %s' % exc, file=sys.stderr)
+        return []
+
+
 def fingerprint(name):
     """ of a document that Api/DlpController.php has put into /tmp, read without rights and then deleted """
     match = re.match(r'^/tmp/bergfried_dlp_[A-Za-z0-9]+$', name)
@@ -401,7 +495,7 @@ def dlp_status(settings, is_running=None):
 
 
 def service_wanted(settings):
-    return settings['enabled'] or settings['ips'] or settings['dlp']['enabled']
+    return settings['enabled'] or settings['ips'] or settings['dlp']['enabled'] or settings['cloud']['enabled']
 
 
 def apply(settings, lists=None):
@@ -445,6 +539,7 @@ def apply(settings, lists=None):
         'url_rules': url_rules_file(),
         'url_events': os.path.join(stats, 'url_events.jsonl'),
         'dlp': write_dlp(settings, stats),
+        'cloud': write_cloud(settings, stats),
         'dlp_users': dlp_users_file(),
         'mirror': {
             'device': DEVICE,
@@ -585,6 +680,9 @@ def main(argv):
         return 0
     if command == 'dlp':
         print(json.dumps(dlp_status(settings)))
+        return 0
+    if command == 'cloud':
+        print(json.dumps(cloud_status(settings)))
         return 0
     if command == 'fingerprint':
         print(json.dumps(fingerprint(argv[2] if len(argv) > 2 else '')))

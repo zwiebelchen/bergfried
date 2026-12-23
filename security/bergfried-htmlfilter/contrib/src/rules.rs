@@ -59,6 +59,8 @@ pub struct Config {
     pub url_events: String,
     /// data loss prevention, a file of its own that nobody else can read
     pub dlp: String,
+    /// rules for cloud services, a file of its own
+    pub cloud: String,
     /// addresses of the users in its rules
     pub dlp_users: String,
     /// nothing passes while the intrusion prevention does not work
@@ -80,15 +82,15 @@ impl Who {
             users: Vec<String>,
         }
         let all: std::collections::HashMap<String, Entry> = std::fs::read_to_string(filename).ok().and_then(|x| serde_json::from_str(&x).ok()).unwrap_or_default();
-        Who(all.into_iter().filter_map(|(k, v)| k.strip_prefix("html:").map(|k| (k.to_string(), v.users))).collect())
+        Who(all.into_iter().map(|(k, v)| (k.strip_prefix("html:").unwrap_or(&k).to_string(), v.users)).collect())
     }
 
-    fn has(&self, key: &str, client: Option<IpAddr>) -> bool {
+    pub fn has(&self, key: &str, client: Option<IpAddr>) -> bool {
         self.0.get(key).is_some_and(|x| inside(x, client))
     }
 }
 
-fn inside(networks: &[String], client: Option<IpAddr>) -> bool {
+pub fn inside(networks: &[String], client: Option<IpAddr>) -> bool {
     client.is_some_and(|x| {
         let x = x.to_canonical();
         networks.iter().filter_map(|n| urls::parse_network(n)).any(|n| urls::contains(&n, x))

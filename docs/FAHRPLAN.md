@@ -26,6 +26,7 @@ erprobt ist davon nur, was die README nennt.
 | ZTNA | Anmeldung mit Entra ID oder OpenID Connect vor internen Webseiten, pro Benutzer und Gruppe; auf Wunsch nur auf Geräten mit Zertifikat der eigenen CA |
 | Private und geschäftliche Konten | Microsoft 365 und Google Workspace: nur erlaubte Organisationen |
 | DLP | Nummern, Wörter, Muster und eigene Dokumente in Uploads, auch in Office, PDF und Archiven; pro Benutzer und Gruppe |
+| Cloud-Dienste (CASB) | 63 Dienste: Nutzung pro Benutzer, freigegebene Dienste, Hochladen sperren oder melden |
 | Zentrale Verwaltung | Policies per API auf mehrere Firewalls, Versionen, Rückkehr bei Verbindungsverlust |
 
 ## Als Nächstes
@@ -96,7 +97,7 @@ Stand Dezember 2026, nach der Funktionsliste von Sophos und dem Handbuch von For
 | Sandbox | ja, Cloud | ja, FortiSandbox | später (CAPEv2) |
 | DLP | in E-Mails | ja | ja, in Uploads |
 | ZTNA | ja | ja | ja, für Webseiten; Gerät über Zertifikat, ohne Prüfung von Updates und Virenschutz |
-| Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | nur als Anwendung |
+| Kontrolle von Cloud-Diensten (CASB) | Übersicht | ja | ja, Nutzung und Hochladen im entschlüsselten Verkehr; keine Prüfung über die Schnittstellen der Anbieter |
 | YouTube nach Kanal filtern | – | ja | nein, nur eingeschränkter Modus |
 | Datenkontingente pro Benutzer | ja | – | nein |
 | Mailschutz | ja | ja | nicht geplant, dafür gibt es eigene Gateways |

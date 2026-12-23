@@ -1,0 +1,21 @@
+<form>
+    <field>
+        <id>cloud.enabled</id>
+        <label>Enable</label>
+        <type>checkbox</type>
+        <help>Counts the use of cloud services in the networks of the TLS inspection and applies the rules below. What is not decrypted (exceptions, apps with their own certificates) can not be controlled here; it only appears in the table when the DNS of this firewall answers it.</help>
+    </field>
+    <field>
+        <id>cloud.approved</id>
+        <label>Approved services</label>
+        <type>select_multiple</type>
+        <help>Services your organisation has decided for. Rules can then be made for all others: "All services that are not approved".</help>
+    </field>
+    <field>
+        <id>cloud.min_kb</id>
+        <label>A file from this size on (KB)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>Files, forms with files and unknown formats always count as an upload. Texts that a page sends in the background only from this size on. Smaller: finds more, but may stop a page from saving its state.</help>
+    </field>
+</form>

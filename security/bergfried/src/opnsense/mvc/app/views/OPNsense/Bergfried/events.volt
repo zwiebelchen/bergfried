@@ -74,6 +74,7 @@
                 <option value="url">{{ lang._('URL rules') }}</option>
                 <option value="ips">IPS (Suricata)</option>
                 <option value="dlp">{{ lang._('Data in uploads') }}</option>
+                <option value="cloud">{{ lang._('Cloud services') }}</option>
                 <option value="waf">{{ lang._('Web application firewall') }}</option>
                 <option value="dpi">{{ lang._('Deep packet inspection') }}</option>
                 <option value="av">{{ lang._('Malware (ClamAV)') }}</option>

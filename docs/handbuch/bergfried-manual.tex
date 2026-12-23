@@ -208,18 +208,18 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.46\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.47\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.7\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.17\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.16\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.17\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.4\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.5\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
-os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.9\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.10\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.2\\
 \bottomrule
@@ -1393,6 +1393,35 @@ seconds the hit is in the table. With \emph{Block} the file does not arrive.
 \end{itemize}
 
 % ---------------------------------------------------------------- YARA
+\section{Cloud services – what is used and what is allowed (CASB)}\label{sec:cloud}
+
+\steckbrief{os-bergfried-htmlfilter}{\menu{Firewall\gt Bergfried\gt Cloud services}}
+{Shows which of 63 cloud services are used, by whom and how much is uploaded there, and controls it: reading files on Dropbox yes, uploading no.}
+
+\begin{enumerate}
+\item Switch on \feld{Enable}, \btn{Apply}. After some hours the table \feld{Services in use} shows what is used in your network.
+\item Choose at \feld{Approved services} what your organisation has decided for, e.g. SharePoint and Teams.
+\item Add a rule: \feld{Services} \enquote{All services that are not approved}, \feld{Activity} \enquote{Upload files}, \feld{Action}
+  \enquote{Only report}. Do not block before the events have been unremarkable for some days.
+\item Exceptions come before it with \enquote{Allow} and a smaller \feld{Order}, also for users or groups only.
+\end{enumerate}
+
+\begin{hinweis}[What counts as an upload]
+Files, forms with files and data in unknown formats always do; texts that a page sends in the background only from 256\,KB on. Who
+types a short text into an AI chat does not upload anything. Data loss prevention looks at the \emph{content}
+(section~\ref{sec:dlp}), both work together.
+\end{hinweis}
+
+\begin{achtung}[Limits]
+\begin{itemize}
+\item Rules only work in decrypted traffic. Programs with a certificate of their own, such as some synchronisation of Dropbox or
+  OneDrive, are only in the table (\enquote{only seen in the DNS}). Block them as an application with a security policy.
+\item The page \feld{TLS inspection} separates private and business accounts of the same service, for Microsoft 365 and Google.
+\item Bergfried does not tell downloading, sharing and deleting apart. It does not search what is in the cloud already; this would
+  need access to the interface of every provider.
+\end{itemize}
+\end{achtung}
+
 \section{YARA – your own patterns against malware}
 
 \steckbrief{os-bergfried-yara}{\menu{Firewall\gt Bergfried\gt YARA}}
@@ -1942,6 +1971,7 @@ All tests are harmless. Only check what you have switched on, and tick it off.
 \kasten & Malware scan & Download the EICAR test file from \texttt{https://www.eicar.org} (harmless, made for this) & A page of the block instead of the file; event of the layer \emph{Malware}\\
 \kasten & YARA & Own rule with the word \texttt{bergfried-yara-test}; download a text file with this word from a server in the internet & The file does not arrive; the event names the rule\\
 \kasten & IPS & Open \texttt{http://testmynids.org\allowbreak{}/uid\allowbreak{}/index.html} (harmless, made for this) & Event of the layer \emph{Attacks}. Whether it blocks depends on the profile. Bergfried itself checks every few seconds that the IPS in decrypted traffic works\\
+\kasten & Cloud services & Rule \enquote{Pastebin, Upload files, Block}; send a file there & page \enquote{Upload blocked}, the site itself opens\\
 \kasten & Data loss prevention & Rule for IBAN from 3 hits; upload a file with three test IBANs: \texttt{DE89370400440532013000}, \texttt{AT611904300234573201}, \texttt{NL91ABNA0417164300} & Hit in the table \emph{Hits}; with \emph{Block} the page \emph{Transfer stopped} or an error of the site\\
 \bottomrule
 \end{tabularx}

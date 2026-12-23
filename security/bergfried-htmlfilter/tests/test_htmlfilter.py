@@ -472,7 +472,7 @@ def proxy(request):
         'answer_clients': ['127.0.0.0/8'] if request.param == 'chained' else ['192.0.2.1'],
         'age': True, 'age_limit': 16, 'age_clients': ['127.0.0.1'] if request.param == 'alone' else ['192.0.2.1'],
         'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True, 'answer': True}], 'stats': str(d / 'stats.json'),
-        'dlp': str(d / 'dlp.json'), 'dlp_users': str(d / 'dlp_users.json'), 'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
+        'dlp': str(d / 'dlp.json'), 'cloud': str(d / 'cloud.json'), 'dlp_users': str(d / 'dlp_users.json'), 'url_rules': str(d / 'url_rules.json'), 'url_events': str(d / 'url_events.jsonl'),
         'mirror': {'device': 'tap:bftest0', 'socket': str(d / 'alerts.sock'), 'events': str(d / 'ips_events.jsonl'),
                    'output': 'tap:bftest1' if waiting else ''}
         if inspected else {}, 'ips_required': strict}))

@@ -1,0 +1,63 @@
+<form>
+    <field>
+        <id>rule.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <help></help>
+        <grid_view>
+            <width>6em</width>
+            <type>boolean</type>
+            <formatter>rowtoggle</formatter>
+        </grid_view>
+    </field>
+    <field>
+        <id>rule.sequence</id>
+        <label>Order</label>
+        <type>text</type>
+        <help>Rules are read from the smallest number on, the first one that fits decides. Without a rule everything is allowed.</help>
+        <grid_view>
+            <width>7em</width>
+        </grid_view>
+    </field>
+    <field>
+        <id>rule.name</id>
+        <label>Name</label>
+        <type>text</type>
+        <help>Shown to the user when the rule blocks.</help>
+    </field>
+    <field>
+        <id>rule.services</id>
+        <label>Services</label>
+        <type>select_multiple</type>
+        <help>Single services, a whole kind such as "All: AI services", or all that are not approved.</help>
+    </field>
+    <field>
+        <id>rule.activity</id>
+        <label>Activity</label>
+        <type>dropdown</type>
+        <help>"Upload files" leaves reading and downloading alone.</help>
+    </field>
+    <field>
+        <id>rule.limit_mb</id>
+        <label>Only larger than (MB)</label>
+        <type>text</type>
+        <help>0: every upload. Large files are often sent in parts, each part counts for itself.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>rule.action</id>
+        <label>Action</label>
+        <type>dropdown</type>
+        <help>Start with "Only report" and look at the events for some days. "Allow" makes an exception from the rules below it.</help>
+    </field>
+    <field>
+        <id>rule.users</id>
+        <label>Only for these users and devices</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Choose from the list or enter addresses, networks, user:name, group:name, device:name. Empty: everybody.</help>
+    </field>
+</form>

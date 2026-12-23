@@ -236,6 +236,17 @@ pub fn attack_page(host: &str, rule: &str, language: &str) -> String {
     })
 }
 
+/// a cloud service that is not wanted here, or an upload to it
+pub fn cloud_page(host: &str, rule: &str, upload: bool, language: &str) -> String {
+    let german = language.trim_start().to_ascii_lowercase().starts_with("de");
+    render(host, rule, match (german, upload) {
+        (true, true) => ("de", "Hochladen gesperrt", "Zu diesem Cloud-Dienst dürfen aus diesem Netz keine Dateien hochgeladen werden. Es wurde nichts übertragen.", "Regel"),
+        (true, false) => ("de", "Cloud-Dienst gesperrt", "Dieser Cloud-Dienst ist in diesem Netz nicht erlaubt.", "Regel"),
+        (false, true) => ("en", "Upload blocked", "Files must not be uploaded to this cloud service from this network. Nothing was transferred.", "Rule"),
+        (false, false) => ("en", "Cloud service blocked", "This cloud service is not allowed in this network.", "Rule"),
+    })
+}
+
 /// an upload with data that has to stay in the network
 pub fn data_page(host: &str, rule: &str, language: &str) -> String {
     let german = language.trim_start().to_ascii_lowercase().starts_with("de");

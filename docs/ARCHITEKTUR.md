@@ -491,6 +491,14 @@ durch. Listen und Einstellungen liest der Dienst bei Änderung neu ein.
   Regeln der Seite als Daten; Code aus Listen wird nie ausgeführt. Vorhandene Antworten
   überschreibt sie nicht. Ausgeliefert unter dem Namen der Seite, die CSP wird nur dafür ergänzt.
 
+## Cloud-Dienste (contrib/src/cloud.rs)
+
+Derselbe ICAP-Dienst `data-request`, vor der Data Loss Prevention: `cloud.json` ordnet Servernamen (wahlweise mit Anfang des Pfads) 63 Dienste
+zu, die erste passende Regel entscheidet. Hochladen heißt: POST, PUT oder PATCH mit einem Inhalt, der kein Text einer Seite ist oder ab
+`min_kb` groß ist; ohne `Content-Length` gilt er als groß. Benutzer kommen als `cloud:<uuid>` über `dlp_users.json`. Die Nutzung steht pro Tag, Dienst
+und Client in `cloud_usage.json` (31 Tage); nicht entschlüsselte Clients ergänzt `htmlfilter.py` aus der Statistik von Unbound.
+Katalog und Auswahllisten in `Cloud.xml` müssen übereinstimmen, `test_cloud.py` prüft es.
+
 ## Data Loss Prevention (contrib/src/dlp.rs)
 
 Eigener ICAP-Dienst `data-request` in `bergfried-icapd`, in der Kette nach dem HTML-Filter und vor dem IPS. Ein Upload wird bis

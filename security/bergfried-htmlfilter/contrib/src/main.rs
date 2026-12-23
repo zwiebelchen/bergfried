@@ -24,6 +24,7 @@ const AGE: &str = include_str!("age.js");
 mod answers;
 mod budget;
 mod codec;
+mod cloud;
 mod dlp;
 mod html;
 mod icap;
@@ -75,6 +76,10 @@ struct Service {
     rules: RwLock<Arc<Rules>>,
     urls: RwLock<Arc<UrlRules>>,
     dlp: RwLock<Arc<Dlp>>,
+    cloud: RwLock<Arc<cloud::Settings>>,
+    usage: Mutex<cloud::Usage>,
+    /// uses of a service that were reported, one line in ten minutes is enough
+    noted: Mutex<HashMap<(IpAddr, String, String), Instant>>,
     who: RwLock<Who>,
     memory: Budget,
     turns: Budget,
@@ -644,15 +649,56 @@ impl Service {
         Ok(Verdict::Pass)
     }
 
+    /// Counts the use of a cloud service.  :return: the rule that blocks it, and whether it is an upload
+    fn cloud(&self, client: IpAddr, request: &Head, host: &str, path: &str, body: bool) -> Option<(String, bool)> {
+        let settings = self.cloud.read().unwrap().clone();
+        if !settings.active() {
+            return None;
+        }
+        let method = request_line(request)?.0;
+        let visit = settings.visit(method, host, path, request, body)?;
+        let decision = settings.decide(client, &visit, &self.who.read().unwrap());
+        let blocked = decision.as_ref().is_some_and(|x| x.block);
+        self.usage.lock().unwrap().add(now(), client, &visit, blocked);
+        let decision = decision?;
+        let mut noted = self.noted.lock().unwrap();
+        let key = (client, visit.service.clone(), decision.rule.clone());
+        if visit.upload || !noted.get(&key).is_some_and(|x| x.elapsed() < Duration::from_secs(600)) {
+            if !visit.upload {
+                if noted.len() > 10_000 {
+                    noted.clear();
+                }
+                noted.insert(key, Instant::now());
+            }
+            if !settings.events.is_empty() {
+                urls::append(&settings.events, &serde_json::json!({"time": now(), "src": client.to_canonical().to_string(), "host": host, "service": visit.service,
+                    "rule": decision.rule, "upload": visit.upload, "size": visit.size, "blocked": decision.block}));
+            }
+        }
+        decision.block.then_some((decision.rule, visit.upload))
+    }
+
     /// Holds an upload back until it is known what is in it.
     fn data(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write) -> io::Result<()> {
         let dlp = self.dlp.read().unwrap().clone();
         let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
         let request = message.request.clone();
         let parts = request.as_ref().and_then(request_line).and_then(|(_, x)| split_url(x)).map(|x| (x.1, x.2.to_string()));
-        let (Some(client), Some(request), Some((host, path)), true) = (client, request, parts, message.body.present) else {
+        let (Some(client), Some(request), Some((host, path))) = (client, request, parts) else {
             return icap::unchanged(message, reader, writer, &rules.version);
         };
+        if let Some((rule, upload)) = self.cloud(client, &request, &host, &path, message.body.present) {
+            let page = if is_navigation(&request) {
+                urls::cloud_page(&host, &rule, upload, request.get("Accept-Language").unwrap_or(""))
+            } else {
+                String::new()
+            };
+            let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Bergfried", "blocked")];
+            return self.answer(rules, message, reader, writer, "403 Forbidden", &fields, page.as_bytes());
+        }
+        if !message.body.present {
+            return icap::unchanged(message, reader, writer, &rules.version);
+        }
         if !dlp.wanted(client, &host) {
             return icap::unchanged(message, reader, writer, &rules.version);
         }
@@ -771,6 +817,12 @@ impl Service {
         if rules.config.stats.is_empty() {
             return;
         }
+        let services = self.cloud.read().unwrap().clone();
+        if !services.usage.is_empty() {
+            if let Err(e) = self.usage.lock().unwrap().save(&services.usage) {
+                eprintln!("use of cloud services: {e}");
+            }
+        }
         let mirror = self.mirror.read().unwrap().clone();
         let mut names: Vec<(String, u64)> = self.names.lock().unwrap().iter().map(|(k, v)| (k.clone(), *v)).collect();
         names.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -785,6 +837,7 @@ impl Service {
             "dlp": {"rules": self.dlp.read().unwrap().count(), "uploads": self.uploads.load(Relaxed), "found": self.leaks.load(Relaxed),
                 "blocked": self.leaks_blocked.load(Relaxed), "unchecked": self.unchecked.load(Relaxed),
                 "held": self.memory.used()},
+            "cloud": {"rules": services.count(), "active": services.active()},
             "clients": *self.clients.lock().unwrap(),
             "url_blocked": self.denied.load(Relaxed), "top_blocked": names,
         });
@@ -857,6 +910,8 @@ fn main() {
     let mut last_dlp = (file_stamp(&config.dlp), file_stamp(&config.dlp_users));
     let data = Dlp::load(&config.dlp, &config.dlp_users);
     let who = Who::load(&config.dlp_users);
+    let services = cloud::Settings::load(&config.cloud);
+    let mut last_cloud = file_stamp(&config.cloud);
     let urls = UrlRules::load(&config.url_rules);
     let inspect = config.mirror.clone();
     let rules = Rules::load(config);
@@ -874,6 +929,9 @@ fn main() {
         urls: RwLock::new(Arc::new(urls)),
         mirror: RwLock::new(Mirror::new(inspect)),
         dlp: RwLock::new(Arc::new(data)),
+        usage: Mutex::new(cloud::Usage::load(&services.usage)),
+        cloud: RwLock::new(Arc::new(services)),
+        noted: Mutex::new(HashMap::new()),
         who: RwLock::new(who),
         memory: Budget::new(MAX_HELD, MAX_HELD_CLIENT),
         turns: Budget::new(turns, turns.div_ceil(2)),
@@ -903,6 +961,11 @@ fn main() {
                     if current != last_urls {
                         last_urls = current;
                         *service.urls.write().unwrap() = Arc::new(UrlRules::load(&config.url_rules));
+                    }
+                    let current = file_stamp(&config.cloud);
+                    if current != last_cloud {
+                        last_cloud = current;
+                        *service.cloud.write().unwrap() = Arc::new(cloud::Settings::load(&config.cloud));
                     }
                     let current = (file_stamp(&config.dlp), file_stamp(&config.dlp_users));
                     if current != last_dlp {

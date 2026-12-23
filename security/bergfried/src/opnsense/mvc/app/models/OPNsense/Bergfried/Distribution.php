@@ -54,6 +54,7 @@ class Distribution
         ],
         'htmlfilter' => ['node' => 'BergfriedHtmlFilter', 'model' => 'OPNsense\BergfriedHtmlFilter\HtmlFilter', 'nodes' => ['*']],
         'dlp' => ['node' => 'BergfriedDlp', 'model' => 'OPNsense\BergfriedHtmlFilter\Dlp', 'nodes' => ['*']],
+        'cloud' => ['node' => 'BergfriedCloud', 'model' => 'OPNsense\BergfriedHtmlFilter\Cloud', 'nodes' => ['*']],
     ];
 
     private $folder;

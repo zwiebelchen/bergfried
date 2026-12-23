@@ -283,6 +283,10 @@ def load_policy(filename):
         {'uuid': 'html:%s' % key, 'users': [x for x in _csv(html.get(key)) if x.startswith(('user:', 'group:', 'device:'))], 'users_exempt': []}
         for key in ('clients', 'clients_exempt', 'answer_clients', 'age_clients')
         if _bool(html.get('enabled')) and (key != 'age_clients' or _bool(html.get('age_answers')) and _bool(html.get('age_ack')))]
+    cloud = result['extensions'].get('BergfriedCloud') or {}
+    result['followed'] += [
+        {'uuid': 'cloud:%s' % x['@uuid'], 'users': [y for y in _csv(x.get('users')) if y.startswith(('user:', 'group:', 'device:'))], 'users_exempt': []}
+        for x in _as_list((cloud.get('rules') or {}).get('rule')) if isinstance(x, dict) and x.get('@uuid') and _bool(x.get('enabled'), True) and _bool(cloud.get('enabled'))]
     dpi = _bool((result['extensions'].get('BergfriedDpi') or {}).get('enabled'))
     result['policies'].extend(expand(result['security'], result['objects'], pipes, dpi))
     from .enforce import virtual_policy

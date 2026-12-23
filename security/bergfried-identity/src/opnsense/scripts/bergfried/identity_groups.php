@@ -231,6 +231,15 @@ function used_groups($cnf)
             }
         }
     }
+    /* HTML filter and cloud services */
+    foreach (['clients', 'clients_exempt', 'answer_clients'] as $field) {
+        $lists[] = (string)($cnf->OPNsense->BergfriedHtmlFilter->$field ?? '');
+    }
+    if (isset($cnf->OPNsense->BergfriedCloud->rules)) {
+        foreach ($cnf->OPNsense->BergfriedCloud->rules->children() as $rule) {
+            $lists[] = (string)$rule->enabled == '1' ? (string)$rule->users : '';
+        }
+    }
     foreach (explode(',', implode(',', $lists)) as $entry) {
         if (strpos($entry, 'group:') === 0 && trim(substr($entry, 6)) !== '') {
             $result[strtolower(trim(substr($entry, 6)))] = trim(substr($entry, 6));

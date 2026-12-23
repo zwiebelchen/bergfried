@@ -1,0 +1,502 @@
+{
+ "kinds": {
+  "storage": "Cloud storage",
+  "transfer": "File transfer and conversion",
+  "mail": "Webmail",
+  "chat": "Chat and meetings",
+  "ai": "AI services",
+  "code": "Code and snippets",
+  "work": "Projects, notes and CRM"
+ },
+ "services": {
+  "dropbox": {
+   "name": "Dropbox",
+   "kind": "storage",
+   "domains": [
+    "dropbox.com",
+    "dropboxapi.com",
+    "dropboxusercontent.com"
+   ]
+  },
+  "onedrive": {
+   "name": "OneDrive (private accounts)",
+   "kind": "storage",
+   "domains": [
+    "onedrive.live.com",
+    "onedrive.com",
+    "1drv.ms",
+    "1drv.com",
+    "storage.live.com",
+    "microsoftpersonalcontent.com"
+   ]
+  },
+  "sharepoint": {
+   "name": "SharePoint and OneDrive for Business",
+   "kind": "storage",
+   "domains": [
+    "sharepoint.com",
+    "svc.ms"
+   ]
+  },
+  "googledrive": {
+   "name": "Google Drive and Docs",
+   "kind": "storage",
+   "domains": [
+    "drive.google.com",
+    "docs.google.com",
+    "sheets.google.com",
+    "slides.google.com",
+    "drive.usercontent.google.com",
+    "www.googleapis.com/upload/drive",
+    "clients6.google.com/upload/drive",
+    "content.googleapis.com/upload/drive"
+   ]
+  },
+  "googlephotos": {
+   "name": "Google Photos",
+   "kind": "storage",
+   "domains": [
+    "photos.google.com",
+    "photoslibrary.googleapis.com"
+   ]
+  },
+  "box": {
+   "name": "Box",
+   "kind": "storage",
+   "domains": [
+    "box.com",
+    "boxcloud.com"
+   ]
+  },
+  "icloud": {
+   "name": "iCloud",
+   "kind": "storage",
+   "domains": [
+    "icloud.com",
+    "icloud-content.com"
+   ]
+  },
+  "mega": {
+   "name": "MEGA",
+   "kind": "storage",
+   "domains": [
+    "mega.nz",
+    "mega.io",
+    "mega.co.nz"
+   ]
+  },
+  "pcloud": {
+   "name": "pCloud",
+   "kind": "storage",
+   "domains": [
+    "pcloud.com",
+    "pcloud.link"
+   ]
+  },
+  "protondrive": {
+   "name": "Proton Drive",
+   "kind": "storage",
+   "domains": [
+    "drive.proton.me"
+   ]
+  },
+  "magentacloud": {
+   "name": "MagentaCLOUD",
+   "kind": "storage",
+   "domains": [
+    "magentacloud.de"
+   ]
+  },
+  "wetransfer": {
+   "name": "WeTransfer",
+   "kind": "transfer",
+   "domains": [
+    "wetransfer.com",
+    "we.tl"
+   ]
+  },
+  "swisstransfer": {
+   "name": "SwissTransfer",
+   "kind": "transfer",
+   "domains": [
+    "swisstransfer.com"
+   ]
+  },
+  "mediafire": {
+   "name": "MediaFire",
+   "kind": "transfer",
+   "domains": [
+    "mediafire.com"
+   ]
+  },
+  "gofile": {
+   "name": "Gofile",
+   "kind": "transfer",
+   "domains": [
+    "gofile.io"
+   ]
+  },
+  "smash": {
+   "name": "Smash",
+   "kind": "transfer",
+   "domains": [
+    "fromsmash.com"
+   ]
+  },
+  "filemail": {
+   "name": "Filemail",
+   "kind": "transfer",
+   "domains": [
+    "filemail.com"
+   ]
+  },
+  "sendgb": {
+   "name": "SendGB",
+   "kind": "transfer",
+   "domains": [
+    "sendgb.com"
+   ]
+  },
+  "smallpdf": {
+   "name": "Smallpdf",
+   "kind": "transfer",
+   "domains": [
+    "smallpdf.com"
+   ]
+  },
+  "ilovepdf": {
+   "name": "iLovePDF",
+   "kind": "transfer",
+   "domains": [
+    "ilovepdf.com"
+   ]
+  },
+  "convertio": {
+   "name": "Convertio",
+   "kind": "transfer",
+   "domains": [
+    "convertio.co"
+   ]
+  },
+  "gmail": {
+   "name": "Gmail",
+   "kind": "mail",
+   "domains": [
+    "mail.google.com"
+   ]
+  },
+  "outlookcom": {
+   "name": "Outlook.com (private accounts)",
+   "kind": "mail",
+   "domains": [
+    "outlook.live.com",
+    "attachments.live.net"
+   ]
+  },
+  "outlook": {
+   "name": "Outlook of Microsoft 365",
+   "kind": "mail",
+   "domains": [
+    "outlook.office.com",
+    "outlook.office365.com",
+    "outlook.cloud.microsoft",
+    "attachments.office.net"
+   ]
+  },
+  "yahoomail": {
+   "name": "Yahoo Mail",
+   "kind": "mail",
+   "domains": [
+    "mail.yahoo.com"
+   ]
+  },
+  "protonmail": {
+   "name": "Proton Mail",
+   "kind": "mail",
+   "domains": [
+    "mail.proton.me"
+   ]
+  },
+  "tuta": {
+   "name": "Tuta",
+   "kind": "mail",
+   "domains": [
+    "tuta.com",
+    "tutanota.com"
+   ]
+  },
+  "teams": {
+   "name": "Microsoft Teams",
+   "kind": "chat",
+   "domains": [
+    "teams.microsoft.com",
+    "teams.live.com",
+    "teams.cloud.microsoft"
+   ]
+  },
+  "slack": {
+   "name": "Slack",
+   "kind": "chat",
+   "domains": [
+    "slack.com",
+    "slack-edge.com"
+   ]
+  },
+  "discord": {
+   "name": "Discord",
+   "kind": "chat",
+   "domains": [
+    "discord.com",
+    "discordapp.com",
+    "discordapp.net",
+    "discord-attachments-uploads-prd.storage.googleapis.com"
+   ]
+  },
+  "zoom": {
+   "name": "Zoom",
+   "kind": "chat",
+   "domains": [
+    "zoom.us",
+    "zoom.com"
+   ]
+  },
+  "webex": {
+   "name": "Webex",
+   "kind": "chat",
+   "domains": [
+    "webex.com"
+   ]
+  },
+  "whatsapp": {
+   "name": "WhatsApp Web",
+   "kind": "chat",
+   "domains": [
+    "web.whatsapp.com",
+    "whatsapp.net"
+   ]
+  },
+  "telegram": {
+   "name": "Telegram Web",
+   "kind": "chat",
+   "domains": [
+    "web.telegram.org"
+   ]
+  },
+  "chatgpt": {
+   "name": "ChatGPT / OpenAI",
+   "kind": "ai",
+   "domains": [
+    "chatgpt.com",
+    "openai.com",
+    "oaiusercontent.com"
+   ]
+  },
+  "claude": {
+   "name": "Claude / Anthropic",
+   "kind": "ai",
+   "domains": [
+    "claude.ai",
+    "claudeusercontent.com",
+    "anthropic.com"
+   ]
+  },
+  "gemini": {
+   "name": "Google Gemini",
+   "kind": "ai",
+   "domains": [
+    "gemini.google.com",
+    "generativelanguage.googleapis.com"
+   ]
+  },
+  "notebooklm": {
+   "name": "NotebookLM",
+   "kind": "ai",
+   "domains": [
+    "notebooklm.google.com"
+   ]
+  },
+  "copilot": {
+   "name": "Microsoft Copilot",
+   "kind": "ai",
+   "domains": [
+    "copilot.microsoft.com",
+    "copilot.cloud.microsoft"
+   ]
+  },
+  "perplexity": {
+   "name": "Perplexity",
+   "kind": "ai",
+   "domains": [
+    "perplexity.ai"
+   ]
+  },
+  "deepseek": {
+   "name": "DeepSeek",
+   "kind": "ai",
+   "domains": [
+    "deepseek.com"
+   ]
+  },
+  "mistral": {
+   "name": "Mistral AI",
+   "kind": "ai",
+   "domains": [
+    "mistral.ai"
+   ]
+  },
+  "grok": {
+   "name": "Grok",
+   "kind": "ai",
+   "domains": [
+    "grok.com",
+    "x.ai"
+   ]
+  },
+  "poe": {
+   "name": "Poe",
+   "kind": "ai",
+   "domains": [
+    "poe.com"
+   ]
+  },
+  "huggingface": {
+   "name": "Hugging Face",
+   "kind": "ai",
+   "domains": [
+    "huggingface.co",
+    "hf.co"
+   ]
+  },
+  "deepl": {
+   "name": "DeepL",
+   "kind": "ai",
+   "domains": [
+    "deepl.com"
+   ]
+  },
+  "github": {
+   "name": "GitHub",
+   "kind": "code",
+   "domains": [
+    "github.com",
+    "githubusercontent.com"
+   ]
+  },
+  "gitlab": {
+   "name": "GitLab.com",
+   "kind": "code",
+   "domains": [
+    "gitlab.com"
+   ]
+  },
+  "bitbucket": {
+   "name": "Bitbucket",
+   "kind": "code",
+   "domains": [
+    "bitbucket.org"
+   ]
+  },
+  "pastebin": {
+   "name": "Pastebin",
+   "kind": "code",
+   "domains": [
+    "pastebin.com"
+   ]
+  },
+  "notion": {
+   "name": "Notion",
+   "kind": "work",
+   "domains": [
+    "notion.so",
+    "notion.com",
+    "notion.site"
+   ]
+  },
+  "evernote": {
+   "name": "Evernote",
+   "kind": "work",
+   "domains": [
+    "evernote.com"
+   ]
+  },
+  "trello": {
+   "name": "Trello",
+   "kind": "work",
+   "domains": [
+    "trello.com"
+   ]
+  },
+  "atlassian": {
+   "name": "Atlassian (Jira, Confluence)",
+   "kind": "work",
+   "domains": [
+    "atlassian.net",
+    "atlassian.com"
+   ]
+  },
+  "asana": {
+   "name": "Asana",
+   "kind": "work",
+   "domains": [
+    "asana.com"
+   ]
+  },
+  "monday": {
+   "name": "monday.com",
+   "kind": "work",
+   "domains": [
+    "monday.com"
+   ]
+  },
+  "miro": {
+   "name": "Miro",
+   "kind": "work",
+   "domains": [
+    "miro.com"
+   ]
+  },
+  "figma": {
+   "name": "Figma",
+   "kind": "work",
+   "domains": [
+    "figma.com"
+   ]
+  },
+  "canva": {
+   "name": "Canva",
+   "kind": "work",
+   "domains": [
+    "canva.com"
+   ]
+  },
+  "airtable": {
+   "name": "Airtable",
+   "kind": "work",
+   "domains": [
+    "airtable.com"
+   ]
+  },
+  "salesforce": {
+   "name": "Salesforce",
+   "kind": "work",
+   "domains": [
+    "salesforce.com",
+    "force.com"
+   ]
+  },
+  "hubspot": {
+   "name": "HubSpot",
+   "kind": "work",
+   "domains": [
+    "hubspot.com"
+   ]
+  },
+  "zendesk": {
+   "name": "Zendesk",
+   "kind": "work",
+   "domains": [
+    "zendesk.com"
+   ]
+  }
+ }
+}
