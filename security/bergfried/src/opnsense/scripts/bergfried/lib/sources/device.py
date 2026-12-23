@@ -16,7 +16,7 @@ from ..devicetype import HEALTH, NAMES, members
 
 def normal(text):
     """ MAC address without separators, None when it is a name """
-    plain = re.sub(r'[-.]', '', text.lower())
+    plain = re.sub(r'[-.:]', '', text.lower())
     return plain if re.fullmatch(r'[0-9a-f]{12}', plain) else None
 
 

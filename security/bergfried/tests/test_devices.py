@@ -68,7 +68,7 @@ def test_policy_for_a_device(tmp_path):
         # had the address of the television before
         '6e:00:00:00:00:08': dict(item, name='tv', addresses=['192.168.40.50', 'fd00:40::8'], last=NOW - 99)}}))
     source = load_sources(str(tmp_path))['device']
-    for entry in ('device:printer', 'device:PRINTER.lan', 'device:00-1b-a9-11-22-33', 'device:001BA9112233'):
+    for entry in ('device:printer', 'device:PRINTER.lan', 'device:00-1b-a9-11-22-33', 'device:001BA9112233', 'device:00:1b:a9:11:22:33'):
         assert source.resolve([entry]) == ({'192.168.40.20', 'fd00:40::5'}, []), entry
     assert source.resolve(['device:6e-00-00-00-00-08']) == ({'fd00:40::8'}, [])
     assert source.resolve(['device:tv']) == ({'192.168.40.50', 'fd00:40::8'}, ['2 devices are called "tv"'])
