@@ -123,6 +123,24 @@ Policies and custom objects (grids). Plugin `os-bergfried`.
 | `del_object/{uuid}` | POST | delete an entry |
 | `toggle_object/{uuid}/{enabled}` | POST | switch an entry on or off |
 
+## /api/bergfried/quota
+
+Data volume per user and device. Plugin `os-bergfried`.
+
+| Call | Method | |
+|---|---|---|
+| `get` | GET | the settings |
+| `set` | POST | change settings |
+| `search_item` | GET | list |
+| `get_item/{uuid}` | GET | one entry, without UUID an empty one with the defaults |
+| `add_item` | POST | new entry |
+| `set_item/{uuid}` | POST | change an entry |
+| `del_item/{uuid}` | POST | delete an entry |
+| `toggle_item/{uuid}/{enabled}` | POST | switch an entry on or off |
+| `reconfigure` | POST | use the settings that were saved |
+| `status` | GET | state of this part, with problems and what they mean |
+| `forgive` | POST | what this user or device has used up to now does not count any more; fields: `who` |
+
 ## /api/bergfried/remote
 
 Called by a central firewall, with an API key of a user that only has the privilege for these functions. Plugin `os-bergfried`.

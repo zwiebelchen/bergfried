@@ -1,0 +1,8 @@
+<form>
+    <field>
+        <id>quota.enabled</id>
+        <label>Count the data volume</label>
+        <type>checkbox</type>
+        <help>Counts for every device and every user who is logged on how much goes through the internet connection, sent and received. Traffic between your own networks does not count. Ask your works council and data protection officer first when the devices belong to employees.</help>
+    </field>
+</form>

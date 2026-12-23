@@ -1,0 +1,60 @@
+<model>
+    <mount>//OPNsense/BergfriedQuota</mount>
+    <version>0.1.0</version>
+    <description>Bergfried data volume per user and device</description>
+    <items>
+        <enabled type="BooleanField">
+            <Default>0</Default>
+            <Required>Y</Required>
+        </enabled>
+        <quotas>
+            <quota type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <name type="DescriptionField">
+                    <Required>Y</Required>
+                </name>
+                <limit type="IntegerField">
+                    <Required>Y</Required>
+                    <Default>5000</Default>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>100000000</MaximumValue>
+                </limit>
+                <period type="OptionField">
+                    <Required>Y</Required>
+                    <Default>day</Default>
+                    <OptionValues>
+                        <day>per day</day>
+                        <week>per week</week>
+                        <month>per month</month>
+                    </OptionValues>
+                </period>
+                <action type="OptionField">
+                    <Required>Y</Required>
+                    <Default>report</Default>
+                    <OptionValues>
+                        <report>Only report</report>
+                        <block>Block the internet</block>
+                    </OptionValues>
+                </action>
+                <users type="CSVListField">
+                    <Mask>/^(user|group|device):[^,:]{1,128}$/u</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter entries like user:max.mustermann, group:Marketing or device:tablet.</ValidationMessage>
+                </users>
+                <networks type="NetworkField">
+                    <AsList>Y</AsList>
+                    <FieldSeparator>,</FieldSeparator>
+                    <WildcardEnabled>N</WildcardEnabled>
+                </networks>
+                <exempt type="CSVListField">
+                    <Mask>/^(user|group|device):[^,:]{1,128}$/u</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Enter entries like user:max.mustermann, group:Marketing or device:tablet.</ValidationMessage>
+                </exempt>
+            </quota>
+        </quotas>
+    </items>
+</model>

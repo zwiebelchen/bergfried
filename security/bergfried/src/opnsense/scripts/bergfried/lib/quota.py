@@ -1,0 +1,327 @@
+"""
+    Copyright (c) 2026 The Bergfried Project, BSD-2-Clause (see LICENSE)
+
+    How much data does everybody move over the internet, and who had enough?
+
+    pf counts per address: the anchor bergfried_quota has a table with counters
+    and one "match" rule, so every packet of a connection is counted, whatever
+    rule lets it pass. Once a minute the counters become the usage of devices
+    and of the users who are logged on there. The volume inside of the own
+    networks does not count.
+
+    A quota is per head: every user of a group and every device has its own. Who
+    is over it gets an event and, with the action "block", no internet until the
+    next day, week or month begins. DNS and the own networks still work.
+
+    The anchor is only touched here and stays over reloads of the filter.
+"""
+import calendar
+import datetime
+import ipaddress
+import os
+import re
+import sqlite3
+import subprocess
+import time
+
+ANCHOR = 'bergfried_quota'
+PFCTL = '/sbin/pfctl'
+KEEP = 400
+PRIVATE = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', '169.254.0.0/16', '224.0.0.0/4', '255.255.255.255/32', 'fc00::/7', 'fe80::/10', 'ff00::/8']
+# where the proxies of this firewall wait: what is redirected to them goes to the internet
+PROXIES = ['127.0.0.1/32', 'fd62:6572:6766::1/128']
+RULES = """table <usage> persist counters
+table <over> persist
+table <inside> persist { %(inside)s }
+table <near> persist { %(near)s }
+match in from <usage> to ! <inside> label "bergfried_usage"
+block return in quick proto { tcp, udp } from <over> to { %(proxies)s } port != 53 label "bergfried_quota"
+block return in quick from <over> to ! <near> label "bergfried_quota"
+"""
+
+
+def settings(policy):
+    """ page Data volume, OPNsense/BergfriedQuota """
+    from .config import _as_list, _bool, _csv, _int
+    raw = policy['extensions'].get('BergfriedQuota') or {}
+    quotas = []
+    for x in _as_list((raw.get('quotas') or {}).get('quota')) if isinstance(raw.get('quotas'), dict) else []:
+        if isinstance(x, dict) and x.get('@uuid') and _bool(x.get('enabled'), True):
+            quotas.append({'uuid': x['@uuid'], 'name': x.get('name') or '', 'users': _csv(x.get('users')), 'networks': _csv(x.get('networks')), 'exempt': _csv(x.get('exempt')),
+                           'limit': _int(x.get('limit'), 5000, 1, 100000000) * 1000000, 'period': x.get('period') if x.get('period') in ('week', 'month') else 'day',
+                           'action': 'block' if x.get('action') == 'block' else 'report'})
+    return {'enabled': bool(policy['enabled'] and _bool(raw.get('enabled'))), 'quotas': quotas}
+
+
+def period(kind, today):
+    """ :return: (first day, day on which it is over) """
+    if kind == 'week':
+        first = today - datetime.timedelta(days=today.weekday())
+        return first, first + datetime.timedelta(days=7)
+    if kind == 'month':
+        first = today.replace(day=1)
+        return first, first + datetime.timedelta(days=calendar.monthrange(today.year, today.month)[1])
+    return today, today + datetime.timedelta(days=1)
+
+
+def counters(text):
+    """ "pfctl -T show -v" -> {address: (in, out)}, seen from the firewall: in is what the client sends """
+    result, address = {}, None
+    for line in text.splitlines():
+        if line[:1].isspace() and line.startswith('\t'):
+            found = re.match(r'\s+(In|Out)/(\w+):\s+\[ Packets: \d+\s+Bytes: (\d+)', line)
+            if found and address and found[2] != 'Block':
+                up, down = result.get(address, (0, 0))
+                result[address] = (up + int(found[3]), down) if found[1] == 'In' else (up, down + int(found[3]))
+        elif line.strip():
+            address = line.split()[0]
+            result.setdefault(address, (0, 0))
+    return result
+
+
+class Pf:
+    def __init__(self, pfctl=PFCTL):
+        self.pfctl = pfctl
+
+    def run(self, *args, text=None):
+        return subprocess.run([self.pfctl, '-a', ANCHOR, *args], input=text, capture_output=True, text=True)
+
+    def load(self, inside):
+        rules = RULES % {'inside': ', '.join(['! ' + x for x in PROXIES] + inside), 'near': ', '.join(inside + ['127.0.0.0/8', PROXIES[1]]), 'proxies': ', '.join(PROXIES)}
+        return self.run('-f', '-', text=rules)
+
+    def loaded(self):
+        return 'bergfried_usage' in self.run('-sr').stdout
+
+    def replace(self, table, addresses):
+        self.run('-q', '-t', table, '-T', 'replace', '-f', '-', text=''.join('%s\n' % x for x in sorted(addresses)))
+
+    def read(self):
+        return counters(self.run('-t', 'usage', '-T', 'show', '-v').stdout)
+
+    def table(self, name):
+        return set(self.run('-t', name, '-T', 'show').stdout.split())
+
+    def cut(self, address):
+        subprocess.run([self.pfctl, '-k', address], capture_output=True)
+
+    def flush(self):
+        for what in ('rules', 'Tables'):
+            self.run('-q', '-F', what)
+
+
+class Usage:
+    """ days, who, how much """
+
+    def __init__(self, filename):
+        self.db = sqlite3.connect(filename, timeout=30)
+        os.chmod(filename, 0o600)
+        self.db.executescript('CREATE TABLE IF NOT EXISTS usage (day TEXT, who TEXT, up INTEGER, down INTEGER, PRIMARY KEY (day, who)) WITHOUT ROWID;'
+                              'CREATE TABLE IF NOT EXISTS last (address TEXT PRIMARY KEY, up INTEGER, down INTEGER);'
+                              'CREATE TABLE IF NOT EXISTS credit (day TEXT, who TEXT, bytes INTEGER);'
+                              'CREATE TABLE IF NOT EXISTS over (quota TEXT, who TEXT, first TEXT, PRIMARY KEY (quota, who));')
+
+    def last(self):
+        return {x[0]: (x[1], x[2]) for x in self.db.execute('SELECT address, up, down FROM last')}
+
+    def add(self, day, amounts, now):
+        """ :param amounts: {who: (up, down)}, :param now: counters of pf, the next time only the difference counts """
+        with self.db:
+            self.db.executemany('INSERT INTO usage VALUES (?, ?, ?, ?) ON CONFLICT (day, who) DO UPDATE SET up = up + excluded.up, down = down + excluded.down',
+                                [(day, k, v[0], v[1]) for k, v in amounts.items() if v[0] or v[1]])
+            self.db.execute('DELETE FROM last')
+            self.db.executemany('INSERT INTO last VALUES (?, ?, ?)', [(k, *v) for k, v in now.items()])
+
+    def purge(self, today):
+        with self.db:
+            for table, column in (('usage', 'day'), ('credit', 'day'), ('over', 'first')):
+                self.db.execute('DELETE FROM %s WHERE %s < ?' % (table, column), [(today - datetime.timedelta(days=KEEP)).isoformat()])
+
+    def total(self, first):
+        """ :return: {who: [up, down, credit]} since this day """
+        result = {x[0]: [x[1], x[2], 0] for x in self.db.execute('SELECT who, SUM(up), SUM(down) FROM usage WHERE day >= ? GROUP BY who', [first.isoformat()])}
+        for who, amount in self.db.execute('SELECT who, SUM(bytes) FROM credit WHERE day >= ? GROUP BY who', [first.isoformat()]):
+            if who in result:
+                result[who][2] = amount
+        return result
+
+    def days(self, first):
+        return [list(x) for x in self.db.execute("SELECT day, SUM(up), SUM(down) FROM usage WHERE day >= ? AND who NOT LIKE 'user:%' GROUP BY day ORDER BY day", [first.isoformat()])]
+
+    def forgive(self, who, today):
+        """ what was used up to now does not count any more, in every period that is running """
+        with self.db:
+            for start in sorted({period(x, today)[0] for x in ('day', 'week', 'month')}, reverse=True):
+                used = self.total(start).get(who)
+                if used and used[0] + used[1] > used[2]:
+                    # the day of today is in every period, older use is credited on its own days
+                    self.db.execute('INSERT INTO credit VALUES (?, ?, ?)', [start.isoformat(), who, used[0] + used[1] - used[2]])
+            self.db.execute('DELETE FROM over WHERE who = ?', [who])
+
+    def over(self):
+        return {(x[0], x[1]): x[2] for x in self.db.execute('SELECT quota, who, first FROM over')}
+
+    def set_over(self, found):
+        with self.db:
+            self.db.execute('DELETE FROM over')
+            self.db.executemany('INSERT INTO over VALUES (?, ?, ?)', [(q, w, first) for (q, w), first in found.items()])
+
+    def close(self):
+        self.db.close()
+
+
+def _inside(address, networks):
+    address = ipaddress.ip_address(address)
+    return any(address.version == x.version and address in x for x in networks)
+
+
+class Quota:
+    def __init__(self, wanted, state_dir, known, users, lookup, networks, own=(), pf=None, today=None):
+        """
+        :param known: {address: device}, lib/devices.py
+        :param users: {address: name of the user who is logged on}
+        :param lookup: function entries -> (addresses, notes), make_lookup() of the compiler
+        :param networks: function name of a network -> [networks] or None
+        :param own: networks that are connected here
+        """
+        self.wanted, self.known, self.users, self.lookup, self.networks, self.own = wanted, known, users, lookup, networks, list(own)
+        self.file, self.marker = os.path.join(state_dir, 'usage.db'), os.path.join(state_dir, 'quota_inside.txt')
+        self.pf, self.today = pf or Pf(), today or datetime.date.today()
+
+    def device(self, address):
+        """ a device has several addresses, one without a MAC address (VPN) only itself """
+        return 'device:%s' % self.known[address]['mac'] if address in self.known else 'address:%s' % address
+
+    def members(self, quota):
+        """ :return: {address: who} """
+        result = {}
+        people = [x for x in quota['users'] if x.startswith(('user:', 'group:'))]
+        things = [x for x in quota['users'] if x.startswith('device:')]
+        away = set(self.lookup(quota['exempt'])[0]) if quota['exempt'] else set()
+        for value in quota['networks']:
+            nets = [ipaddress.ip_network(x, strict=False) for x in self.networks(value) or []]
+            for address in self.addresses:
+                if _inside(address, nets):
+                    result[address] = self.device(address)
+        for address in self.lookup(things)[0] if things else ():
+            result[address] = self.device(address)
+        for address in self.lookup(people)[0] if people else ():
+            # more than one device, one quota
+            result[address] = 'user:%s' % self.users[address] if address in self.users else self.device(address)
+        return {k: v for k, v in result.items() if k not in away}
+
+    @property
+    def addresses(self):
+        return set(self.known) | set(self.users)
+
+    def off(self):
+        if os.path.exists(self.marker):
+            self.pf.flush()
+            os.unlink(self.marker)
+
+    def run(self):
+        """ once a minute  :return: events """
+        if not self.wanted['enabled']:
+            self.off()
+            return []
+        inside = sorted(set(PRIVATE) | set(self.own))
+        text = '\n'.join(inside)
+        try:
+            with open(self.marker) as handle:
+                same = handle.read() == text
+        except OSError:
+            same = False
+        store = Usage(self.file)
+        try:
+            now = {}
+            if same and self.pf.loaded():
+                now = self.pf.read()
+            else:
+                answer = self.pf.load(inside)
+                if answer.returncode:
+                    raise OSError('data volume: %s' % (answer.stderr.strip().splitlines() or ['pf does not take the rules'])[-1])
+                with open(self.marker, 'w') as handle:
+                    handle.write(text)
+            self.count(store, now)
+            return self.judge(store)
+        finally:
+            store.close()
+
+    def count(self, store, now):
+        amounts, last = {}, store.last()
+        for address, (up, down) in now.items():
+            before = last.get(address, (0, 0))
+            if up < before[0] or down < before[1]:
+                # the counters began again
+                before = (0, 0)
+            for who in {self.device(address)} | ({'user:%s' % self.users[address]} if address in self.users else set()):
+                old = amounts.get(who, (0, 0))
+                amounts[who] = (old[0] + up - before[0], old[1] + down - before[1])
+        store.add(self.today.isoformat(), amounts, now)
+        store.purge(self.today)
+
+    def judge(self, store):
+        known, found, blocked, events, counted = store.over(), {}, set(), [], set(self.addresses)
+        for quota in self.wanted['quotas']:
+            first, _ = period(quota['period'], self.today)
+            total, members = store.total(first), self.members(quota)
+            counted.update(members)
+            for who in sorted(set(members.values())):
+                used = total.get(who, [0, 0, 0])
+                if used[0] + used[1] - used[2] < quota['limit']:
+                    continue
+                addresses = sorted(k for k, v in members.items() if v == who)
+                found[(quota['uuid'], who)] = first.isoformat()
+                if quota['action'] == 'block':
+                    blocked.update(addresses)
+                if known.get((quota['uuid'], who)) != first.isoformat():
+                    events.append({'time': time.time(), 'layer': 'quota', 'action': 'block' if quota['action'] == 'block' else 'alert', 'src': addresses[0], 'dst': None, 'severity': 3,
+                                   'user': who[5:] if who.startswith('user:') else None, 'detail': '%s has used %s MB, quota "%s"' % (self.name(who), round((used[0] + used[1]) / 1e6), quota['name'])})
+        store.set_over(found)
+        before = self.pf.table('over')
+        self.pf.replace('usage', counted)
+        self.pf.replace('over', blocked)
+        for address in blocked - before:
+            # what is open already would go on
+            self.pf.cut(address)
+        return events
+
+    def name(self, who):
+        kind, value = who.split(':', 1)
+        if kind == 'device':
+            return next((x['name'] for x in self.known.values() if x['mac'] == value and x['name']), value)
+        return value
+
+    def status(self):
+        """ for the page """
+        result = {'enabled': self.wanted['enabled'], 'running': os.path.exists(self.marker) and self.pf.loaded(), 'rows': [], 'days': [], 'quotas': len(self.wanted['quotas'])}
+        if not os.path.exists(self.file):
+            return result
+        store = Usage(self.file)
+        try:
+            totals = {x: store.total(period(x, self.today)[0]) for x in ('day', 'week', 'month')}
+            result['days'] = store.days(self.today - datetime.timedelta(days=30))
+            limits = {}
+            for quota in self.wanted['quotas']:
+                _, until = period(quota['period'], self.today)
+                for who in set(self.members(quota).values()):
+                    used = totals[quota['period']].get(who, [0, 0, 0])
+                    limits.setdefault(who, []).append({'name': quota['name'], 'limit': quota['limit'], 'used': used[0] + used[1] - used[2], 'period': quota['period'], 'action': quota['action'],
+                                                       'until': until.isoformat()})
+            for who in set(totals['month']) | set(totals['week']) | set(limits):
+                row = {'who': who, 'name': self.name(who), 'quotas': limits.get(who, [])}
+                for key, total in totals.items():
+                    row[key] = total.get(who, [0, 0, 0])[:2]
+                result['rows'].append(row)
+        finally:
+            store.close()
+        result['rows'].sort(key=lambda x: -sum(x['day']))
+        result['rows'] = result['rows'][:2000]
+        return result
+
+    def forgive(self, who):
+        store = Usage(self.file)
+        try:
+            store.forgive(who, self.today)
+        finally:
+            store.close()

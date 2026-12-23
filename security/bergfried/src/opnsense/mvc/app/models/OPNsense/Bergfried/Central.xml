@@ -12,6 +12,7 @@
                 <protection>DNS enforcement, threat protection, quarantine, logging</protection>
                 <htmlfilter>HTML filter</htmlfilter>
                 <dlp>Data loss prevention</dlp>
+                <quota>Data volume</quota>
                 <cloud>Cloud services</cloud>
             </OptionValues>
         </parts>

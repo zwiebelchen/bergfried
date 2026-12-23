@@ -28,6 +28,7 @@ PARTS = {
     'protection': ('Bergfried', ['enforce', 'threat', 'quarantine', 'behavior', 'logging']),
     'htmlfilter': ('BergfriedHtmlFilter', None),
     'dlp': ('BergfriedDlp', None),
+    'quota': ('BergfriedQuota', None),
     'cloud': ('BergfriedCloud', None),
 }
 KEEP = 50

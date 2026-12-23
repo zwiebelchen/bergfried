@@ -6,7 +6,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [tls, divert, inline, dpi, waf, waf-freebsd, rollback]
+        options: [tls, divert, inline, dpi, waf, waf-freebsd, rollback, quota]
 
 permissions:
   contents: read
@@ -63,6 +63,8 @@ jobs:
             elif [ "${{ inputs.what }}" = waf-freebsd ]; then
               go version && make -C security/bergfried-waf/contrib install && cp -R security/bergfried-waf/src/ /usr/local/ &&
                 timeout 300 sh tools/test-waf-freebsd.sh
+            elif [ "${{ inputs.what }}" = quota ]; then
+              timeout 300 python3 tools/test-quota-freebsd.py
             elif [ "${{ inputs.what }}" = rollback ]; then
               sh tools/test-rollback-freebsd.sh
             else

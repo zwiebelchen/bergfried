@@ -272,8 +272,21 @@ function bergfried_quarantine_firewall($fw)
     }
 }
 
+/**
+ * data volume (lib/quota.py): the rules are in the anchor, they stay over reloads and are only loaded there
+ * @param \OPNsense\Firewall\Plugin $fw
+ */
+function bergfried_quota_firewall($fw)
+{
+    $cnf = \OPNsense\Core\Config::getInstance()->object();
+    if ((string)($cnf->OPNsense->Bergfried->general->enabled ?? '') == '1' && (string)($cnf->OPNsense->BergfriedQuota->enabled ?? '') == '1') {
+        $fw->registerAnchor('bergfried_quota', 'fw', 0, 'head');
+    }
+}
+
 function bergfried_firewall($fw)
 {
+    bergfried_quota_firewall($fw);
     bergfried_enforce_firewall($fw);
     bergfried_quarantine_firewall($fw);
     bergfried_newdevices_firewall($fw);
@@ -424,6 +437,12 @@ function bergfried_xmlrpc_sync()
         'description' => gettext('Bergfried central management'),
         'section' => 'OPNsense.BergfriedCentral',
         'id' => 'bergfried_central',
+        'services' => ['bergfried'],
+    ];
+    $result[] = [
+        'description' => gettext('Bergfried data volume'),
+        'section' => 'OPNsense.BergfriedQuota',
+        'id' => 'bergfried_quota',
         'services' => ['bergfried'],
     ];
     return $result;

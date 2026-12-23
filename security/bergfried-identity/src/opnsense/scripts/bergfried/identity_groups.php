@@ -231,6 +231,15 @@ function used_groups($cnf)
             }
         }
     }
+    /* data volume */
+    if (isset($cnf->OPNsense->BergfriedQuota->quotas)) {
+        foreach ($cnf->OPNsense->BergfriedQuota->quotas->children() as $quota) {
+            if ((string)$quota->enabled == '1') {
+                $lists[] = (string)$quota->users;
+                $lists[] = (string)$quota->exempt;
+            }
+        }
+    }
     /* HTML filter and cloud services */
     foreach (['clients', 'clients_exempt', 'answer_clients'] as $field) {
         $lists[] = (string)($cnf->OPNsense->BergfriedHtmlFilter->$field ?? '');

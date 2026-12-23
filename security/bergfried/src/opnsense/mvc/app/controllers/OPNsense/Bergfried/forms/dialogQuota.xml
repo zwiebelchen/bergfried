@@ -1,0 +1,64 @@
+<form>
+    <field>
+        <id>item.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <grid_view>
+            <width>6em</width>
+            <type>boolean</type>
+            <formatter>rowtoggle</formatter>
+        </grid_view>
+        <help></help>
+    </field>
+    <field>
+        <id>item.name</id>
+        <label>Name</label>
+        <type>text</type>
+        <help>Shown in the events.</help>
+    </field>
+    <field>
+        <id>item.limit</id>
+        <label>Limit (MB)</label>
+        <type>text</type>
+        <help>Sent and received together. 5000 is about two to three hours of video in HD.</help>
+    </field>
+    <field>
+        <id>item.period</id>
+        <label>Period</label>
+        <type>dropdown</type>
+        <help>A day begins at midnight, a week on Monday.</help>
+    </field>
+    <field>
+        <id>item.action</id>
+        <label>Action</label>
+        <type>dropdown</type>
+        <help>Only report: an event as soon as the limit is reached. Block: no internet until the next period begins, DNS and your own networks still work. The firewall looks once a minute, so a fast download can go beyond the limit.</help>
+    </field>
+    <field>
+        <id>item.users</id>
+        <label>Users, groups, devices</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Everybody has the whole limit: every user of a group and every device. A user with several devices has one limit for all of them.</help>
+    </field>
+    <field>
+        <id>item.networks</id>
+        <label>Networks</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Every device in these networks has the whole limit.</help>
+    </field>
+    <field>
+        <id>item.exempt</id>
+        <label>Except</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+        <help>Users, groups and devices without this limit.</help>
+    </field>
+</form>

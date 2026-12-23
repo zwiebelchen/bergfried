@@ -160,6 +160,7 @@ jobs:
             timeout 600 sh tools/test-inline-freebsd.sh
             tar -xpf work/packages/os-bergfried-waf-*.pkg -C / --exclude '+*'
             timeout 300 sh tools/test-waf-freebsd.sh
+            timeout 300 python3 tools/test-quota-freebsd.py
             sh tools/test-rollback-freebsd.sh
             mkdir -p site/repo/All
             cp work/packages/*.pkg site/repo/All/

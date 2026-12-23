@@ -38,6 +38,7 @@
       collect  event log and quarantine (cron, every minute)
       quarantine        list quarantined hosts (JSON)
       release <address> end a quarantine
+      quota             data volume per user and device (JSON), "quota forgive <who>": from now on again
       central <status|check|push|diff|certificate>  other firewalls that get the policies of this one
       compliance <days> facts for an audit
       history [diff <version> <version|now>]  versions of the settings
@@ -170,6 +171,26 @@ def make_quarantine(policy, pfctl='/sbin/pfctl'):
     return Quarantine(STATE_DIR, dict(settings, exclude=[]), local_networks=local, exclude=exclude, pfctl=pfctl)
 
 
+def make_quota(policy):
+    from lib import devices, quota
+    from lib.compiler import make_lookup
+    from lib.overview import Overview
+    resolver = NetworkResolver(policy.get('interfaces'))
+    networks = [x for name in policy.get('interfaces') or {} for x in resolver.resolve(name) or [] if name not in ('wan', 'lo0', 'loopback') and not x.endswith('/0')]
+    users = load_users()
+    view = Overview(policy, resolver, STATE_DIR, users)
+    return quota.Quota(quota.settings(policy), STATE_DIR, devices.by_address(STATE_DIR), {x: view.name_of(x) for x in users if view.name_of(x)}, make_lookup(STATE_DIR), resolver.resolve, networks)
+
+
+def count_volume(policy):
+    """ page Data volume, a failure there does not stop the event log """
+    try:
+        return make_quota(policy).run()
+    except Exception as exc:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: %s' % exc)
+        return []
+
+
 def store_events(policy, events):
     if events:
         store = EventStore(EVENTS_DB)
@@ -249,6 +270,7 @@ def collect(policy, write_syslog=True):
     collector = Collector(STATE_DIR, policy, label_map(STATE_DIR), load_users())
     events = collector.collect(include_pass=policy['logging']['pass'])
     events.extend(make_quarantine(policy).process(events))
+    events.extend(count_volume(policy))
     failed = check_health(policy)
     events.extend(failed)
     store = EventStore(EVENTS_DB)
@@ -504,6 +526,19 @@ def main(argv):
                 time.sleep(15)
                 policy = load_policy(POLICY_FILE)
         print('OK %d new' % count)
+        return 0
+    if command == 'quota':
+        # list, or forgive one: what was used up to now does not count any more
+        item = make_quota(load_policy(POLICY_FILE))
+        if len(argv) > 3 and argv[2] == 'forgive':
+            item.forgive(argv[3])
+            item.run()
+            print(json.dumps({'status': 'ok'}))
+        elif len(argv) > 2 and argv[2] == 'apply':
+            store_events(load_policy(POLICY_FILE), item.run())
+            print('OK')
+        else:
+            print(json.dumps(item.status()))
         return 0
     if command == 'known':
         from lib import devices
