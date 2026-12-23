@@ -198,6 +198,11 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 | Suricata 7 mit 12.500 künstlichen HTTP-Regeln: Aho-Corasick (Vorgabe von OPNsense) / Hyperscan | 329 MB / 106 MB |
 | Text von 20 MB lesen und Fingerabdruck bilden | 1,2 s |
 
+### MISP mit einem echten Server
+
+`tools/test-misp.py`, Workflow *misp*: MISP 3.0.1 in den Containern des MISP-Projekts. Bestanden: Adressen, Netze, Namen und Prüfsummen kommen an; Entwürfe und Einträge ohne *to_ids* nicht;
+Auswahl nach Schlagwort; öffentliche DNS-Server von der Warnliste werden ausgelassen; ClamAV erkennt die Datei; Treffer werden an MISP zurückgemeldet.
+
 ## 4. Dabei gefundene und behobene Fehler (23.12.2026)
 
 * Allow- und Pass-Regeln beendeten in Suricata auch die Angriffserkennung.
@@ -229,7 +234,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 ## 5. Offen
 
 * Echte OPNsense: Anmeldung vor Webseiten mit einem echten Anbieter, Freigabe neuer Geräte, Trennung privater Konten bei Microsoft und Google,
-  Mailberichte, YARA, MISP, IPS mit vielen echten Clients.
+  Mailberichte, IPS mit vielen echten Clients.
 * Schwachstellen: Bericht einer echten Greenbone-Installation (getestet: nachgebauter Bericht im selben Format, echtes Verzeichnis der CISA).
 * 802.1X mit einem echten Switch oder Access Point (getestet: echter FreeRADIUS mit der Konfiguration von os-freeradius, PEAP, TTLS, EAP-TLS mit `eapol_test`).
 * Sandbox mit einem echten CAPEv2-Server.

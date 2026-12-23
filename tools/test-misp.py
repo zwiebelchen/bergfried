@@ -111,7 +111,7 @@ def main(url, key):
     store.close()
     sent = misp_sightings.report(item, STATE, now + 1)
     result('hits are reported back', sent == 2, sent)
-    known = json.dumps(ask('/sightings/restSearch/event', {'id': first, 'returnFormat': 'json'}))
+    known = json.dumps(ask('/sightings/index/%s' % first, {}))
     result('and MISP knows them, without client and user', known.count('"date_sighting"') == 2 and 'Bergfried' in known and '192.168' not in known and 'jdoe' not in known, known)
 
     wrong = misp.Provider({'enabled': True, 'extensions': {'BergfriedMisp': {'enabled': '1', 'url': url, 'api_key': 'x' * 40, 'verify': '0'}}}, STATE)
