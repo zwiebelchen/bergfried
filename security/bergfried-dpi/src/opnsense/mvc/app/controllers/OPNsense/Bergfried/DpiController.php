@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * Deep packet inspection page, served at /ui/bergfried/dpi
  * @package OPNsense\Bergfried
  */
-class DpiController extends IndexController
+class DpiController extends Page
 {
     public function indexAction()
     {

@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * HTML filter page, served at /ui/bergfried/htmlfilter
  * @package OPNsense\Bergfried
  */
-class HtmlfilterController extends IndexController
+class HtmlfilterController extends Page
 {
     public function indexAction()
     {

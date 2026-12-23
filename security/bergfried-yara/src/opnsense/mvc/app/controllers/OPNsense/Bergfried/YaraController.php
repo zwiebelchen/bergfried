@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * YARA page, served at /ui/bergfried/yara
  * @package OPNsense\Bergfried
  */
-class YaraController extends IndexController
+class YaraController extends Page
 {
     public function indexAction()
     {

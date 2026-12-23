@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * Encrypted DNS page, served at /ui/bergfried/encdns
  * @package OPNsense\Bergfried
  */
-class EncdnsController extends IndexController
+class EncdnsController extends Page
 {
     public function indexAction()
     {

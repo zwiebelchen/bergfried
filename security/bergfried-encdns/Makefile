@@ -1,5 +1,5 @@
 PLUGIN_NAME=		bergfried-encdns
-PLUGIN_VERSION=		0.7
+PLUGIN_VERSION=		0.8
 PLUGIN_COMMENT=		Bergfried encrypted DNS for clients (DoT, DoH) with Unbound
 PLUGIN_MAINTAINER=	zwiebelchen@users.noreply.github.com
 PLUGIN_WWW=		https://github.com/zwiebelchen/bergfried

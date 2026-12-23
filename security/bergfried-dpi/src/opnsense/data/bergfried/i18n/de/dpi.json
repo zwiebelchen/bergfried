@@ -1,0 +1,22 @@
+{
+ "After a protocol was recognised, its remote address is blocked for the local network of the policy for this time. Only used for what nDPI sees as a copy.": "Nachdem ein Protokoll erkannt wurde, ist seine entfernte Adresse so lange für das lokale Netz der Policy gesperrt. Gilt nur für das, was nDPI als Kopie sieht.",
+ "Block remote address for (minutes)": "Entfernte Adresse sperren für (Minuten)",
+ "Decide in the data path": "Im Datenpfad entscheiden",
+ "Enable deep packet inspection": "Deep Packet Inspection einschalten",
+ "Error applying deep packet inspection": "Fehler beim Anwenden der Deep Packet Inspection",
+ "In the data path": "Im Datenpfad",
+ "No data yet.": "Noch keine Daten.",
+ "Off: nDPI looks at a copy, a hit blocks the remote address for a while, including everything else on that address. On: every TCP and UDP packet of the policy interfaces passes nDPI and only the recognised connection is cut, at once and without blocking the address. Costs processor time, a small firewall handles about 1 to 2.5 Gbit/s. If the daemon fails, traffic passes without it.": "Aus: nDPI sieht eine Kopie, ein Treffer sperrt die entfernte Adresse eine Weile, mit allem anderen auf dieser Adresse. Ein: Jedes TCP- und UDP-Paket an den Interfaces der Policies geht durch nDPI, und nur die erkannte Verbindung wird getrennt, sofort und ohne die Adresse zu sperren. Kostet Rechenzeit, eine kleine Firewall schafft etwa 1 bis 2,5 Gbit/s. Fällt der Dienst aus, läuft der Verkehr ohne ihn weiter.",
+ "Recognise protocols with nDPI, so policies can use the selectors \"Protocol (DPI)\" and \"Protocol category (DPI)\". The daemon only runs while a policy uses them and watches the interfaces of those policies.": "Erkennt Protokolle mit nDPI, damit Policies \"Protocol (DPI)\" und \"Protocol category (DPI)\" wählen können. Der Dienst läuft nur, während eine Policy das tut, und beobachtet die Interfaces dieser Policies.",
+ "Recognised protocols": "Erkannte Protokolle",
+ "Statistics only cover the interfaces of policies with protocol selectors. nDPI recognises a protocol after a few packets: the first packets of a connection pass, then the connection is cut. When nDPI only sees a copy, the remote address is blocked as well.": "Die Statistik umfasst nur die Interfaces von Policies, die Protokolle wählen. nDPI erkennt ein Protokoll nach wenigen Paketen: Die ersten Pakete einer Verbindung gehen durch, dann wird sie getrennt. Sieht nDPI nur eine Kopie, wird auch die entfernte Adresse gesperrt.",
+ "Unblock all addresses": "Alle Adressen freigeben",
+ "dropped": "verworfen",
+ "idle, no policy uses protocol selectors": "untätig, keine Policy wählt Protokolle",
+ "mode": "Modus",
+ "nDPI is free software (LGPL-3.0), except the dissectors for TLS, QUIC, DNS and DHCP, which its authors only allow for non-commercial use. The LGPL mode leaves them out: Bergfried covers these protocols with the DNS layer and the TLS/QUIC layer (Suricata). Choose the full mode only at home or in non-profit organisations.": "nDPI ist freie Software (LGPL-3.0), außer den Teilen für TLS, QUIC, DNS und DHCP, die seine Autoren nur für nicht kommerzielle Nutzung erlauben. Der LGPL-Modus lässt sie weg: Bergfried deckt diese Protokolle mit der DNS-Schicht und der TLS/QUIC-Schicht (Suricata) ab. Wählen Sie den vollen Modus nur zu Hause oder in gemeinnützigen Organisationen.",
+ "nDPI mode": "Modus von nDPI",
+ "packets": "Pakete",
+ "running": "läuft",
+ "stopped": "angehalten"
+}

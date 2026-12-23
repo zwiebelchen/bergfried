@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * TLS inspection page, served at /ui/bergfried/tls
  * @package OPNsense\Bergfried
  */
-class TlsController extends IndexController
+class TlsController extends Page
 {
     public function indexAction()
     {

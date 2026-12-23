@@ -208,19 +208,19 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.42\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.43\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.5\\
-os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.6\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.15\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.13\\
-os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.3\\
-os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.4\\
-os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.2\\
-os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.7\\
-os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.7\\
+os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.7\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.16\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.14\\
+os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.4\\
+os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.5\\
+os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.8\\
+os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.2\\
 \bottomrule
 \end{tabularx}
@@ -405,6 +405,9 @@ pkg install -y os-bergfried os-geoblock os-bergfried-webfilter \
     os-bergfried-htmlfilter os-bergfried-misp os-bergfried-yara \
     os-bergfried-waf
 \end{lstlisting}
+
+\textbf{Language:} the pages of Bergfried appear in the language chosen in OPNsense at \menu{System\gt Settings\gt General}, \feld{Language}, or for each
+user at \menu{System\gt Access\gt Users}. There are English and German. Menus, values to choose from and messages of the checks stay English.
 
 Dependencies are installed automatically: \pkg{os-bergfried-tls} comes with \pkg{os-squid},
 \pkg{os-c-icap} and \pkg{os-clamav}. \pkg{os-bergfried-dnsdist} brings dnsdist and the

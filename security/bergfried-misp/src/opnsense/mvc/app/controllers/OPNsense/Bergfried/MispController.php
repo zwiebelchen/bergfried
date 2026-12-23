@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * MISP page, served at /ui/bergfried/misp
  * @package OPNsense\Bergfried
  */
-class MispController extends IndexController
+class MispController extends Page
 {
     public function indexAction()
     {

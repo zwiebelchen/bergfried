@@ -75,7 +75,7 @@ Zustand an einer Stelle.
 | Thema | Weg | Aufwand |
 |---|---|---|
 | Sandbox | CAPEv2 auf eigenem Server; ICAP-Dienst reicht unbekannte Dateien weiter. Die Datei wird nicht aufgehalten, der Client kommt nach dem Befund in Quarantäne | groß |
-| Oberfläche mehrsprachig | Englisch bleibt die erste Sprache, Deutsch als zweite. Alle Texte stehen schon in `lang._()`; zu klären ist, wie ein Plugin eigene Übersetzungen neben denen von OPNsense mitbringt | mittel |
+| Weitere Sprachen der Oberfläche | Englisch und Deutsch sind vollständig, der Weg für weitere steht in ARCHITEKTUR.md. Offen: Menüs, Auswahlwerte und Meldungen der Prüfungen | klein |
 | Tiefere Verkehrsanalyse | Zeek optional auf einem Spiegelport | mittel |
 | Identity | RADIUS-Accounting (deckt 802.1X ab), Terminalserver-Agent | je mittel |
 | NAC, Gerätezustand | NAC: 802.1X mit FreeRADIUS (os-freeradius), Zuordnung der Adressen über RADIUS-Accounting. ZTNA: Client-Zertifikate sind gebaut; offen sind Updates und Virenschutz des Geräts | groß |

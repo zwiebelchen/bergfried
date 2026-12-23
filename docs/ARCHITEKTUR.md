@@ -644,6 +644,13 @@ Cron (nur wenn eine aktive Policy einen Zeitplan hat): Minute 1, 16, 31, 46
 `schedule_state` aus `status.json` und ruft nur bei einer Änderung
 `apply` auf (kompilieren, Filter-Reload, ggf. DNSBL, Suricata).
 
+## Sprachen
+
+Englisch steht im Quelltext und ist immer vollständig. Übersetzungen liegen neben jedem Plugin in
+`data/bergfried/i18n/<Sprache>/<Plugin>.json` (englischer Text als Schlüssel). `Page` ist die Grundlage aller Seiten von Bergfried und
+setzt vor den Übersetzer von OPNsense einen eigenen (`Translator`). Findet er nichts, fragt er OPNsense. Dessen Sprachdateien bleiben
+unverändert. `tests/test_i18n.py` meldet fehlende und überflüssige Texte und prüft, ob die Skripte der Seiten gültig bleiben.
+
 ## Hochverfügbarkeit
 
 | Plugin | Sync-Abschnitt | Dienst auf dem Backup |

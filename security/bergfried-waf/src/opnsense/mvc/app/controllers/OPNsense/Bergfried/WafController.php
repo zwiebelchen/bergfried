@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * Web application firewall, served at /ui/bergfried/waf
  * @package OPNsense\Bergfried
  */
-class WafController extends IndexController
+class WafController extends Page
 {
     public function indexAction()
     {

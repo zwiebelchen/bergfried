@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * Data loss prevention page, served at /ui/bergfried/dlp
  * @package OPNsense\Bergfried
  */
-class DlpController extends IndexController
+class DlpController extends Page
 {
     public function indexAction()
     {

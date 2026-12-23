@@ -28,13 +28,11 @@
 
 namespace OPNsense\Bergfried;
 
-use OPNsense\Base\IndexController;
-
 /**
  * Users (Active Directory and local VPN/portal users), served at /ui/bergfried/identity
  * @package OPNsense\Bergfried
  */
-class IdentityController extends IndexController
+class IdentityController extends Page
 {
     public function indexAction()
     {
