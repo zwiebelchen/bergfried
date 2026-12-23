@@ -45,6 +45,7 @@
 import base64
 import glob
 import hashlib
+import ipaddress
 import os
 
 from .dns import MAX_EXCEPTIONS
@@ -58,6 +59,8 @@ SID_RANGE = 90000000
 MAX_RULES = 40000
 # up to this many names per policy: one rule per name, above: datasets
 DATASET_THRESHOLD = 200
+# allowed names that are left out of the rules of one policy
+MAX_NEGATIONS = 60
 # names in datasets of all policies together (memory, about 150 bytes each); setting sni_max_names
 MAX_NAMES = 1500000
 # labels stripped in front of a "*.domain" entry: www.a.b.example.com is found below example.com
@@ -84,6 +87,85 @@ def _valid(entry):
 
 
 UNSEEN = ('lo0', 'loopback', 'openvpn', 'wireguard', 'enc0')
+
+
+def _covers(wide, entry):
+    """ is everything that matches the second entry also matched by the first? """
+    if not wide.startswith('*.'):
+        return wide == entry
+    bare = entry[2:] if entry.startswith('*.') else entry
+    return bare == wide[2:] or bare.endswith(wide[1:])
+
+
+class _Index:
+    """ which allowed names have something in common with a selection, quick for a million entries """
+    def __init__(self, entries):
+        self.wild = set(x[2:] for x in entries if x.startswith('*.'))
+        self.plain = set(x[2:] if x.startswith('*.') else x for x in entries)
+        self.parents = None
+
+    def relevant(self, names):
+        if names and self.parents is None:
+            self.parents = set()
+            for name in self.plain:
+                labels = name.split('.')
+                self.parents.update('.'.join(labels[i:]) for i in range(1, len(labels)))
+        result = []
+        for entry in names:
+            bare = entry[2:] if entry.startswith('*.') else entry
+            labels = bare.split('.')
+            if bare in self.plain or \
+                    entry.startswith('*.') and bare in self.parents or any('.'.join(labels[i:]) in self.wild for i in range(len(labels))):
+                result.append(entry)
+        return result
+
+
+def _networks(texts):
+    return [ipaddress.ip_network(x, strict=False) for x in texts or ['0.0.0.0/0', '::/0']]
+
+
+def _inside(net, others):
+    return any(net.version == x.version and net.subnet_of(x) for x in others)
+
+
+def _areas(networks, names, scoped):
+    """
+    Clients of a rule, divided by what is allowed for them.
+    :param names: allowed for everybody, scoped: [(networks, names)] allowed for some
+    :return: [(networks, networks left out, allowed names)]
+    """
+    areas = [(networks, [], sorted(set(names)))]
+    for some, allowed in scoped:
+        result = []
+        for inside, outside, known in areas:
+            both = [a if _inside(a, [b]) else b for a in inside for b in some if a.version == b.version and a.overlaps(b)]
+            both = [x for x in both if not _inside(x, outside)]
+            if not both:
+                result.append((inside, outside, known))
+                continue
+            without = outside + both
+            rest = [x for x in inside if not _inside(x, [y for v in (4, 6) for y in ipaddress.collapse_addresses(z for z in without if z.version == v)])]
+            if rest:
+                result.append((rest, without, known))
+            result.append((both, outside, sorted(set(known) | set(allowed))))
+        areas = result
+    return areas
+
+
+def _source(inside, outside):
+    """ addresses in the notation of Suricata """
+    everything = {str(x) for x in inside} >= {'0.0.0.0/0', '::/0'}
+    outside = [x for v in (4, 6) for x in ipaddress.collapse_addresses(z for z in outside if z.version == v)
+               if any(x.version == y.version and x.overlaps(y) for y in inside)]
+    if everything and not outside:
+        return 'any'
+    return '[%s]' % ','.join([str(x) for x in inside] + ['!%s' % x for x in outside])
+
+
+def _but(buffer, names):
+    """ none of these names """
+    return ''.join(' %s dotprefix; content:!".%s"; %sendswith; nocase;' % (buffer, x[2:] if x.startswith('*.') else x, '' if x.startswith('*.') else 'startswith; ')
+                   for x in names)
 
 
 class SniBackend:
@@ -141,7 +223,8 @@ class SniBackend:
         max_names = policy.get('sni_max_names') or MAX_NAMES
         enabled = policy.get('sni_layer') and policy['enabled']
         if enabled:
-            # allowlist and pass policies first, Suricata applies pass before drop
+            # Allowlist and pass policies are left out of the drop rules. A pass rule would be simpler, but it also ends
+            # the intrusion detection for the connection: allowed does not mean harmless.
             allowed = set(x.lower() for x in policy.get('allowlist', []))
             for item in policy['policies']:
                 if item['enabled'] and item['action'] == 'pass' and item['traffic'] == 'outbound' \
@@ -149,14 +232,13 @@ class SniBackend:
                     allowed.update(resolutions[item['uuid']].domains)
                     if not item.get('scoped'):
                         allowed.update(names_of(resolutions[item['uuid']], MAX_EXCEPTIONS)[0])
-            for entry in sorted(x for x in allowed if _valid(x)):
-                for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
-                    rules.append('pass %s any any -> any any (msg:"Bergfried: allowed %s"; %s %s '
-                                 'sid:%d; rev:1;)' % (proto, entry, buffer, _match(entry),
-                                                      self._sid('pass|%s|%s' % (proto, entry))))
-            blocked = set()
-            scoped = [x for x in policy['policies'] if x['enabled'] and x.get('scoped') and x['action'] == 'pass'
-                      and x['uuid'] in resolutions]
+            always = sorted(x for x in allowed if _valid(x))
+            scoped = []
+            for item in policy['policies']:
+                if item['enabled'] and item.get('scoped') and item['action'] == 'pass' and item['uuid'] in resolutions:
+                    networks = resolver.resolve(item['network'])
+                    if networks is not None and networks != ['0.0.0.0/32', '::/128']:
+                        scoped.append((_networks(networks), [x for x in names_of(resolutions[item['uuid']], MAX_EXCEPTIONS)[0] if _valid(x)]))
             for item in policy['policies']:
                 if not item['enabled'] or item['uuid'] not in resolutions or item['action'] == 'pass' \
                         or item['traffic'] != 'outbound':
@@ -170,17 +252,25 @@ class SniBackend:
                     status[item['uuid']] = {'entries': 0, 'warnings': notes + [
                         'TLS/QUIC layer: local network "%s" can not be translated' % item['network']]}
                     continue
-                if scoped:
-                    blocked.update(entries)
-                source = '[%s]' % ','.join(networks) if networks else 'any'
+                index = _Index(entries)
+                general, more = index.relevant(always), [(n, index.relevant(x)) for n, x in scoped]
+                areas = _areas(_networks(networks), general, [x for x in more if x[1]])
                 action = 'reject' if item['action'] == 'reject' else 'drop'
                 label = (item['description'] or 'policy %d' % item['sequence']).replace('"', "'").replace(';', ',')
+                if max(len(x[2]) for x in areas or [((), (), ())]) > MAX_NEGATIONS:
+                    notes.append('TLS/QUIC layer: only the first %d allowed names inside of this selection count, the others '
+                                 'are only allowed by DNS' % MAX_NEGATIONS)
                 if len(entries) <= DATASET_THRESHOLD:
-                    for entry in entries:
-                        for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
-                            rules.append('%s %s %s any -> any any (msg:"Bergfried: %s %s"; %s %s sid:%d; rev:1;)' % (
-                                action, proto, source, label, entry, buffer, _match(entry),
-                                self._sid('%s|%s|%s' % (item['uuid'], proto, entry))))
+                    for number, (inside, outside, names) in enumerate(areas):
+                        names = names[:MAX_NEGATIONS]
+                        for entry in entries:
+                            if any(_covers(x, entry) for x in names):
+                                continue
+                            for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
+                                rules.append('%s %s %s any -> any any (msg:"Bergfried: %s %s"; %s %s%s sid:%d; rev:1;)' % (
+                                    action, proto, _source(inside, outside), label, entry, buffer, _match(entry),
+                                    _but(buffer, [x for x in names if _covers(entry, x)]),
+                                    self._sid('|'.join([item['uuid'], proto, entry] + ([str(number)] if number else [])))))
                 elif names_used + len(entries) > max_names:
                     status[item['uuid']] = {'entries': 0, 'warnings': notes + [
                         'TLS/QUIC layer: more than %d names in all policies (Settings), this policy is only '
@@ -188,9 +278,10 @@ class SniBackend:
                     continue
                 else:
                     names_used += len(entries)
-                    rules.extend(self._dataset_rules(item, entries, action, source, label, datasets))
+                    for number, (inside, outside, names) in enumerate(areas):
+                        rules.extend(self._dataset_rules(item, entries, action, _source(inside, outside), label, datasets,
+                                                         names[:MAX_NEGATIONS], number))
                 status[item['uuid']] = {'entries': len(entries), 'warnings': notes + self._ids_warnings(policy, item)}
-            rules = self._scoped_rules(scoped, resolutions, resolver, blocked) + rules
             if len(rules) > MAX_RULES:
                 for item in status.values():
                     item['warnings'].append('TLS/QUIC layer: more than %d rules, layer disabled' % MAX_RULES)
@@ -212,53 +303,23 @@ class SniBackend:
             _write_atomic(self.rules_file, content)
         return status, changed or dataset_changed
 
-    def _scoped_rules(self, scoped, resolutions, resolver, blocked):
-        """
-        exceptions for the clients of one policy. A pass rule also ends the
-        intrusion detection for the connection, so only names that are
-        blocked somewhere get one.
-        """
-        wild = set(x[2:] for x in blocked if x.startswith('*.'))
-        plain = set(x[2:] if x.startswith('*.') else x for x in blocked)
-        parents = set()
-        for name in plain:
-            labels = name.split('.')
-            parents.update('.'.join(labels[i:]) for i in range(1, len(labels)))
-        rules = []
-        for item in scoped:
-            networks = resolver.resolve(item['network'])
-            if networks is None:
-                continue
-            source = '[%s]' % ','.join(networks) if networks else 'any'
-            for entry in names_of(resolutions[item['uuid']], MAX_EXCEPTIONS)[0]:
-                bare = entry[2:] if entry.startswith('*.') else entry
-                labels = bare.split('.')
-                if not _valid(entry) or not (bare in plain or (entry.startswith('*.') and bare in parents) or any(
-                        '.'.join(labels[i:]) in wild for i in range(len(labels)))):
-                    continue
-                for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
-                    rules.append('pass %s %s any -> any any (msg:"Bergfried: allowed %s"; %s %s sid:%d; rev:1;)' % (
-                        proto, source, entry, buffer, _match(entry),
-                        self._sid('%s|%s|%s' % (item['uuid'], proto, entry))))
-        return rules
-
-    def _dataset_rules(self, item, entries, action, source, label, datasets):
+    def _dataset_rules(self, item, entries, action, source, label, datasets, names=(), number=0):
         """ a fixed number of rules for any number of names """
         exact = sorted(x for x in entries if not x.startswith('*.'))
         wild = sorted(x[2:] for x in entries if x.startswith('*.'))
         rules = []
-        for kind, names in (('e', exact), ('w', wild)):
-            if not names:
+        for kind, listed in (('e', exact), ('w', wild)):
+            if not listed:
                 continue
-            digest = hashlib.sha1('\n'.join(names).encode()).hexdigest()[:10]
+            digest = hashlib.sha1('\n'.join(listed).encode()).hexdigest()[:10]
             name = 'bf_%s_%s_%s' % (item['uuid'].replace('-', '')[:12], kind, digest)
             filename = 'bergfried-%s.lst' % name[3:]
             path = os.path.join(self.dataset_dir, filename)
-            datasets[filename] = ''.join('%s\n' % base64.b64encode(x.encode()).decode() for x in names)
+            datasets[filename] = ''.join('%s\n' % base64.b64encode(x.encode()).decode() for x in listed)
             # about 150 bytes per name, at least 16 MB; hash rows about one per two names
-            memcap = max(16, (len(names) * 150) // (1024 * 1024) + 16)
+            memcap = max(16, (len(listed) * 150) // (1024 * 1024) + 16)
             hashsize = 4096
-            while hashsize < len(names) // 2 and hashsize < 4194304:
+            while hashsize < len(listed) // 2 and hashsize < 4194304:
                 hashsize *= 2
             lookup = 'dataset:isset,%s,type string,load %s,memcap %dmb,hashsize %d;' % (name, path, memcap, hashsize)
             # exact names: the server name itself; "*.domain": the name and each of its parents
@@ -266,10 +327,10 @@ class SniBackend:
                 'pcrexform:"^(?:[^.]+\\.){%d}([^.]+\\..+)$"; ' % depth for depth in range(1, MAX_DEPTH + 1)]
             for depth, transform in enumerate(transforms):
                 for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
-                    rules.append('%s %s %s any -> any any (msg:"Bergfried: %s (%d names)"; %s to_lowercase; %s%s '
+                    rules.append('%s %s %s any -> any any (msg:"Bergfried: %s (%d names)"; %s to_lowercase; %s%s%s '
                                  'sid:%d; rev:1;)' % (
-                                     action, proto, source, label, len(entries), buffer, transform, lookup,
-                                     self._sid('%s|%s|%s|%d' % (item['uuid'], proto, kind, depth))))
+                                     action, proto, source, label, len(entries), buffer, transform, lookup, _but(buffer, names),
+                                     self._sid('|'.join([item['uuid'], proto, kind, str(depth)] + ([str(number)] if number else [])))))
         return rules
 
     def _write_datasets(self, datasets):

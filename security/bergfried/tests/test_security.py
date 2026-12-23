@@ -130,10 +130,10 @@ def test_server_names(compiled):
     run, tmp_path = compiled
     run()
     rules = (tmp_path / 'bergfried.rules').read_text().splitlines()
-    # an exception for the employees, because "No Teams" blocks everyone
-    assert any(x.startswith('pass tls [192.168.40.0/24] any') and 'teams.microsoft.com' in x for x in rules)
-    assert any(x.startswith('drop tls any any') and 'teams.microsoft.com' in x for x in rules)
-    # nobody blocks SharePoint: no pass rule, it would switch off the intrusion detection for it
+    # "No Teams" blocks everyone but the employees; no pass rule, it would switch off the intrusion detection
+    assert not any(x.startswith('pass') for x in rules)
+    teams = [x for x in rules if 'teams.microsoft.com' in x]
+    assert teams and all('!192.168.40.0/24' in x.split(' any -> ')[0] for x in teams if x.startswith('drop'))
     assert not any('sharepoint' in x for x in rules)
 
 

@@ -3,7 +3,10 @@ Tests for the TLS/QUIC layer (Suricata rules on SNI).
 """
 import os
 import re
+import shutil
 import sys
+
+import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'bergfried'))
@@ -11,6 +14,7 @@ sys.path.insert(0, HERE)
 
 from lib.compiler import compile_policy  # noqa: E402
 from lib.backends.dns import NetworkResolver  # noqa: E402
+from lib.backends import sni  # noqa: E402
 from test_compiler import render  # noqa: E402
 
 CONFIG = """
@@ -49,9 +53,8 @@ def compile_sni(tmp_path, xml=CONFIG):
 def test_rules(tmp_path):
     status, rules = compile_sni(tmp_path)
     lines = [x for x in rules.read_text().split('\n') if x and not x.startswith('#')]
-    assert len(lines) == 6  # 1 allowed + 2 blocked domains, each for tls and quic
-    assert lines[0].startswith('pass tls any any -> any any (msg:"Bergfried: allowed ok.example.com"; tls.sni; '
-                               'content:"ok.example.com"; startswith; endswith; nocase;')
+    assert len(lines) == 4  # 2 blocked domains, each for tls and quic; nobody blocks the allowed one
+    assert not any(x.startswith('pass') or 'ok.example.com' in x for x in lines)
     assert ('drop tls [10.1.0.0/16] any -> any any (msg:"Bergfried: No \'video\', please *.video.example"; '
             'tls.sni; dotprefix; content:".video.example"; endswith; nocase;') in '\n'.join(lines)
     assert any(x.startswith('drop quic [10.1.0.0/16]') and 'quic.sni; content:"exact.example.org"' in x
@@ -212,15 +215,24 @@ def test_suricata_finds_names_in_datasets(tmp_path):
     if shutil.which('suricata') is None:
         pytest.skip('suricata not installed')
     compile_sni(tmp_path, BIG % ','.join(BIG_DOMAINS))
+    tests = {'exact7.example.org': True, 'www.exact7.example.org': False, 'tracker3.example': True,
+             'a.b.c.d.cdn.Tracker12.example': True, 'tracker3.example.net': False, 'harmless.example': False}
+    hits = _suricata(tmp_path, tests)
+    assert hits == {x.lower() for x, blocked in tests.items() if blocked}
+
+
+def _suricata(tmp_path, names, more=''):
+    """ :return: names in alerts of the rules, "ips:<name>" for those of the additional rules """
+    import json
+    import subprocess
+    (tmp_path / 'more.rules').write_text(more + '\n')
     (tmp_path / 'suricata.yaml').write_text(
         '%%YAML 1.1\n---\nvars:\n  address-groups:\n    HOME_NET: "[10.0.0.0/8]"\n    EXTERNAL_NET: "any"\n'
-        'default-rule-path: %s\nrule-files:\n  - bergfried.rules\napp-layer:\n  protocols:\n'
+        'default-rule-path: %s\nrule-files:\n  - bergfried.rules\n  - more.rules\napp-layer:\n  protocols:\n'
         '    tls:\n      enabled: yes\n      detection-ports:\n        dp: 443\n'
         'outputs:\n  - eve-log:\n      enabled: yes\n      filename: eve.json\n      types:\n        - alert\n'
         % tmp_path)
-    tests = {'exact7.example.org': True, 'www.exact7.example.org': False, 'tracker3.example': True,
-             'a.b.c.d.cdn.Tracker12.example': True, 'tracker3.example.net': False, 'harmless.example': False}
-    _pcap(tmp_path / 'test.pcap', [_client_hello(x) for x in tests])
+    _pcap(tmp_path / 'test.pcap', [_client_hello(x) for x in names])
     result = subprocess.run(['suricata', '-c', str(tmp_path / 'suricata.yaml'), '-k', 'none', '-r',
                              str(tmp_path / 'test.pcap'), '-l', str(tmp_path)], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -228,5 +240,50 @@ def test_suricata_finds_names_in_datasets(tmp_path):
     for line in (tmp_path / 'eve.json').read_text().splitlines():
         event = json.loads(line)
         if event.get('event_type') == 'alert':
-            hits.add(event['tls']['sni'].lower())
-    assert hits == {x.lower() for x, blocked in tests.items() if blocked}, (hits, result.stderr[-2000:])
+            hits.add(('' if event['alert']['signature'].startswith('Bergfried') else 'ips:') + event['tls']['sni'].lower())
+    return hits
+
+
+@pytest.mark.parametrize('large', [False, True])
+def test_allowed_is_not_harmless(tmp_path, monkeypatch, large):
+    """ real Suricata: allowed names are not blocked, but the intrusion detection still looks at them """
+    if shutil.which('suricata') is None:
+        pytest.skip('suricata not installed')
+    if large:
+        monkeypatch.setattr(sni, 'DATASET_THRESHOLD', 1)
+    xml = CONFIG.replace('*.video.example,exact.example.org', '*.video.example,exact.example.org,free.example.org').replace(
+        '<allowlist>ok.example.com', '<allowlist>ok.video.example,*.good.video.example,free.example.org,other.example')
+    _, rules = compile_sni(tmp_path, xml)
+    assert 'pass ' not in rules.read_text()
+    names = ['www.video.example', 'video.example', 'exact.example.org', 'ok.video.example', 'x.ok.video.example', 'notok.video.example',
+             'a.b.Good.video.example', 'good.video.example', 'verygood.video.example', 'free.example.org', 'harmless.example']
+    found = _suricata(tmp_path, names, 'alert tls any any -> any any (msg:"IPS"; tls.sni; content:"example"; nocase; sid:1; rev:1;)')
+    assert {x for x in found if x.startswith('ips:')} == {'ips:' + x.lower() for x in names}
+    assert {x for x in found if not x.startswith('ips:')} == {
+        'www.video.example', 'video.example', 'exact.example.org', 'x.ok.video.example', 'notok.video.example', 'verygood.video.example'}
+
+
+def test_areas():
+    nets = sni._networks
+
+    def text(result):
+        return [(sni._source(a, b), names) for a, b, names in result]
+    assert text(sni._areas(nets(None), ['a'], [])) == [('any', ['a'])]
+    assert text(sni._areas(nets(None), [], [(nets(['10.0.0.0/24']), ['b'])])) == [('[0.0.0.0/0,::/0,!10.0.0.0/24]', []), ('[10.0.0.0/24]', ['b'])]
+    # the policy blocks only a part of the clients for whom it is allowed, or others
+    assert text(sni._areas(nets(['10.0.0.8/29']), [], [(nets(['10.0.0.0/24']), ['b'])])) == [('[10.0.0.8/29]', ['b'])]
+    assert text(sni._areas(nets(['10.1.0.0/24']), [], [(nets(['10.0.0.0/24']), ['b'])])) == [('[10.1.0.0/24]', [])]
+    # two policies for overlapping clients
+    assert text(sni._areas(nets(['10.0.0.0/8']), ['a'], [(nets(['10.0.0.0/24']), ['b']), (nets(['10.0.0.5/32', '10.9.0.1/32']), ['c'])])) == [
+        ('[10.0.0.0/8,!10.0.0.0/24,!10.9.0.1/32]', ['a']), ('[10.9.0.1/32]', ['a', 'c']),
+        ('[10.0.0.0/24,!10.0.0.5/32]', ['a', 'b']), ('[10.0.0.5/32]', ['a', 'b', 'c'])]
+    # both halves are taken away
+    assert text(sni._areas(nets(['10.0.0.0/24']), [], [(nets(['10.0.0.0/25', '10.0.0.128/25']), ['b'])])) == [('[10.0.0.0/25,10.0.0.128/25]', ['b'])]
+
+
+def test_covers():
+    for wide, entry, expected in (('*.a.b', 'a.b', True), ('*.a.b', '*.a.b', True), ('*.a.b', 'x.a.b', True), ('*.a.b', 'xa.b', False),
+                                  ('a.b', '*.a.b', False), ('a.b', 'a.b', True), ('a.b', 'x.a.b', False)):
+        assert sni._covers(wide, entry) is expected, (wide, entry)
+    index = sni._Index(['*.a.b', 'c.d.e'])
+    assert index.relevant(['a.b', '*.b', 'x.y.a.b', '*.d.e', 'd.e', 'c.d.e', 'x.c.d.e', 'z']) == ['a.b', '*.b', 'x.y.a.b', '*.d.e', 'c.d.e']
