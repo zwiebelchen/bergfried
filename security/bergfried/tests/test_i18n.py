@@ -16,7 +16,7 @@ SECURITY = os.path.join(HERE, '..', '..')
 VIEWS = os.path.join(SECURITY, '%s', 'src', 'opnsense', 'mvc', 'app', 'views', 'OPNsense', 'Bergfried', '%s.volt')
 CATALOGS = sorted(glob.glob(os.path.join(SECURITY, '*', 'src', 'opnsense', 'data', 'bergfried', 'i18n', '??', '*.json')))
 # pages that are complete
-COMPLETE = {'de': [('bergfried', 'assistant'), ('bergfried', 'overview')]}
+COMPLETE = {'de': [('bergfried', 'assistant'), ('bergfried', 'overview'), ('bergfried', 'index'), ('bergfried', 'report'), ('bergfried', 'events'), ('bergfried', 'central')]}
 
 
 def texts(filename):

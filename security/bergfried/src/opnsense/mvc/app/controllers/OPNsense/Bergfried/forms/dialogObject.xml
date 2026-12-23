@@ -30,7 +30,7 @@
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>Domain names, *.example.com matches all subdomains. Domain enforcement requires a DNS backend, which follows in a later version; until then domains are listed as a warning.</help>
+        <help>Domain names, *.example.com matches all subdomains. Enforced by DNS and, when switched on, by the TLS/QUIC layer.</help>
     </field>
     <field>
         <id>object.description</id>
