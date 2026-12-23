@@ -209,18 +209,18 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.44\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.45\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
 os-bergfried-appcontrol & 146 Anwendungen (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.7\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.16\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.14\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.17\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.15\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.4\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.5\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.3\\
-os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer & 0.8\\
+os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer & 0.9\\
 os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.2\\
 \bottomrule
@@ -1318,12 +1318,20 @@ Dort gibt es nichts auszublenden. Dafür gibt es \feld{Answer cookie questions a
 (normalerweise aus). So richten Sie es für ein Handy im OpenVPN ein:
 
 \begin{enumerate}
-\item Die Adresse des Handys im Tunnel steht in der Tabelle \feld{Where it applies}, z.\,B. \texttt{10.10.12.2}.
 \item \feld{Answer cookie questions automatically} einschalten.
-\item Diese Adresse unter \feld{Answer only for these devices} eintragen, \btn{Apply}.
+\item Unter \feld{Answer only for these devices} die Liste \feld{Choose from the list} öffnen und den Benutzer
+  wählen, mit dem sich das Handy im VPN anmeldet, z.\,B. \texttt{user:lars}. Dann \btn{Apply}.
 \item Auf dem Handy die Seite neu laden. Der Klick geschieht nach etwa einer Sekunde, danach
   merkt sich der Browser die Antwort.
 \end{enumerate}
+
+\begin{hinweis}[Auswählen statt eintippen]
+Die Auswahlliste kennt Netze (auch OpenVPN und WireGuard), Geräte, Benutzer und Gruppen. Was es dort nicht gibt,
+tippen Sie weiterhin direkt ins Feld. Ein \emph{Benutzer} ist besser als eine Adresse: Die Einstellung folgt ihm
+innerhalb von etwa einer Minute, auch wenn das Gerät eine andere Adresse bekommt. Dafür muss die Seite \feld{Users} eingeschaltet
+sein. Ist von den gewählten Benutzern gerade niemand angemeldet, gilt die Einstellung für niemanden. Dieselbe Liste
+gibt es bei den Policies, bei Data Loss Prevention und bei der TLS inspection, dort nur mit Netzen und Adressen.
+\end{hinweis}
 
 \begin{achtung}[Die Antwort kann \enquote{alles akzeptieren} heißen]
 Wo die Seite es anbietet, lehnt die Liste oft ab. Bei web.de und ähnlichen Seiten akzeptiert

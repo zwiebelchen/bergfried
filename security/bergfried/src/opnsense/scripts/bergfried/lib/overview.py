@@ -240,8 +240,11 @@ class Overview:
 
     def _chosen(self, address, field, default):
         """ lists of addresses on the page HTML filter, default: what an empty one means """
-        networks = [x.strip() for x in str(self.html.get(field) or '').split(',') if x.strip()]
-        return _inside(address, networks) if networks else default
+        chosen = [x.strip() for x in str(self.html.get(field) or '').split(',') if x.strip()]
+        # users, groups and devices: where they are at the moment
+        networks = [x for x in chosen if not x.startswith(('user:', 'group:', 'device:'))] + \
+            ((self.members.get('html:' + field) or {}).get('users') or [])
+        return _inside(address, networks) if chosen else default
 
     def _attacks(self, address, interface, decrypted, active):
         item = self._security(address, interface, 'ips') if active else None

@@ -32,7 +32,7 @@ use budget::Budget;
 use dlp::Dlp;
 use icap::{Head, Message};
 use mirror::{Mirror, Verdict};
-use rules::{is_youtube, Config, Rules};
+use rules::{Who, is_youtube, Config, Rules};
 use urls::{Journal, UrlRules};
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
@@ -72,6 +72,7 @@ struct Service {
     rules: RwLock<Arc<Rules>>,
     urls: RwLock<Arc<UrlRules>>,
     dlp: RwLock<Arc<Dlp>>,
+    who: RwLock<Who>,
     memory: Budget,
     turns: Budget,
     uploads: AtomicU64,
@@ -285,7 +286,7 @@ impl Service {
             let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Bergfried", "blocked")];
             return self.answer(rules, message, reader, writer, "403 Forbidden", &fields, page.as_bytes());
         }
-        if rules.exempt(&host) || !rules.filters(client) {
+        if rules.exempt(&host) || !rules.filters(client, &self.who.read().unwrap()) {
             return icap::unchanged(message, reader, writer, &rules.version);
         }
         if rules.blocks_requests() {
@@ -334,7 +335,7 @@ impl Service {
         };
         let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
         if !message.body.present || status < 200 || matches!(status, 204 | 205 | 206 | 304) || rules.exempt(&host)
-            || !rules.filters(client) || method == "HEAD" || response.get("Content-Range").is_some()
+            || !rules.filters(client, &self.who.read().unwrap()) || method == "HEAD" || response.get("Content-Range").is_some()
         {
             return icap::unchanged(message, reader, writer, &rules.version);
         }
@@ -343,7 +344,7 @@ impl Service {
         let charset = response.get("Content-Type").unwrap_or("").to_ascii_lowercase();
         let page = kind == "text/html" && is_navigation(&request) && !charset.contains("utf-16") && !charset.contains("utf-32")
             && !response.get("Content-Disposition").is_some_and(|x| x.trim().to_ascii_lowercase().starts_with("attachment"));
-        let answers = page && rules.answers.count() > 0 && rules.answers_for(client) && rules.answers.script(&host).is_some();
+        let answers = page && rules.answers.count() > 0 && rules.answers_for(client, &self.who.read().unwrap()) && rules.answers.script(&host).is_some();
         let policy = response.get("Content-Security-Policy").unwrap_or("").to_string();
         let link = (page && (rules.hides_elements() || answers)).then(|| {
             let folder = format!("{site}/.bergfried-{}/", rules.config.token);
@@ -842,6 +843,7 @@ fn main() {
     let mut last_urls = file_stamp(&config.url_rules);
     let mut last_dlp = (file_stamp(&config.dlp), file_stamp(&config.dlp_users));
     let data = Dlp::load(&config.dlp, &config.dlp_users);
+    let who = Who::load(&config.dlp_users);
     let urls = UrlRules::load(&config.url_rules);
     let inspect = config.mirror.clone();
     let rules = Rules::load(config);
@@ -859,6 +861,7 @@ fn main() {
         urls: RwLock::new(Arc::new(urls)),
         mirror: RwLock::new(Mirror::new(inspect)),
         dlp: RwLock::new(Arc::new(data)),
+        who: RwLock::new(who),
         memory: Budget::new(MAX_HELD, MAX_HELD_CLIENT),
         turns: Budget::new(turns, turns.div_ceil(2)),
         uploads: AtomicU64::new(0),
@@ -892,6 +895,7 @@ fn main() {
                     if current != last_dlp {
                         last_dlp = current;
                         *service.dlp.write().unwrap() = Arc::new(Dlp::load(&config.dlp, &config.dlp_users));
+                        *service.who.write().unwrap() = Who::load(&config.dlp_users);
                     }
                     let current = stamp(&filename, &config);
                     if current != last {

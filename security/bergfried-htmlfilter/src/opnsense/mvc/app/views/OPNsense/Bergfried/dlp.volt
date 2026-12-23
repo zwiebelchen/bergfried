@@ -24,6 +24,8 @@
  # POSSIBILITY OF SUCH DAMAGE.
  #}
 
+{{ partial("OPNsense/Bergfried/choices") }}
+
 <script>
     $(document).ready(function () {
         const esc = s => $('<div/>').text(s ?? '').html();
@@ -54,6 +56,12 @@
 
         mapDataToFormUI({'frm_dlp': '/api/bergfried/dlp/get'}).done(updateStatus);
 
+        bergfriedChoices({
+            'rule.users': ['users', 'groups', 'devices'],
+            'rule.users_exempt': ['users', 'groups', 'devices'],
+            'rule.clients': ['networks', 'hosts'],
+            'rule.clients_exempt': ['networks', 'hosts']
+        });
         $("#{{ formGridRule['table_id'] }}").UIBootgrid({
             search: '/api/bergfried/dlp/searchRule/',
             get: '/api/bergfried/dlp/getRule/',

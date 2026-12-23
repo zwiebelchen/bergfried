@@ -154,7 +154,11 @@ def test_answers(env):
     htmlfilter.apply(settings(xml))
     config = json.loads((tmp_path / 'state' / 'icapd.json').read_text())
     assert config['answer_clients'] == ['10.10.12.2'] and config['clients'] == ['10.10.12.0/24', '192.168.1.5']
-    assert config['clients_exempt'] == ['10.10.12.7']
+    assert config['clients_exempt'] == ['10.10.12.7'] and config['followed'] == []
+    # users, groups and devices: their addresses come from the compiler
+    htmlfilter.apply(settings(xml.replace('>10.10.12.2<', '>user:lars<').replace('>10.10.12.7<', '>10.10.12.7,device:tv<')))
+    config = json.loads((tmp_path / 'state' / 'icapd.json').read_text())
+    assert (config['answer_clients'], config['clients_exempt'], config['followed']) == ([], ['10.10.12.7'], ['answer_clients'])
     assert [(os.path.basename(x['path']), x['hide']) for x in config['lists'] if x['answer']] == [('ublock-cookies.txt', False)]
 
 

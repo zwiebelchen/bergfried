@@ -420,7 +420,7 @@ def main(argv):
             return 0
         wanted = {x.split(':', 1)[1] for y in policy['policies'] + policy.get('security', []) if y['enabled']
                   for x in y.get('users') or [] if x.startswith('device:')} | {
-                      x for y in policy['dlp'] for x in y['users'] + y['users_exempt'] if x.startswith('device:')}
+                      x for y in policy['followed'] for x in y['users'] + y['users_exempt'] if x.startswith('device:')}
         if not wanted and policy['devices']['approval'] == 'off' and int(time.time() / 60) % 5 and len(argv) < 3:
             # every minute only while a policy follows a device or new ones are restricted
             print('OK not due')
@@ -475,6 +475,11 @@ def main(argv):
         except (RemoteError, OSError, ValueError) as exc:
             result = {'error': str(exc)}
         print(json.dumps(result))
+        return 0
+    if command == 'choices':
+        from lib.choices import collect
+        policy = load_policy(POLICY_FILE)
+        print(json.dumps(collect(policy, NetworkResolver(policy.get('interfaces')), STATE_DIR, load_users())))
         return 0
     if command == 'overview':
         from lib.overview import Overview

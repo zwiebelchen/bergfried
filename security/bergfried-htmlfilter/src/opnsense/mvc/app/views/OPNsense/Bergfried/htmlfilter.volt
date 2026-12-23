@@ -24,6 +24,8 @@
  # POSSIBILITY OF SUCH DAMAGE.
  #}
 
+{{ partial("OPNsense/Bergfried/choices") }}
+
 <script>
     $(document).ready(function () {
         const esc = s => $('<div/>').text(s ?? '').html();
@@ -78,6 +80,11 @@
         mapDataToFormUI({'frm_htmlfilter': '/api/bergfried/htmlfilter/get'}).done(function () {
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');
+        });
+        bergfriedChoices({
+            'htmlfilter.clients': ['networks', 'devices', 'users', 'groups'],
+            'htmlfilter.clients_exempt': ['networks', 'devices', 'users', 'groups'],
+            'htmlfilter.answer_clients': ['networks', 'devices', 'users', 'groups']
         });
         updateStatus();
 

@@ -143,6 +143,10 @@ def dlp_settings(filename=None):
     return result
 
 
+def _addresses(text):
+    return [x for x in _csv(text) if not x.startswith(('user:', 'group:', 'device:'))]
+
+
 def load_settings(filename=None):
     data = _read_json(filename or SETTINGS)
     raw = data.get('htmlfilter') or {}
@@ -153,9 +157,11 @@ def load_settings(filename=None):
         'cookies': raw.get('cookies', '1') == '1',
         'annoyances': _csv(raw.get('annoyances')),
         'answers': raw.get('answers') == '1',
-        'clients': _csv(raw.get('clients')),
-        'clients_exempt': _csv(raw.get('clients_exempt')),
-        'answer_clients': _csv(raw.get('answer_clients')),
+        # networks and addresses; users, groups and devices arrive through dlp_users.json
+        'clients': _addresses(raw.get('clients')),
+        'clients_exempt': _addresses(raw.get('clients_exempt')),
+        'answer_clients': _addresses(raw.get('answer_clients')),
+        'followed': [k for k in ('clients', 'answer_clients') if len(_csv(raw.get(k))) > len(_addresses(raw.get(k)))],
         'own_lists': [x for x in (raw.get('own_lists') or '').split() if re.match(r'^https://[^\s"\'<>]+$', x)],
         'youtube': raw.get('youtube') == '1',
         'ips': raw.get('ips') == '1',
@@ -426,6 +432,7 @@ def apply(settings, lists=None):
         'clients': settings['clients'],
         'clients_exempt': settings['clients_exempt'],
         'answer_clients': settings['answer_clients'],
+        'followed': settings['followed'],
         'ips_required': _ips_required(settings),
         'stats': os.path.join(stats, 'stats.json'),
         'url_rules': url_rules_file(),
@@ -524,6 +531,9 @@ def status(settings, lists=None, is_running=None):
             notes.append('%d URL rules of the security policies are active' % urls)
         elif not used_lists(settings) and not settings['rules']:
             notes.append('nothing selected, pages stay as they are')
+        for key, item in sorted(_read_json(dlp_users_file()).items()):
+            if key.startswith('html:'):
+                notes += [x for x in item.get('notes') or [] if x not in notes]
     items = []
     for key in used_lists(settings):
         meta = lists.meta.get(key, {})

@@ -24,8 +24,11 @@
  # POSSIBILITY OF SUCH DAMAGE.
  #}
 
+{{ partial("OPNsense/Bergfried/choices") }}
+
 <script>
     $(document).ready(function () {
+        bergfriedChoices({'policy.users': ['users', 'groups', 'devices'], 'security.users': ['users', 'groups', 'devices']});
         $("#grid-policies").UIBootgrid({
             search: '/api/bergfried/policy/search_policy',
             get: '/api/bergfried/policy/get_policy/',

@@ -277,6 +277,11 @@ def load_policy(filename):
                       'action': x.get('action') or 'report', 'clients': _csv(x.get('clients')), 'clients_exempt': _csv(x.get('clients_exempt'))}
                      for x in _as_list((dlp.get('rules') or {}).get('rule')) if isinstance(x, dict) and x.get('@uuid') and _bool(x.get('enabled'), True)
                      ] if _bool(dlp.get('enabled')) else []
+    # everything outside of the policies that follows users and devices, written to one file by the backend "dlp"
+    html = result['extensions'].get('BergfriedHtmlFilter') or {}
+    result['followed'] = result['dlp'] + [
+        {'uuid': 'html:%s' % key, 'users': [x for x in _csv(html.get(key)) if x.startswith(('user:', 'group:', 'device:'))], 'users_exempt': []}
+        for key in ('clients', 'clients_exempt', 'answer_clients') if _bool(html.get('enabled'))]
     dpi = _bool((result['extensions'].get('BergfriedDpi') or {}).get('enabled'))
     result['policies'].extend(expand(result['security'], result['objects'], pipes, dpi))
     from .enforce import virtual_policy

@@ -46,6 +46,8 @@ pub struct Config {
     /// networks and addresses whose pages are filtered, empty: all
     pub clients: Vec<String>,
     pub clients_exempt: Vec<String>,
+    /// of clients and answer_clients: users, groups or devices are among the chosen, their addresses are in dlp_users
+    pub followed: Vec<String>,
     pub stats: String,
     /// rules of the security policies, a file of its own: it changes with every logon
     pub url_rules: String,
@@ -58,6 +60,27 @@ pub struct Config {
     pub ips_required: bool,
     /// intrusion prevention for decrypted traffic
     pub mirror: crate::mirror::Settings,
+}
+
+/// Where the users, groups and devices of the settings are at the moment. Read again within seconds
+/// after a logon, the lists need not be loaded again for it.
+#[derive(Default)]
+pub struct Who(std::collections::HashMap<String, Vec<String>>);
+
+impl Who {
+    pub fn load(filename: &str) -> Who {
+        #[derive(Default, serde::Deserialize)]
+        #[serde(default)]
+        struct Entry {
+            users: Vec<String>,
+        }
+        let all: std::collections::HashMap<String, Entry> = std::fs::read_to_string(filename).ok().and_then(|x| serde_json::from_str(&x).ok()).unwrap_or_default();
+        Who(all.into_iter().filter_map(|(k, v)| k.strip_prefix("html:").map(|k| (k.to_string(), v.users))).collect())
+    }
+
+    fn has(&self, key: &str, client: Option<IpAddr>) -> bool {
+        self.0.get(key).is_some_and(|x| inside(x, client))
+    }
 }
 
 fn inside(networks: &[String], client: Option<IpAddr>) -> bool {
@@ -279,13 +302,18 @@ impl Rules {
     }
 
     /// does this client want its questions about cookies answered?
-    pub fn answers_for(&self, client: Option<IpAddr>) -> bool {
-        self.config.answer_clients.is_empty() || inside(&self.config.answer_clients, client)
+    pub fn answers_for(&self, client: Option<IpAddr>, who: &Who) -> bool {
+        self.chosen("answer_clients", &self.config.answer_clients, client, who)
+    }
+
+    /// nothing chosen: everybody. Only users chosen and none of them there: nobody.
+    fn chosen(&self, key: &str, networks: &[String], client: Option<IpAddr>, who: &Who) -> bool {
+        networks.is_empty() && !self.config.followed.iter().any(|x| x == key) || inside(networks, client) || who.has(key, client)
     }
 
     /// are advertisements, cookie notices ... of this client filtered? URL rules have their own networks.
-    pub fn filters(&self, client: Option<IpAddr>) -> bool {
-        (self.config.clients.is_empty() || inside(&self.config.clients, client)) && !inside(&self.config.clients_exempt, client)
+    pub fn filters(&self, client: Option<IpAddr>, who: &Who) -> bool {
+        self.chosen("clients", &self.config.clients, client, who) && !inside(&self.config.clients_exempt, client) && !who.has("clients_exempt", client)
     }
 
     pub fn hides_elements(&self) -> bool {
@@ -402,10 +430,24 @@ mod tests {
                 ("10.0.0.0/24", "", "10.0.1.1", false), ("10.0.0.0/24", "10.0.0.1", "10.0.0.1", false),
                 ("", "10.0.0.1", "10.0.0.2", true), ("10.0.0.2", "", "::ffff:10.0.0.2", true), ("fd00::/8", "", "10.0.0.2", false)] {
             let r = Rules::load(Config { clients: list(only), clients_exempt: list(never), ..Default::default() });
-            assert_eq!(r.filters(address.parse().ok()), expected, "{only} {never} {address}");
+            assert_eq!(r.filters(address.parse().ok(), &Who::default()), expected, "{only} {never} {address}");
         }
         let r = Rules::load(Config { clients: list("10.0.0.0/24"), ..Default::default() });
-        assert!(!r.filters(None));
+        assert!(!r.filters(None, &Who::default()));
+    }
+
+    #[test]
+    fn users() {
+        let file = std::env::temp_dir().join(format!("who-{}.json", std::process::id()));
+        std::fs::write(&file, r#"{"html:answer_clients": {"notes": [], "users": ["10.10.12.2/32"]}, "html:clients_exempt": {"users": ["10.10.12.9/32"]}, "r1": {"users": ["10.0.0.0/8"]}}"#).unwrap();
+        let (who, nobody) = (Who::load(file.to_str().unwrap()), Who::default());
+        std::fs::remove_file(&file).unwrap();
+        let ip = |x: &str| x.parse().ok();
+        let r = Rules::load(Config { followed: vec!["answer_clients".into()], ..Default::default() });
+        assert!(r.answers_for(ip("10.10.12.2"), &who) && !r.answers_for(ip("10.10.12.3"), &who) && !r.answers_for(ip("10.10.12.2"), &nobody));
+        assert!(r.filters(ip("10.10.12.3"), &who) && !r.filters(ip("10.10.12.9"), &who));
+        let r = Rules::load(Config { followed: vec!["answer_clients".into()], answer_clients: vec!["192.168.1.0/24".into()], ..Default::default() });
+        assert!(r.answers_for(ip("192.168.1.7"), &nobody) && r.answers_for(ip("10.10.12.2"), &who));
     }
 
     #[test]

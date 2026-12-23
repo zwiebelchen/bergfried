@@ -1,7 +1,7 @@
 """
     Copyright (c) 2026 The Bergfried Project, BSD-2-Clause (see LICENSE)
 
-    Users and groups of the data loss prevention: writes the addresses where
+    Users, groups and devices of the data loss prevention and the HTML filter: writes the addresses where
     they are logged on, bergfried-icapd reads them within seconds. A file of its
     own, it changes with every logon and holds nothing confidential.
 """
@@ -21,7 +21,7 @@ class Backend:
 
     def compile(self, policy, resolutions, resolver, state_dir):
         result = {}
-        for item in policy.get('dlp', []):
+        for item in policy.get('followed', policy.get('dlp', [])):
             if not item['users'] and not item['users_exempt']:
                 continue
             entry = {'notes': []}

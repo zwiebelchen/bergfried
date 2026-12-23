@@ -478,6 +478,10 @@ durch. Listen und Einstellungen liest der Dienst bei Änderung neu ein.
 * Für wen: `clients` und `clients_exempt` (leer: alle entschlüsselten). URL-Regeln haben eigene
   Netze, IPS und Malware-Prüfung laufen weiter. Squid speichert HTML-Seiten dieser Quellen nicht
   zwischen, sonst bekäme ein Gerät die Seite eines anderen.
+* `user:`, `group:` und `device:` in `clients`, `clients_exempt` und `answer_clients`: Der Compiler (Backend `dlp`) schreibt
+  ihre Adressen als `html:<feld>` nach `dlp_users.json`, `bergfried-icapd` liest sie nach Sekunden neu, ohne die Listen neu zu laden.
+  `followed` in `icapd.json` sagt, wo Namen gewählt sind: Ist keiner davon da, gilt es für niemanden statt für alle.
+* Auswahllisten: `views/OPNsense/Bergfried/choices.volt` und `lib/choices.py` (`api/bergfried/devices/choices`).
 * Cookie-Fragen beantworten (`answers`, Standard aus): `answers.rs` liest aus uBlocks
   `annoyances-cookies` nur `trusted-click-element`, `(trusted-)set-cookie(-reload)` und
   `(trusted-)set-local-storage-item`. Eingefügt wird die feste, eigene Datei `answers.js` mit den

@@ -104,6 +104,13 @@ def test_users(tmp_path, monkeypatch, enabled):
     # one rule or several, with and without users
     assert run(xml.replace('<rule uuid="r2"><enabled>0</enabled><name>Off</name></rule>', ''))[1].keys() == {'r1'}
     assert run(xml.replace('<BergfriedDlp><enabled>1', '<BergfriedDlp><enabled>0'))[1] == {}
+    # the HTML filter follows users in the same way
+    Logons.where = {'user:lars': '10.10.12.2'}
+    html = '<BergfriedHtmlFilter><enabled>1</enabled><clients>10.0.0.0/8</clients><answer_clients>user:lars,192.168.1.0/24</answer_clients></BergfriedHtmlFilter></OPNsense>'
+    result = run(xml.replace('</OPNsense>', html).replace('<BergfriedDlp><enabled>1', '<BergfriedDlp><enabled>0'))[1]
+    assert result == {'html:answer_clients': {'users': ['10.10.12.2/32'], 'users_exempt': [], 'notes': []}}
+    assert ('user:lars',) in cli.policy_entries(str(tmp_path / 'policy.json'))
+    assert run(xml.replace('</OPNsense>', html.replace('<enabled>1', '<enabled>0')))[1].keys() == {'r1'}
 
 
 def test_squid():
@@ -142,6 +149,11 @@ def test_model(tmp_path):
                         (dict(good, patterns='a*'), ['patterns']), (dict(good, clients='any'), ['clients']), (dict(good, documents='xx'), ['documents']), (dict(good, users='max'), ['users']), ({'name': 'B'}, ['kinds']),
                         (dict(good, name=''), ['name'])):
         assert check(rule)['new'] == wrong, rule
+    # the page HTML filter takes addresses, networks and names
+    for text, good in (('10.10.12.2,192.168.1.0/24,fd00::/8,::1,user:lars,group:Domain Users,device:00-1b-a9-11-22-33', True), ('lars', False), ('10.0.0', False), ('user:', False), ('any', False)):
+        (tmp_path / 'config.xml').write_text('<opnsense><OPNsense><BergfriedHtmlFilter><answer_clients>%s</answer_clients></BergfriedHtmlFilter></OPNsense></opnsense>' % text)
+        result = subprocess.run(['php', harness, str(tree), str(tmp_path), '', 'OPNsense\\BergfriedHtmlFilter\\HtmlFilter'], capture_output=True, text=True)
+        assert json.loads(result.stdout)['stored'] == ([] if good else ['answer_clients']), (text, result.stderr)
 
 
 needs_service = pytest.mark.skipif(not ICAPD, reason='BERGFRIED_ICAPD missing')

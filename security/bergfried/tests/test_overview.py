@@ -164,3 +164,13 @@ def test_data_loss_prevention(tmp_path):
     assert rules('<action>block</action><users>group:A</users>', tls=closed)[0] == 'on'
     assert rules('<clients>192.168.40.0/24</clients>') == ['off', 'no rule for this device']
     assert rules('<clients>192.168.40.0/24</clients>', '<users_exempt>group:B</users_exempt>') == ['exempt', 'exception in the rules']
+
+
+def test_users_of_the_html_filter(tmp_path):
+    """ chosen by name: where they are at the moment, nobody there means nobody """
+    def chosen(field, text='user:lars,192.168.1.0/24', answers='', who='["10.10.12.2/32"]'):
+        (tmp_path / 'members.json').write_text('{"html:%s": {"users": %s}}' % (field, who))
+        return cell(tmp_path, 'html', ('<BergfriedHtmlFilter>', '<BergfriedHtmlFilter>%s<%s>%s</%s>' % (answers, field, text, field)), device=0)
+    assert chosen('clients')[0] == 'on' and chosen('clients', who='[]') == ['off', 'not chosen on the page HTML filter']
+    assert chosen('clients_exempt')[0] == 'exempt' and chosen('clients_exempt', who='[]')[0] == 'on'
+    assert chosen('answer_clients', answers='<answers>1</answers>')[1] and not chosen('answer_clients', answers='<answers>1</answers>', who='[]')[1]

@@ -80,8 +80,8 @@ def policy_entries(policy_file=POLICY_FILE):
         policy = load_policy(policy_file)
     except Exception:
         return []
-    # the data loss prevention also works without the policies
-    result = [tuple(sorted(x[key])) for x in policy.get('dlp', []) for key in ('users', 'users_exempt') if x[key]]
+    # data loss prevention and HTML filter also work without the policies
+    result = [tuple(sorted(x[key])) for x in policy.get('followed', policy.get('dlp', [])) for key in ('users', 'users_exempt') if x[key]]
     if not policy['enabled']:
         return result
     # security policies with nothing but intrusion prevention or URL rules are not among the policies

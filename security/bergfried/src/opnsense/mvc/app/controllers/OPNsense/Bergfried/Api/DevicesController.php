@@ -67,6 +67,15 @@ class DevicesController extends ApiMutableModelControllerBase
         return ['result' => 'saved', 'approved' => count($after)];
     }
 
+    /**
+     * networks, devices, users and groups for the selection lists
+     */
+    public function choicesAction()
+    {
+        $data = json_decode((new Backend())->configdRun('bergfried choices'), true);
+        return is_array($data) ? $data : [];
+    }
+
     private function mac()
     {
         $mac = strtolower((string)$this->request->getPost('mac'));

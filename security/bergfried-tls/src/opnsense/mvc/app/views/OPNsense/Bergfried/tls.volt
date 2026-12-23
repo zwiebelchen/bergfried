@@ -24,6 +24,8 @@
  # POSSIBILITY OF SUCH DAMAGE.
  #}
 
+{{ partial("OPNsense/Bergfried/choices") }}
+
 <script>
     $(document).ready(function () {
         const esc = s => $('<div/>').text(s ?? '').html();
@@ -195,6 +197,7 @@
         }
         $("#tls_setup").click(showSetup);
 
+        bergfriedChoices({'tls.sources': ['networks', 'hosts'], 'tls.exclude_sources': ['networks', 'hosts']});
         const loadForm = () => mapDataToFormUI({'frm_tls': '/api/bergfried/tls/get'}).done(function () {
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');

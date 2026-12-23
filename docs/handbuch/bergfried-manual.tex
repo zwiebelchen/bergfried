@@ -208,18 +208,18 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.44\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.45\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
 os-bergfried-appcontrol & 146 applications (\texttt{app:}) & 0.6\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.7\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.16\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.14\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.17\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.15\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.4\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.5\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.3\\
-os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.8\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users & 0.9\\
 os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.8\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.2\\
 \bottomrule
@@ -1277,13 +1277,20 @@ web.de, redirect to a consent page of their own, though. There is nothing to hid
 \feld{Answer cookie questions automatically} is for (off by default). To set it up for a phone in OpenVPN:
 
 \begin{enumerate}
-\item The address of the phone in the tunnel is in the table \feld{Where it applies}, e.g.
-  \texttt{10.10.12.2}.
 \item Switch on \feld{Answer cookie questions automatically}.
-\item Enter this address at \feld{Answer only for these devices}, \btn{Apply}.
+\item At \feld{Answer only for these devices} open \feld{Choose from the list} and pick the user with whom the
+  phone logs on to the VPN, e.g. \texttt{user:lars}. Then \btn{Apply}.
 \item Reload the page on the phone. The click happens after about a second, then the browser remembers the
   answer.
 \end{enumerate}
+
+\begin{hinweis}[Choose instead of typing]
+The list knows networks (OpenVPN and WireGuard included), devices, users and groups. What is not there can still be
+typed into the field. A \emph{user} is better than an address: the setting follows within about a minute, also when the device
+gets another address. The page \feld{Users} has to be switched on for this. While none of the chosen users is logged
+on, the setting applies to nobody. The same list is there for the policies, for data loss prevention and for TLS inspection,
+there only with networks and addresses.
+\end{hinweis}
 
 \begin{achtung}[The answer can mean \enquote{accept all}]
 Where the site offers it, the list often refuses. On web.de and similar sites it accepts everything and
