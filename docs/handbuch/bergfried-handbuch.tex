@@ -209,7 +209,7 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.43\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, zentrale Verwaltung, Einrichtungsassistent & 0.44\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.4\\
@@ -1764,7 +1764,19 @@ Benutzer die Seite \enquote{Schutz ausgefallen}.
 Alle Plugins melden sich unter \menu{System\gt High Availability} zur
 Synchronisation an. Wählen Sie dort alle Einträge von Bergfried und GeoBlock aus. Nach dem Abgleich wenden
 die Dienste auf dem Backup-Knoten die Einstellungen an: \menu{System\gt High Availability\gt Status},
-\feld{Synchronize and reconfigure all}. Das gilt auch für alles, was Sie abschalten.
+\feld{Synchronize and reconfigure all}. Das gilt auch für alles, was Sie abschalten. Wurden Policies nur abgeglichen und nicht angewendet, steht das
+auf dem Backup-Knoten unter \menu{Overview}.
+
+\subsection*{Aktualisieren im Verbund}
+\begin{enumerate}
+\item Auf beiden Knoten einen Snapshot anlegen (Abschnitt \ref{sec:zurueck}).
+\item Zuerst den \emph{Backup-Knoten} aktualisieren und seinen Selbsttest ansehen (\menu{Policies}, Reiter \menu{Settings}).
+\item Auf dem Hauptknoten \menu{Interfaces\gt Virtual IPs\gt Status}, \btn{Enter Persistent CARP Maintenance Mode}. Der Backup-Knoten übernimmt.
+  Einige Minuten prüfen, ob Internet, Sperren und VPN gehen.
+\item Hauptknoten aktualisieren, Selbsttest ansehen, Wartungsmodus beenden.
+\end{enumerate}
+Geht bei Schritt 3 etwas nicht, beenden Sie den Wartungsmodus: Der noch unveränderte Hauptknoten übernimmt wieder. Offene Verbindungen,
+die der Webproxy entschlüsselt, brechen beim Wechsel ab und werden neu aufgebaut.
 
 \begin{achtung}[Shaper mitnehmen]
 Nutzt eine Policy \emph{Limit} oder eigene Pipes, muss auch der \emph{Traffic

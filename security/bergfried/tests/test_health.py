@@ -159,3 +159,35 @@ def test_malware_scan(tmp_path):
     tls(tmp_path, malware_scan=False)
     firewall.minute()
     assert 'Malware scan' not in firewall.state['checks'] and 'scan' not in firewall.state
+
+
+def test_saved_but_not_applied(tmp_path):
+    """ as on the backup node after the synchronisation """
+    config, policy, now = tmp_path / 'config.xml', tmp_path / 'policy.json', [1_800_000_000]
+    text = '<opnsense><OPNsense><Bergfried><security><policy uuid="1"><name>%s</name></policy></security><devices><approved>%s</approved></devices></Bergfried></OPNsense></opnsense>'
+
+    def save(name, approved=''):
+        config.write_text(text % (name, approved))
+
+    def apply():
+        policy.write_text('{}')
+        os.utime(policy, (now[0] + 5, now[0] + 5))
+
+    def minute():
+        now[0] += 60
+        health = Health(POLICY, str(tmp_path), lambda *x: None, lambda x: '1', now[0], config=str(config), generated=str(tmp_path))
+        health.check()
+        return bool(health.state['settings']['policies']['changed'])
+    save('a')
+    apply()
+    assert not minute() and not minute()
+    save('b')
+    assert minute() and minute()
+    apply()
+    assert not minute()
+    # saved and applied at once
+    save('c')
+    apply()
+    assert not minute() and not minute()
+    save('c', '00:11:22:33:44:55')
+    assert not minute()

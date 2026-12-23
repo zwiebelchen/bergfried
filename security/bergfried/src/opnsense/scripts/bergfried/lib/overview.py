@@ -319,6 +319,8 @@ class Overview:
         return {'enabled': self.policy['enabled'], 'memory': memory.usage(tunnels), 'keys': KEYS, 'networks': rows, 'devices': devices[:200],
                 'approval': {'mode': settings['approval'], 'approved': len(settings['approved']), 'interfaces': settings['approval_interfaces'],
                              'waiting': len({x['mac'] for x in waiting.values()}), 'known': len({x['mac'] for x in self.known.values()})},
+                # saved, but still without effect for more than two minutes
+                'unapplied': [k for k, v in (self.health.get('settings') or {}).items() if v.get('changed') and self.now - v['changed'] > 120],
                 'refused': self.refused() if self.tls.get('active') else 0,
                 'checks': self.checks(), 'checked': self.health.get('updated'), 'bypassed': bool(self.health.get('bypassed')),
                 'since': self.stats.get('started') if self.html_runs else None}

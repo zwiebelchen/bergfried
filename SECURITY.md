@@ -9,6 +9,10 @@ volunteers: there is no guaranteed response time and no paid support.
 **Supported:** the versions currently in the package repository. Fixes appear as new versions there, `bergfried-rollback` keeps up to three
 earlier ones.
 
+**Releases:** there are no fixed dates. Every version is built and tested automatically, installed on a real OPNsense in a virtual machine and tried
+there (workflow *opnsense*, its page shows the results of each run). A version is only published when the tests of the packages pass; the test on
+OPNsense runs with the published packages afterwards. How to go back, and how to update a cluster, is in the manual.
+
 **What the project does**
 
 * Packages are built from this repository by GitHub Actions on FreeBSD and the repository is signed.

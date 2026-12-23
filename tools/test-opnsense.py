@@ -32,9 +32,33 @@ STATUS = ['tls/refused', 'service/status', 'service/overview', 'service/selftest
 # netmap needs whole packets with checksums
 PLAIN = ','.join(x + '=off' for x in ('csum', 'gso', 'guest_csum', 'guest_tso4', 'guest_tso6', 'guest_ecn', 'guest_ufo', 'host_tso4', 'host_tso6', 'host_ecn', 'host_ufo'))
 failed = []
+rows = []
+
+
+def section(name):
+    rows.append((name, None, ''))
+    print('== ' + name, flush=True)
+
+
+def report():
+    """ the results as a page of GitHub: made from this run, not written by hand """
+    target = os.environ.get('GITHUB_STEP_SUMMARY')
+    lines = []
+    for name, good, detail in rows:
+        text = re.sub(r'\s+', ' ', str(detail)).replace('|', '/').replace('<', '&lt;')[:600 if isinstance(good, str) else 160]
+        if good is None:
+            lines += ['', '### ' + name, '', '| Check | Result | |', '|---|---|---|'] if name else []
+        else:
+            lines.append('| %s | %s | %s |' % (name, good if isinstance(good, str) else '✅' if good else '❌ **failed**', text))
+    count = [x[1] for x in rows if isinstance(x[1], bool)]
+    lines = ['# Bergfried on a real OPNsense', '', '%d of %d checks passed.' % (sum(count), len(count))] + lines
+    for filename in filter(None, (target, '/tmp/report.md')):
+        with open(filename, 'a' if filename == target else 'w') as handle:
+            handle.write('\n'.join(lines) + '\n')
 
 
 def result(name, good, detail=''):
+    rows.append((name, bool(good), detail))
     print('%s  %s%s' % ('ok    ' if good else 'FAILED', name, ': ' + str(detail)[:600] if detail or not good else ''), flush=True)
     if not good:
         failed.append(name)
@@ -119,17 +143,21 @@ class Firewall:
         self.number, self.address = number, '192.168.1.%d' % (1 if number == 1 else 3)
         disk = '/tmp/opnsense%d.qcow2' % number
         subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-b', image, '-F', 'raw', disk, '20G'], check=True)
-        self.console = pexpect.spawn('qemu-system-x86_64', [
-            '-enable-kvm', '-cpu', 'host', '-smp', '4', '-m', '6144', '-nographic', '-drive', 'file=%s,if=virtio' % disk,
-            '-netdev', 'tap,id=lan,ifname=tap-lan%d,script=no,downscript=no' % number, '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:0%d:00:01,' % number + PLAIN,
-            '-netdev', 'tap,id=wan,ifname=tap-wan%d,script=no,downscript=no' % number, '-device', 'virtio-net-pci,netdev=wan,mac=52:54:00:0%d:00:02,' % number + PLAIN],
-            timeout=600, encoding='utf-8', codec_errors='replace')
-        self.console.logfile_read = open('/tmp/console%d.log' % number, 'w')
+        self.start()
         self.site = 'https://' + self.address
         self.web = requests.Session()
         self.web.verify = False
         # the redirect after the login has a body that is longer than announced
         self.web.headers['Connection'] = 'close'
+
+    def start(self):
+        number, disk = self.number, '/tmp/opnsense%d.qcow2' % self.number
+        self.console = pexpect.spawn('qemu-system-x86_64', [
+            '-enable-kvm', '-cpu', 'host', '-smp', '4', '-m', '6144', '-nographic', '-drive', 'file=%s,if=virtio' % disk,
+            '-netdev', 'tap,id=lan,ifname=tap-lan%d,script=no,downscript=no' % number, '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:0%d:00:01,' % number + PLAIN,
+            '-netdev', 'tap,id=wan,ifname=tap-wan%d,script=no,downscript=no' % number, '-device', 'virtio-net-pci,netdev=wan,mac=52:54:00:0%d:00:02,' % number + PLAIN],
+            timeout=600, encoding='utf-8', codec_errors='replace')
+        self.console.logfile_read = open('/tmp/console%d.log' % number, 'a')
 
     def login(self):
         self.console.expect('login: ')
@@ -219,7 +247,7 @@ def protection(fw, ca, certificate, key):
     result('client: web server', *until(lambda: ('hello' in curl('http://shop.example.test/x')[1], curl('http://shop.example.test/x')[1])))
     speed('without policies')
 
-    print('== names', flush=True)
+    section('names')
     fw.post('/api/bergfried/settings/set', {'bergfried': {'general': {'enabled': '1', 'sni_layer': '1'}, 'enforce': {'enabled': '1', 'interfaces': 'lan'},
                                                           'threat': {'enabled': '1', 'inbound_interfaces': 'wan', 'outbound_interfaces': 'lan', 'lists': 'c2,drop,compromised,malware-medium'}}})
     fw.post('/api/bergfried/policy/add_object', {'object': {'name': 'Forbidden', 'domains': 'iana.org'}})
@@ -234,7 +262,7 @@ def protection(fw, ca, certificate, key):
     result('canary of Firefox', 'NXDOMAIN' in client('dig @192.168.1.1 use-application-dns.net')[1])
     result('other names go on', bool(re.match(r'[0-9.]+', ask('www.example.org'))), ask('www.example.org'))
 
-    print('== intrusion prevention', flush=True)
+    section('intrusion prevention')
     # the rules come from the page of OPNsense, as the manual says
     rulesets = ','.join('emerging-%s.rules' % x for x in ('user_agents', 'malware', 'attack_response', 'exploit_kit', 'phishing', 'current_events', 'coinminer'))
     result('rule sets switched on', fw.post('/api/ids/settings/toggleRuleset/%s/1' % rulesets, check=False).get('status') == '1')
@@ -249,7 +277,7 @@ def protection(fw, ca, certificate, key):
     result('known pattern of a trojan', *until(lambda: (lambda x: ('hello' not in x[1], x[1][-160:]))(curl('-A BlackSun http://shop.example.test/x', 8)), 120))
     speed('IPS and server names')
 
-    print('== decryption', flush=True)
+    section('decryption')
     fw.post('/api/bergfried/tls/set', {'tls': {'enabled': '1', 'legal_ack': '1', 'interfaces': 'lan'}})
     fw.post('/api/bergfried/tls/setup', {'legal': '1', 'proxy': '1', 'malware': '0'}, form=True)
     open('/tmp/firewall.crt', 'w').write(fw.get('/api/bergfried/tls/ca').text)
@@ -277,7 +305,7 @@ def protection(fw, ca, certificate, key):
     result('the rest of the site', 'hello' in curl(tls + 'https://shop.example.test/public')[1])
     result('trojan in decrypted traffic', *until(lambda: (lambda x: ('hello' not in x, x[-200:]))(curl(tls + '-A BlackSun https://shop.example.test/x', 15)[1]), 120))
 
-    print('== data loss prevention', flush=True)
+    section('data loss prevention')
     fw.post('/api/bergfried/dlp/set', {'dlp': {'enabled': '1'}})
     fw.post('/api/bergfried/dlp/add_rule', {'rule': {'enabled': '1', 'name': 'Accounts', 'action': 'block', 'kinds': 'iban', 'count': '3'}})
     fw.post('/api/bergfried/htmlfilter/reconfigure')
@@ -292,7 +320,7 @@ def protection(fw, ca, certificate, key):
     result('another upload arrives', 'received' in curl(tls + '-F file=@/etc/hostname https://shop.example.test/upload')[1])
     speed('IPS, decryption and content', tls=True)
 
-    print('== web application firewall', flush=True)
+    section('web application firewall')
     fw.post('/api/trust/cert/add', {'cert': {'action': 'import', 'descr': 'intern', 'crt_payload': certificate, 'prv_payload': key}})
     refid = [x['refid'] for x in fw.get('/api/trust/cert/search').json()['rows'] if x['descr'] == 'intern']
     fw.post('/api/bergfried/waf/set', {'waf': {'enabled': '1', 'interfaces': 'wan'}})
@@ -303,7 +331,7 @@ def protection(fw, ca, certificate, key):
     result('internal site from outside', *until(lambda: ('internal application' in outside(''), outside('')[-300:]), 120))
     result('attack on the internal site', 'internal application' not in outside('?q=%3Cscript%3Ealert(1)%3C/script%3E'), outside('?q=%3Cscript%3Ealert(1)%3C/script%3E')[-200:])
 
-    print('== afterwards', flush=True)
+    section('afterwards')
     time.sleep(130)
     rows = fw.post_search('/api/bergfried/events/search', {'current': 1, 'rowCount': 500, 'hours': 24})
     layers = {}
@@ -330,11 +358,13 @@ def speed(label, tls=False):
         code, out = client("sh -c 'for i in $(seq 40); do curl -s %s -m 20 -o /dev/null -w \"%%{time_total}\\n\" %s; done'" % (options, url.replace('300000000', '1000')), 900)
         times = sorted(float(x) for x in re.findall(r'^\d+\.\d+$', out, re.M)) or [0]
         text.append('new connection with a small answer %.1f ms (p50), %.1f ms (slowest of 40)' % (times[len(times) // 2] * 1000, times[-1] * 1000))
+    rows.append(('speed, ' + label, 'ℹ️', '; '.join(text)))
     print('        speed, %s: %s' % (label, '; '.join(text)), flush=True)
 
 
 def install(fw, login=True):
     started = time.time()
+    section('installation, firewall %d' % fw.number)
     if login:
         fw.login()
     print('%s, started in %d s' % (fw.run('opnsense-version; freebsd-version')[1].replace('\n', ', '), time.time() - started), flush=True)
@@ -350,7 +380,9 @@ def install(fw, login=True):
     print(text, flush=True)
     code, text = fw.run('pkg install -y os-bergfried-suite > /tmp/install.log 2>&1; R=$?; tail -15 /tmp/install.log; (exit $R)', 1800)
     result('installation of os-bergfried-suite', code == 0, text[-800:])
-    print(fw.run('pkg info | grep -e bergfried -e geoblock -e "^opnsense-26"')[1], flush=True)
+    versions = fw.run('pkg info | grep -e bergfried -e geoblock -e "^opnsense-26"')[1]
+    rows.append(('versions', 'ℹ️', ', '.join(x.split()[0] for x in versions.splitlines() if x.strip())))
+    print(versions, flush=True)
 
 
 def pair(image):
@@ -377,7 +409,7 @@ def pair(image):
             fw.post('/api/trust/ca/add', {'ca': {'action': 'existing', 'descr': 'Test CA', 'crt_payload': ca}})
             fw.run('configctl unbound restart')
 
-        print('== central management', flush=True)
+        section('central management')
         access = second.post('/api/auth/user/add_api_key/root')
         mark = first.post('/api/bergfried/central/certificate', {'url': second.site}, form=True, check=False)
         first.post('/api/bergfried/central/add_firewall', {'firewall': {'enabled': '1', 'name': 'Second', 'url': second.site, 'key': access.get('key', ''), 'secret': access.get('secret', ''),
@@ -407,7 +439,7 @@ def pair(image):
         result('distribution of the removal', *push())
         result('the second firewall permits again', *until(lambda: (not blocked(second.address), '')))
 
-        print('== high availability', flush=True)
+        section('high availability')
         for fw, skew in ((first, '0'), (second, '100')):
             fw.post('/api/interfaces/vip_settings/addItem', {'vip': {'interface': 'lan', 'mode': 'carp', 'subnet': '192.168.1.254', 'subnet_bits': '24', 'password': 'test', 'vhid': '1',
                                                                     'advbase': '1', 'advskew': skew, 'descr': 'gateway'}})
@@ -421,6 +453,9 @@ def pair(image):
         first.post('/api/bergfried/service/reconfigure')
         state = lambda fw: fw.run('ifconfig vtnet0 | grep carp')[1]  # noqa: E731
         result('one is the master, one waits', *until(lambda: ('MASTER' in state(first) and 'BACKUP' in state(second), state(first) + ' / ' + state(second))))
+        first.run('/usr/local/etc/rc.filter_synchronize', 900)
+        unapplied = lambda: second.get('/api/bergfried/service/overview').json().get('unapplied')  # noqa: E731
+        result('the second one says that the settings are not applied yet', *until(lambda: (bool(unapplied()), unapplied()), 330))
         print(first.run('/usr/local/etc/rc.filter_synchronize restart_services', 900)[1][-600:], flush=True)
         # the button "Synchronize and reconfigure all" of OPNsense does the same
         result('the second one knows the policy', *until(lambda: (any(x['name'] == 'Everybody' for x in second.post_search('/api/bergfried/security/search_policy', {})), '')))
@@ -432,6 +467,31 @@ def pair(image):
         good, answer = until(lambda: (through() == '200', ''), 60)
         result('the first one fails', good, 'internet back after %.0f s' % (time.time() - failure))
         result('the block goes on', blocked('192.168.1.254'))
+
+        section('the first firewall comes back after a power failure')
+        times, stop = [], threading.Event()
+
+        def watch():
+            while not stop.is_set():
+                times.append((time.time(), client("curl -s -m 2 -o /dev/null -w '%{http_code}' --resolve shop.example.test:80:11.11.11.1 http://shop.example.test/x")[1] == '200'))
+                stop.wait(0.5)
+        watcher = threading.Thread(target=watch, daemon=True)
+        watcher.start()
+        first.start()
+        first.login()
+        result('the first one is the master again', *until(lambda: ('MASTER' in state(first) and 'BACKUP' in state(second), state(first) + ' / ' + state(second)), 180))
+        result('it blocks again', *until(lambda: (blocked(first.address), ''), 180))
+        time.sleep(20)
+        stop.set()
+        watcher.join(10)
+        gap = longest = 0
+        for (t0, _), (t1, good) in zip(times, times[1:]):
+            gap = 0 if good else gap + t1 - t0
+            longest = max(longest, gap)
+        result('no long interruption', longest < 15, 'longest interruption %.0f s in %d requests' % (longest, len(times)))
+        result('web login after the power failure', first.open_web())
+        checks = first.get('/api/bergfried/service/selftest').json().get('checks') or []
+        result('self test after the power failure', bool(checks) and not [x for x in checks if x['status'] == 'fail'], '; '.join('%s: %s' % (x['name'], x['detail']) for x in checks if x['status'] == 'fail'))
     finally:
         for fw in both:
             fw.console.terminate(True)
@@ -448,6 +508,7 @@ def main(image):
     try:
         install(fw)
         result('web login', fw.open_web())
+        section('pages and settings')
         fw.run('rm -f /tmp/PHP_errors.log /var/lib/php/tmp/PHP_errors.log')
         for page in PAGES:
             answer = fw.get('/ui/bergfried/' + page)
@@ -487,4 +548,8 @@ def main(image):
 
 
 if __name__ == '__main__':
-    sys.exit((pair if sys.argv[2:] == ['pair'] else main)(sys.argv[1]))
+    try:
+        code = (pair if sys.argv[2:] == ['pair'] else main)(sys.argv[1])
+    finally:
+        report()
+    sys.exit(code)

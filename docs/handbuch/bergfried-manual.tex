@@ -208,7 +208,7 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.43\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, central management, setup assistant & 0.44\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.4\\
@@ -1700,7 +1700,18 @@ Suricata loads its rules after every start, which takes up to a minute. During t
 All plugins register for synchronisation at \menu{System\gt High Availability}. Select all entries of Bergfried and
 GeoBlock there. After the synchronisation the services apply the settings on the backup node:
 \menu{System\gt High Availability\gt Status}, \feld{Synchronize and reconfigure all}. This also applies to
-everything you switch off.
+everything you switch off. If policies were only synchronised and not applied, the backup node says so at \menu{Overview}.
+
+\subsection*{Updating a cluster}
+\begin{enumerate}
+\item Create a snapshot on both nodes (section \ref{sec:zurueck}).
+\item Update the \emph{backup node} first and look at its self test (\menu{Policies}, tab \menu{Settings}).
+\item On the main node \menu{Interfaces\gt Virtual IPs\gt Status}, \btn{Enter Persistent CARP Maintenance Mode}. The backup node takes over. Check
+  for some minutes whether internet, blocks and VPN work.
+\item Update the main node, look at the self test, leave the maintenance mode.
+\end{enumerate}
+If something does not work in step 3, leave the maintenance mode: the main node, still unchanged, takes over again. Open connections that the web
+proxy decrypts are interrupted by the change and set up again.
 
 \begin{achtung}[Include the shaper]
 If a policy uses \emph{Limit} or pipes of your own, the \emph{Traffic Shaper} has to be selected for the synchronisation

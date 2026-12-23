@@ -64,6 +64,7 @@
                 const keys = (data.keys || []).filter(x => parts[x]);
                 const head = keys.map(x => '<th><a href="' + parts[x][1] + '">' + parts[x][0] + '</a></th>').join('');
                 $("#ov_off").toggle(data.enabled === false);
+                $("#ov_unapplied").toggle((data.unapplied || []).length > 0).find('b').text((data.unapplied || []).join(', '));
                 $("#ov_networks thead").html('<tr><th>' + "{{ lang._('Network') }}" + '</th>' + head + '</tr>');
                 $("#ov_networks tbody").html((data.networks || []).map(x => '<tr><td><b>' + esc(names[x.interface] || x.interface) + '</b><small>' + esc(x.network) +
                     '</small></td>' + keys.map(k => cell(x.protection[k])).join('') + '</tr>').join('') ||
@@ -199,6 +200,10 @@
     <button class="btn btn-default btn-sm pull-right" id="ov_refresh" type="button"><i class="fa fa-refresh fa-fw"></i></button>
     <h2 style="font-size: 18px; margin-top: 5px;">{{ lang._('Which protection applies where?') }}</h2>
     <div class="alert alert-warning" id="ov_off" style="display: none;">{{ lang._('Bergfried is switched off (Policies, Settings).') }}</div>
+    <div class="alert alert-warning" id="ov_unapplied" style="display: none;">
+        {{ lang._('Settings were changed but not applied, the previous ones are still in use:') }} <b></b>.
+        {{ lang._('Press Apply on the page concerned. On the second node of a cluster: System: High Availability: Status, Synchronize and reconfigure all.') }}
+    </div>
     <div id="ov_loading"><i class="fa fa-spinner fa-pulse fa-fw"></i></div>
     <div class="ov_scroll">
         <table class="table table-condensed table-striped" id="ov_networks"><thead></thead><tbody></tbody></table>

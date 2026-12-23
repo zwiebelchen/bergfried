@@ -41,6 +41,11 @@ jobs:
             curl -fsSL --retry 3 -o /tmp/image.bz2 "https://opnsense.c0urier.net/releases/26.7/$IMAGE"
           echo "$SHA256  /tmp/image.bz2" | sha256sum -c
           bunzip2 -c /tmp/image.bz2 > /tmp/opnsense.img && rm /tmp/image.bz2
-      - run: sudo /usr/bin/python3 tools/test-opnsense.py /tmp/opnsense.img ${{ matrix.what }}
+      - run: sudo --preserve-env=GITHUB_STEP_SUMMARY /usr/bin/python3 tools/test-opnsense.py /tmp/opnsense.img ${{ matrix.what }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.what || 'single' }}
+          path: /tmp/report.md
       - if: failure()
         run: sudo tail -c 5000 /tmp/console*.log | cat -v

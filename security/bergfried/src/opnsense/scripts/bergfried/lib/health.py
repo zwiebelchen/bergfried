@@ -12,10 +12,12 @@
     that choice is carried out here: without a redirection the connections of
     the clients go directly to the servers.
 """
+import hashlib
 import json
 import os
 import re
 import time
+import xml.etree.ElementTree as ET
 
 from .selftest import SelfTest, run
 
@@ -34,8 +36,19 @@ REPAIR = {
 }
 
 
+CONFIG = os.environ.get('BERGFRIED_CONFIG', '/conf/config.xml')
+GENERATED = os.environ.get('BERGFRIED_GENERATED', '/usr/local/etc/bergfried')
+# settings, and the file that Apply writes from them
+APPLIED = {
+    'policies': (('Bergfried',), 'policy.json'),
+    'TLS inspection': (('BergfriedTls',), 'tls.json'),
+    'HTML filter and data loss prevention': (('BergfriedHtmlFilter', 'BergfriedDlp'), 'htmlfilter.json'),
+}
+
+
 class Health:
-    def __init__(self, policy, state_dir, configctl, runner=run, now=None, selftest=SelfTest, waf_state=WAF_STATE):
+    def __init__(self, policy, state_dir, configctl, runner=run, now=None, selftest=SelfTest, waf_state=WAF_STATE, config=CONFIG, generated=GENERATED):
+        self.config, self.generated = config, generated
         self.policy = policy
         self.state_dir = state_dir
         self.configctl = configctl
@@ -95,11 +108,45 @@ class Health:
             if failed and name in REPAIR and count >= STRIKES and (count - STRIKES) % REPAIR_EVERY == 0:
                 self.configctl(*REPAIR[name])
             checks[name] = entry
+        self._unapplied()
         self.state.update(checks=checks, updated=self.now)
         self._proxy(checks.get('TLS inspection') or {})
         self._waf(checks.get('Web application firewall') or {})
         self._save()
         return events
+
+    def _unapplied(self):
+        """
+        Settings that were saved but never applied. Above all on the second node of a cluster: the synchronisation only
+        brings the settings, until "reconfigure all" the old rules stay in use, and nothing else would tell.
+        """
+        try:
+            root = ET.parse(self.config).getroot().find('OPNsense')
+        except (OSError, ET.ParseError):
+            return
+        known, last = self.state.get('settings') or {}, self.state.get('updated') or self.now
+        for name, (sections, filename) in APPLIED.items():
+            try:
+                written = os.path.getmtime(os.path.join(self.generated, filename))
+            except OSError:
+                known.pop(name, None)
+                continue
+            digest = hashlib.sha256()
+            for section in sections:
+                node = None if root is None else root.find(section)
+                for child in [] if node is None else node.iter():
+                    # approving a device takes effect without Apply
+                    if child.tag != 'approved':
+                        digest.update(('%s=%s;' % (child.tag, (child.text or '').strip())).encode())
+            old = known.get(name) or {}
+            entry = {'digest': digest.hexdigest(), 'changed': old.get('changed', 0)}
+            if old and old['digest'] != entry['digest']:
+                # applied within the same minute?
+                entry['changed'] = 0 if written > last else self.now
+            elif written > entry['changed']:
+                entry['changed'] = 0
+            known[name] = entry
+        self.state['settings'] = known
 
     def _proxy(self, entry):
         """ take the redirection to a dead web proxy away, when the traffic may pass uninspected """

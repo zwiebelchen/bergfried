@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 23. Dezember 2026, `os-bergfried` 0.43. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 23. Dezember 2026, `os-bergfried` 0.44. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -22,6 +22,9 @@ Speicher dabei: 3.476 von 4.045 MB. Das ist zu knapp, siehe *Speicher sparen* im
 Suricata von OPNsense 858 MB, Unbound 629 MB, zweite Suricata 147 MB, Squid 46 MB, dnsdist 46 MB.
 
 ## 2. Automatisch auf einer echten OPNsense
+
+**Maßgeblich ist der Bericht jedes Laufs:** [Workflow opnsense](https://github.com/zwiebelchen/bergfried/actions/workflows/opnsense.yml), einen Lauf öffnen,
+*Summary*. Er entsteht aus den Ergebnissen selbst. Die Tabelle hier ist ein Auszug von Hand, Stand 23.12.2026.
 
 `tools/test-opnsense.py` startet nach jedem Bau das offizielle Image von OPNsense 26.7 in einer virtuellen Maschine, richtet die
 Paketquelle ein wie ein Administrator und installiert alles. Dahinter steht ein Client, davor ein Webserver. Die Einstellungen kommen über
@@ -121,6 +124,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * Die Überwachung hielt die Suricata von OPNsense für lebendig, solange nur die zweite lief.
 * Die Übersicht zeigte Schutzarten als aktiv, die nur einen Teil des Verkehrs sehen.
 * URL-Regeln ließen sich nicht speichern: OPNsense verlangt, dass das Muster den ganzen Text trifft. Gefunden auf der echten OPNsense.
+* HA: Nach einem Abgleich ohne *reconfigure all* arbeitete der zweite Knoten still mit alten Policies weiter. Jetzt steht es in der Übersicht.
 * Die Anzeige *Who needs the memory?* war unter FreeBSD leer, `ps` liest seine Optionen dort anders. Gefunden im Praxistest.
 * Das Formular der Web Application Firewall zeigte gespeicherte Einstellungen nicht an. Gefunden auf der echten OPNsense.
 
