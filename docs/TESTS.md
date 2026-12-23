@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 23. Dezember 2026, `os-bergfried` 0.40. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 23. Dezember 2026, `os-bergfried` 0.41. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -21,7 +21,32 @@ mit einer Version vor 0.39.
 Speicher dabei: 3.476 von 4.045 MB. Das ist zu knapp, siehe *Speicher sparen* im Handbuch. Die größten Dienste (*Activity*, Spalte RES, 11:04 Uhr):
 Suricata von OPNsense 858 MB, Unbound 629 MB, zweite Suricata 147 MB, Squid 46 MB, dnsdist 46 MB.
 
-## 2. Automatisch geprüft
+## 2. Automatisch auf einer echten OPNsense
+
+`tools/test-opnsense.py` startet nach jedem Bau das offizielle Image von OPNsense 26.7 in einer virtuellen Maschine, richtet die
+Paketquelle ein wie ein Administrator und installiert alles. Dahinter steht ein Client, davor ein Webserver. Die Einstellungen kommen über
+dieselben Schnittstellen wie von der Oberfläche; danach probiert der Client, ob der Schutz greift.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Installation aller Pakete auf 26.7.11 | gelungen |
+| 16 Seiten, 18 Abfragen der Schnittstellen | alle beantwortet, keine PHP-Fehler |
+| Entschlüsselung | fremde Seite entschlüsselt, Bank mit Original-Zertifikat |
+| Data Loss Prevention | Datei mit drei IBAN kommt nicht an, andere Datei schon |
+| Web Application Firewall | interne Seite von außen erreichbar, `<script>` in der Adresse abgewiesen |
+| Zentrale Verwaltung, zwei Firewalls | nur prüfen, verteilen, bestätigen, wieder entfernen: alles richtig; die zweite Firewall sperrt nach dem Verteilen und lässt nach dem Entfernen durch |
+| Hochverfügbarkeit, zwei Firewalls mit CARP | alle elf Bereiche werden abgeglichen; nach dem Ausfall des Hauptknotens ist das Internet nach 6 Sekunden wieder da |
+
+Durchsatz durch diese virtuelle Maschine (4 Kerne, 6 bis 8 GB, Client, Firewall und Server auf **demselben** Rechner). Die Zahlen taugen nur zum
+Vergleich untereinander:
+
+| Eingeschaltet | HTTP | HTTPS | neue HTTPS-Verbindung (Hälfte schneller als) |
+|---|---:|---:|---:|
+| nichts | 1.479 Mbit/s | 1.517 Mbit/s | 5,1 ms |
+| Suricata im IPS-Modus, ohne Regelsatz | 1.219 Mbit/s | 1.264 Mbit/s | 6,4 ms |
+| dazu Entschlüsselung, HTML-Filter, DLP | 922 Mbit/s | 838 Mbit/s | 13,1 ms |
+
+## 3. Automatisch geprüft
 
 ### Gesamtlauf unter Linux
 
@@ -76,7 +101,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 | dasselbe mit Werbefilter *Light* und mittlerer Liste (383.083 Domains) | 275 MB |
 | Text von 20 MB lesen und Fingerabdruck bilden | 1,2 s |
 
-## 3. Dabei gefundene und behobene Fehler (23.12.2026)
+## 4. Dabei gefundene und behobene Fehler (23.12.2026)
 
 * Allow- und Pass-Regeln beendeten in Suricata auch die Angriffserkennung.
 * URL-Regeln für Benutzer wirkten nicht, wenn die Policy zusätzlich ein Netz nannte.
@@ -84,12 +109,14 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 * DLP: Die Speichergrenze galt nicht fürs Entpacken, und ein Gerät konnte sie allein ausschöpfen.
 * Die Überwachung hielt die Suricata von OPNsense für lebendig, solange nur die zweite lief.
 * Die Übersicht zeigte Schutzarten als aktiv, die nur einen Teil des Verkehrs sehen.
+* URL-Regeln ließen sich nicht speichern: OPNsense verlangt, dass das Muster den ganzen Text trifft. Gefunden auf der echten OPNsense.
+* Das Formular der Web Application Firewall zeigte gespeicherte Einstellungen nicht an. Gefunden auf der echten OPNsense.
 
-## 4. Offen
+## 5. Offen
 
-* Echte OPNsense: DLP, Web Application Firewall, Anmeldung vor Webseiten, zentrale Verwaltung, Freigabe neuer Geräte, nDPI im Datenpfad,
+* Echte OPNsense: Anmeldung vor Webseiten, Freigabe neuer Geräte, nDPI im Datenpfad, Trennung privater Konten bei Microsoft und Google,
   Mailberichte, YARA, MISP, IPS in einem gewöhnlichen LAN.
-* Zwei Knoten mit Hochverfügbarkeit.
+* Zwei Knoten mit Hochverfügbarkeit auf echter Hardware.
 * Echtes Active Directory mit dem Agenten unter Windows, mehrere Domänen, echtes Entra ID.
 * Durchsatz, neue Verbindungen pro Sekunde und Latenz auf echter Hardware, mit 1 GBit/s und mehr.
 * Dauerbetrieb über Wochen.
