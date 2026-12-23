@@ -333,6 +333,9 @@ Was bei Ihnen wie viel braucht, zeigt \menu{Firewall\gt Bergfried\gt Overview} u
 Suricata von OPNsense (\menu{Services\gt Intrusion Detection}) & Wenn alle Ihre Netze Tunnel sind, etwa bei einer Firewall nur für VPN. In
 Tunnel kann sie nicht hineinsehen. Das IPS im entschlüsselten Verkehr braucht sie nicht. Behalten Sie sie, wenn aus dem Internet
 erreichbare Dienste zu schützen sind.\\
+\emph{Pattern matcher} dieser Suricata & Nichts abschalten, nur umstellen: \menu{Services\gt Intrusion Detection\gt Administration\gt Settings}, Abschnitt
+\feld{Detection}, \feld{Pattern matcher} auf \emph{Vectorscan}. Mit 12.500 Regeln brauchte Suricata im Test 106 statt 329\,MB. Der Prozessor muss SSSE3
+können; in einer virtuellen Maschine den Prozessortyp \emph{host} wählen.\\
 Virenprüfung & Unter 8\,GB nicht einschalten. Sperren von Dateitypen kostet fast nichts.\\
 Große Listen & Unbound braucht etwa 50\,MB für je 100.000 Domains. Am meisten bringt die mittlere statt der vollen Malware-Liste (Reiter
 \menu{Threat protection}, \feld{Lists}): etwa 230\,MB weniger. Beim Werbefilter genügt meist \emph{Normal} oder \emph{Light}.\\

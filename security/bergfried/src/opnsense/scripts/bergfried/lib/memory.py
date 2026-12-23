@@ -9,10 +9,11 @@ import subprocess
 # one -o for each: FreeBSD takes everything behind the first "=" for the heading
 PS = ['/bin/ps', '-axww', '-o', 'pid=', '-o', 'rss=', '-o', 'command=']
 PHYSMEM = ['/sbin/sysctl', '-n', 'hw.physmem']
+MATCHER = 'much less with the pattern matcher "Vectorscan": Services, Intrusion Detection, Administration, Settings, Detection (preset is Aho-Corasick)'
 # part of the command line: (name, advice), the first match counts
 SERVICES = (
     ('bergfried/inspection/suricata.yaml', 'Suricata for decrypted traffic', 'keep: looks for attacks inside of web pages. Needs less with fewer profiles in the policies'),
-    ('suricata', 'Suricata of OPNsense (Services: Intrusion Detection)', ''),
+    ('suricata', 'Suricata of OPNsense (Services: Intrusion Detection)', MATCHER),
     ('clamd', 'ClamAV (malware scan)', 'about 2 GB whatever is chosen, briefly more for new signatures. Off: page TLS inspection'),
     ('freshclam', 'ClamAV (malware scan)', ''),
     ('c-icap', 'ClamAV (malware scan)', ''),
@@ -51,7 +52,7 @@ def usage(tunnels_only=False, runner=run):
         item['mb'] += int(parts[1])
         item['advice'] = item['advice'] or advice
         if name.startswith('Suricata of OPNsense') and tunnels_only:
-            item['advice'] = 'can be switched off here unless it guards services on the public interface: all your networks are tunnels, it can not look into them'
+            item['advice'] = 'can be switched off here unless it guards services on the public interface: all your networks are tunnels, it can not look into them. Otherwise ' + MATCHER
     total = runner(PHYSMEM).strip()
     rows = sorted(({'name': x['name'], 'mb': round(x['mb'] / 1024), 'advice': x['advice']} for x in found.values()), key=lambda x: -x['mb'])
     return {'total': int(total) // 1048576 if total.isdigit() else 0, 'services': [x for x in rows if x['mb'] >= 5]}

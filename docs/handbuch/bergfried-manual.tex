@@ -326,6 +326,9 @@ These are estimates based on the memory the parts need, not measurements on cert
 \midrule
 Suricata of OPNsense (\menu{Services\gt Intrusion Detection}) & When all your networks are tunnels, as with a firewall only for VPN. It can not look into
 tunnels. The IPS in decrypted traffic does not need it. Keep it when services that can be reached from the internet have to be protected.\\
+\emph{Pattern matcher} of this Suricata & Switch nothing off, only change it: \menu{Services\gt Intrusion Detection\gt Administration\gt Settings}, section
+\feld{Detection}, \feld{Pattern matcher} to \emph{Vectorscan}. With 12,500 rules Suricata needed 106 instead of 329\,MB in a test. The processor has to
+support SSSE3; in a virtual machine choose the processor type \emph{host}.\\
 Malware scan & Do not switch it on with less than 8\,GB. Blocking file types costs hardly anything.\\
 Large lists & Unbound needs about 50\,MB for every 100,000 domains. The medium list of malware domains instead of the full one saves most (tab
 \menu{Threat protection}, \feld{Lists}): about 230\,MB. For advertisements \emph{Normal} or \emph{Light} is mostly enough.\\

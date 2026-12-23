@@ -99,6 +99,7 @@ Sie stammen aus Testmaschinen und sind **kein** Durchsatz einer Firewall.
 | Unbound-Daten: Werbefilter *Normal* mit voller Malware-Liste (1.049.206 Domains) | 550 MB |
 | dasselbe mit der mittleren Malware-Liste (455.074 Domains) | 317 MB |
 | dasselbe mit Werbefilter *Light* und mittlerer Liste (383.083 Domains) | 275 MB |
+| Suricata 7 mit 12.500 künstlichen HTTP-Regeln: Aho-Corasick (Vorgabe von OPNsense) / Hyperscan | 329 MB / 106 MB |
 | Text von 20 MB lesen und Fingerabdruck bilden | 1,2 s |
 
 ## 4. Dabei gefundene und behobene Fehler (23.12.2026)

@@ -23,7 +23,7 @@ def test_usage():
     assert [(x['name'].split(' (')[0], x['mb']) for x in result['services']] == [
         ('Suricata of OPNsense', 1024), ('Suricata for decrypted traffic', 600), ('Squid', 100), ('HTML filter and data loss prevention', 80)]
     assert 'can be switched off' in result['services'][0]['advice']
-    assert memory.usage(False, lambda x: OUTPUT)['services'][0]['advice'] == ''
+    assert memory.usage(False, lambda x: OUTPUT)['services'][0]['advice'] == memory.MATCHER
     assert memory.usage(False, lambda x: '') == {'total': 0, 'services': []}
 
 
