@@ -29,6 +29,7 @@
 namespace OPNsense\Bergfried\Api;
 
 use OPNsense\Base\ApiControllerBase;
+use OPNsense\Bergfried\EventException;
 use OPNsense\Core\Backend;
 
 /**
@@ -162,6 +163,58 @@ class EventsController extends ApiControllerBase
         rewind($out);
         $this->response->setContent(stream_get_contents($out));
         fclose($out);
+    }
+
+    /** entry of the log of this firewall, the page only sends its number */
+    private function event($id)
+    {
+        if (!is_file(self::DB)) {
+            return null;
+        }
+        $db = new \SQLite3(self::DB, SQLITE3_OPEN_READONLY);
+        $db->busyTimeout(5000);
+        $row = self::bind($db->prepare('SELECT * FROM events WHERE id = :id'), [':id' => (int)$id])->fetchArray(SQLITE3_ASSOC);
+        $db->close();
+        return $row ?: null;
+    }
+
+    /**
+     * something harmless was blocked: what would the exception be (GET), make it (POST)
+     */
+    public function exceptionAction($id = null)
+    {
+        $event = $this->event($id);
+        if ($event === null) {
+            return ['result' => 'failed', 'kind' => 'none'];
+        }
+        if (!$this->request->isPost()) {
+            return EventException::plan($event);
+        }
+        $this->throwReadOnly();
+        $result = EventException::add($event, $this->request->getPost('wide') == '1', $this->getUserName());
+        if ($result['result'] != 'saved') {
+            return $result;
+        }
+        $backend = new Backend();
+        if ($result['kind'] == 'site') {
+            /* the filter reads its settings again within seconds */
+            $backend->configdRun('template reload OPNsense/BergfriedHtmlFilter');
+            $output = trim($backend->configdRun('bergfried_htmlfilter apply', false, 600));
+        } else {
+            $backend->configdRun('template reload OPNsense/Bergfried');
+            $output = trim($backend->configdRun('bergfried compile', false, 300));
+            if ($result['kind'] == 'address') {
+                $backend->configdRun('filter reload');
+            }
+            if (strpos($output, 'dns changed') !== false) {
+                $backend->configdRun('unbound dnsbl', true);
+            }
+            if (strpos($output, 'sni changed') !== false) {
+                $backend->configdRun('ids reload', true);
+            }
+        }
+        $result['applied'] = strpos($output, 'OK') === 0;
+        return $result;
     }
 
     public function quarantineAction()

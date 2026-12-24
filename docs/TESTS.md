@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 24. Dezember 2026, `os-bergfried` 0.63; auf der echten OPNsense zuletzt 0.62 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 24. Dezember 2026, `os-bergfried` 0.64; auf der echten OPNsense zuletzt 0.62 (Hauptteil und verschlüsseltes DNS bestanden; Verbund und Ausfälle folgen mit 0.63). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense

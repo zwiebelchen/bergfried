@@ -30,6 +30,65 @@
         const filters = () => ({hours: $("#f_hours").val(), layer: $("#f_layer").val(), action: $("#f_action").val(), firewall: $("#f_firewall").val()});
         const actionClass = {block: 'text-danger', alert: 'text-warning', quarantine: 'text-danger', release: 'text-success', pass: 'text-success'};
 
+        const exceptionLayers = ['dns', 'sni', 'pf', 'dpi', 'url', 'ips', 'av', 'dlp', 'waf', 'cloud', 'sandbox'];
+        const exceptionTexts = {
+            domain: "{{ lang._('This domain is never blocked again, for all clients. It is added to the allowed domains (Policies, tab Ad blocking).') }}",
+            address: "{{ lang._('No policy and no list blocks this address again, for all clients. Your other firewall rules still apply. It is added to the allowed addresses (Policies, tab Settings).') }}",
+            site: "{{ lang._('The HTML filter leaves this site and all names below alone: no warning, no ad filter. It is added to the page HTML filter, Never filter these sites.') }}",
+            none: "{{ lang._('There is no exception for this entry.') }}"
+        };
+        const exceptionHints = {
+            url: "{{ lang._('Add a line that allows the address to the URL rules of the security policy, above the line that blocks it. Entries of a list of single addresses need it, too.') }}",
+            ips: "{{ lang._('Enter the rule number from the detail at Rules switched off of the security policy (Policies, tab Security policies).') }}",
+            av: "{{ lang._('Malware was found in the file. Check the file with a second scanner before you make an exception in the settings of the ClamAV and C-ICAP plugins.') }}",
+            dlp: "{{ lang._('Change the rule on the page Data loss prevention, e.g. add the site or the user to its exceptions.') }}",
+            cloud: "{{ lang._('Change the rule on the page Cloud services.') }}",
+            waf: "{{ lang._('Switch the rule off for this website on the page Web application firewall.') }}",
+            sandbox: "{{ lang._('The sandbox has found malware. Look at its report before you change the settings on the page Sandbox.') }}"
+        };
+        const exceptionAnswer = (dialog, kind, text) => dialog.getModalBody().empty().append($('<div class="alert"/>').addClass('alert-' + kind).text(text));
+
+        $("#grid-events").on('click', '.event-exception', function (event) {
+            event.stopPropagation();
+            const url = '/api/bergfried/events/exception/' + $(this).data('event');
+            $.get(url).fail(() => BootstrapDialog.alert("{{ lang._('This user may only look at the events.') }}")).done(function (plan) {
+                const possible = !!exceptionTexts[plan.kind] && plan.kind !== 'none';
+                const body = $('<div/>');
+                if (possible) {
+                    body.append($('<p/>').append($('<b/>').text(plan.value)));
+                    if (plan.threat) {
+                        body.append($('<div class="alert alert-warning"/>').text("{{ lang._('It was blocked as a danger. Only go on when you know this address and nobody has asked you to do this.') }}"));
+                    }
+                }
+                body.append($('<p/>').text(plan.kind === 'hint' ? exceptionHints[plan.layer] : exceptionTexts[plan.kind] || exceptionTexts.none));
+                if (plan.kind === 'domain') {
+                    body.append($('<label/>').append($('<input type="checkbox" id="exception_wide"/>'), ' ', $('<span/>').text("{{ lang._('Also all names below:') }}" + ' *.' + plan.value)));
+                }
+                const buttons = [{label: "{{ lang._('Close') }}", action: dialog => dialog.close()}];
+                if (possible) {
+                    buttons.unshift({
+                        label: "{{ lang._('Make an exception') }}", cssClass: 'btn-primary', action: function (dialog) {
+                            const wide = $("#exception_wide").is(':checked') ? '1' : '0';
+                            this.disable();
+                            this.spin();
+                            const button = this;
+                            $.post(url, {wide: wide}).always(function (data, status) {
+                                button.remove();
+                                if (status === 'success' && data.result === 'saved' && data.applied) {
+                                    exceptionAnswer(dialog, 'success', "{{ lang._('Saved and active for new connections. Devices may remember the block of a name for some minutes.') }}");
+                                } else if (status === 'success' && data.result === 'saved') {
+                                    exceptionAnswer(dialog, 'warning', "{{ lang._('Saved, but not active yet: press Apply on the page Policies.') }}");
+                                } else {
+                                    exceptionAnswer(dialog, 'danger', (data && data.message) || "{{ lang._('The exception could not be saved.') }}");
+                                }
+                            });
+                        }
+                    });
+                }
+                BootstrapDialog.show({title: "{{ lang._('This was harmless') }}", message: body, buttons: buttons});
+            });
+        });
+
         const start = () => $("#grid-events").UIBootgrid({
             search: '/api/bergfried/events/search',
             options: {
@@ -40,6 +99,10 @@
                 formatters: {
                     action: (column, row) => '<span class="' + (actionClass[row.action] || '') + '">' + esc(row.action) + '</span>',
                     dst: (column, row) => esc(row.dst) + (row.dport ? ':' + row.dport : ''),
+                    /* only for the log of this firewall: the settings of the others are theirs */
+                    exception: (column, row) => $("#f_firewall").val() || !exceptionLayers.includes(row.layer) || row.action === 'pass' ? '' :
+                        '<button type="button" class="btn btn-xs btn-default event-exception" data-event="' + Number(row.id) + '" title="' +
+                        "{{ lang._('This was harmless') }}" + '"><i class="fa fa-check fa-fw"></i></button>',
                     detail: (column, row) => esc(row.detail) + (row.severity ? ' <span class="label label-default">' + row.severity + '</span>' : '')
                 }
             }
@@ -135,6 +198,7 @@
             <th data-column-id="dst" data-type="string" data-formatter="dst">{{ lang._('Destination') }}</th>
             <th data-column-id="policy" data-type="string">{{ lang._('Policy') }}</th>
             <th data-column-id="detail" data-type="string" data-formatter="detail">{{ lang._('Detail') }}</th>
+            <th data-column-id="exception" data-width="4em" data-sortable="false" data-formatter="exception"></th>
         </tr>
         </thead>
         <tbody></tbody>

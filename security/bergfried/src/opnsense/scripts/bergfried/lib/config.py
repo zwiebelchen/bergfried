@@ -195,6 +195,7 @@ def load_policy(filename):
         'protect_local': _bool(general.get('protect_local'), True),
         'dns_forwarders': _csv(general.get('dns_forwarders')),
         'allowlist': [x.lower() for x in _csv(general.get('allowlist'))],
+        'allow_addresses': _csv(general.get('allow_addresses')),
         'interfaces': interfaces,
         # settings of other Bergfried plugins (config.xml OPNsense/Bergfried*), raw
         'extensions': extensions if isinstance(extensions, dict) else {},

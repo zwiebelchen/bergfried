@@ -89,6 +89,7 @@ Event log (written by "bergfried.py collect"), quarantine. Plugin `os-bergfried`
 | `search` | GET | bootgrid search: current, rowCount, searchPhrase, plus hours, layer, action |
 | `firewalls` | GET | firewalls in the central log, empty when there is none |
 | `export` | GET | CSV of the current filter (at most 100000 rows) |
+| `exception/{id}` | POST | something harmless was blocked: what would the exception be (GET), make it (POST); fields: `wide` |
 | `quarantine` | GET | devices that are isolated |
 | `release` | POST | fields: `address` |
 

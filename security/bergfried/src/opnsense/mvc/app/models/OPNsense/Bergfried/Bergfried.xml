@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/Bergfried</mount>
-    <version>0.14.0</version>
+    <version>0.15.0</version>
     <description>Bergfried policy engine</description>
     <items>
         <general>
@@ -38,6 +38,11 @@
                 <IpAllowed>N</IpAllowed>
                 <FqdnWildcardAllowed>Y</FqdnWildcardAllowed>
             </allowlist>
+            <allow_addresses type="NetworkField">
+                <AsList>Y</AsList>
+                <FieldSeparator>,</FieldSeparator>
+                <WildcardEnabled>N</WildcardEnabled>
+            </allow_addresses>
         </general>
         <enforce>
             <enabled type="BooleanField">

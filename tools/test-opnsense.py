@@ -617,6 +617,7 @@ def protection(fw, ca, certificate, key):
     for row in rows:
         layers[row.get('layer')] = layers.get(row.get('layer'), 0) + 1
     result('events', len(layers) > 2, layers)
+    exceptions(fw)
     for item in fw.get('/api/bergfried/service/selftest').json().get('checks') or []:
         print('        self test, %s: %s, %s' % (item['name'], item['status'], item['detail']), flush=True)
         if item['status'] == 'fail':
@@ -625,6 +626,39 @@ def protection(fw, ca, certificate, key):
     result('memory of the services', len((overview.get('memory') or {}).get('services') or []) > 4, overview.get('memory'))
     print(json.dumps(overview)[:3000], flush=True)
     print(fw.run('top -b -o res 12 | cut -c1-100')[1], flush=True)
+
+
+def exceptions(fw):
+    """ something harmless was blocked: an exception from the event log, for a domain and for an address """
+    if fw.get('/api/bergfried/events/exception/0').json().get('kind') != 'none':
+        return print('        this version has no exceptions from the event log', flush=True)
+
+    def entry(layer, name):
+        found = [x for x in fw.post_search('/api/bergfried/events/search', {'current': 1, 'rowCount': 500, 'hours': 24, 'layer': layer, 'action': 'block'}) if x.get('dst') == name]
+        return bool(found), found[0]['id'] if found else 0
+    look = lambda: client('dig +short +time=3 +tries=1 @192.168.1.1 www.tiktok.com')[1]  # noqa: E731
+    before = look()
+    good, number = until(lambda: entry('dns', 'www.tiktok.com'), 150)
+    plan = fw.get('/api/bergfried/events/exception/%s' % number).json()
+    result('exception for a domain: offered', good and before == '0.0.0.0' and plan.get('kind') == 'domain' and plan.get('value') == 'www.tiktok.com', (before, plan))
+    answer = fw.post('/api/bergfried/events/exception/%s' % number, {'wide': '0'}, form=True)
+    result('exception for a domain: works', *until(lambda: (lambda x: (bool(re.search(r'^[1-9]', x, re.M)), (x, answer)))(look()), 150))
+
+    address = client('dig +short @192.168.1.1 shop.example.test')[1].split('\n')[-1]
+    page = lambda: client('curl -s -m 6 http://shop.example.test/x')[1]  # noqa: E731
+    made = fw.post('/api/bergfried/policy/addObject', {'object': {'enabled': '1', 'name': 'Wrong list', 'networks': address}})
+    policy = fw.post('/api/bergfried/policy/addPolicy', {'policy': {'enabled': '1', 'sequence': '1', 'action': 'block', 'traffic': 'outbound', 'interfaces': 'lan', 'network': 'any',
+                                                                    'selectors': 'custom:%s' % made.get('uuid'), 'log': '1', 'description': 'Wrong list'}})
+    fw.post('/api/bergfried/service/reconfigure')
+    result('address blocked by a list', *until(lambda: (lambda x: ('hello' not in x, x[:200]))(page())))
+    good, number = until(lambda: entry('pf', address), 180)
+    answer = fw.post('/api/bergfried/events/exception/%s' % number, {}, form=True) if good else 'no event'
+    result('exception for an address: works', *until(lambda: (lambda x: ('hello' in x, (x[:200], answer)))(page())))
+    fw.post('/api/bergfried/policy/delPolicy/%s' % policy.get('uuid'))
+    fw.post('/api/bergfried/policy/delObject/%s' % made.get('uuid'))
+    fw.post('/api/bergfried/settings/set', {'bergfried': {'general': {'allow_addresses': '', 'allowlist': ''}}})
+    fw.post('/api/bergfried/service/reconfigure')
+    result('blocked again without the exception', *until(lambda: (look() == '0.0.0.0', look()), 150))
 
 
 def speed(label, tls=False):

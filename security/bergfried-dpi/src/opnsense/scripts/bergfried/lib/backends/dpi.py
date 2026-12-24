@@ -109,6 +109,8 @@ class Backend:
         if policy.get('protect_local', True) and os.path.isfile(exclude_file):
             with open(exclude_file) as handle:
                 excludes.update(x.strip() for x in handle if x.strip() and not x.startswith('#'))
+        # allowed addresses of the settings: not inspected, never blocked
+        excludes.update(policy.get('allow_addresses', []))
 
         for item in policy['policies']:
             if not item['enabled'] or item['uuid'] not in resolutions:

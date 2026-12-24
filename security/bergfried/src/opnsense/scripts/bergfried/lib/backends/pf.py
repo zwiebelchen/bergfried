@@ -32,8 +32,13 @@
     directly attached networks and gateways to exclude.txt on every filter
     reload. They are added to each table as negated entries ("!net"), pf's
     longest prefix match then never matches them, whatever a selection holds.
+
+    Allowed addresses (general.allow_addresses) are left out of the tables of
+    all blocking policies in the same way. That is no pass rule: the other
+    rules of the firewall still decide about them.
 """
 import hashlib
+import ipaddress
 import json
 import os
 import subprocess
@@ -47,6 +52,36 @@ PFCTL = '/sbin/pfctl'
 def table_name(policy):
     """ pf table names are limited to 31 characters, derive a stable name from the full uuid """
     return 'bergfried_%s' % hashlib.sha1(policy['uuid'].encode()).hexdigest()[:16]
+
+
+def allowed_networks(values):
+    """ allowed addresses of the settings as networks, what can not be read is left out """
+    result = []
+    for value in values:
+        try:
+            result.append(ipaddress.ip_network(value, strict=False))
+        except ValueError:
+            continue
+    return sorted(set(result), key=lambda x: (x.version, x))
+
+
+def without(entries, allowed):
+    """ entries of a table without the allowed networks: smaller entries inside are dropped, larger ones get a hole """
+    if not allowed:
+        return entries
+    single = set(str(x.network_address) for x in allowed if x.prefixlen == x.max_prefixlen)
+    wide = [x for x in allowed if x.prefixlen < x.max_prefixlen]
+    result = []
+    for entry in entries:
+        address, _, bits = entry.partition('/')
+        if address in single and bits in ('', '128' if ':' in address else '32'):
+            continue
+        if wide:
+            net = ipaddress.ip_network(entry, strict=False)
+            if any(net.version == x.version and net.subnet_of(x) for x in wide):
+                continue
+        result.append(entry)
+    return result + ['!%s' % x for x in allowed]
 
 
 def merge_table(base_file, exclude_file, out_file, protect=True):
@@ -89,6 +124,7 @@ class PfBackend:
         tables = {}
         source_tables = {}
         statics = {}        # what the policy itself holds, without learned addresses
+        allowed = allowed_networks(policy.get('allow_addresses', []))
         for item in policy['policies']:
             if not item['enabled'] or item['uuid'] not in resolutions:
                 continue
@@ -106,8 +142,9 @@ class PfBackend:
                 # nothing for pf (e.g. domain only policies), no empty table and rule
                 status[item['uuid']]['warnings'].append('no addresses to enforce with pf')
                 continue
-            tables[table] = networks
+            tables[table] = networks if item['action'] == 'pass' else without(networks, allowed)
             if learning:
+                # only policies that pass
                 statics[table] = sorted(static)
             local = item['network'] if item['network'] != 'any' else ''
             if item.get('source_table'):

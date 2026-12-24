@@ -546,6 +546,14 @@ Speicher ein, prüft sie mit den Modellen von OPNsense und verwirft sie bei neue
 nächsten Mal werden genau die ersetzt, die von der Zentrale kamen. `remote_apply.php` wendet an und wartet auf `confirm`, das erst
 danach gilt. Ohne Bestätigung nach 300 Sekunden kommt der vorige Stand zurück, nach einem Neustart über `collect`.
 
+## Ausnahmen aus dem Ereignis-Log (ab 0.64)
+
+Die Seite *Events* schickt nur die Nummer des Eintrags an `api/bergfried/events/exception/<id>`: GET sagt, welche Ausnahme es wäre, POST trägt sie ein
+und wendet sie an (`EventException.php`). Namen kommen nach `general.allowlist`, Adressen nach `general.allow_addresses`, gefälschte Anmeldeseiten nach
+`htmlfilter.exempt`. Eine erlaubte Adresse ist keine Pass-Regel: Sie fehlt in den Tabellen aller sperrenden Policies (gleiche und kleinere Einträge
+entfallen, größere bekommen einen Eintrag `!Adresse`), die übrigen Regeln der Firewall entscheiden weiter. Der DPI-Daemon behandelt sie wie eigene Netze (`exclude`).
+Das Recht *look at events … change nothing* enthält den Aufruf nicht.
+
 ## Überwachung und Ausfallverhalten (lib/health.py)
 
 `bergfried.py collect` (cron, jede Minute) prüft nach den Ereignissen, ob jeder Schutz wirkt.
