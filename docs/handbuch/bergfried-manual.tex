@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.65 and extensions\\
+      Packages & \texttt{os-bergfried} 0.66 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,7 +208,7 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.65\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.66\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.7\\
@@ -275,6 +275,8 @@ dpi:, dpicat: & os-bergfried-dpi & \texttt{dpi:bittorrent}, \texttt{dpicat:vpn}\
 Bergfried is young. Not every function is tested equally well. The levels, from the best to the weakest:
 
 \begin{description}
+\item[S] \textbf{Stable}: runs for at least 30 days in the everyday work of several users without any intervention. No function has reached this yet.
+\item[H] \textbf{Real hardware}: throughput, latency and failures measured on real devices. No function has reached this yet.
 \item[P] \textbf{Practice}: runs on a real firewall with a real device, and all levels below.
 \item[O] \textbf{Real OPNsense}: installed and tried after every build on the official image of OPNsense.
 \item[A] \textbf{Automatic}: tested with the real programs, also on FreeBSD, but not on a complete OPNsense.
@@ -301,7 +303,7 @@ Central management, high availability & \textsf{\textbf{O}} & last settings stay
 Malware scan, YARA & \textsf{\textbf{O}} & blocked, your choice\\
 Deep packet inspection (nDPI) & \textsf{\textbf{O}} & passes\\
 Incidents per device & \textsf{\textbf{A}} & passes\\
-Data volume and time & \textsf{\textbf{O}} & passes\\
+Data volume and time & \textsf{\textbf{P}} & passes\\
 802.1X, sign-in in front of sites (ZTNA) & \textsf{\textbf{A}} & no access\\
 YouTube by channel & \textsf{\textbf{N}} & passes\\
 Sandbox (CAPEv2) & \textsf{\textbf{N}} & your choice\\
@@ -314,8 +316,8 @@ Microsoft 365, Google Workspace, Wazuh & \textsf{\textbf{N}} & last state stays\
 \end{tabularx}
 \end{center}
 
-Details and measurements are in \texttt{docs/TESTS.md} (German). OPNsense 26.7 on 64 bit PCs (amd64) is supported; other versions were not tested. Not proven anywhere yet are weeks of
-operation, high availability on real hardware and many users at the same time.
+Details and measurements are in \texttt{docs/TESTS.md} (German). OPNsense 26.7 on 64 bit PCs (amd64) is supported; other versions were not tested. Version 1.0
+will only be released when the basic functions have reached the levels H and S.
 
 \chapter{Installation}
 

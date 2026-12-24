@@ -641,7 +641,8 @@ def exceptions(fw):
         return bool(found), found[0]['id'] if found else 0
     look = lambda: client('dig +short +time=3 +tries=1 @192.168.1.1 www.tiktok.com')[1]  # noqa: E731
     before = look()
-    good, number = until(lambda: entry('dns', 'www.tiktok.com'), 150)
+    # the logger of Unbound writes with the next request after ten seconds
+    good, number = until(lambda: look() and entry('dns', 'www.tiktok.com'), 150)
     plan = fw.get('/api/bergfried/events/exception/%s' % number).json()
     result('exception for a domain: offered', good and before == '0.0.0.0' and plan.get('kind') == 'domain' and plan.get('value') == 'www.tiktok.com', (before, plan))
     answer = fw.post('/api/bergfried/events/exception/%s' % number, {'wide': '0'}, form=True)

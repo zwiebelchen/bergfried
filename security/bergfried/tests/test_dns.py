@@ -5,7 +5,9 @@ the same base class interface.
 """
 import importlib
 import json
+import io
 import os
+import uuid
 import shutil
 import sys
 import textwrap
@@ -81,6 +83,8 @@ def compile_dns(tmp_path):
 def test_dns_policies(tmp_path):
     status, dns = compile_dns(tmp_path)
     policies = {p['uuid'][-1]: p for p in dns['policies']}
+    # Unbound writes the id into its statistics: anything else than a UUID ends the logger of OPNsense
+    assert len(set(str(uuid.UUID(p['id'])) for p in dns['policies'])) == 2
     assert sorted(policies) == ['2', '3']  # pass policy and unresolvable network are not DNS policies
     assert policies['2']['source_nets'] == ['192.168.40.0/24']
     assert policies['2']['rcode'] == 'NOERROR'
@@ -137,6 +141,24 @@ def handler_module(tmp_path, monkeypatch):
     for name in [x for x in sys.modules if x == 'blocklists' or x.startswith('blocklists.')]:
         del sys.modules[name]
     return importlib.import_module('blocklists.bergfried_bl')
+
+
+@pytest.mark.skipif(not os.environ.get('OPNSENSE_CORE'), reason='OPNSENSE_CORE missing')
+def test_statistics_of_opnsense(tmp_path, monkeypatch):
+    """ a blocked name goes through the original logger into the original database """
+    pytest.importorskip('duckdb')
+    pytest.importorskip('pandas')
+    scripts = os.path.join(os.environ['OPNSENSE_CORE'], 'src/opnsense')
+    text = open(os.path.join(scripts, 'scripts/unbound/logger.py')).read().replace('/usr/local/opnsense/site-python', os.path.join(scripts, 'site-python'))
+    module = {'__name__': 'logger'}
+    exec(compile(text, 'logger.py', 'exec'), module)
+    _, dns = compile_dns(tmp_path)
+    reader = module['DNSReader'](None, str(tmp_path / 'unbound.duckdb'), 0, None)
+    reader._setup_db()
+    reader.fd = io.StringIO('%s|1800000000|192.168.40.23|ip4|A|www.tiktok.com.|1|0|%s|0|1|0|0\n' % (dns['policies'][0]['id'], dns['policies'][0]['description']))
+    assert reader._read(None, None)
+    import duckdb
+    assert duckdb.connect(str(tmp_path / 'unbound.duckdb')).execute('SELECT domain, blocklist FROM query').fetchall() == [('www.tiktok.com.', 'Bergfried: No social')]
 
 
 def test_handler(tmp_path, handler_module):

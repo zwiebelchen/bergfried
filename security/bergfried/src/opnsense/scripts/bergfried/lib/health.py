@@ -27,6 +27,8 @@ STRIKES = 2
 GRACE = 600
 WAF_STATE = '/var/db/bergfried-waf'
 REPAIR_EVERY = 10
+# minutes, where the repair itself interrupts something
+REPAIR_RARELY = {'DNS statistics': 360}
 SCAN_EVERY = 300
 REPAIR = {
     # it may also hang
@@ -35,6 +37,8 @@ REPAIR = {
     'Data loss prevention': ('bergfried_htmlfilter', 'start'),
     'Web application firewall': ('bergfried_waf', 'start'),
     'Intrusion prevention in decrypted traffic': ('bergfried_htmlfilter', 'repair'),
+    # its logger only starts together with Unbound
+    'DNS statistics': ('unbound', 'restart'),
 }
 
 
@@ -80,7 +84,7 @@ class Health:
             test.scan_result = (True, before.get('detail', ''))
         checks.append(test.check_scan)
         if self.policy['enabled']:
-            checks += [test.check_lists, test.check_resolver, lambda: test.check_sni({}), lambda: test.check_ips(test.state('status.json', {}))]
+            checks += [test.check_lists, test.check_resolver, test.check_statistics, lambda: test.check_sni({}), lambda: test.check_ips(test.state('status.json', {}))]
         for check in checks:
             check()
         if test.scan_result is None:
@@ -108,7 +112,7 @@ class Health:
                 entry['since'] = self.now
                 minutes = max(1, round((self.now - old.get('since', self.now)) / 60))
                 events.append(self._event('release', name, 'works again after %d minutes' % minutes))
-            if failed and name in REPAIR and count >= STRIKES and (count - STRIKES) % REPAIR_EVERY == 0:
+            if failed and name in REPAIR and count >= STRIKES and (count - STRIKES) % REPAIR_RARELY.get(name, REPAIR_EVERY) == 0:
                 self.configctl(*REPAIR[name])
             checks[name] = entry
         events.extend(self._revive(checks))

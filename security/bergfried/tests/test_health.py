@@ -105,6 +105,25 @@ def test_runs_without_working(tmp_path):
     assert len(firewall.calls) == 4
 
 
+def test_logger_of_unbound(tmp_path, monkeypatch):
+    (tmp_path / 'dns_policies.json').write_text('{"policies": [{"id": "x"}]}')
+    (tmp_path / 'stats').write_text('')
+    calls, alive = [], []
+    health = Health(dict(POLICY, enabled=True), str(tmp_path), lambda *x: calls.append(' '.join(x)), now=1_800_000_000, runner=lambda args: '1' if '-x' in args or alive else '')
+
+    def results():
+        test = SelfTest(health.policy, str(tmp_path), runner=health.run, unbound_stats=str(tmp_path / 'stats'))
+        test.check_statistics()
+        return {x['name']: x for x in test.results}
+    monkeypatch.setattr(health, 'results', results)
+    # repaired at once, but Unbound is not restarted every ten minutes
+    for _ in range(300):
+        health.check()
+    assert calls == ['unbound restart']
+    alive.append(1)
+    assert [x['action'] for x in health.check()] == ['release']
+
+
 def test_quiet_after_a_start(tmp_path):
     firewall = Firewall(tmp_path)
     tls(tmp_path)

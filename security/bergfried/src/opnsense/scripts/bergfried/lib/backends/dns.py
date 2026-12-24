@@ -43,6 +43,7 @@ import json
 import os
 import re
 import subprocess
+import uuid
 
 from ..learn import names_of
 
@@ -56,6 +57,14 @@ def _write_atomic(filename, content):
     with open(tmp, 'w') as handle:
         handle.write(content)
     os.replace(tmp, filename)
+
+
+def policy_id(name):
+    """
+    Unbound writes this into its statistics, in a column that only takes UUIDs: with anything else the logger of
+    OPNsense ends with the first blocked name. Our own policies have names like bergfried-threat-names.
+    """
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, 'bergfried:%s' % name))
 
 
 def _pattern(domain):
@@ -239,7 +248,7 @@ class DnsBackend:
         allowed.append((networks, patterns))
         if networks:
             dns_policies.append({
-                'id': 'bergfried_%s' % item['uuid'].replace('-', ''),
+                'id': policy_id(item['uuid']),
                 'uuid': item['uuid'],
                 'pass': True,
                 'description': 'Bergfried: %s' % item['description'],
@@ -307,7 +316,7 @@ class DnsBackend:
                     warnings.append('clients behind DNS forwarder %s are not covered by this DNS policy'
                                     % ', '.join(behind))
             dns_policies.append({
-                'id': 'bergfried_%s' % item['uuid'].replace('-', ''),
+                'id': policy_id(item['uuid']),
                 'uuid': item['uuid'],
                 'description': 'Bergfried: %s' % (item['description'] or 'policy %d' % item['sequence']),
                 'source_nets': networks,

@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.65 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.66 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -209,7 +209,7 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.65\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.66\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.7\\
@@ -279,6 +279,8 @@ dpi:, dpicat: & os-bergfried-dpi & \texttt{dpi:bittorrent}, \texttt{dpicat:vpn}\
 Bergfried ist jung. Nicht jede Funktion ist gleich gut erprobt. Die Stufen, von der besten zur schwächsten:
 
 \begin{description}
+\item[S] \textbf{Stabil}: läuft mindestens 30 Tage im Alltag mehrerer Benutzer, ohne Eingriff. Hat noch keine Funktion erreicht.
+\item[H] \textbf{Echte Hardware}: Durchsatz, Latenz und Ausfall auf echten Geräten gemessen. Hat noch keine Funktion erreicht.
 \item[P] \textbf{Praxis}: läuft auf einer echten Firewall mit einem echten Gerät, dazu alle Stufen darunter.
 \item[O] \textbf{Echte OPNsense}: wird nach jedem Bau auf dem offiziellen Image von OPNsense installiert und ausprobiert.
 \item[A] \textbf{Automatisch}: mit den echten Programmen geprüft, auch auf FreeBSD, aber nicht auf einer kompletten OPNsense.
@@ -305,7 +307,7 @@ Zentrale Verwaltung, Hochverfügbarkeit & \textsf{\textbf{O}} & letzte Einstellu
 Malware-Prüfung, YARA & \textsf{\textbf{O}} & gesperrt, wählbar\\
 Deep Packet Inspection (nDPI) & \textsf{\textbf{O}} & läuft durch\\
 Vorfälle pro Gerät & \textsf{\textbf{A}} & läuft durch\\
-Datenvolumen und Zeit & \textsf{\textbf{O}} & läuft durch\\
+Datenvolumen und Zeit & \textsf{\textbf{P}} & läuft durch\\
 802.1X, Anmeldung vor Webseiten (ZTNA) & \textsf{\textbf{A}} & kein Zugang\\
 YouTube nach Kanal & \textsf{\textbf{N}} & läuft durch\\
 Sandbox (CAPEv2) & \textsf{\textbf{N}} & wählbar\\
@@ -318,8 +320,8 @@ Microsoft 365, Google Workspace, Wazuh & \textsf{\textbf{N}} & letzter Stand gil
 \end{tabularx}
 \end{center}
 
-Einzelheiten und Messwerte stehen in \texttt{docs/TESTS.md}. Unterstützt wird OPNsense 26.7 auf 64-Bit-PCs (amd64); andere Versionen sind nicht geprüft. Noch nirgends
-nachgewiesen sind ein Betrieb über Wochen, Hochverfügbarkeit auf echter Hardware und viele Benutzer gleichzeitig.
+Einzelheiten und Messwerte stehen in \texttt{docs/TESTS.md}. Unterstützt wird OPNsense 26.7 auf 64-Bit-PCs (amd64); andere Versionen sind nicht geprüft. Version 1.0
+erscheint erst, wenn die Grundfunktionen die Stufen H und S erreicht haben.
 
 \chapter{Installation}
 
