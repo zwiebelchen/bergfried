@@ -258,6 +258,11 @@ def test_browsers_and_apps(tmp_path):
     helper.saved = 0
     helper.count('10.10.12.2', True)
     assert list(json.loads(counts.read_text()).values()) == [{'10.10.12.2': [2, 3], 'fd00::5': [0, 1]}]
+    # what comes right after it is written a little later, also when nothing else comes
+    helper.count('10.10.12.2', False)
+    assert list(json.loads(counts.read_text()).values())[0]['10.10.12.2'] == [2, 3]
+    helper.save()
+    assert list(json.loads(counts.read_text()).values())[0]['10.10.12.2'] == [2, 4]
 
 
 def test_only_browsers_for_some(env, monkeypatch):

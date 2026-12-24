@@ -25,6 +25,7 @@ import ipaddress
 import json
 import os
 import sys
+import threading
 import time
 
 CLIENTS = os.environ.get('BERGFRIED_TLS_BROWSERS', '/usr/local/etc/squid/bergfried_browsers.acl')
@@ -70,7 +71,7 @@ class Helper:
     def __init__(self, clients=CLIENTS, counts=COUNTS):
         self.clients, self.counts = clients, counts
         self.stamp, self.networks, self.known = None, [], {}
-        self.seen, self.saved = {}, 0
+        self.seen, self.saved, self.dirty, self.lock = {}, 0, False, threading.Lock()
 
     def chosen(self, address):
         """ is this one of the clients where only browsers are decrypted? The file changes when somebody logs on """
@@ -111,15 +112,24 @@ class Helper:
         """ for the page: a new version of a browser that is not recognised any more has to be noticed """
         now = now or time.time()
         day = int(now // 86400)
-        item = self.seen.setdefault(day, {}).setdefault(client, [0, 0])
-        item[0 if browser else 1] += 1
-        if now - self.saved < 20:
-            return
-        self.saved = now
-        self.seen = {k: v for k, v in self.seen.items() if k >= day - 1}
+        with self.lock:
+            item = self.seen.setdefault(day, {}).setdefault(client, [0, 0])
+            item[0 if browser else 1] += 1
+            self.dirty = True
+        if now - self.saved >= 20:
+            self.save(now)
+
+    def save(self, now=None):
+        now = now or time.time()
+        with self.lock:
+            if not self.dirty:
+                return
+            self.saved, self.dirty = now, False
+            self.seen = {k: v for k, v in self.seen.items() if k >= now // 86400 - 1}
+            text = json.dumps(self.seen)
         try:
             with open(self.counts + '.tmp', 'w') as handle:
-                json.dump(self.seen, handle)
+                handle.write(text)
             os.replace(self.counts + '.tmp', self.counts)
         except OSError:
             pass
@@ -132,6 +142,13 @@ def main():
             helper.seen = {int(k): v for k, v in json.load(handle).items()}
     except (OSError, ValueError, AttributeError):
         helper.seen = {}
+
+    def regularly():
+        # the last ones before a pause, too
+        while True:
+            time.sleep(20)
+            helper.save()
+    threading.Thread(target=regularly, daemon=True).start()
     for line in sys.stdin:
         parts = line.split()
         if len(parts) < 2:
