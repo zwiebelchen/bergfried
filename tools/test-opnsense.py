@@ -371,7 +371,7 @@ def protection(fw, ca, certificate, key):
 
     section('names')
     fw.post('/api/bergfried/settings/set', {'bergfried': {'general': {'enabled': '1', 'sni_layer': '1'}, 'enforce': {'enabled': '1', 'interfaces': 'lan'},
-                                                          'threat': {'enabled': '1', 'inbound_interfaces': 'wan', 'outbound_interfaces': 'lan', 'lists': 'c2,drop,compromised,malware-medium'}}})
+                                                          'threat': {'enabled': '1', 'inbound_interfaces': 'wan', 'outbound_interfaces': 'lan', 'lists': 'c2,drop,compromised,malware-medium,malware-links,phishing-links'}}})
     fw.post('/api/bergfried/policy/add_object', {'object': {'name': 'Forbidden', 'domains': 'iana.org'}})
     entries = 'app:tiktok=block'
     policy = {'enabled': '1', 'name': 'Devices', 'interfaces': 'lan', 'network': 'any', 'entries': entries, 'log': '1', 'safesearch': 'strict',
@@ -458,6 +458,15 @@ def protection(fw, ca, certificate, key):
     # programs get an empty 403, browsers a page that explains it
     result('URL rule', *until(lambda: (lambda x: ('hello' not in x and x.endswith('403'), x[-200:]))(curl(browser + "-w '%{http_code}' https://shop.example.test/secret")[1])))
     result('the rest of the site', 'hello' in curl(tls + 'https://shop.example.test/public')[1])
+    # single malicious addresses: the real lists, and one more for our own web server
+    stats = lambda: fw.run("cat /var/db/bergfried-htmlfilter/stats/stats.json | tr ',' '\\n' | grep links; ls -l /var/db/bergfried-htmlfilter/links-* /var/db/bergfried/lists/threat/*links*; "  # noqa: E731
+                           "ps -axo rss,command | grep '[b]ergfried-icapd'")[1][-900:]
+    result('lists of malicious addresses', *until(lambda: (lambda x: (int((re.search(r'"links": ?(\d+)', x) or [0, 0])[1]) > 100000, x))(stats()), 240))
+    fw.run("python3 -c \"import json,hashlib; b='/var/db/bergfried/lists/threat/malware-links'; t='shop.example.test/known/bad.exe\\n'+open(b+'.txt').read(); open(b+'.txt','w').write(t); "
+           "m=json.load(open(b+'.json')); m.update(digest=hashlib.sha256(t.encode()).hexdigest()); json.dump(m,open(b+'.json','w'))\"")
+    fw.post('/api/bergfried/service/reconfigure')
+    result('malicious address', *until(lambda: (lambda x: ('hello' not in x and 'URLhaus' in x, x[-300:]))(curl(browser + 'https://shop.example.test/known/bad.exe')[1])))
+    result('the same service, another address', 'hello' in curl(tls + 'https://shop.example.test/known/good')[1])
     result('trojan in decrypted traffic', *until(lambda: (lambda x: ('hello' not in x, x[-200:]))(curl(tls + '-A BlackSun https://shop.example.test/x', 15)[1]), 120))
 
     matrix('decrypted', names=True, trojan=True, decrypted=True)

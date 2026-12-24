@@ -32,14 +32,14 @@ Die Tabelle nennt den Stand im Repository. Installierbar ist, was hier als verö
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Freigabe neuer Geräte, zentrale Verwaltung mehrerer Firewalls, Einrichtungsassistent | 0.58 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Freigabe neuer Geräte, zentrale Verwaltung mehrerer Firewalls, Einrichtungsassistent | 0.59 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.1 |
-| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.5 |
+| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.6 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 217 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.7 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`); auf Wunsch im Datenpfad | 0.8 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.21 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (mehrere Domänen, nach dem Vorbild von FortiGate FSSO), Entra ID und lokale Benutzer von OpenVPN, IPsec und Captive Portal, Anmeldungen an Switch und WLAN (802.1X mit os-freeradius) | 0.16 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Cloud-Dienste (CASB); Sandbox mit eigenem CAPEv2; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.20 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Cloud-Dienste (CASB); Sandbox mit eigenem CAPEv2; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.21 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.4 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.6 |
 | `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren; Anmeldung mit Entra ID oder OpenID Connect vor internen Seiten (ZTNA) | 0.7 |
@@ -254,6 +254,7 @@ Account (os-bergfried-webfilter, alle 4 Stunden auf Neues geprüft):
 | The Spamhaus Project, DROP | gekaperte und kriminelle Netze | ein- und ausgehend |
 | Emerging Threats, compromised IPs (ET Open) | angreifende, kompromittierte Hosts | eingehend |
 | URLhaus von abuse.ch (CC0), über malware-filter | Adressen, die gerade Schadsoftware ausliefern | ausgehend |
+| URLhaus (CC0), OpenPhish, IPThreat, PhishTank, über malware-filter (CC BY-SA 4.0) | rund 300.000 einzelne schädliche Adressen unter Diensten wie GitHub, Google Docs, Dropbox | ausgehend, nur im entschlüsselten Verkehr (TLS-Inspection und HTML-Filter) |
 | HaGeZi Threat Intelligence Feeds (GPL-3.0) | Malware-, Phishing- und Betrugs-Domains | ausgehend (DNS, TLS/QUIC) |
 
 ThreatFox von abuse.ch braucht seit 2025 einen Account und fehlt deshalb.

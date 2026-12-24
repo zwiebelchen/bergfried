@@ -3,6 +3,7 @@
 //! URL rules of the security policies: which client may open which address.
 
 use crate::files::State;
+use crate::links::Links;
 use regex::RegexSet;
 use std::collections::HashMap;
 use std::io::Write;
@@ -24,6 +25,27 @@ struct RawPolicy {
 #[derive(serde::Deserialize)]
 struct Raw {
     policies: Vec<RawPolicy>,
+    /// lists of single malicious addresses, links.rs
+    #[serde(default)]
+    links: Vec<RawLinks>,
+}
+
+#[derive(serde::Deserialize)]
+struct RawLinks {
+    name: String,
+    list: String,
+    networks: Vec<String>,
+    #[serde(default)]
+    log: bool,
+    files: Vec<String>,
+}
+
+struct LinkPolicy {
+    name: String,
+    list: String,
+    networks: Vec<(IpAddr, u8)>,
+    log: bool,
+    links: Links,
 }
 
 struct Policy {
@@ -38,12 +60,15 @@ struct Policy {
 #[derive(Default)]
 pub struct UrlRules {
     policies: Vec<Policy>,
+    links: Vec<LinkPolicy>,
 }
 
 pub struct Verdict<'a> {
     pub policy: &'a str,
     pub rule: &'a str,
     pub log: bool,
+    /// a known malicious address, not a wish of the administrator
+    pub malicious: bool,
 }
 
 fn bits(address: IpAddr) -> (u128, u8) {
@@ -92,7 +117,7 @@ fn pattern(host: &str, path: &str) -> String {
 }
 
 /// one spelling for the same address: %61 is a, // is /, lower case
-fn normalize(path: &str) -> String {
+pub fn normalize(path: &str) -> String {
     let bytes = path.as_bytes();
     let mut result = Vec::with_capacity(bytes.len());
     let mut query = false;
@@ -137,14 +162,25 @@ impl UrlRules {
                 log: item.log,
             });
         }
-        Ok(UrlRules { policies })
+        let links = raw.links.into_iter().map(|x| LinkPolicy {
+            networks: x.networks.iter().filter_map(|x| parse_network(x)).collect(),
+            links: Links::load(&x.files),
+            name: x.name,
+            list: x.list,
+            log: x.log,
+        }).collect();
+        Ok(UrlRules { policies, links })
     }
 
     pub fn count(&self) -> usize {
         self.policies.iter().map(|x| x.rules.len()).sum()
     }
 
-    /// the rule that blocks this address for this client; the first match in all policies of the client wins
+    pub fn count_links(&self) -> usize {
+        self.links.iter().map(|x| x.links.len()).sum()
+    }
+
+    /// the rule that blocks this address for this client; an "allow" also counts for the lists of malicious addresses. The first match in all policies of the client wins
     pub fn blocked(&self, client: IpAddr, host: &str, path: &str) -> Option<Verdict<'_>> {
         let client = client.to_canonical();
         let mut address = None;
@@ -156,10 +192,11 @@ impl UrlRules {
             });
             if let Some(first) = policy.set.matches(address).iter().next() {
                 let (allowed, rule) = &policy.rules[first];
-                return (!allowed).then_some(Verdict { policy: &policy.name, rule, log: policy.log });
+                return (!allowed).then_some(Verdict { policy: &policy.name, rule, log: policy.log, malicious: false });
             }
         }
-        None
+        self.links.iter().find(|x| x.networks.iter().any(|n| contains(n, client)) && x.links.contains(host, path))
+            .map(|x| Verdict { policy: &x.name, rule: &x.list, log: x.log, malicious: true })
     }
 }
 
@@ -212,6 +249,16 @@ pub fn page(host: &str, policy: &str, language: &str) -> String {
         ("de", "Seite gesperrt", "Diese Adresse ist in diesem Netz gesperrt.", "Richtlinie")
     } else {
         ("en", "Page blocked", "This address is blocked on this network.", "Policy")
+    })
+}
+
+/// single addresses of a list, the rest of the site is fine
+pub fn malicious_page(host: &str, list: &str, language: &str) -> String {
+    let german = language.trim_start().to_ascii_lowercase().starts_with("de");
+    render(host, list, if german {
+        ("de", "Gefährliche Adresse gesperrt", "Unter dieser Adresse wurde Schadsoftware oder eine gefälschte Seite gemeldet. Andere Seiten dieses Anbieters gehen weiter.", "Quelle")
+    } else {
+        ("en", "Dangerous address blocked", "Malware or a fake page was reported at this address. Other pages of this service still work.", "Source")
     })
 }
 
@@ -333,6 +380,22 @@ mod tests {
         ] {
             assert_eq!(check(c, host, path), expected, "{host}{path}");
         }
+    }
+
+    #[test]
+    fn malicious() {
+        let file = std::env::temp_dir().join(format!("bergfried-links-{}", std::process::id()));
+        std::fs::write(&file, "github.com/evil/tool\ngithub.com/good/tool\n").unwrap();
+        let rules = UrlRules::parse(&serde_json::json!({
+            "policies": [{"name": "Dev", "networks": ["192.168.1.0/24"], "rules": [["allow", "github.com", "/good/tool"]]}],
+            "links": [{"name": "Threat protection", "list": "URLhaus", "networks": ["192.168.0.0/16"], "log": true, "files": [file]}]}).to_string()).unwrap();
+        std::fs::remove_file(file).unwrap();
+        let check = |client: &str, path: &str| rules.blocked(client.parse().unwrap(), "github.com", path).map(|x| (x.rule.to_string(), x.malicious));
+        assert_eq!(check("192.168.1.5", "/evil/tool/x"), Some(("URLhaus".into(), true)));
+        assert_eq!(check("192.168.1.5", "/good/tool"), None);                                // the administrator allows it
+        assert_eq!(check("192.168.2.5", "/good/tool"), Some(("URLhaus".into(), true)));
+        assert_eq!(check("10.0.0.1", "/evil/tool"), None);
+        assert_eq!((rules.count(), rules.count_links()), (1, 2));
     }
 
     #[test]

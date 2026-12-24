@@ -38,6 +38,14 @@
                           (HaGeZi Threat Intelligence Feeds, GPL-3.0)
       threat:malware-medium  the most important ones of them, for firewalls
                           with little memory
+      threat:malware-links   single addresses that deliver malware, under names that
+                          can not be blocked as a whole like GitHub
+                          (URLhaus of abuse.ch, CC0, by way of malware-filter)
+      threat:phishing-links  single fake pages, for example forms at Google Docs
+                          (OpenPhish, IPThreat and PhishTank by way of malware-filter, CC BY-SA 4.0)
+
+    The path of an address is only visible in decrypted traffic: the last two are not even downloaded
+    without TLS inspection and the HTML filter.
 
     Each firewall asks for a new version of a list every 4 hours and only loads it when there is one.
 """
@@ -45,7 +53,7 @@ import json
 import os
 
 from . import BaseProvider, Resolution
-from .webfilter_lists import THREAT_INTERVAL, ListStore, used_keys
+from .webfilter_lists import THREAT_INTERVAL, ListStore, parse_links, used_keys
 
 PREFIX = 'threat'
 CATALOG = '/usr/local/opnsense/data/bergfried/catalog/threat.json'
@@ -59,7 +67,11 @@ SOURCES = {
     'malware': [('domain', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif-onlydomains.txt')],
     # 0.3 instead of 0.9 million domains, Unbound needs about 230 MB less for them
     'malware-medium': [('domain', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.medium-onlydomains.txt')],
+    'malware-links': [('link', 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-ag-online.txt')],
+    'phishing-links': [('link', 'https://malware-filter.gitlab.io/malware-filter/phishing-filter-ag.txt')],
 }
+# shown on the page that appears instead
+TITLES = {'malware-links': 'URLhaus', 'phishing-links': 'OpenPhish, IPThreat, PhishTank'}
 
 
 def parse_any(payload):
@@ -87,15 +99,22 @@ class Provider(BaseProvider):
     def _names(key):
         return ['%s%s' % (key, '' if i == 0 else i + 1) for i in range(len(SOURCES[key]))]
 
+    def _needless(self, key):
+        """ nobody could use this list """
+        plugins = self.policy.get('extensions') or {}
+        return key in TITLES and not all(str((plugins.get(x) or {}).get('enabled')) == '1' for x in ('BergfriedTls', 'BergfriedHtmlFilter'))
+
     def _refresh(self, key):
         changed = False
         for name, (kind, url) in zip(self._names(key), SOURCES[key]):
-            changed = self.store.refresh(name, url, parse_any, kind=kind) or changed
+            changed = self.store.refresh(name, url, parse_links if kind == 'link' else parse_any, kind=kind) or changed
         return changed
 
     def resolve(self, key):
         if key not in self.known or key not in SOURCES:
             return None
+        if self._needless(key):
+            return Resolution()
         if not all(self.store.available(x) for x in self._names(key)):
             self._refresh(key)
         result = Resolution()
@@ -106,6 +125,8 @@ class Provider(BaseProvider):
             elif kind == 'ip':
                 with open(self.store.path(name)) as handle:
                     result.networks.update(x.strip() for x in handle if x.strip())
+            elif kind == 'link':
+                result.link_files.append(self.store.link_file(name, TITLES[key]))
             else:
                 result.domain_files.append(dict(self.store.domain_file(name), sni=True))
         return result
@@ -113,5 +134,5 @@ class Provider(BaseProvider):
     def update(self):
         changed = False
         for key in sorted(used_keys(self.policy, PREFIX) & self.known):
-            changed = self._refresh(key) or changed
+            changed = (not self._needless(key) and self._refresh(key)) or changed
         return changed

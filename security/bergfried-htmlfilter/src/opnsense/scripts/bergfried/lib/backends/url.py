@@ -32,14 +32,19 @@
         example.com            the site and its subdomains
         example.com/games      this address and everything below it
         *.example.net/*.exe    * stands for any text
+
+    Lists of single malicious addresses ("threat:malware-links") are copied
+    next to the rules, bergfried-icapd may not read the folder of the lists.
 """
 import ipaddress
 import json
 import os
 import re
+import shutil
 
 EXTRA = True
 OUTPUT = '/var/db/bergfried-htmlfilter/url_rules.json'
+LINKS = ('threat:malware-links', 'threat:phishing-links')
 LINE = re.compile(r'^(?:(block|allow)\s+)?(?:https?://)?([a-z0-9*][a-z0-9*._-]*)(/\S*)?$', re.I)
 
 
@@ -58,6 +63,13 @@ def parse(text):
     return rules, wrong
 
 
+def missing(policy):
+    """ :return: what has to be switched on to see the path of an address """
+    plugins = policy.get('extensions', {})
+    return [title for name, title in (('BergfriedTls', 'TLS inspection'), ('BergfriedHtmlFilter', 'the HTML filter'))
+            if str((plugins.get(name) or {}).get('enabled')) != '1']
+
+
 class Backend:
     name = 'url'
 
@@ -71,7 +83,7 @@ class Backend:
         if networks is None:
             notes.append('URL rules: network "%s" can not be translated' % item['network'])
             return []
-        if item['users']:
+        if item.get('users'):
             addresses, user_notes = policy['members_of'](item['users'])
             notes += user_notes
             nets = [ipaddress.ip_network(x, strict=False) for x in networks]
@@ -79,10 +91,48 @@ class Backend:
             return sorted(x for x, h in hosts.items() if not nets or any(h.version == n.version and h.subnet_of(n) for n in nets))
         return networks or None
 
+    def _links(self, policy, resolutions, resolver):
+        """ :return: (lists for bergfried-icapd, status of the policies, files to copy {name: source}) """
+        result, status, files = [], {}, {}
+        for item in sorted(policy['policies'], key=lambda x: x['sequence']) if policy['enabled'] else []:
+            resolution = resolutions.get(item['uuid'])
+            wanted = [x for x in item['selectors'] if x in LINKS]
+            if not wanted or resolution is None or not item['enabled'] or item['action'] not in ('block', 'reject') or item['traffic'] != 'outbound':
+                continue
+            notes = []
+            if missing(policy):
+                # part of the threat protection from the start, no reason for a warning there unless nothing else is in it
+                if item.get('origin') != 'threat' or len(wanted) == len(item['selectors']):
+                    notes.append('lists of single addresses need %s' % ' and '.join(missing(policy)))
+                status[item['uuid']] = {'entries': 0, 'warnings': notes}
+                continue
+            networks, count = self._networks(policy, item, resolver, notes), 0
+            for link in resolution.link_files if networks != [] else []:
+                name = 'links-%s-%s.txt' % (os.path.basename(link['path']).rsplit('.', 1)[0], str(link['version'])[:16])
+                files[name] = link['path']
+                count += link['count']
+                result.append({'name': item['description'] or 'policy %d' % item['sequence'], 'list': link['name'], 'count': link['count'], 'log': bool(item.get('log')),
+                               'networks': networks or ['0.0.0.0/0', '::/0'], 'files': [os.path.join(os.path.dirname(self.output), name)]})
+            status[item['uuid']] = {'entries': count, 'warnings': notes}
+        return result, status, files
+
+    def _copy(self, files):
+        folder = os.path.dirname(self.output)
+        for name, source in files.items():
+            target = os.path.join(folder, name)
+            if not os.path.isfile(target):
+                shutil.copyfile(source, target + '.tmp')
+                os.chmod(target + '.tmp', 0o644)
+                os.replace(target + '.tmp', target)
+
+    def _clean(self, files):
+        for name in os.listdir(os.path.dirname(self.output)):
+            if name.startswith('links-') and name not in files:
+                os.unlink(os.path.join(os.path.dirname(self.output), name))
+
     def compile(self, policy, resolutions, resolver, state_dir):
         self.security_notes = {}
         result = []
-        plugins = policy.get('extensions', {})
         for item in policy.get('security', []) if policy['enabled'] else []:
             if not item['enabled'] or not item['urls'].strip():
                 continue
@@ -90,29 +140,31 @@ class Backend:
             rules, wrong = parse(item['urls'])
             if wrong:
                 notes.append('URL rules: line not understood: %s' % ' | '.join(wrong[:3]))
-            for name, title in (('BergfriedTls', 'TLS inspection'), ('BergfriedHtmlFilter', 'the HTML filter')):
-                if str((plugins.get(name) or {}).get('enabled')) != '1':
-                    notes.append('URL rules need %s, it is switched off' % title)
+            for title in missing(policy):
+                notes.append('URL rules need %s, it is switched off' % title)
             if item['schedule']:
                 notes.append('URL rules ignore the schedule')
             networks = self._networks(policy, item, resolver, notes)
             if rules and networks != []:
                 result.append({'name': item['name'], 'networks': networks or ['0.0.0.0/0', '::/0'], 'log': item['log'],
                                'rules': rules})
-        content = json.dumps({'policies': result}, indent=1, ensure_ascii=False)
+        links, status, files = self._links(policy, resolutions, resolver)
+        content = json.dumps(dict({'policies': result}, **({'links': links} if links else {})), indent=1, ensure_ascii=False)
         try:
             with open(self.output) as handle:
-                if handle.read() == content:
-                    return {}, False
+                if handle.read() == content and all(os.path.isfile(os.path.join(os.path.dirname(self.output), x)) for x in files):
+                    return status, False
         except OSError:
-            if not result:
-                return {}, False
+            if not result and not links:
+                return status, False
         os.makedirs(os.path.dirname(self.output), exist_ok=True)
         # read by bergfried-icapd (nobody), the umask of configd is 027
         os.chmod(os.path.dirname(self.output), 0o755)
+        self._copy(files)
         with open(self.output + '.tmp', 'w') as handle:
             handle.write(content)
         os.chmod(self.output + '.tmp', 0o644)
         os.replace(self.output + '.tmp', self.output)
+        self._clean(files)
         # bergfried-icapd looks every few seconds, nothing to reload
-        return {}, False
+        return status, False

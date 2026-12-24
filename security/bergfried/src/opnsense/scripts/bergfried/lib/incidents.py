@@ -27,7 +27,7 @@ import time
 
 from .threat import UUID_OUT
 
-LAYERS = ('pf', 'dns', 'sni', 'ips', 'av', 'sandbox', 'behavior', 'endpoint', 'dlp', 'waf', 'quarantine', 'incident')
+LAYERS = ('pf', 'dns', 'sni', 'url', 'ips', 'av', 'sandbox', 'behavior', 'endpoint', 'dlp', 'waf', 'quarantine', 'incident')
 GAP = 86400
 KEEP = 180 * 86400
 IGNORE = 90 * 86400         # how long a false alarm is remembered
@@ -58,6 +58,9 @@ def sign(event, local):
     threat = event['policy_uuid'] == UUID_OUT or (event['policy'] or '').startswith('Threat protection')
     if layer in ('pf', 'dns', 'sni'):
         return (src, 'control', 35 if blocked else 60, dst or '') if threat and local(src) else None
+    if layer == 'url':
+        # somebody clicked on it and nothing came through: only counts together with something else
+        return (src, 'link', 20, dst or '') if threat and local(src) else None
     if layer == 'av':
         return (src, 'malware', 20, detail) if local(src) else None
     if layer == 'sandbox':

@@ -33,6 +33,7 @@ mod html;
 mod icap;
 mod mirror;
 mod rules;
+mod links;
 mod urls;
 
 use budget::Budget;
@@ -303,7 +304,8 @@ impl Service {
             self.denied.fetch_add(1, Relaxed);
             self.journal.write(&rules.config.url_events, now(), client.unwrap(), &host, &verdict);
             let page = if is_navigation(&request) {
-                urls::page(&host, verdict.policy, request.get("Accept-Language").unwrap_or(""))
+                let language = request.get("Accept-Language").unwrap_or("");
+                if verdict.malicious { urls::malicious_page(&host, verdict.rule, language) } else { urls::page(&host, verdict.policy, language) }
             } else {
                 String::new()
             };
@@ -488,7 +490,7 @@ impl Service {
                 self.count(Some(client), |x| x.denied += 1);
                 self.denied.fetch_add(1, Relaxed);
                 let rule = format!("YouTube: {name}");
-                self.journal.write(&rules.config.url_events, now(), client, task.host, &urls::Verdict { policy: "YouTube channels", rule: &rule, log: true });
+                self.journal.write(&rules.config.url_events, now(), client, task.host, &urls::Verdict { policy: "YouTube channels", rule: &rule, log: true, malicious: false });
                 let (status, kind, body) = if task.html {
                     ("403 Forbidden", "text/html; charset=utf-8", urls::channel_page(task.host, &name, task.language))
                 } else {
@@ -1001,7 +1003,7 @@ impl Service {
             "started": started, "updated": now(), "hide_rules": rules.hides, "block_rules": rules.blocks,
             "answer_rules": rules.answers.count(),
             "pages": self.pages.load(Relaxed), "blocked": self.blocked.load(Relaxed),
-            "youtube": self.videos.load(Relaxed), "url_rules": self.urls.read().unwrap().count(),
+            "youtube": self.videos.load(Relaxed), "url_rules": self.urls.read().unwrap().count(), "links": self.urls.read().unwrap().count_links(),
             "inspection": {"active": mirror.active(), "attached": mirror.attached(), "watching": mirror.watching(), "packets": mirror.sent.load(Relaxed),
                 "lost": mirror.lost.load(Relaxed), "alerts": mirror.alerts.load(Relaxed), "blocked": mirror.blocked.load(Relaxed)},
             "dlp": {"rules": self.dlp.read().unwrap().count(), "uploads": self.uploads.load(Relaxed), "found": self.leaks.load(Relaxed),

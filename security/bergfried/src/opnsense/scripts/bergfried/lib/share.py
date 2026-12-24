@@ -26,6 +26,7 @@ import zlib
 
 NAME = re.compile(r'^([a-z0-9]+)/([a-z0-9-]+)$')
 DOMAIN = re.compile(r'^([a-z0-9_]([a-z0-9_-]{0,62}\.)+[a-z0-9-]{2,63})$')
+LINK = re.compile(r'^(?![0-9.]+/[0-9]{1,2}$)((?:[a-z0-9_-]{1,63}\.)+[a-z0-9-]{2,63}|\d{1,3}(?:\.\d{1,3}){3})(:\d{1,5})?(/[!-~]*[A-Za-z0-9][!-~]*)$')
 MAX_SIZE = 200 << 20
 SMALL = 1000
 
@@ -103,8 +104,8 @@ class Shared:
             lines = text.decode('ascii').split()
         except (ValueError, KeyError, TypeError, zlib.error):
             return 'damaged'
-        if not lines or not (all(DOMAIN.match(x) for x in lines) or all(self._network(x) for x in lines)):
-            return 'something else than domains or networks'
+        if not lines or not (all(DOMAIN.match(x) for x in lines) or all(self._network(x) for x in lines) or all(LINK.match(x) for x in lines)):
+            return 'something else than domains, networks or addresses'
         meta = self.meta(name)
         if meta.get('count', 0) > SMALL and len(lines) < meta['count'] / 2:
             return 'only %d of %d entries are left' % (len(lines), meta['count'])

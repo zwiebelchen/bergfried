@@ -787,6 +787,18 @@ def test_url_rules(proxy):
     lines = [json.loads(x) for x in open(name['url_events'])]
     assert [(x['host'], x['rule'], x['src']) for x in lines] == [
         ('news.example', 'example/f*', '127.0.0.1'), ('www.shop.example', 'example/f*', '127.0.0.1')]
+    # single malicious addresses, the rest of the site stays
+    (proxy.folder / 'links.txt').write_text('news.example/fragment\nnews.example/file.bin\n')
+    (proxy.folder / 'links.txt').chmod(0o644)
+    file = proxy.folder / 'url_rules.json'
+    file.write_text(json.dumps({'policies': [{'name': 'A', 'networks': ['127.0.0.0/8'], 'log': True, 'rules': [['allow', 'news.example', '/file.bin']]}],
+                                'links': [{'name': 'Threat protection: x', 'list': 'URLhaus', 'networks': ['127.0.0.0/8'], 'log': True, 'files': [str(proxy.folder / 'links.txt')]}]}))
+    time.sleep(6)
+    headers, body = proxy.get('news.example', path + '?a=1', 'document', '-H', 'Accept-Language: de')
+    assert ' 403' in headers.split('\r\n')[0] and 'Gefährliche Adresse'.encode() in body and b'URLhaus' in body
+    assert ' 403' not in proxy.get('news.example', '/')[0].split('\r\n')[0] and len(proxy.get('news.example', '/file.bin', 'empty')[1]) == 3000000
+    line = json.loads(open(name['url_events']).readlines()[-1])
+    assert (line['policy'], line['rule'], line['host']) == ('Threat protection: x', 'URLhaus', 'news.example')
     write(['10.0.0.0/8'])
     assert ' 403' not in proxy.get('news.example', path)[0].split('\r\n')[0]
 
@@ -839,6 +851,46 @@ def test_url_rules_of_policies(tmp_path, monkeypatch):
     Logons.addresses = set()
     assert any('the HTML filter, it is switched off' in x for x in run('0')['security_notes']['aaaaaaaa-0000-0000-0000-000000000002'])
     assert [x['name'] for x in json.loads(output.read_text())['policies']] == ['Alle']
+
+
+def test_lists_of_addresses(tmp_path, monkeypatch):
+    """ the lists of the threat protection and of a policy of its own """
+    lists = tmp_path / 'state' / 'lists' / 'threat'
+    lists.mkdir(parents=True)
+    for name, version in ('malware-links', 'a' * 64), ('phishing-links', 'b' * 64):
+        (lists / (name + '.txt')).write_text('github.com/evil/%s\n' % name)
+        (lists / (name + '.json')).write_text(json.dumps({'digest': version, 'count': 1, 'last_success': time.time()}))
+    webfilter = os.path.join(HERE, '..', '..', 'bergfried-webfilter', 'src', 'opnsense')
+    monkeypatch.setenv('BERGFRIED_CATALOG_THREAT', os.path.join(webfilter, 'data', 'bergfried', 'catalog', 'threat.json'))
+    import lib.providers
+    monkeypatch.setattr(lib.providers, '__path__', list(lib.providers.__path__) + [os.path.join(webfilter, 'scripts', 'bergfried', 'lib', 'providers')])
+    output = tmp_path / 'html' / 'url_rules.json'
+    monkeypatch.setenv('BERGFRIED_URL_RULES', str(output))
+    more = '''<threat><enabled>1</enabled><outbound_interfaces>lan</outbound_interfaces><lists>malware-links,phishing-links</lists></threat>
+<policies><policy uuid="cccccccc-0000-0000-0000-000000000001"><enabled>1</enabled><sequence>5</sequence><action>block</action><traffic>outbound</traffic><interfaces>lan</interfaces>
+<network>192.168.40.0/25</network><selectors>threat:malware-links</selectors><log>0</log><description>Own</description></policy></policies><security>'''
+
+    def run(html='1'):
+        filename = render_policy(tmp_path, POLICIES.replace('<security>', more) % html)
+        status = compiler.compile_policy(filename, str(tmp_path / 'state'), dns_resolver=NetworkResolver(load_policy(filename)['interfaces']))[0]
+        return status['policies'], json.loads(output.read_text()).get('links', [])
+    status, links = run()
+    assert [(x['name'], x['list'], x['networks'], x['log']) for x in links] == [
+        ('Threat protection: botnet and malware', 'URLhaus', ['0.0.0.0/0', '::/0'], True),
+        ('Threat protection: botnet and malware', 'OpenPhish, IPThreat, PhishTank', ['0.0.0.0/0', '::/0'], True),
+        ('Own', 'URLhaus', ['192.168.40.0/25'], False)]
+    assert status['bergfried-threat-out']['layers'] == ['url'] and status['bergfried-threat-out']['entries'] == 2
+    assert not status['bergfried-threat-out']['warnings']
+    copies = {x['files'][0] for x in links}
+    assert len(copies) == 2 and all(os.stat(x).st_mode & 0o777 == 0o644 for x in copies)
+    # a new version is a new file, the old one goes
+    (lists / 'malware-links.json').write_text(json.dumps({'digest': 'c' * 64, 'count': 1, 'last_success': time.time()}))
+    assert {x['files'][0] for x in run()[1]} != copies and len([x for x in os.listdir(output.parent) if x.startswith('links-')]) == 2
+    # nothing to see without the HTML filter: only who asked for it gets a note
+    more = more.replace('<lists>', '<lists>drop,')
+    status, links = run('0')
+    assert not links and not [x for x in os.listdir(output.parent) if x.startswith('links-')]
+    assert 'HTML filter' not in str(status['bergfried-threat-out']['warnings']) and 'need the HTML filter' in ' '.join(status['cccccccc-0000-0000-0000-000000000001']['warnings'])
 
 
 def test_url_events(tmp_path):

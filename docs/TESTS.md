@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 23. Dezember 2026, `os-bergfried` 0.58; auf der echten OPNsense zuletzt 0.50 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 24. Dezember 2026, `os-bergfried` 0.59; auf der echten OPNsense zuletzt 0.58 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -51,6 +51,7 @@ dieselben Schnittstellen wie von der Oberfläche; danach probiert der Client, ob
 | Hochverfügbarkeit, zwei Firewalls mit CARP | alle elf Bereiche werden abgeglichen; nach dem Ausfall des Hauptknotens ist das Internet nach 6 Sekunden wieder da; nicht angewendete Einstellungen meldet der zweite Knoten; der erste übernimmt nach der Rückkehr wieder |
 | Lastverteilung nach Netzen, zwei virtuelle Adressen | **0.54:** Jede Hälfte der Geräte geht über ihre eigene Firewall ins Internet, beide sperren; fällt eine aus, übernimmt die andere nach 6 Sekunden, danach teilen sie sich die Arbeit wieder; Quarantäne und Freigabe gleichen sich in beide Richtungen ab |
 | Verschlüsseltes DNS, Unbound auf allen Schnittstellen | **0.54:** DoT und DoH antworten und sperren; DoQ und DoH3 antworten **nicht** (siehe unten) |
+| Datenvolumen im Alltag | **0.58**, eigene Firewall mit Handy über OpenVPN, 24. Dezember 2026: Grenze 500 MB für einen Benutzer, ein großer Download bricht bei 511 MB ab, gesperrt bis zum nächsten Tag |
 | YARA und eigene Prüfsummen | **0.55:** beide halten die Datei auf, auch wenn sie vorher schon einmal geladen wurde |
 | Dienste fallen aus | **0.54:** Squid, ClamAV, c-icap, HTML-Filter, Suricata, Web Application Firewall und Unbound laufen nach 0 bis 58 Sekunden von selbst wieder; in dieser Zeit kam keine Schadsoftware durch. Nach Speichermangel laufen Suricata und ClamAV nach 2 Minuten wieder |
 | Listen von der Zentrale | **0.56:** kommen bei der zweiten Firewall an, ohne dass sie selbst lädt |
@@ -85,7 +86,9 @@ die der Bedrohungsschutz sperrt, und zwar so alt, wie sie auf einer Firewall wä
 | dazu Seiten unter großen Diensten | 117, davon 6,0 % gesperrt | 186, davon 4,8 % gesperrt |
 
 Folgen: Seit 0.53 sieht der Bedrohungsschutz alle 4 Stunden statt einmal am Tag nach neuen Listen, und 1.798 Adressen ohne Namen, die Schadsoftware ausliefern, sind eine eigene Liste.
-Offen: Seiten unter großen Diensten (Website-Baukästen, Dateiablagen) lassen sich nur im entschlüsselten Verkehr nach der ganzen Adresse sperren.
+Seiten unter großen Diensten (Website-Baukästen, Dateiablagen) lassen sich nur im entschlüsselten Verkehr nach der ganzen Adresse sperren. Seit 0.59 gibt es dafür zwei Listen: am
+24. Dezember 2026 nannten sie 278.986 Adressen mit Schadsoftware unter 53 Namen (vor allem GitHub) und 24.041 gefälschte Seiten unter 409 Namen (Google Docs, Kurzlinks, Dropbox).
+Wie viele neue Seiten sie erkennen, ist noch nicht gemessen.
 Von den 10.000 meistbesuchten Domains sperrt die Liste 20, darunter `mybluehost.me` und `hikvision-cctv.su`.
 
 Nicht gemessen ist die Erkennung von Dateien: Die bekannten Listen neuer Schadprogramme verlangen ein Konto, und das Projekt benutzt nur, was ohne Konto frei ist.

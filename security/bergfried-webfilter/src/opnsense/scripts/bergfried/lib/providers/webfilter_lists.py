@@ -47,6 +47,7 @@ import syslog
 import tarfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 VERSION = '0.1'
@@ -59,6 +60,9 @@ SMALL, PATIENCE = 1000, 3 * DAY
 RETRY_AFTER_FAILURE = 3600
 TIMEOUT = 60
 DOMAIN = re.compile(r'^(\*\.)?([a-z0-9_]([a-z0-9_-]{0,62}\.)+[a-z0-9-]{2,63})$')
+
+# "name/path", anything after the name: under the name alone the whole service would be gone
+LINK = re.compile(r'^(?![0-9.]+/[0-9]{1,2}$)((?:[a-z0-9_-]{1,63}\.)+[a-z0-9-]{2,63}|\d{1,3}(?:\.\d{1,3}){3})(:\d{1,5})?(/[!-~]*[A-Za-z0-9][!-~]*)$')
 
 
 def fetch(url, last_modified=None):
@@ -94,6 +98,15 @@ def parse_ut1(category):
                     yield from parse_plain(data)
                     return
     return parser
+
+
+def parse_links(payload):
+    """ rules for AdGuard, "||name/path^$all"; whole names are in the lists of domains """
+    for line in payload.decode('utf-8', 'replace').split('\n'):
+        line = line.strip()
+        if line.startswith('||') and '/' in line:
+            name, _, path = re.sub(r'\^?(\$[a-z,]+)?$', '', line[2:]).partition('/')
+            yield '%s/%s' % (name.lower(), urllib.parse.quote(path.replace('&amp;', '&'), safe="%/:=&?~#+!$,;'@()*[]|"))
 
 
 class ListStore:
@@ -139,7 +152,7 @@ class ListStore:
     def refresh(self, key, url, parser=parse_plain, kind='domain'):
         """
         download the list when due
-        :param kind: domain or ip (addresses and networks)
+        :param kind: domain, ip (addresses and networks) or link (name and path)
         :return: True when the content changed
         """
         os.makedirs(self.base, exist_ok=True)
@@ -155,6 +168,10 @@ class ListStore:
                 return False
             domains = set()
             for entry in parser(payload):
+                if kind == 'link':
+                    if LINK.match(entry):
+                        domains.add(entry)
+                    continue
                 entry = entry.lower().rstrip('.')
                 if kind == 'ip':
                     try:
@@ -183,7 +200,7 @@ class ListStore:
             self._save_meta(key, meta)
             if same:
                 return False
-            syslog.syslog(syslog.LOG_NOTICE, 'bergfried: list %s:%s updated (%d domains)' % (
+            syslog.syslog(syslog.LOG_NOTICE, 'bergfried: list %s:%s updated (%d entries)' % (
                 self.prefix, key, len(domains)))
             return True
         except Exception as exc:
@@ -205,6 +222,12 @@ class ListStore:
             # part of the compiled DNS policies, so a changed list reloads the DNSBL
             'version': meta.get('digest') or meta.get('last_modified') or int(os.path.getmtime(self.path(key)))
         }
+
+    def link_file(self, key, title):
+        """ Resolution.link_files entry """
+        meta = self.meta(key)
+        return {'path': self.path(key), 'count': meta.get('count', 0), 'name': title,
+                'version': meta.get('digest') or int(os.path.getmtime(self.path(key)))}
 
 
 def used_keys(policy, prefix):

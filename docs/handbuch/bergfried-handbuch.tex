@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.58 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.59 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -209,14 +209,14 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.58\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.59\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
-os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.5\\
+os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.6\\
 os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.8\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.21\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.20\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.21\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.6\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.4\\
@@ -1067,12 +1067,21 @@ Bergfried nutzt freie Listen und sieht alle 4 Stunden nach neuen Fassungen:
 \item \textbf{Spamhaus DROP} – gekaperte und kriminelle Netze (ein- und ausgehend),
 \item \textbf{Emerging Threats} – angreifende Hosts (eingehend),
 \item \textbf{URLhaus} – Adressen, die gerade Schadsoftware ausliefern (ausgehend),
+\item \textbf{URLhaus, OpenPhish, IPThreat, PhishTank} – rund 300.000 einzelne schädliche Adressen unter großen Diensten (ausgehend, nur mit
+  TLS-Inspection und HTML-Filter),
 \item \textbf{HaGeZi Threat Intelligence} – Malware-, Phishing- und Betrugsdomains (ausgehend).
 \end{itemize}
 
 Keine Liste kennt alles: Bei einer Messung im Dezember 2026 kannten sie 88\,\% der Domains, die gerade Schadsoftware auslieferten, und von frisch gemeldeten
 Phishing-Domains 78\,\% mit einer frischen und 39\,\% mit einer einen Tag alten Liste. Zwei Drittel der Phishing-Seiten lagen bei großen Diensten, deren ganze Domain niemand sperren
 kann. Wer Phishing ernst nimmt, braucht zusätzlich die TLS-Inspection, Anmeldung in zwei Schritten und aufmerksame Benutzer.
+
+\textbf{Schädliche Seiten bei GitHub, Google Docs und Dropbox.} Solche Namen lassen sich nicht sperren, ohne den ganzen Dienst zu verlieren. Die beiden Listen
+\feld{Single malware addresses} und \feld{Single fake pages} nennen deshalb die einzelne Datei, das einzelne Formular oder den einzelnen Kurzlink. Welche Adresse
+jemand aufruft, sieht die Firewall nur im entschlüsselten Verkehr: Ohne laufende TLS-Inspection und eingeschalteten HTML-Filter werden die Listen gar nicht erst geladen. Im Browser
+erscheint \enquote{Gefährliche Adresse gesperrt} mit der Quelle, der Rest des Dienstes geht weiter. Apps, die sich nicht entschlüsseln lassen, sind nicht geschützt.
+Eine Ausnahme ist eine Zeile mit \texttt{allow} in den URL-Regeln einer Security policy. \textbf{Nach einem Update von 0.58 oder älter} behält Bergfried Ihre
+gespeicherte Auswahl: Wählen Sie beide Listen unter \feld{Lists} dazu.
 
 \begin{enumerate}
 \item \feld{Block known threats}; \feld{From the internet on} = WAN,
@@ -1179,6 +1188,7 @@ Risiko, Wiederholungen kaum, und was gesperrt wurde, zählt weniger als das, was
 Verkehr von Schadsoftware (IPS) & 45 & 65\\
 Schadsoftware in einem Download: Malware-Prüfung, Sandbox & 20 & 65\\
 Kontakt zu einem bekannten schädlichen Server & 35 & 60\\
+Bekannte schädliche Adresse unter einem großen Dienst aufgerufen & 20 & –\\
 Vom Computer gemeldet (Wazuh) & – & 60\\
 Angriff auf ein Gerät, das genau diese Lücke hat & 10 & 60\\
 DNS-Tunnel oder Suche nach vielen Domains, die es nicht gibt & – & 45\\
@@ -2666,6 +2676,12 @@ configctl bergfried\_dnsdist apply & dnsdist neu anwenden\\
 Meldungen stehen unter \menu{Firewall\gt Bergfried\gt Log file} sowie unter
 \menu{System\gt Log Files\gt General}.
 
+\begin{hinweis}[Einzelne Seiten melden 503, die meisten gehen]
+Eine häufige Ursache: Die Geräte haben IPv6-Adressen, die Firewall aber keinen Weg ins IPv6-Internet. Mit TLS-Inspection baut der Webproxy die Verbindung selbst
+auf, und zwar dorthin, wohin das Gerät wollte. Zum Prüfen in der Konsole: \texttt{curl -6 -I https://www.example.org}. Kommt nichts, richten Sie IPv6 beim
+Internetanschluss richtig ein oder verteilen Sie im internen Netz keine IPv6-Adressen (Router Advertisements aus).
+\end{hinweis}
+
 \section{Verwendete Ports}
 
 \begin{center}\small
@@ -2690,7 +2706,7 @@ Meldungen stehen unter \menu{Firewall\gt Bergfried\gt Log file} sowie unter
 
 Bergfried selbst steht unter BSD-2-Clause. Mitgelieferte und geladene Daten
 behalten ihre Lizenz: UT1 (CC BY-SA 4.0), HaGeZi und DoH-IP-blocklists (GPL-3.0),
-v2fly (MIT), abuse.ch Feodo Tracker (CC0), Emerging Threats (ET Open),
+v2fly (MIT), abuse.ch Feodo Tracker und URLhaus (CC0), malware-filter mit OpenPhish, IPThreat und PhishTank (CC BY-SA 4.0), Emerging Threats (ET Open),
 Spamhaus DROP (frei nutzbar), EasyList und
 uBlock-Listen (GPL-3.0), YARA Forge (je Quelle, die Seite nennt sie; Quellen ohne
 offene Lizenz bleiben außen vor), adblock-rust (MPL-2.0), pdf-extract (MIT), nDPI (LGPL-3.0), Coraza und OWASP Core Rule Set (Apache-2.0), dnsdist (GPL-2.0), quiche
@@ -2768,6 +2784,7 @@ Alle Tests sind harmlos. Prüfen Sie nur, was Sie eingeschaltet haben, und haken
 \kasten & Private und geschäftliche Konten & Im privaten Fenster bei {\ttfamily office.com} mit einem privaten oder fremden Konto anmelden, dann mit dem eigenen & Microsoft lehnt das fremde Konto ab (\emph{Zugriff blockiert}), das eigene geht\\
 \kasten & HTML-Filter & Eine Nachrichtenseite mit viel Werbung öffnen & Werbeplätze und Cookie-Hinweis fehlen; in der Übersicht steigt \emph{Pages filtered}\\
 \kasten & URL-Regeln & \texttt{example.com/test} sperren und öffnen, danach \texttt{example.com} & Zuerst die Sperrseite, dann die normale Seite\\
+\kasten & Schädliche Adressen & Seite des HTML-Filters öffnen; bitte nichts Schädliches aufrufen & Hinweis \emph{known malicious addresses are blocked} mit etwa 300.000\\
 \kasten & Virenprüfung & EICAR-Testdatei von \texttt{https://www.eicar.org} laden (harmlos, dafür gemacht) & Statt der Datei kommt eine Sperrseite; Ereignis der Schicht \emph{Malware}\\
 \kasten & YARA & Eigene Regel mit dem Wort \texttt{bergfried-yara-test}; Textdatei mit dem Wort von einem Server im Internet laden & Datei kommt nicht an; Ereignis nennt die Regel\\
 \kasten & IPS & \texttt{http://testmynids.org\allowbreak{}/uid\allowbreak{}/index.html} öffnen (harmlos, dafür gemacht) & Ereignis der Schicht \emph{Attacks}. Ob es sperrt, hängt vom Profil ab. Ob das IPS im entschlüsselten Verkehr arbeitet, prüft Bergfried selbst alle paar Sekunden\\

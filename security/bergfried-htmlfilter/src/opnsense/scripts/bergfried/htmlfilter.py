@@ -652,9 +652,12 @@ def status(settings, lists=None, is_running=None):
         if not (running() if is_running is None else is_running):
             problems.append('the filter service (bergfried-icapd) does not run')
         urls = sum(len(x.get('rules') or []) for x in _read_json(url_rules_file()).get('policies') or [])
+        links = sum({x['list']: x.get('count') or 0 for x in _read_json(url_rules_file()).get('links') or []}.values())
+        if links:
+            notes.append('%d known malicious addresses are blocked' % links)
         if urls:
             notes.append('%d URL rules of the security policies are active' % urls)
-        elif not used_lists(settings) and not settings['rules']:
+        elif not used_lists(settings) and not settings['rules'] and not links:
             notes.append('nothing selected, pages stay as they are')
         for key, item in sorted(_read_json(dlp_users_file()).items()):
             if key.startswith('html:'):

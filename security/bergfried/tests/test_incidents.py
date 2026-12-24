@@ -81,6 +81,9 @@ def test_repeats_and_blocks():
     assert sign(event(), local)[2] > sign(event(action='block'), local)[2]
     assert sign(event(layer='pf', policy_uuid=UUID_OUT, action='block'), local)[1] == 'control'
     assert sign(event(src='203.0.113.1', dst=NAS, detail='ET EXPLOIT (7) - this device has this hole: CVE-2021-1'), local)[:3] == (NAS, 'attacked', 60)
+    # a click on a bad address that was blocked is only a hint, a wish of the administrator not even that
+    assert sign(event(layer='url', action='block', policy='Threat protection: botnet and malware'), local)[1:3] == ('link', 20)
+    assert sign(event(layer='url', action='block', policy='Apprentices'), local) is None
     # a thousand blocked contacts to one server stay below a serious incident of their own
     assert risk({'control': {'weight': 35, 'count': 1}}) == 35
     assert risk({'control': {'weight': 35, 'count': 1000}}) < 75

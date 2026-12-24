@@ -30,7 +30,8 @@
       bergfried-threat-in   block traffic from known attackers on the WAN
                             interfaces (Spamhaus DROP, compromised hosts, C2)
       bergfried-threat-out  block clients from reaching botnet servers,
-                            criminal networks and malware domains
+                            criminal networks and malware domains, and single
+                            malicious addresses under large services
 
     With os-bergfried-misp the indicators of the own MISP server join both.
 
@@ -41,7 +42,7 @@
 UUID_IN = 'bergfried-threat-in'
 UUID_OUT = 'bergfried-threat-out'
 INBOUND_LISTS = ('drop', 'compromised', 'c2')
-OUTBOUND_LISTS = ('c2', 'drop', 'malware-ip', 'malware', 'malware-medium')
+OUTBOUND_LISTS = ('c2', 'drop', 'malware-ip', 'malware', 'malware-medium', 'malware-links', 'phishing-links')
 
 
 def _policy(uuid, sequence, traffic, interfaces, selectors, description):

@@ -6,6 +6,7 @@
         const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;');
         const kinds = {
             control: "{{ lang._('contact to a known malicious server') }}",
+            link: "{{ lang._('opened a known malicious address') }}",
             malware: "{{ lang._('malware in a download') }}",
             infected: "{{ lang._('traffic of malware') }}",
             endpoint: "{{ lang._('reported by the computer') }}",

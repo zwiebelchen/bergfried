@@ -90,6 +90,14 @@ def test_what_is_given(pair):
     pair.older('branch', 1)
     pair.older('branch', 1, 'net')
     assert pair.give() == 2 and open(pair.store('branch').path('net')).read() == '8.8.8.0/24\n'
+    # single addresses, os-bergfried-htmlfilter
+    rules = b'||github.com/evil/a^$all\n||whole.example^$all\n||bit.ly/x^$all\n'
+    pair.source['links'] = rules
+    for who in ('main', 'branch'):
+        pair.store(who).refresh('links', 'https://%s/links' % who, webfilter_lists.parse_links, 'link')
+        pair.source['links'] = b'||bit.ly/old^$all\n'
+    pair.older('branch', 1, 'links')
+    assert pair.give() == 1 and open(pair.store('branch').path('links')).read() == 'bit.ly/x\ngithub.com/evil/a\n'
     # what came from another firewall is not passed on
     assert pair.give('branch', 'third') == 0
 
@@ -105,7 +113,7 @@ def test_what_is_refused(pair, tmp_path):
     assert shared.put(item(LIST, digest='x')) == shared.put(item(LIST, data='x')) == shared.put({'name': 'threat/x'}) == 'damaged'
     for name in ('../../x', 'threat/none', 'threat/../x', None):
         assert shared.put(item(LIST, name=name)) == 'not in use here'
-    for text in (b'<html>\n' * 2000, b'a.example\n192.168.0.0/16\n', b'0.0.0.0/0\n', b''):
+    for text in (b'<html>\n' * 2000, b'a.example\n192.168.0.0/16\n', b'0.0.0.0/0\n', b'', b'github.com/\n', b'github.com/x\na.example\n', b'/x\n'):
         assert 'something else' in shared.put(item(text))
     assert len(open(pair.store('branch').path('x')).read().split()) == 3000
     assert shared.answer({'threat/x': 5, '../x': {'time': 1}, 'threat/y': {'time': time.time()}}) == [] and shared.answer(None) == []

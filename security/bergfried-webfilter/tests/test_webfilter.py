@@ -190,10 +190,13 @@ def test_threat_lists(tmp_path, monkeypatch):
             return 200, b'{"cidr":"45.9.148.0/24","sblid":"SBL1","rir":"ripencc"}\n{"type":"metadata","timestamp":1}\n', None
         if 'drop_v6' in url:
             return 200, b'{"cidr":"2a0e:fe40::/32","sblid":"SBL2","rir":"ripencc"}\n', None
-        if 'urlhaus' in url:
+        if 'urlhaus-filter-domains' in url:
             return 200, b'# Title: Online Malicious Domains Blocklist\nbad.example.com\n203.0.114.7\n192.168.1.1\n', None
         if 'compromised' in url:
             return 200, b'91.92.0.66\n10.1.1.1\n0.0.0.0/0\n128.0.0.0/1\n::/0\n', None
+        if '-ag' in url:
+            return 200, (b'! Title: x\n||github.com/Evil/a/raw/main/x.exe^$all\n||whole.example^$all\n||docs.google.com/a?b=1&amp;c=\xc3\xa4^$all\n'
+                         b'||github.com/^$all\n||1.2.3.4:81/bin^$all\n||bad host/x^$all\n'), None
         if 'tif' in url:
             return 200, b'# TIF\nevil.example\n', None
         raise OSError(url)
@@ -211,6 +214,14 @@ def test_threat_lists(tmp_path, monkeypatch):
     malware = provider.resolve('malware')
     assert malware.domain_files[0]['sni'] and open(malware.domain_files[0]['path']).read() == 'evil.example\n'
     assert provider.resolve('unknown') is None
+    # the path is only visible in decrypted traffic: without that nothing is downloaded
+    before = len(calls)
+    assert not provider.resolve('malware-links').link_files and len(calls) == before
+    on = Provider({'policies': [], 'extensions': {'BergfriedTls': {'enabled': '1'}, 'BergfriedHtmlFilter': {'enabled': '1'}}}, str(tmp_path))
+    [links] = on.resolve('malware-links').link_files
+    assert links['name'] == 'URLhaus' and links['count'] == 3 and links['version']
+    assert open(links['path']).read() == '1.2.3.4:81/bin\ndocs.google.com/a?b=1&c=%C3%A4\ngithub.com/Evil/a/raw/main/x.exe\n'
+    assert len(on.resolve('phishing-links')) == 3
     # threats every 4 hours, everything else once a day
     now = time.time()
     assert not provider.store.due('c2', now + 3 * 3600) and provider.store.due('c2', now + 4 * 3600)

@@ -16,6 +16,7 @@ im Handbuch unter *Wie gut ist was erprobt?*, die Ergebnisse in [TESTS.md](TESTS
 | IPS pro Policy | Profile Clients, Servers, DMZ, Virtual patching |
 | IPS für Benutzer und Gruppen | Anmeldungen ohne Neuladen der Regeln |
 | SafeSearch, URL-Regeln | pro Security policy |
+| Schädliche Seiten unter großen Diensten | rund 300.000 einzelne Adressen bei GitHub, Google Docs, Dropbox, Kurzlinks; im entschlüsselten Verkehr |
 | IPS im entschlüsselten Verkehr | Klartext läuft durch eine zweite Suricata; weiter geht nur, was sie freigibt |
 | Ausfallverhalten | jede Minute geprüft, ob jeder Schutz wirkt; Meldung; Wahl „sperren oder durchlassen“ |
 | YARA | YARA Forge und eigene Regeln über ClamAV |
