@@ -46,11 +46,17 @@ jobs:
         env:
           MINUTES: ${{ inputs.minutes || 300 }}
       - if: always()
+        run: sudo chmod a+r /tmp/console*.log
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: soak
           path: |
             /tmp/report.md
             /tmp/soak.json
+            /tmp/console1.log
       - if: failure()
-        run: sudo tail -c 5000 /tmp/console*.log | cat -v
+        run: |
+          # did the firewall crash? then what it said before it started again
+          sudo grep -a -n -i -B3 -A40 -e 'panic' -e 'fatal trap' -e 'out of swap' -e 'was killed' /tmp/console1.log | cut -c1-300 | tail -150 | cat -v
+          sudo tail -c 3000 /tmp/console*.log | cat -v

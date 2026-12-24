@@ -201,6 +201,8 @@ class Box:
         self.commands = {x[2]: x[3] or 'suricata' for x in SERVICES}
         config = tmp_path / 'config.xml'
         config.write_text('<opnsense><OPNsense>%s</OPNsense></opnsense>' % ''.join('<%s><general><enabled>%d</enabled></general></%s>' % (x[1].split('/')[0], x[1].split('/')[0] not in off, x[1].split('/')[0]) for x in SERVICES))
+        os.utime(config, (1, 1))
+        self.config = config
         self.calls, self.state, self.loaded, self.works = [], {}, True, True
         self.make = lambda: Services(str(config), self.run, self.configctl, lambda: 'clamd' in self.programs and self.loaded, sleep=lambda x: None, confirm=lambda: True)
 
@@ -216,6 +218,16 @@ class Box:
         self.calls = []
         self.make().revive(self.state, scan_failed)
         return self.calls
+
+
+def test_not_while_settings_change(tmp_path):
+    """ just saved: whoever did it starts the services, two starts at once get in the way of each other """
+    box = Box(tmp_path)
+    box.programs.discard('suricata')
+    os.utime(box.config)
+    assert box.minute() == [] and not box.state
+    os.utime(box.config, (1, 1))
+    assert box.minute() == ['ids start']
 
 
 def test_services_are_started_again(tmp_path):
