@@ -285,3 +285,28 @@ def test_event_of_a_start(tmp_path):
     firewall = Firewall(tmp_path)
     health = Health(POLICY, str(tmp_path), lambda *x: None, firewall.run, firewall.now, SelfTest, services=Stub())
     assert [(x['action'], x['detail']) for x in health.check()] == [('alert', 'ClamAV: did not run or did not work, started again')]
+
+
+def test_lists_out_of_date(tmp_path):
+    """ a source that is gone for good has to be noticed, a short failure and a list nobody uses any more not """
+    fw = Firewall(tmp_path, dict(POLICY, enabled=True, policies=[], interfaces={}))
+    now = fw.now
+
+    def meta(name, success, attempt, error):
+        file = tmp_path / 'lists' / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps({'last_success': now - success * 3600, 'last_attempt': now - attempt * 3600, 'error': error}))
+
+    def result():
+        test = SelfTest(fw.policy, str(tmp_path), runner=fw.run, now=now)
+        test.check_lists()
+        return [(x['status'], x['detail']) for x in test.results]
+    meta('threat/c2.json', 20, 1, 'HTTP Error 503')
+    meta('ads/pro.json', 60, 2, 'HTTP Error 503')
+    meta('category/games.json', 5000, 4000, 'HTTP Error 404')
+    assert result()[0][0] == 'warn'
+    meta('threat/c2.json', 30, 1, 'HTTP Error 503')
+    [(status, detail)] = result()
+    assert status == 'fail' and 'threat/c2' in detail and 'last version of' in detail and 'ads' not in detail and 'games' not in detail
+    fw.minute()
+    assert ('alert' in [x[0] for x in fw.minute()]) and fw.state['checks']['List downloads']['failed']

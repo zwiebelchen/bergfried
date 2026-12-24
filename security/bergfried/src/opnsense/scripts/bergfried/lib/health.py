@@ -79,7 +79,7 @@ class Health:
             test.scan_result = (True, before.get('detail', ''))
         checks.append(test.check_scan)
         if self.policy['enabled']:
-            checks += [test.check_resolver, lambda: test.check_sni({}), lambda: test.check_ips(test.state('status.json', {}))]
+            checks += [test.check_lists, test.check_resolver, lambda: test.check_sni({}), lambda: test.check_ips(test.state('status.json', {}))]
         for check in checks:
             check()
         if test.scan_result is None:

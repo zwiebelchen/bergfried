@@ -63,7 +63,7 @@ Dabei gelten drei Regeln:
 | TLS/QUIC, IPS (Suricata, netmap) | im Datenpfad (nur IPS-Modus) | Verbindungsaufbau; der Servername steht in den ersten Paketen des Clients | siehe OPNsense, *Intrusion Detection* |
 | DPI (`bergfried-dpid`) | Kopie der Pakete, sperrt über pf-Tabelle | die ersten Pakete (bis zu 32) gehen durch | Verkehr läuft weiter |
 | DPI im Datenpfad (wählbar) | ipfw divert, verwirft die Verbindung | dieselben Pakete bis zur Erkennung, das erkennende nicht mehr | Verkehr läuft weiter |
-| TLS-Inspection (Squid), Malware, URL-Regeln | Proxy | nichts, Dateien werden erst nach der Prüfung ausgeliefert | Malware: je nach Squid-Plugin; URL-Regeln: offen |
+| TLS-Inspection (Squid), Malware, URL-Regeln | Proxy | nichts, Dateien werden erst nach der Prüfung ausgeliefert | für jeden Schutz wählbar (Feld `fail_closed`); Vorgabe: Entschlüsselung und Malware sperren, URL-Regeln lassen durch |
 | Web Application Firewall | Proxy vor eigenen Webservern | ab der ersten Anfrage; Uploads nur bis zur Grenze, Antworten nicht | wählbar: nicht erreichbar oder ungeprüft |
 | IPS im entschlüsselten Verkehr | Klartext läuft durch Suricata, weiter geht nur Freigegebenes | ab dem ersten Paket | wählbar: sperren oder durchlassen |
 
@@ -544,6 +544,8 @@ Die Prüfungen sind die des Selbsttests, dazu zwei echte Proben:
 * **IPS im entschlüsselten Verkehr**: `bergfried-icapd` zeigt der zweiten Suricata alle 5 s eine
   eigene Anfrage (192.0.2.1, `bergfried-check.invalid`). Die Regel `TEST_RULE` (gid 3302) meldet sie.
   Kommt 20 s nichts, gilt die Prüfung als ausgefallen (`Mirror::watching`).
+
+Dazu kommt das Alter der Listen (ab 0.61): Scheitert das Herunterladen, gilt eine Bedrohungsliste nach einem Tag als Ausfall, jede andere nach drei Tagen.
 
 Zwei Fehlschläge hintereinander sind ein Ausfall: Ereignis (`health`), Statusmeldung
 (`BergfriedHealthStatus.php`), Neustart eigener Dienste (`REPAIR`, dann alle 10 Minuten).

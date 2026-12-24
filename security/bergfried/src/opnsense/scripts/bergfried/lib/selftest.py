@@ -366,13 +366,19 @@ class SelfTest:
             self.add('DNS policies', 'ok' if ok else 'fail', 'Unbound is running' if ok else 'Unbound is not running')
 
     def check_lists(self):
-        failed = []
+        failed, stale = [], []
         for meta_file in glob.glob(os.path.join(self.state_dir, 'lists', '*', '*.json')):
             meta = _json(meta_file, {})
             if meta.get('error'):
                 failed.append('%s/%s: %s' % (os.path.basename(os.path.dirname(meta_file)),
                                              os.path.basename(meta_file)[:-5], meta['error']))
-        if failed:
+                # threats are new every day, the others may be older. Not in use any more: nobody tries it
+                limit = 1 if os.path.basename(os.path.dirname(meta_file)) == 'threat' else 3
+                if self.now - float(meta.get('last_attempt') or 0) < 2 * 86400 and self.now - float(meta.get('last_success') or 0) > limit * 86400:
+                    stale.append(failed[-1] + (', last version of %s' % time.strftime('%Y-%m-%d', time.localtime(meta['last_success'])) if meta.get('last_success') else ', never downloaded'))
+        if stale:
+            self.add('List downloads', 'fail', 'out of date: ' + '; '.join(stale[:5]))
+        elif failed:
             self.add('List downloads', 'warn', '; '.join(failed[:5]))
         elif glob.glob(os.path.join(self.state_dir, 'lists', '*', '*.txt')):
             self.add('List downloads', 'ok', 'all lists downloaded')

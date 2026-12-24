@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 24. Dezember 2026, `os-bergfried` 0.60; auf der echten OPNsense zuletzt 0.59 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 24. Dezember 2026, `os-bergfried` 0.61; auf der echten OPNsense zuletzt 0.59 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -101,6 +101,11 @@ Gemessen am 24. Dezember 2026, 11:06 Uhr, mit den 300 neuesten Meldungen von Ope
 
 Die einzelnen Adressen trafen davon keine: Fast alle neuen Phishing-Seiten dieses Tages hatten einen eigenen Namen bei `pages.dev`, `vercel.app` und ähnlichen. Ihr Nutzen liegt bei Schadsoftware auf
 GitHub; dafür gibt es keine unabhängige freie Quelle zum Vergleichen. Neues Phishing unter großen Diensten bleibt zu mehr als vier Fünfteln unerkannt.
+
+Eine weitere freie Quelle ist geprüft und **nicht** übernommen: Die Sammelliste von *PhishDestroy* (MIT, 1,24 Mio. Domains) trifft 89,5 % derselben Meldungen unter Website-Baukästen. Das
+beweist aber nichts, denn sie enthält OpenPhish selbst, also die Vergleichsliste. Außerdem sperrt sie echte Seiten wie `paypal.ca`, `airbnb.hu` und `fromsmash.com`: 42 von 5.265 Namen aus unseren
+Katalogen. Ihre handgeprüfte Liste trifft nur 7,9 %. Neu registrierte Domains der letzten sieben Tage (HaGeZi, 3,7 Mio.) treffen keine einzige Baukasten-Seite und 8,6 % der eigenen Domains.
+Mehr Listen schließen die Lücke also kaum; nötig ist eine eigene Erkennung gefälschter Seiten.
 Von den 10.000 meistbesuchten Domains sperrt die Liste 20, darunter `mybluehost.me` und `hikvision-cctv.su`.
 
 Nicht gemessen ist die Erkennung von Dateien: Die bekannten Listen neuer Schadprogramme verlangen ein Konto, und das Projekt benutzt nur, was ohne Konto frei ist.
@@ -113,16 +118,15 @@ Lebenszeichen, Nachliefern nach Ausfall der Firewall und Neustart des Agenten, E
 
 ### Ausfälle auf der echten OPNsense
 
-23. Dezember 2026, Version 0.52, zwei Durchläufe mit gleichem Ergebnis. Jeder Dienst wird einmal hart beendet (`kill -9`), dabei lädt ein Gerät laufend eine Seite und die harmlose
-EICAR-Testdatei. Voreinstellung: Entschlüsselung und Virenprüfung sperren bei Ausfall.
+Stand: 0.54 bis 0.59, nach jedem Bau neu (`tools/test-opnsense.py`, Teil *failures*), zuletzt 24. Dezember 2026 mit 0.59, alles bestanden. Jeder Dienst wird einmal hart beendet
+(`kill -9`), dabei lädt ein Gerät laufend eine Seite und die harmlose EICAR-Testdatei.
 
-| Beendet | gemeldet nach | Verhalten |
+| Beendet | läuft von selbst wieder nach | in der Zwischenzeit |
 |---|---:|---|
-| Webproxy (Squid) | 40 und 88 s | alles gesperrt, wie gewählt; startete nicht von selbst, nach Start von Hand alles in Ordnung |
-| Virenscanner (clamd) | 41 und 57 s | alles gesperrt, wie gewählt; startete nicht von selbst |
+| Squid, ClamAV, c-icap, HTML-Filter, Suricata, Web Application Firewall, Unbound | 0 bis 58 s | die Testdatei kam nie durch; Seiten je nach Wahl gesperrt oder durchgelassen |
+| Suricata und ClamAV, weil der Speicher voll war | 2 Minuten | wie oben |
 
-Die folgenden Schritte (c-icap, HTML-Filter, Suricata) sagen nichts aus: Der Test startete ClamAV mit einem falschen Befehl, danach lief c-icap ohne Scanner und ließ die Testdatei durch.
-Der Test bricht nach 90 Minuten ab, den Speichermangel hat er nicht erreicht. Beides ist geändert, neue Ergebnisse folgen mit 0.54.
+Bis 0.53 starteten Squid und ClamAV nicht von selbst neu, siehe Abschnitt 4. Nicht geprüft ist hier der Ausfall von nDPI.
 
 ### Latenz der Prüfkette
 
@@ -144,7 +148,7 @@ TLS-Aufbau zwischen Webproxy und Server und von der Rechenzeit der verschachtelt
 
 ### Gesamtlauf unter Linux
 
-Bau von 0.52: 587 bestanden, 0 fehlgeschlagen, dazu 47 in Rust. Suricata 7.0.3, Squid, Coraza, FreeRADIUS und nDPI sind dabei echte Programme; die Modelle
+Bau von 0.60, 24. Dezember 2026: 627 bestanden, 0 fehlgeschlagen, 33 übersprungen, dazu 50 in Rust. Suricata 7.0.3, Squid, Coraza, FreeRADIUS und nDPI sind dabei echte Programme; die Modelle
 werden mit den Original-Klassen von OPNsense (Zweig 26.7) geprüft. Übersprungene Tests brauchen Netzwerkrechte oder Programme, die nur in eigenen Schritten des
 Baus vorhanden sind.
 
@@ -162,7 +166,7 @@ Baus vorhanden sind.
 ### Auf FreeBSD 15.1, bei jedem Bau
 
 In einer virtuellen Maschine mit den fertigen Paketen: IPS im entschlüsselten Verkehr mit echter Suricata, nDPI im Datenpfad (ipfw divert), Web
-Application Firewall zwischen zwei Jails, DLP für PDF in Capsicum, Zurückgehen auf eine ältere Version. Letzter vollständiger Bau: 0.50, alles
+Application Firewall zwischen zwei Jails, DLP für PDF in Capsicum, Zurückgehen auf eine ältere Version. Letzter vollständiger Bau: 0.59, alles
 bestanden.
 
 * **Datenvolumen** (0.52): 17 Prüfungen mit dem echten pf, alle bestanden. IPv4, IPv6 und Verkehr über den Proxy der Firewall werden gezählt, der im eigenen Netz
