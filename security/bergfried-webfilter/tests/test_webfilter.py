@@ -214,6 +214,8 @@ def test_threat_lists(tmp_path, monkeypatch):
     malware = provider.resolve('malware')
     assert malware.domain_files[0]['sni'] and open(malware.domain_files[0]['path']).read() == 'evil.example\n'
     assert provider.resolve('unknown') is None
+    # customers of website builders by name, from two lists
+    assert [open(x['path']).read() for x in provider.resolve('hosted').domain_files] == ['whole.example\n', 'bad.example.com\n']
     # the path is only visible in decrypted traffic: without that nothing is downloaded
     before = len(calls)
     assert not provider.resolve('malware-links').link_files and len(calls) == before

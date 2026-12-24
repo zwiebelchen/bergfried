@@ -111,7 +111,7 @@
             </outbound_interfaces>
             <lists type="OptionField">
                 <Multiple>Y</Multiple>
-                <Default>c2,drop,compromised,malware-ip,malware,malware-links,phishing-links</Default>
+                <Default>c2,drop,compromised,malware-ip,malware,hosted,malware-links,phishing-links</Default>
                 <OptionValues>
                     <c2>Botnet servers (abuse.ch Feodo Tracker)</c2>
                     <drop>Hijacked and criminal networks (Spamhaus DROP)</drop>
@@ -119,6 +119,7 @@
                     <compromised>Compromised hosts (Emerging Threats, inbound only)</compromised>
                     <malware>Malware and phishing domains (HaGeZi TIF, outbound only)</malware>
                     <malware_medium value="malware-medium">Malware and phishing domains, medium list for less memory (HaGeZi TIF Medium, outbound only)</malware_medium>
+                    <hosted>Malicious pages under website builders like pages.dev, by name (malware-filter, outbound only)</hosted>
                     <malware_links value="malware-links">Single malware addresses under large services like GitHub (URLhaus, needs TLS inspection and the HTML filter)</malware_links>
                     <phishing_links value="phishing-links">Single fake pages under large services like Google Docs (OpenPhish, IPThreat, PhishTank, needs TLS inspection and the HTML filter)</phishing_links>
                 </OptionValues>

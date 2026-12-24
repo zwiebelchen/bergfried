@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.59 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.60 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -209,13 +209,13 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.59\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.60\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
-os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.6\\
+os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.7\\
 os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.8\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.21\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.22\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.21\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.6\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
@@ -1068,7 +1068,7 @@ Bergfried nutzt freie Listen und sieht alle 4 Stunden nach neuen Fassungen:
 \item \textbf{Emerging Threats} – angreifende Hosts (eingehend),
 \item \textbf{URLhaus} – Adressen, die gerade Schadsoftware ausliefern (ausgehend),
 \item \textbf{URLhaus, OpenPhish, IPThreat, PhishTank} – rund 300.000 einzelne schädliche Adressen unter großen Diensten (ausgehend, nur mit
-  TLS-Inspection und HTML-Filter),
+  TLS-Inspection und HTML-Filter); dazu rund 17.000 Namen, vor allem Seiten bei Website-Baukästen wie \texttt{pages.dev} (ausgehend, auch ohne Entschlüsselung),
 \item \textbf{HaGeZi Threat Intelligence} – Malware-, Phishing- und Betrugsdomains (ausgehend).
 \end{itemize}
 
@@ -1081,7 +1081,7 @@ kann. Wer Phishing ernst nimmt, braucht zusätzlich die TLS-Inspection, Anmeldun
 jemand aufruft, sieht die Firewall nur im entschlüsselten Verkehr: Ohne laufende TLS-Inspection und eingeschalteten HTML-Filter werden die Listen gar nicht erst geladen. Im Browser
 erscheint \enquote{Gefährliche Adresse gesperrt} mit der Quelle, der Rest des Dienstes geht weiter. Apps, die sich nicht entschlüsseln lassen, sind nicht geschützt.
 Eine Ausnahme ist eine Zeile mit \texttt{allow} in den URL-Regeln einer Security policy. \textbf{Nach einem Update von 0.58 oder älter} behält Bergfried Ihre
-gespeicherte Auswahl: Wählen Sie beide Listen unter \feld{Lists} dazu.
+gespeicherte Auswahl: Wählen Sie diese beiden Listen und \feld{Malicious pages under website builders} unter \feld{Lists} dazu.
 
 \begin{enumerate}
 \item \feld{Block known threats}; \feld{From the internet on} = WAN,
@@ -1410,12 +1410,24 @@ Welche Server das betrifft, steht unter \menu{TLS inspection}, Abschnitt \feld{P
 \end{enumerate}
 Nehmen Sie nur die gezeigten Server aus, nicht die ganze Domain. Bei Reddit etwa benutzt die App zum Teil eigene Server; die übrigen
 filtert Bergfried im Browser weiter. Benutzen App und Browser auf demselben Gerät denselben Server, etwa
-Chrome und die Google-App \texttt{www.google.com}, gilt die Ausnahme für beide: Die Firewall sieht nicht, welches Programm fragt. Stehen fast alle Adressen eines
+Chrome und die Google-App \texttt{www.google.com}, gilt die Ausnahme für beide: Dann hilft \feld{Decrypt only browsers for} (unten). Stehen fast alle Adressen eines
 Geräts in der Liste, fehlt auf ihm das CA-Zertifikat.
 
 Eine Ausnahme für einen Benutzer gilt an jedem Gerät, an dem er angemeldet ist, eine für ein Gerät folgt dessen MAC-Adresse. Sie stehen unter \feld{Never decrypt for single users
 or devices} und lassen sich dort löschen. Die Firewall muss die Adresse des Servers kennen: Beim ersten Öffnen kann es einmal scheitern, der nächste Versuch gelingt nach wenigen Sekunden.
 Große Dienste nutzen dieselbe Adresse für mehrere Namen; auch diese werden für das Gerät dann nicht entschlüsselt.
+
+\subsection*{Handys: nur den Browser entschlüsseln}
+Wer auf Android Ausnahmen für jede einzelne App sammelt, wird nicht fertig. Einfacher: Tragen Sie die Benutzer, Geräte oder das VPN-Netz der Handys unter
+\feld{Decrypt only browsers for} ein. Bergfried erkennt an der ersten Nachricht einer Verbindung, ob sie von Chrome, einem Browser mit derselben Technik oder von Firefox kommt. Nur
+diese werden entschlüsselt, alle Apps laufen unverändert durch. Beim ersten Einschalten startet der Webproxy einmal neu.
+\begin{itemize}
+\item Für die Apps gelten weiter DNS, Sperren nach Servername, Bedrohungsschutz, IPS am Netzverkehr und Datenvolumen. Virenprüfung, HTML-Filter, URL-Regeln und DLP sehen sie nicht.
+\item Chrome und die Google-App sind damit getrennt, auch bei \texttt{www.google.com}. Seiten, die eine App in ihrem eigenen Fenster öffnet, zählen zur App.
+\item Kein Beweis: Ein Programm kann sich wie eine App oder wie Chrome geben, und eine neue Browser-Version kann anders aussehen. Was nicht erkannt wird, läuft durch. Der Status auf der
+  Seite zählt beides und warnt, wenn bei einem Gerät mit viel Verkehr gar kein Browser erkannt wird.
+\item Für Computer ist die Einstellung nicht gedacht: Dort akzeptieren fast alle Programme die CA.
+\end{itemize}
 
 % ---------------------------------------------------------------- HTML-Filter
 \section{Übersicht – welcher Schutz gilt für welches Gerät?}

@@ -62,6 +62,14 @@
         <help>Server and who, for example www.google.com=user:lars, www.google.com=group:phones or www.google.com=192.168.1.20. Easier with the list below. Everybody else is still inspected there. Big services use the same address for several names, these are not decrypted for this device either.</help>
     </field>
     <field>
+        <id>tls.browsers_only</id>
+        <label>Decrypt only browsers for</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>For telephones and tablets: apps, on Android nearly all, do not accept the CA of the firewall and do not work when they are decrypted. For these users, devices and networks only Chrome, browsers with its engine and Firefox are decrypted, everything else passes. DNS, server names, threat protection and data volume still apply to the apps, but nothing inside of their connections is inspected. Recognised by the first message of the connection: what is new or looks different passes, too.</help>
+    </field>
+    <field>
         <id>tls.block_filetypes</id>
         <label>Block downloads</label>
         <type>select_multiple</type>

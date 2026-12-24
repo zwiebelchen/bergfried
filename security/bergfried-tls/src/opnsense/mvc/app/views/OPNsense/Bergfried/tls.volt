@@ -49,6 +49,8 @@
                     html += '<div class="text-muted">' + data.sources + " {{ lang._('networks inspected') }}, " + data.exceptions +
                         " {{ lang._('exceptions') }}, " + data.bypass + " {{ lang._('sites never decrypted') }}" +
                         (data.blocked_types ? ', ' + data.blocked_types + " {{ lang._('file types blocked') }}" : '') + '</div>';
+                    (data.browsers || []).forEach(x => html += '<div class="text-muted">' + "{{ lang._('Only browsers') }}" + ': ' + esc(x.label) + ', ' + Number(x.browser) + " {{ lang._('connections of browsers') }}, " +
+                        Number(x.other) + " {{ lang._('of apps passed since yesterday') }}" + '</div>');
                     html += data.malware_scan ? '<div class="text-success"><i class="fa fa-shield fa-fw"></i> ' +
                         "{{ lang._('Downloads are scanned for malware (c-icap, ClamAV).') }}</div>" : '';
                 }
@@ -197,7 +199,7 @@
         }
         $("#tls_setup").click(showSetup);
 
-        bergfriedChoices({'tls.sources': ['networks', 'hosts'], 'tls.exclude_sources': ['networks', 'hosts']});
+        bergfriedChoices({'tls.sources': ['networks', 'hosts'], 'tls.exclude_sources': ['networks', 'hosts'], 'tls.browsers_only': ['users', 'groups', 'devices', 'networks']});
         const loadForm = () => mapDataToFormUI({'frm_tls': '/api/bergfried/tls/get'}).done(function () {
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');

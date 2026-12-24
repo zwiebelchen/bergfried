@@ -109,6 +109,14 @@ def parse_links(payload):
             yield '%s/%s' % (name.lower(), urllib.parse.quote(path.replace('&amp;', '&'), safe="%/:=&?~#+!$,;'@()*[]|"))
 
 
+def parse_link_names(payload):
+    """ the other half of it: rules for whole names, "||name^$all" """
+    for line in payload.decode('utf-8', 'replace').split('\n'):
+        line = line.strip()
+        if line.startswith('||') and '/' not in line:
+            yield re.sub(r'\^?(\$[a-z,]+)?$', '', line[2:])
+
+
 class ListStore:
     def __init__(self, state_dir, prefix, interval=MIN_INTERVAL):
         self.interval = interval

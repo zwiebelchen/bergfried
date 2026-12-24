@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 24. Dezember 2026, `os-bergfried` 0.59; auf der echten OPNsense zuletzt 0.58 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 24. Dezember 2026, `os-bergfried` 0.60; auf der echten OPNsense zuletzt 0.58 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -51,6 +51,7 @@ dieselben Schnittstellen wie von der Oberfläche; danach probiert der Client, ob
 | Hochverfügbarkeit, zwei Firewalls mit CARP | alle elf Bereiche werden abgeglichen; nach dem Ausfall des Hauptknotens ist das Internet nach 6 Sekunden wieder da; nicht angewendete Einstellungen meldet der zweite Knoten; der erste übernimmt nach der Rückkehr wieder |
 | Lastverteilung nach Netzen, zwei virtuelle Adressen | **0.54:** Jede Hälfte der Geräte geht über ihre eigene Firewall ins Internet, beide sperren; fällt eine aus, übernimmt die andere nach 6 Sekunden, danach teilen sie sich die Arbeit wieder; Quarantäne und Freigabe gleichen sich in beide Richtungen ab |
 | Verschlüsseltes DNS, Unbound auf allen Schnittstellen | **0.54:** DoT und DoH antworten und sperren; DoQ und DoH3 antworten **nicht** (siehe unten) |
+| Chrome, Google-App und Play Store unterscheiden | Aufzeichnung auf einer eigenen Firewall mit einem Android-Handy, 24. Dezember 2026: 11 verschiedene Kennungen. Chrome bietet als einziges *trust anchors* an, die Google-App und der Play Store nicht |
 | Datenvolumen im Alltag | **0.58**, eigene Firewall mit Handy über OpenVPN, 24. Dezember 2026: Grenze 500 MB für einen Benutzer, ein großer Download bricht bei 511 MB ab, gesperrt bis zum nächsten Tag |
 | YARA und eigene Prüfsummen | **0.55:** beide halten die Datei auf, auch wenn sie vorher schon einmal geladen wurde |
 | Dienste fallen aus | **0.54:** Squid, ClamAV, c-icap, HTML-Filter, Suricata, Web Application Firewall und Unbound laufen nach 0 bis 58 Sekunden von selbst wieder; in dieser Zeit kam keine Schadsoftware durch. Nach Speichermangel laufen Suricata und ClamAV nach 2 Minuten wieder |
@@ -88,7 +89,17 @@ die der Bedrohungsschutz sperrt, und zwar so alt, wie sie auf einer Firewall wä
 Folgen: Seit 0.53 sieht der Bedrohungsschutz alle 4 Stunden statt einmal am Tag nach neuen Listen, und 1.798 Adressen ohne Namen, die Schadsoftware ausliefern, sind eine eigene Liste.
 Seiten unter großen Diensten (Website-Baukästen, Dateiablagen) lassen sich nur im entschlüsselten Verkehr nach der ganzen Adresse sperren. Seit 0.59 gibt es dafür zwei Listen: am
 24. Dezember 2026 nannten sie 278.986 Adressen mit Schadsoftware unter 53 Namen (vor allem GitHub) und 24.041 gefälschte Seiten unter 409 Namen (Google Docs, Kurzlinks, Dropbox).
-Wie viele neue Seiten sie erkennen, ist noch nicht gemessen.
+Dieselbe Quelle nennt 17.304 ganze Namen, von denen 12.770 der normalen Liste fehlen, vor allem Seiten bei Website-Baukästen; sie sind seit 0.60 eine eigene Liste, die auch ohne Entschlüsselung wirkt.
+
+Gemessen am 24. Dezember 2026, 11:06 Uhr, mit den 300 neuesten Meldungen von OpenPhish und einer zehn Stunden alten Liste von malware-filter:
+
+| Neues Phishing | bisherige Liste | mit den Namen von malware-filter |
+|---|---:|---:|
+| unter großen Diensten (215) | 2,8 % | 16,3 % |
+| eigene Domains (85) | 74,1 % | 76,5 % |
+
+Die einzelnen Adressen trafen davon keine: Fast alle neuen Phishing-Seiten dieses Tages hatten einen eigenen Namen bei `pages.dev`, `vercel.app` und ähnlichen. Ihr Nutzen liegt bei Schadsoftware auf
+GitHub; dafür gibt es keine unabhängige freie Quelle zum Vergleichen. Neues Phishing unter großen Diensten bleibt zu mehr als vier Fünfteln unerkannt.
 Von den 10.000 meistbesuchten Domains sperrt die Liste 20, darunter `mybluehost.me` und `hikvision-cctv.su`.
 
 Nicht gemessen ist die Erkennung von Dateien: Die bekannten Listen neuer Schadprogramme verlangen ein Konto, und das Projekt benutzt nur, was ohne Konto frei ist.

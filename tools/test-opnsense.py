@@ -432,6 +432,20 @@ def protection(fw, ca, certificate, key):
         fw.post('/api/bergfried/tls/except', {'pairs': 'shop.example.test=' + who, 'remove': '1'}, form=True)
         fw.post('/api/bergfried/tls/reconfigure')
         result('decrypted again', *until(lambda: (issuer('shop.example.test') == inspected, issuer('shop.example.test')), 150))
+    if 'browsers_only' in fw.get('/api/bergfried/tls/get').json().get('tls', {}):
+        # telephones: Chrome is decrypted, apps pass. curl is no browser
+        inspected, helper = issuer('shop.example.test'), os.path.join(os.path.dirname(os.path.abspath(__file__)), 'browser-hello.py')
+        authority = re.search(r'CN ?= ?([^;,/]+)', inspected)
+        look = lambda kind='': client('python3 %s shop.example.test "%s" %s' % (helper, authority.group(1).strip() if authority else '?', kind))[1].strip()[-90:]  # noqa: E731
+        result('a browser and an app, both decrypted', *until(lambda: (lambda x: (x == ('found', 'found'), x))((look(), look('app'))), 30))
+        fw.post('/api/bergfried/tls/set', {'tls': {'browsers_only': '192.168.1.0/24'}})
+        fw.post('/api/bergfried/tls/reconfigure')
+        good, answer = until(lambda: (lambda x: (x[0] == 'found' and x[1] == 'other certificate' and x[2] not in ('', inspected), x))((look(), look('app'), issuer('shop.example.test'))), 120)
+        result('only browsers are decrypted', good, (answer, fw.run('ps -axww -o args | grep "[s]quid"; cat /etc/rc.conf.d/squid/bergfried; ls -l /usr/local/etc/squid/bergfried* /var/log/squid; tail -5 /var/log/squid/cache.log')[1][-1500:] if not good else ''))
+        result('counted for the page', *until(lambda: (lambda x: (bool(x) and x[0]['browser'] > 0 and x[0]['other'] > 0, x))(fw.get('/api/bergfried/tls/status').json().get('browsers')), 90))
+        fw.post('/api/bergfried/tls/set', {'tls': {'browsers_only': ''}})
+        fw.post('/api/bergfried/tls/reconfigure')
+        result('everything decrypted again', *until(lambda: (issuer('shop.example.test') == inspected, issuer('shop.example.test')), 120))
     fw.post('/api/bergfried/htmlfilter/set', {'htmlfilter': {'enabled': '1', 'ads': '1', 'cookies': '1', 'ips': '1'}})
     fw.post('/api/bergfried/htmlfilter/reconfigure')
     # only what a browser opens is changed

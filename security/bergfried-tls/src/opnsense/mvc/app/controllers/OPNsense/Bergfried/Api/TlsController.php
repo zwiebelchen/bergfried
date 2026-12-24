@@ -65,7 +65,10 @@ class TlsController extends ApiMutableModelControllerBase
             $backend->configdRun('template reload OPNsense/BergfriedHtmlFilter');
             $backend->configdRun('bergfried_htmlfilter apply', false, 600);
         }
-        if (strpos($output, 'acl changed') !== false || $before !== $this->squidIncludes()) {
+        if (strpos($output, 'restart needed') !== false) {
+            /* rules in front of those of the Squid plugin: another file to start with, a running Squid keeps the old one */
+            $backend->configdRun('proxy restart');
+        } elseif (strpos($output, 'acl changed') !== false || $before !== $this->squidIncludes()) {
             /* Squid rereads its configuration including our ACL, open connections stay */
             $backend->configdRun('proxy reload');
         }

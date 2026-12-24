@@ -8,6 +8,7 @@
   "malware-ip": "Addresses that deliver malware right now (URLhaus of abuse.ch)",
   "malware": "Malware, phishing and scam domains (HaGeZi Threat Intelligence Feeds, ~880k)",
   "malware-medium": "Malware, phishing and scam domains, medium: needs about 230 MB less memory (HaGeZi TIF Medium, ~285k)",
+  "hosted": "Malicious pages of customers of website builders like pages.dev, by name (malware-filter, ~17k)",
   "malware-links": "Single malware addresses under large services like GitHub (URLhaus of abuse.ch, ~280k), needs TLS inspection and the HTML filter",
   "phishing-links": "Single fake pages under large services like Google Docs (OpenPhish, IPThreat, PhishTank, ~24k), needs TLS inspection and the HTML filter"
  }

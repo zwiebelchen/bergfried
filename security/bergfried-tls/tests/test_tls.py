@@ -4,6 +4,7 @@ repository. With squid and openssl installed, a real Squid checks that the
 Bergfried ACL extends the no-bump list of os-squid: a listed site is passed
 through (spliced), any other site is decrypted (bumped).
 """
+import base64
 import re
 import http.server
 import json
@@ -17,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import xml.etree.ElementTree as ET
 
 import jinja2
@@ -216,6 +218,77 @@ def test_exceptions_for_single_devices(tmp_path):
     assert make(wanted={}).prepare() and not list(tmp_path.glob('bergfried_tls_*'))
 
 
+def hello(numbers, name='news.example', split=False):
+    """ the first message of a client that ends with TLS 1.2, so the certificate of the answer can be read """
+    import struct
+    known = {0: struct.pack('>HBH', len(name) + 3, 0, len(name)) + name.encode(), 5: b'\1\0\0\0\0', 27: b'\2\0\2', 10: b'\0\4\0\x17\0\x1d', 11: b'\1\0', 13: b'\0\6\4\1\x08\4\4\3', 28: b'\x40\1', 34: b'\0\2\4\3',
+             0xff01: b'\0'}
+    body = b''.join(struct.pack('>HH', x, len(known.get(x, b''))) + known.get(x, b'') for x in numbers)
+    message = b'\3\3' + os.urandom(32) + b'\0' + b'\0\4\xc0\x2f\xc0\x30' + b'\1\0' + struct.pack('>H', len(body)) + body
+    message = b'\1' + struct.pack('>I', len(message))[1:] + message
+    parts = [message[:50], message[50:]] if split else [message]
+    return b''.join(b'\x16\3\1' + struct.pack('>H', len(x)) + x for x in parts)
+
+
+COMMON = [0, 5, 10, 11, 13, 16, 18, 23, 27, 35, 43, 45, 51, 0x44cd, 0xff01]
+# December 2026, a telephone with Android: the extensions behind the fingerprints (JA4)
+SEEN = {'cb7bf5808d99 Chrome': (COMMON + [0xca34, 0xfe0d], True), 'e2d80978ab2e Chrome, again': (COMMON + [0xca34, 0xfe0d, 41], True),
+        'eac8ad812b09 Google app': (COMMON, False), '439c4f1f7011 Google app, again': (COMMON + [41], False),
+        '806a8c22fdea Play Store': (COMMON + [0xfe0d], False), 'a87ad97598a9 Play Store, again': (COMMON + [0xfe0d, 41], False),
+        'Firefox': ([0, 23, 0xff01, 10, 11, 35, 16, 5, 34, 51, 43, 13, 45, 28, 27, 0xfe0d], True), 'curl': ([0, 11, 10, 35, 22, 23, 13, 43, 45, 51], False)}
+
+
+def test_browsers_and_apps(tmp_path):
+    import tls_browsers
+    for name, (numbers, browser) in SEEN.items():
+        for split in (False, True):
+            assert tls_browsers.is_browser(hello(numbers, split=split)) == browser, name
+    whole = hello(SEEN['cb7bf5808d99 Chrome'][0])
+    for bad in (b'', b'GET / HTTP/1.1', b'\x16', whole[:30], whole[:60], b'\x16\3\1\0\5\1\xff\xff\xff\0', os.urandom(500)):
+        assert tls_browsers.is_browser(bad) is False
+    clients, counts = tmp_path / 'clients', tmp_path / 'counts'
+    helper = tls_browsers.Helper(str(clients), str(counts))
+    app = base64.b64encode(hello(COMMON)).decode()
+    # nobody chosen: everything as before. The file changes when somebody logs on
+    assert helper.decrypt('10.10.12.2', app)
+    clients.write_text('10.10.12.2/32\nfd00::/64\n')
+    assert not helper.decrypt('10.10.12.2', app) and helper.decrypt('10.10.12.3', app) and not helper.decrypt('fd00::5', app)
+    assert helper.decrypt('10.10.12.2', base64.b64encode(whole).decode())
+    assert not helper.decrypt('10.10.12.2', '-') and not helper.decrypt('10.10.12.2', '')
+    helper.saved = 0
+    helper.count('10.10.12.2', True)
+    assert list(json.loads(counts.read_text()).values()) == [{'10.10.12.2': [2, 3], 'fd00::5': [0, 1]}]
+
+
+def test_only_browsers_for_some(env, monkeypatch):
+    run, tmp_path = env
+    acl = tmp_path / 'squid' / 'bergfried_browsers.acl'
+    chosen = CONFIG.replace('<http>1</http>', '<browsers_only>192.168.7.9,10.10.12.0/24</browsers_only><http>1</http>')
+    # nothing chosen: Squid starts with its own configuration
+    assert not run()['restart'] and acl.read_text() == ''
+    assert 'squid_conf' not in render(tmp_path, CONFIG, 'rc.conf.d') and '\nssl_bump' not in render(tmp_path, CONFIG, 'main.conf')
+    started = ['']
+    monkeypatch.setattr(tls.subprocess, 'run', lambda *a, **b: types.SimpleNamespace(stdout='COMMAND\n' + started[0]))
+    assert not run(chosen)['restart'] and acl.read_text() == '10.10.12.0/24\n192.168.7.9/32\n' and acl.stat().st_mode & 0o777 == 0o644
+    started[0] = '/usr/local/sbin/squid -f /usr/local/etc/squid/squid.conf\n(squid-1) --kid squid-1 -f /usr/local/etc/squid/squid.conf\n'
+    assert run(chosen)['restart'] and not run()['restart']
+    started[0] = '/usr/local/sbin/squid -f %s/bergfried-squid.conf\n' % (tmp_path / 'squid')
+    assert not run(chosen)['restart']
+    assert 'squid_conf="/usr/local/etc/squid/bergfried-squid.conf"' in render(tmp_path, chosen, 'rc.conf.d')
+    # users and devices, resolved once a minute
+    tls.fill_browsers(['user:lars', '1.2.3.4', 'nonsense'], lambda x: ({'10.10.12.2/32'}, []))
+    assert acl.read_text() == '1.2.3.4/32\n10.10.12.2/32\n'
+    # a browser that is not recognised any more has to be noticed
+    monkeypatch.setattr(tls, 'BROWSERS_SEEN', str(tmp_path / 'seen.json'))
+    monkeypatch.setattr(tls, 'people', lambda: ({'10.10.12.2': {'user': 'lars'}}, {}))
+    run(chosen)
+    today = int(time.time() // 86400)
+    (tmp_path / 'seen.json').write_text(json.dumps({today: {'10.10.12.2': [0, 400], '10.10.12.3': [5, 400]}, today - 5: {'10.10.12.4': [0, 900]}}))
+    status = tls.current_status()
+    assert status['browsers'] == [{'label': '10.10.12.3', 'browser': 5, 'other': 400}, {'label': 'lars', 'browser': 0, 'other': 400}]
+    assert [x for x in status['notes'] if 'only browsers' in x and 'lars' in x] and not [x for x in status['notes'] if '10.10.12.3' in x]
+
+
 def test_refused_certificates(env, monkeypatch):
     run, tmp_path = env
     log = tmp_path / 'refused.log'
@@ -312,11 +385,18 @@ cache deny all
 pinger_enable off
 coredump_dir {d}
 """)
+    # "decrypt only browsers": our rules in front of the unchanged file, as in main.conf
+    chosen = render(tmp_path, CONFIG.replace('<http>1</http>', '<browsers_only>127.0.0.1</browsers_only><http>1</http>'), 'main.conf')
+    shutil.copy(os.path.join(TLS, 'scripts', 'bergfried', 'tls_browsers.py'), d / 'tls_browsers.py')
+    (d / 'helper.sh').write_text(f'#!/bin/sh\nBERGFRIED_TLS_BROWSERS={d}/browsers.acl BERGFRIED_TLS_BROWSERS_SEEN={d}/seen.json exec {shutil.which("python3", path="/usr/bin:/usr/local/bin")} {d}/tls_browsers.py\n')
+    (d / 'main.conf').write_text(chosen.replace('/usr/local/bin/python3 /usr/local/opnsense/scripts/bergfried/tls_browsers.py', str(d / 'helper.sh'))
+                                 .replace('/usr/local/etc/squid/squid.conf', str(d / 'squid.conf')))
+    assert 'helper.sh' in (d / 'main.conf').read_text()
     for root, dirs, files in os.walk(d):
         for name in dirs + files:
             os.chmod(os.path.join(root, name), 0o777)
     os.chmod(d, 0o777)
-    parse = subprocess.run(['squid', '-k', 'parse', '-f', str(d / 'squid.conf')], capture_output=True, text=True)
+    parse = subprocess.run(['squid', '-k', 'parse', '-f', str(d / 'main.conf')], capture_output=True, text=True)
     assert parse.returncode == 0, parse.stderr
 
     class Origin(http.server.BaseHTTPRequestHandler):
@@ -334,7 +414,7 @@ coredump_dir {d}
     origin = http.server.ThreadingHTTPServer(('127.0.0.1', origin_port), Origin)
     origin.socket = context.wrap_socket(origin.socket, server_side=True, do_handshake_on_connect=False)
     threading.Thread(target=origin.serve_forever, daemon=True).start()
-    squid = subprocess.Popen(['squid', '-N', '-f', str(d / 'squid.conf')],
+    squid = subprocess.Popen(['squid', '-N', '-f', str(d / 'main.conf')],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         issuers = {}
@@ -371,6 +451,29 @@ coredump_dir {d}
         assert received('login.live.com') == ['sec-Restrict-Tenant-Access-Policy: restrict-msa']
         assert received('drive.google.com') == ['X-GoogApps-Allowed-Domains: example.com,gserviceaccounts.com']
         assert received('news.example') == []
+
+        def certificate(name, host='news.example'):
+            with socket.create_connection(('127.0.0.1', proxy_port), 5) as raw:
+                raw.sendall(b'CONNECT %s:%d HTTP/1.1\r\nHost: x\r\n\r\n' % (host.encode(), origin_port))
+                raw.recv(4096)
+                raw.sendall(hello([x for x in SEEN[name][0] if x not in (43, 45, 51, 41, 16, 35)], host))
+                raw.settimeout(5)
+                answer = b''
+                while len(answer) < 700:
+                    more = raw.recv(8192)
+                    if not more:
+                        break
+                    answer += more
+            return 'decrypted' if b'Bergfried Test CA' in answer else 'passed' if b'origin' in answer else repr(answer[:80])
+        # not chosen: everything is decrypted. Then only the browsers, without a reload
+        assert [certificate(x) for x in ('curl', 'cb7bf5808d99 Chrome')] == ['decrypted'] * 2
+        (d / 'browsers.acl').write_text('127.0.0.0/8\n')
+        (d / 'browsers.acl').chmod(0o644)
+        got = {x: certificate(x) for x in SEEN}
+        assert got == {x: 'decrypted' if y[1] else 'passed' for x, y in SEEN.items()}
+        assert certificate('cb7bf5808d99 Chrome', 'bank.example') == 'passed'
+        (d / 'browsers.acl').unlink()
+        assert certificate('curl') == 'decrypted'
         # an app with authorities of its own hangs up, the browsers before are not in the list
         # (curl looks at the certificate only after the handshake, since version 8.18 or so)
         said = ''
@@ -384,10 +487,11 @@ coredump_dir {d}
         assert 'CERTIFICATE_VERIFY_FAILED' in said
         for _ in range(20):
             lines = [x.split() for x in (d / 'refused.log').read_text().splitlines() if 'SECURE_ACCEPT' in x]
-            if lines:
+            if [x for x in lines if x[2] != 'news.example']:
                 break
             time.sleep(0.5)
         everything = subprocess.run(['squid', '-v'], capture_output=True, text=True).stdout[:60] + said + (d / 'refused.log').read_text() + (d / 'cache.log').read_text()[-7000:]
+        lines = [x for x in lines if x[2] != 'news.example']
         assert [x[1:3] for x in lines] == [['127.0.0.1', 'drive.google.com']] and 'TLS_LIB_ERR=A000418' in lines[0][5], everything
         # nothing about connections that worked, no addresses of pages
         assert 'setup.exe' not in (d / 'refused.log').read_text() and 'index.html' not in (d / 'refused.log').read_text()

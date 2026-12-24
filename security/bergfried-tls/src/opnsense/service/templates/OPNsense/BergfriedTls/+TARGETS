@@ -1,2 +1,4 @@
 tls.json:/usr/local/etc/bergfried/tls.json
 squid.conf:/usr/local/etc/squid/pre-auth/30-bergfried-tls.conf
+main.conf:/usr/local/etc/squid/bergfried-squid.conf
+rc.conf.d:/etc/rc.conf.d/squid/bergfried

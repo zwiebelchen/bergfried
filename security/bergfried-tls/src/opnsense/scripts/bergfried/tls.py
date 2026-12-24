@@ -41,6 +41,7 @@ import json
 import os
 import re
 import stat
+import subprocess
 import sys
 import time
 
@@ -56,6 +57,7 @@ TABLE = 'bergfried_tls_src'
 REFUSED_LOG = os.environ.get('BERGFRIED_TLS_REFUSED', '/var/log/squid/bergfried_refused.log')
 REFUSED_DAYS = 7
 SQUID_DIR = os.environ.get('BERGFRIED_TLS_SQUID_DIR', '/usr/local/etc/squid')
+BROWSERS_SEEN = os.environ.get('BERGFRIED_TLS_BROWSERS_SEEN', '/var/log/squid/bergfried_browsers.json')
 SQUID_GROUP = os.environ.get('BERGFRIED_TLS_SQUID_GROUP', 'squid')
 FILE_TYPES = {
     'executables': (['exe', 'msi', 'msix', 'msp', 'scr', 'com', 'pif', 'cpl', 'dll', 'sys', 'appx', 'apk', 'dmg',
@@ -114,11 +116,13 @@ def _csv(value):
     return [x.strip() for x in (value or '').split(',') if x.strip()]
 
 
-def _write_atomic(filename, content):
+def _write_atomic(filename, content, mode=None):
     os.makedirs(os.path.dirname(filename), exist_ok=True)
     tmp = '%s.tmp' % filename
     with open(tmp, 'w') as handle:
         handle.write(content)
+    if mode is not None:
+        os.chmod(tmp, mode)
     os.replace(tmp, filename)
 
 
@@ -155,6 +159,7 @@ def load_settings(filename=SETTINGS):
         'bypass_categories': _csv(tls.get('bypass_categories')),
         'bypass_pinned': tls.get('bypass_pinned', '1') == '1',
         'exceptions': parse_exceptions(tls.get('exceptions')),
+        'browsers_only': _csv(tls.get('browsers_only')),
         'bypass_domains': [x.lower().lstrip('*.').rstrip('.') for x in _csv(tls.get('bypass_domains'))],
         # sign-in pages that have to be decrypted, so that Squid can say which organisations are permitted
         'signin': (MICROSOFT if _csv(tls.get('ms_tenants')) and tls.get('ms_context') else []) + (PRIVATE if tls.get('ms_private') == '1' else []) +
@@ -415,6 +420,7 @@ def apply(settings, resolver=None, providers=None, update=False):
         if _read(filename) != content:
             _write_atomic(filename, content)
             status['acl_changed'] = True
+    status['restart'] = prepare_browsers(settings['browsers_only'] if active else [])
     # not only the tables: the rules name them
     if Exceptions(settings['exceptions'] if active else {}, STATE_DIR).prepare():
         status['rules_changed'] = True
@@ -424,6 +430,80 @@ def apply(settings, resolver=None, providers=None, update=False):
     status['notes'].extend(scan_notes)
     status['blocked_types'] = len(regex)
     _write_atomic(os.path.join(STATE_DIR, 'tls_status.json'), json.dumps(status, indent=2))
+    return status
+
+
+def squid_runs_with(name):
+    """ :return: is this the configuration of the running Squid? True when none runs """
+    try:
+        text = subprocess.run(['ps', '-axww', '-o', 'args='], capture_output=True, text=True, errors='replace', check=False).stdout
+    except OSError:
+        return True
+    running = [x for x in text.splitlines() if re.match(r'(\S*/)?squid\s', x) and ' -f ' in x]
+    return not running or any(name in x.split() for x in running)
+
+
+def prepare_browsers(wanted):
+    """
+    clients where only browsers are decrypted, for tls_browsers.py: a file with addresses, filled once a minute
+    :return: does Squid have to be started again?
+    """
+    _write_changed(os.path.join(STATE_DIR, 'tls_browsers.txt'), ''.join('%s\n' % x for x in wanted))
+    fill_browsers(wanted)
+    return bool(wanted) and not squid_runs_with(os.path.join(SQUID_DIR, 'bergfried-squid.conf'))
+
+
+def _write_changed(filename, content):
+    if _read(filename) != content:
+        _write_atomic(filename, content)
+
+
+def fill_browsers(wanted, lookup=None):
+    addresses, names = [], [x for x in wanted if x.startswith(('user:', 'group:', 'device:'))]
+    for value in wanted:
+        if value not in names:
+            try:
+                addresses.append(str(ipaddress.ip_network(value, strict=False)))
+            except ValueError:
+                continue
+    if names:
+        if lookup is None:
+            from lib.compiler import make_lookup
+            lookup = make_lookup(STATE_DIR)
+        addresses += lookup(names)[0]
+    # an empty file means everything is decrypted, as without this setting
+    filename, content = os.path.join(SQUID_DIR, 'bergfried_browsers.acl'), ''.join('%s\n' % x for x in sorted(set(addresses)))
+    if _read(filename) != content:
+        _write_atomic(filename, content, 0o644)
+
+
+def seen_browsers():
+    """ :return: [{'label', 'browser', 'other'}] since yesterday, by tls_browsers.py """
+    try:
+        days = json.loads(_read(BROWSERS_SEEN) or '{}')
+        rows, known = {}, people()
+        for day, clients in days.items():
+            if int(day) < time.time() // 86400 - 1:
+                continue
+            for client, (browser, other) in clients.items():
+                item = rows.setdefault(person(client, *known)['label'], [0, 0])
+                item[0] += int(browser)
+                item[1] += int(other)
+    except (ValueError, TypeError, AttributeError):
+        return []
+    return [{'label': k, 'browser': v[0], 'other': v[1]} for k, v in sorted(rows.items(), key=lambda x: -sum(x[1]))[:20]]
+
+
+def current_status():
+    try:
+        status = json.loads(_read(os.path.join(STATE_DIR, 'tls_status.json')) or '{}')
+    except ValueError:
+        return {}
+    if status.get('active') and (_read(os.path.join(STATE_DIR, 'tls_browsers.txt')) or '').strip():
+        status['browsers'] = seen_browsers()
+        for item in status['browsers']:
+            if item['other'] >= 300 and not item['browser']:
+                status['notes'].append('only browsers: none was recognised for %s, nothing of it is decrypted (another browser, or a new version?)' % item['label'])
     return status
 
 
@@ -477,13 +557,16 @@ def exceptions(seconds=50, pause=5):
     from lib.compiler import make_lookup
     from lib.learn import dump_cache
     settings = load_settings()
-    if not settings['enabled'] or not settings['exceptions']:
+    if not settings['enabled'] or not (settings['exceptions'] or settings['browsers_only']):
         return 0
     end, resolved = time.time() + seconds, resolve(sorted({y for x in settings['exceptions'].values() for y in x})[:200])
     while True:
         refused_now = []
         collect_refused(new=refused_now)
         # the lookup keeps what it has read, who is logged on may change
+        if settings['browsers_only']:
+            fill_browsers(settings['browsers_only'], make_lookup(STATE_DIR))
+            squid_permissions()
         Exceptions(settings['exceptions'], STATE_DIR, make_lookup(STATE_DIR)).update(dump_cache(), refused_now, resolved)
         if time.time() + pause > end:
             return len(settings['exceptions'])
@@ -528,9 +611,9 @@ def main(argv):
     if command in ('apply', 'update'):
         status = apply(load_settings(), update=(command == 'update'))
         collect_refused()
-        print('OK %s, %d sources, %d sites not decrypted%s%s' % (
+        print('OK %s, %d sources, %d sites not decrypted%s%s%s' % (
             'active' if status['active'] else 'inactive', status['sources'], status['bypass'],
-            ', acl changed' if status['acl_changed'] else '', ', rules changed' if status['rules_changed'] else ''))
+            ', acl changed' if status['acl_changed'] else '', ', rules changed' if status['rules_changed'] else '', ', restart needed' if status['restart'] else ''))
         for line in status['problems'] + status['notes']:
             print('NOTE %s' % line)
         return 0
@@ -544,7 +627,7 @@ def main(argv):
         print(json.dumps({'hosts': refused()}))
         return 0
     if command == 'status':
-        print(_read(os.path.join(STATE_DIR, 'tls_status.json')) or '{}')
+        print(json.dumps(current_status()))
         return 0
     print('ERROR unknown command %s' % command)
     return 1

@@ -38,6 +38,9 @@
                           (HaGeZi Threat Intelligence Feeds, GPL-3.0)
       threat:malware-medium  the most important ones of them, for firewalls
                           with little memory
+      threat:hosted       names of malware and fake pages, most of them below website
+                          builders like pages.dev (OpenPhish, IPThreat, PhishTank, URLhaus,
+                          by way of malware-filter, CC BY-SA 4.0)
       threat:malware-links   single addresses that deliver malware, under names that
                           can not be blocked as a whole like GitHub
                           (URLhaus of abuse.ch, CC0, by way of malware-filter)
@@ -53,7 +56,7 @@ import json
 import os
 
 from . import BaseProvider, Resolution
-from .webfilter_lists import THREAT_INTERVAL, ListStore, parse_links, used_keys
+from .webfilter_lists import THREAT_INTERVAL, ListStore, parse_link_names, parse_links, used_keys
 
 PREFIX = 'threat'
 CATALOG = '/usr/local/opnsense/data/bergfried/catalog/threat.json'
@@ -67,6 +70,9 @@ SOURCES = {
     'malware': [('domain', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif-onlydomains.txt')],
     # 0.3 instead of 0.9 million domains, Unbound needs about 230 MB less for them
     'malware-medium': [('domain', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.medium-onlydomains.txt')],
+    # what the list above rarely knows: single customers of website builders, evil.pages.dev
+    'hosted': [('name', 'https://malware-filter.gitlab.io/malware-filter/phishing-filter-ag.txt'),
+               ('domain', 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt')],
     'malware-links': [('link', 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-ag-online.txt')],
     'phishing-links': [('link', 'https://malware-filter.gitlab.io/malware-filter/phishing-filter-ag.txt')],
 }
@@ -107,7 +113,7 @@ class Provider(BaseProvider):
     def _refresh(self, key):
         changed = False
         for name, (kind, url) in zip(self._names(key), SOURCES[key]):
-            changed = self.store.refresh(name, url, parse_links if kind == 'link' else parse_any, kind=kind) or changed
+            changed = self.store.refresh(name, url, {'link': parse_links, 'name': parse_link_names}.get(kind, parse_any), kind='domain' if kind == 'name' else kind) or changed
         return changed
 
     def resolve(self, key):

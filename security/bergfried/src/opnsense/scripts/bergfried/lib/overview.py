@@ -81,6 +81,12 @@ class Overview:
                 self.table = handle.read().splitlines()
         except OSError:
             self.table = []
+        try:
+            # clients where only browsers are decrypted, os-bergfried-tls
+            with open(os.environ.get('BERGFRIED_TLS_BROWSERS', '/usr/local/etc/squid/bergfried_browsers.acl')) as handle:
+                self.browsers = handle.read().splitlines()
+        except OSError:
+            self.browsers = []
 
     def name_of(self, address):
         found = self.users.get(address) or ''
@@ -151,6 +157,8 @@ class Overview:
         if decrypted:
             result['decrypt'] = ['on', 'web traffic, without the exceptions on the page'] if str(tls.get('block_quic', '1')) == '1' else \
                 ['partial', 'QUIC is not blocked and passes without decryption']
+            if in_table(address, self.browsers) and result['decrypt'][0] == 'on':
+                result['decrypt'] = ['partial', 'only browsers, apps pass']
         elif broken or self.tls.get('problems'):
             result['decrypt'] = ['broken', broken or '; '.join(self.tls['problems'])]
         elif self.tls.get('active'):

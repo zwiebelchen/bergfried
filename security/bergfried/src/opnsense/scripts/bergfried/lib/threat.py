@@ -42,7 +42,7 @@
 UUID_IN = 'bergfried-threat-in'
 UUID_OUT = 'bergfried-threat-out'
 INBOUND_LISTS = ('drop', 'compromised', 'c2')
-OUTBOUND_LISTS = ('c2', 'drop', 'malware-ip', 'malware', 'malware-medium', 'malware-links', 'phishing-links')
+OUTBOUND_LISTS = ('c2', 'drop', 'malware-ip', 'malware', 'malware-medium', 'hosted', 'malware-links', 'phishing-links')
 
 
 def _policy(uuid, sequence, traffic, interfaces, selectors, description):

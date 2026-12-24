@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.59 and extensions\\
+      Packages & \texttt{os-bergfried} 0.60 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,13 +208,13 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.59\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.60\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
-os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.6\\
+os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.7\\
 os-bergfried-appcontrol & 217 applications (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.8\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.21\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.22\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.21\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.6\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.7\\
@@ -1033,7 +1033,7 @@ Bergfried uses free lists and looks for new versions every 4 hours:
 \item \textbf{Emerging Threats} – attacking hosts (inbound),
 \item \textbf{URLhaus} – addresses that deliver malware right now (outbound),
 \item \textbf{URLhaus, OpenPhish, IPThreat, PhishTank} – about 300,000 single malicious addresses under large services (outbound, only with
-  TLS inspection and the HTML filter),
+  TLS inspection and the HTML filter); and about 17,000 names, most of them pages at website builders like \texttt{pages.dev} (outbound, also without decryption),
 \item \textbf{HaGeZi Threat Intelligence} – malware, phishing and scam domains (outbound).
 \end{itemize}
 
@@ -1045,7 +1045,7 @@ If you take phishing seriously, you also need the TLS inspection, sign-in with a
 addresses} and \feld{Single fake pages} therefore have the single file, form or short link. Which address somebody opens is only visible in decrypted traffic: without
 running TLS inspection and the HTML filter switched on the lists are not even downloaded. The browser shows \enquote{Dangerous address blocked} with the source, the
 rest of the service still works. Apps that can not be decrypted are not protected. An exception is a line with \texttt{allow} in the URL rules of a security policy.
-\textbf{After an update from 0.58 or older} Bergfried keeps the lists you have saved: add both of them at \feld{Lists}.
+\textbf{After an update from 0.58 or older} Bergfried keeps the lists you have saved: add these two and \feld{Malicious pages under website builders} at \feld{Lists}.
 
 \begin{enumerate}
 \item \feld{Block known threats}; \feld{From the internet on} = WAN, \feld{Protect clients on} =
@@ -1363,12 +1363,24 @@ them. Which servers are affected is listed at \menu{TLS inspection}, section \fe
 \end{enumerate}
 Only exempt the servers shown, not the whole domain. The app of Reddit for example uses some servers of its own; Bergfried goes on
 filtering the others in the browser. If app and browser of the same device use the same server, such as
-Chrome and the Google app with \texttt{www.google.com}, the exception counts for both: the firewall does not see which program asks. If nearly all addresses of a
+Chrome and the Google app with \texttt{www.google.com}, the exception counts for both; \feld{Decrypt only browsers for} (below) helps then. If nearly all addresses of a
 device are listed, the CA certificate is missing on it.
 
 An exception for a user counts on every device where he is logged on, one for a device follows its MAC address. They are at \feld{Never decrypt for single users or devices} and can
 be deleted there. The firewall has to know the address of the server: the first time it may fail once, the next try works after some seconds. Big services use the same address for
 several names; these are not decrypted for the device either.
+
+\subsection*{Telephones: decrypt only the browser}
+Collecting exceptions for every single app on Android never ends. Easier: enter the users, devices or the VPN network of the telephones at \feld{Decrypt only browsers for}. Bergfried
+sees by the first message of a connection whether it comes from Chrome, a browser with the same engine or Firefox. Only these are decrypted, all apps pass unchanged. When it is switched
+on for the first time the web proxy is started again once.
+\begin{itemize}
+\item DNS, blocking by server name, threat protection, IPS on the network traffic and data volume still apply to the apps. Malware scan, HTML filter, URL rules and DLP do not see them.
+\item Chrome and the Google app are separated by this, also at \texttt{www.google.com}. Pages that an app opens in its own window count as the app.
+\item No proof: a program can behave like an app or like Chrome, and a new version of a browser can look different. What is not recognised passes. The status on the page counts both
+  and warns when no browser at all is recognised for a device with a lot of traffic.
+\item The setting is not meant for computers: nearly all programs accept the CA there.
+\end{itemize}
 
 % ---------------------------------------------------------------- Overview page
 \section{Overview – which protection applies to which device?}
