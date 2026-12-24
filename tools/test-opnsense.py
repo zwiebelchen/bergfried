@@ -939,6 +939,7 @@ def soak(fw, minutes):
     """
     section('%d minutes of work' % minutes)
     end, started, samples, broken, work = time.time() + minutes * 60, time.time(), [], {}, {'requests': 0, 'failed': 0, 'megabytes': 0}
+    lost, applied = [], []
     tls = '--cacert /tmp/firewall.crt '
 
     def sample():
@@ -961,21 +962,24 @@ def soak(fw, minutes):
 
     # 20 clients that never stop: pages, downloads, uploads, blocked names
     script = """import random, subprocess, sys, time
-end, n, bad, size = time.time() + %d, 0, 0, 0
+end, n, bad, size, why = time.time() + %d, 0, 0, 0, []
 urls = ['https://shop.example.test/page'] * 6 + ['https://shop.example.test/%%d' %% x for x in (1000, 20000, 300000, 5000000)] + ['http://shop.example.test/100000']
 while time.time() < end:
     url = random.choice(urls)
     extra = ['-F', 'a=' + 'x' * random.randint(10, 60000)] if random.random() < .1 else []
-    done = subprocess.run(['curl', '-s', '--cacert', '/tmp/firewall.crt', '-H', 'Accept: text/html', '-m', '60', '-o', '/dev/null', '-w', '%%{http_code} %%{size_download}', url] + extra, capture_output=True, text=True).stdout.split()
+    done = subprocess.run(['curl', '-sS', '--cacert', '/tmp/firewall.crt', '-H', 'Accept: text/html', '-m', '60', '-o', '/dev/null', '-w', '%%{http_code} %%{size_download} %%{time_total}', url] + extra, capture_output=True, text=True)
+    error, done = done.stderr.strip()[:90], done.stdout.split()
     n += 1
-    if len(done) < 2 or done[0] != '200':
+    if len(done) < 2 or done[0] != '200' or error:
         bad += 1
+        why.append('%%d|%%s|%%s|%%s|%%s' %% (time.time(), url.split('/', 3)[3] + (' upload' if extra else ''), done[0] if done else '', done[2] if len(done) > 2 else '', error))
     else:
         size += int(done[1])
     if random.random() < .05:
         subprocess.run(['curl', '-s', '-m', '2', '-o', '/dev/null', 'https://www.tiktok.com/'])
     time.sleep(random.random())
 print(n, bad, size)
+print('\\n'.join(why))
 """
     fw.run('sysctl debug.debugger_on_panic=0 kern.panic_reboot_wait_time=20; sysctl kern.version; ls -l /var/crash')
     sample()
@@ -997,15 +1001,24 @@ print(n, bad, size)
                     if direct.endswith('200'):
                         broken.setdefault(name, []).append(code)
         for x in workers:
-            numbers = [int(y) for y in (x.stdout.read().split() or [0, 0, 0])]
+            answer = x.stdout.read().splitlines() or ['0 0 0']
+            numbers = [int(y) for y in answer[0].split()]
+            for line in filter(None, answer[1:]):
+                moment, rest = line.split('|', 1)
+                lost.append((int(moment) - started, rest))
             for key, value in zip(work, numbers):
                 work[key] += value / 1e6 if key == 'megabytes' else value
         sample()
         # an administrator changes something every half an hour
         if len(samples) % 3 == 0:
+            applied.append(time.time() - started)
             result('policies applied, minute %d' % samples[-1]['minute'], str(fw.post('/api/bergfried/service/reconfigure', check=False).get('status')).lower() == 'ok')
     rows.append(('work', 'ℹ️', '%(requests)d requests, %(failed)d failed, %(megabytes)d MB' % work))
     print('        %s' % work, flush=True)
+    # when and why: together, for example while the policies are applied, or now and then?
+    for moment, text in sorted(lost)[:150]:
+        near = [x for x in applied if -5 <= moment - x <= 120]
+        print('        failed at %7.1f min%s: %s' % (moment / 60, ', %d s after Apply' % (moment - near[-1]) if near else '', text), flush=True)
     result('requests that failed: less than 1 of 1000', work['failed'] * 1000 <= work['requests'], work)
     result('sites that only work past the firewall', not broken, broken)
     # the first half an hour is warming up: caches are filled, lists are loaded
