@@ -59,8 +59,10 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
 1. **Neues Phishing**: Listen kennen unter Website-Baukästen nur etwa jede sechste neue Seite. Seit 0.62 erkennt der HTML-Filter gefälschte Anmeldeseiten selbst. Offen: Fehlalarme im Alltag
    messen, mehr Marken, Seiten ohne Titel.
 2. **Nachweis im Betrieb**: Dauertest über Tage, echte Hardware, echte Gegenstellen (CAPEv2, Entra ID, Microsoft 365, Switch mit 802.1X).
-3. **Einfluss prüfen statt Prozess**: nDPI wie Suricata und ClamAV mit einer eigenen Probe überwachen.
-4. **Fingerabdrücke (JA4)** aus Suricata zum Erkennen von Programmen nutzen, als Hinweis, nicht als Beweis.
+3. **Fehlalarme mit einem Klick beheben**: aus dem Ereignis-Log direkt eine Ausnahme machen, damit eine Testwoche brauchbare Zahlen liefert.
+4. **Eigene Sicherheitsprüfung**: Dienste mit kaputten und bösartigen Eingaben, Rechte der API.
+5. **DPI sperrt auf Wunsch bei Ausfall**, auch nur für einzelne Netze.
+6. **Fingerabdrücke (JA4)** aus Suricata zum Erkennen von Programmen nutzen, als Hinweis, nicht als Beweis.
 
 ### Reihenfolge
 

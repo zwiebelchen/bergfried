@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 24. Dezember 2026, `os-bergfried` 0.62; auf der echten OPNsense zuletzt 0.60 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 24. Dezember 2026, `os-bergfried` 0.63; auf der echten OPNsense zuletzt 0.60 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -139,7 +139,7 @@ Stand: 0.54 bis 0.59, nach jedem Bau neu (`tools/test-opnsense.py`, Teil *failur
 | Squid, ClamAV, c-icap, HTML-Filter, Suricata, Web Application Firewall, Unbound | 0 bis 58 s | die Testdatei kam nie durch; Seiten je nach Wahl gesperrt oder durchgelassen |
 | Suricata und ClamAV, weil der Speicher voll war | 2 Minuten | wie oben |
 
-Bis 0.53 starteten Squid und ClamAV nicht von selbst neu, siehe Abschnitt 4. Nicht geprüft ist hier der Ausfall von nDPI.
+Bis 0.53 starteten Squid und ClamAV nicht von selbst neu, siehe Abschnitt 4. Seit 0.63 gehört auch nDPI dazu: einmal beendet, einmal angehalten (`kill -STOP`), Ergebnis folgt mit dem nächsten Lauf.
 
 ### Latenz der Prüfkette
 

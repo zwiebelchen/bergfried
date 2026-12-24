@@ -7,11 +7,16 @@ when it is built, the daemon bergfried-dpid itself:
 
 Needs the Bergfried core from the same repository (security/bergfried).
 """
+import fcntl
 import json
 import os
 import shutil
+import signal
+import socket
+import struct
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -348,3 +353,42 @@ def test_daemon_inline_reset(tmp_path):
     assert first[12:16] == bytes([203, 0, 113, 9]) and first[16:20] == bytes([192, 168, 1, 5])
     assert int.from_bytes(first[24:28], 'big') == 5000
     assert int.from_bytes(first[28:32], 'big') == 1000 + 300 * 15 + 300
+
+
+@pytest.mark.skipif(not HAVE_DAEMON or os.geteuid() != 0 or not os.path.exists('/dev/net/tun'), reason='needs bergfried-dpid, root and tap interfaces')
+def test_daemon_probe_and_lost_interface(tmp_path):
+    """ it checks itself, and a VPN interface that comes back is watched again """
+    def tap():
+        fd = os.open('/dev/net/tun', os.O_RDWR)
+        fcntl.ioctl(fd, 0x400454ca, struct.pack('16sH22x', b'bfdpi0', 0x1002))       # TUNSETIFF, tap without header
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            fcntl.ioctl(sock, 0x8914, struct.pack('16sH22x', b'bfdpi0', 1))
+        return fd
+
+    def wait(condition, seconds=25):
+        for _ in range(seconds * 5):
+            try:
+                stats = json.loads((tmp_path / 'stats.json').read_text())
+                if condition(stats):
+                    return stats
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.2)
+        raise AssertionError((tmp_path / 'stats.json').read_text())
+    (tmp_path / 'dpid.conf').write_text('license lgpl\nstats %s\ninterface lo\ninterface bfdpi0\nrule bergfried_dpi_0123456789abcdef any bittorrent\n' % (tmp_path / 'stats.json'))
+    device = tap()
+    daemon = subprocess.Popen([DAEMON, '-d', '-c', str(tmp_path / 'dpid.conf')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        opened = lambda x: [y['open'] for y in x['interfaces']]  # noqa: E731
+        stats = wait(lambda x: x['probe'] and opened(x) == [True, True])
+        # the probe is not in the numbers
+        assert stats['blocked'] == 0 and '192.0.2.1' not in str(stats['clients'])
+        os.close(device)
+        wait(lambda x: opened(x) == [True, False])
+        device = tap()
+        wait(lambda x: opened(x) == [True, True])
+        daemon.send_signal(signal.SIGTERM)
+        assert daemon.wait(10) == 0
+    finally:
+        daemon.kill()
+        os.close(device)

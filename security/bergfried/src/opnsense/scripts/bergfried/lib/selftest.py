@@ -210,6 +210,30 @@ class SelfTest:
                 result += int(re.search(r'Packets:\s*(\d+)', line).group(1))
         return result
 
+    def _dpi_problems(self, stats):
+        """ the process runs, but does it also do its work? """
+        if 'probe' not in stats or self.now - float(stats.get('started') or 0) < 120:
+            # an earlier version, or it has just started
+            return []
+        problems = []
+        if self.now - float(stats.get('updated') or 0) > 180:
+            return ['bergfried-dpid does not answer any more']
+        if self.now - float(stats['probe'] or 0) > 180:
+            problems.append('a test connection is not recognised any more')
+        closed = [str(x.get('name')) for x in stats.get('interfaces') or [] if not x.get('open')]
+        # a VPN that is switched off has no interface either
+        there = set(self.run(['/sbin/ifconfig', '-l']).split())
+        blind = [x for x in closed if x in there]
+        if blind:
+            problems.append('does not see the traffic of %s' % ', '.join(blind))
+        rules = [x for x in self.state('dpi_rules.json', {}).get('rules') or [] if x.get('rule') and x['rule'].get('type') in ('block', 'reject')]
+        if rules:
+            loaded = self.run(['/sbin/pfctl', '-sr'])
+            missing = [x for x in rules if not re.search('<%s[:>]' % x['table'], loaded)]
+            if loaded and missing:
+                problems.append('%d rules are not loaded in pf' % len(missing))
+        return problems
+
     def check_extensions(self):
         dpi = self.policy['extensions'].get('BergfriedDpi')
         if dpi is not None and str(dpi.get('enabled')) == '1':
@@ -234,7 +258,11 @@ class SelfTest:
                     else:
                         good = False
                         detail += ', but traffic does not pass the daemon (ipfw rule 2900 missing)'
-                self.add('Deep packet inspection', 'ok' if good else 'warn', detail)
+                problems = self._dpi_problems(stats)
+                if problems:
+                    self.add('Deep packet inspection', 'fail', '; '.join(problems))
+                else:
+                    self.add('Deep packet inspection', 'ok' if good else 'warn', detail)
         tls = self.state('tls_status.json')
         if tls and tls.get('enabled'):
             if not tls.get('active'):

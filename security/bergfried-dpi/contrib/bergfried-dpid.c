@@ -170,6 +170,13 @@ static struct net excludes[MAX_EXCLUDES];
 static int num_excludes;
 static char interfaces[MAX_INTERFACES][32];
 static int num_interfaces;
+/* an interface can go away and come back (OpenVPN, WireGuard), then its capture has to be opened again */
+static struct {
+	pcap_t *handle;
+	int dlt;
+	time_t tried;
+	uint64_t packets;
+} captures[MAX_INTERFACES];
 static char stats_file[512];
 static char events_file[512];
 static int license_full;
@@ -187,6 +194,11 @@ static uint64_t inline_packets, inline_dropped, inline_failed;
 static struct stat_entry *stats;
 static uint64_t total_flows, total_blocked;
 static time_t started;
+/* a connection of our own that has to be recognised, see probe() */
+static time_t probe_good;
+static int probing, probe_hit;
+/* an interface has come or gone, do not wait with the statistics */
+static int news;
 
 static struct {
 	struct addr server;
@@ -594,6 +606,10 @@ classified(struct flow *f, ndpi_protocol proto, time_t now, int guessed, int in_
 	struct stat_entry *e;
 	int i;
 
+	if (probing) {
+		probe_hit = !guessed && proto.proto.app_protocol != NDPI_PROTOCOL_UNKNOWN && strcasecmp(ndpi_get_proto_name(ndpi, proto.proto.app_protocol), "bittorrent") == 0;
+		return;
+	}
 	snprintf(master, sizeof(master), "%s", ndpi_get_proto_name(ndpi, proto.proto.master_protocol));
 	snprintf(app, sizeof(app), "%s", ndpi_get_proto_name(ndpi, proto.proto.app_protocol));
 	snprintf(category, sizeof(category), "%s", ndpi_category_get_name(ndpi, proto.category));
@@ -1404,6 +1420,51 @@ on_packet(u_char *user, const struct pcap_pkthdr *hdr, const u_char *data)
 	process_ip(&watched, data + off, hdr->caplen - off, time_ms);
 }
 
+/*
+ * Does the recognition itself work? A handshake of BitTorrent between two addresses that are reserved for
+ * documentation goes the same way as every packet of an interface. It is not counted, and nothing is sent.
+ */
+static void
+probe(time_t now)
+{
+	static const char hello[] = "\x13" "BitTorrent protocol" "\0\0\0\0\0\0\0\0" "bergfried-check-0000" "-BF0000-000000000000";
+	uint8_t packet[40 + sizeof(hello) - 1];
+	struct flows own;
+	uint32_t s;
+	int i;
+
+	memset(&own, 0, sizeof(own));
+	probing = 1;
+	probe_hit = 0;
+	for (i = 0; i < 2; i++) {
+		size_t payload = i ? sizeof(hello) - 1 : 0, len = 40 + payload;
+
+		memset(packet, 0, sizeof(packet));
+		packet[0] = 0x45;
+		packet[2] = (uint8_t)(len >> 8);
+		packet[3] = (uint8_t)len;
+		packet[8] = 64;
+		packet[9] = 6;
+		memcpy(packet + 12, "\xc0\x00\x02\x01", 4);	/* 192.0.2.1 */
+		memcpy(packet + 16, "\xc6\x33\x64\x01", 4);	/* 198.51.100.1 */
+		s = sum(packet, 20, 0);
+		store_sum(packet + 10, s);
+		packet[20] = 0xc0;
+		packet[22] = 0x1a;
+		packet[23] = 0xe1;			/* 6881 */
+		packet[27] = (uint8_t)(1 + i);
+		packet[32] = 0x50;
+		packet[33] = i ? 0x18 : 0x02;
+		packet[34] = 0x20;
+		memcpy(packet + 40, hello, payload);
+		process_ip(&own, packet, len, (uint64_t)now * 1000);
+	}
+	expire_flows(&own, now + 2 * FLOW_IDLE_SECS + 100000000);
+	probing = 0;
+	if (probe_hit)
+		probe_good = now;
+}
+
 static const char *
 inlined_json(void)
 {
@@ -1438,7 +1499,13 @@ write_stats(time_t now)
 		json_string(fp, rules[i].table);
 		fprintf(fp, ": %lu", (unsigned long)rules[i].hits);
 	}
-	fprintf(fp, "}, \"clients\": [");
+	fprintf(fp, "}, \"probe\": %ld, \"interfaces\": [", (long)probe_good);
+	for (i = 0; i < num_interfaces; i++) {
+		fprintf(fp, "%s{\"name\": ", i ? ", " : "");
+		json_string(fp, interfaces[i]);
+		fprintf(fp, ", \"open\": %s, \"packets\": %lu}", captures[i].handle != NULL ? "true" : "false", (unsigned long)captures[i].packets);
+	}
+	fprintf(fp, "], \"clients\": [");
 	for (e = stats; e != NULL; e = e->next) {
 		fprintf(fp, "%s{\"client\": ", first ? "" : ", ");
 		json_string(fp, e->client);
@@ -1475,6 +1542,44 @@ expire_tables(void)
 }
 
 static void
+open_capture(int i, time_t now)
+{
+	char errbuf[PCAP_ERRBUF_SIZE];
+	pcap_t *p;
+
+	captures[i].tried = now;
+	p = pcap_create(interfaces[i], errbuf);
+	if (p == NULL)
+		return;
+	pcap_set_snaplen(p, 2048);
+	pcap_set_promisc(p, 0);
+	pcap_set_timeout(p, 200);
+	pcap_set_immediate_mode(p, 1);
+	pcap_set_buffer_size(p, 8 * 1024 * 1024);
+	if (pcap_activate(p) < 0) {
+		if (now - started < 5)
+			logmsg(LOG_ERR, "%s: %s", interfaces[i], pcap_geterr(p));
+		pcap_close(p);
+		return;
+	}
+	pcap_setnonblock(p, 1, errbuf);
+	captures[i].handle = p;
+	captures[i].dlt = pcap_datalink(p);
+	news = 1;
+	logmsg(LOG_NOTICE, "watching %s", interfaces[i]);
+}
+
+static void
+close_capture(int i, time_t now)
+{
+	logmsg(LOG_ERR, "%s: %s, waiting for it to come back", interfaces[i], pcap_geterr(captures[i].handle));
+	pcap_close(captures[i].handle);
+	captures[i].handle = NULL;
+	captures[i].tried = now;
+	news = 1;
+}
+
+static void
 on_signal(int sig)
 {
 	if (sig == SIGHUP)
@@ -1495,10 +1600,8 @@ main(int argc, char **argv)
 {
 	const char *config = NULL, *readfile = NULL;
 	char errbuf[PCAP_ERRBUF_SIZE];
-	pcap_t *handles[MAX_INTERFACES];
-	int dlts[MAX_INTERFACES];
 	struct pollfd pfds[MAX_INTERFACES + 1];
-	time_t last_expire = 0, last_stats = 0, last_tables = 0, last_beat = 0;
+	time_t last_expire = 0, last_stats = 0, last_tables = 0, last_beat = 0, last_probe = 0;
 	int ch, i, opened = 0, divert = -1, beat = -1;
 
 	while ((ch = getopt(argc, argv, "c:dr:nil")) != -1) {
@@ -1546,39 +1649,20 @@ main(int argc, char **argv)
 		pcap_loop(p, -1, on_packet, (u_char *)&dlt);
 		pcap_close(p);
 		expire_flows(simulate ? &inlined : &watched, time(NULL) + 2 * FLOW_IDLE_SECS + 100000000);
+		probe(started);
+		printf("PROBE %s\n", probe_good ? "ok" : "failed");
 		printf("TOTAL flows=%lu blocked=%lu\n", (unsigned long)total_flows, (unsigned long)total_blocked);
 		ndpi_exit_detection_module(ndpi);
 		return 0;
 	}
 
 	for (i = 0; i < num_interfaces; i++) {
-		pcap_t *p = pcap_create(interfaces[i], errbuf);
-
-		if (p == NULL) {
-			logmsg(LOG_ERR, "%s: %s", interfaces[i], errbuf);
-			continue;
-		}
-		pcap_set_snaplen(p, 2048);
-		pcap_set_promisc(p, 0);
-		pcap_set_timeout(p, 200);
-		pcap_set_immediate_mode(p, 1);
-		pcap_set_buffer_size(p, 8 * 1024 * 1024);
-		if (pcap_activate(p) < 0) {
-			logmsg(LOG_ERR, "%s: %s", interfaces[i], pcap_geterr(p));
-			pcap_close(p);
-			continue;
-		}
-		pcap_setnonblock(p, 1, errbuf);
-		handles[opened] = p;
-		dlts[opened] = pcap_datalink(p);
-		pfds[opened].fd = pcap_get_selectable_fd(p);
-		pfds[opened].events = POLLIN;
-		opened++;
-		logmsg(LOG_NOTICE, "watching %s", interfaces[i]);
+		open_capture(i, started);
+		opened += captures[i].handle != NULL;
 	}
-	pfds[opened].fd = -1;
-	pfds[opened].events = POLLIN;
-	pfds[opened].revents = 0;
+	pfds[num_interfaces].fd = -1;
+	pfds[num_interfaces].events = POLLIN;
+	pfds[num_interfaces].revents = 0;
 #ifdef __FreeBSD__
 	if (inline_port) {
 		divert = open_divert(inline_port);
@@ -1586,7 +1670,7 @@ main(int argc, char **argv)
 			logmsg(LOG_ERR, "inline: %s", strerror(errno));
 			return 1;
 		}
-		pfds[opened].fd = divert;
+		pfds[num_interfaces].fd = divert;
 	}
 #endif
 	if (opened == 0) {
@@ -1597,16 +1681,32 @@ main(int argc, char **argv)
 	    license_full ? "full (not-for-profit)" : "LGPL only");
 
 	while (running) {
-		time_t now;
+		time_t now = time(NULL);
 
-		if (poll(pfds, (nfds_t)opened + 1, pending_head != pending_tail ? 100 : 1000) > 0) {
+		for (i = 0; i < num_interfaces; i++) {
+			if (captures[i].handle == NULL && now - captures[i].tried >= 10)
+				open_capture(i, now);
+			/* poll() ignores negative ones */
+			pfds[i].fd = captures[i].handle != NULL ? pcap_get_selectable_fd(captures[i].handle) : -1;
+			pfds[i].events = POLLIN;
+			pfds[i].revents = 0;
+		}
+		if (poll(pfds, (nfds_t)num_interfaces + 1, pending_head != pending_tail ? 100 : 1000) > 0) {
 #ifdef __FreeBSD__
-			if (pfds[opened].revents & POLLIN)
+			if (pfds[num_interfaces].revents & POLLIN)
 				read_divert(divert);
 #endif
-			for (i = 0; i < opened; i++)
-				if (pfds[i].revents & POLLIN)
-					pcap_dispatch(handles[i], 512, on_packet, (u_char *)&dlts[i]);
+			for (i = 0; i < num_interfaces; i++) {
+				int n;
+
+				if (captures[i].handle == NULL || pfds[i].revents == 0)
+					continue;
+				n = pcap_dispatch(captures[i].handle, 512, on_packet, (u_char *)&captures[i].dlt);
+				if (n > 0)
+					captures[i].packets += (uint64_t)n;
+				else if (n < 0 || (pfds[i].revents & (POLLERR | POLLHUP | POLLNVAL)) != 0)
+					close_capture(i, now);
+			}
 		}
 		now = time(NULL);
 		if (inline_port)
@@ -1627,7 +1727,12 @@ main(int argc, char **argv)
 			expire_flows(&inlined, now);
 			last_expire = now;
 		}
-		if (now - last_stats >= 30) {
+		if (now - last_probe >= 30) {
+			probe(now);
+			last_probe = now;
+		}
+		if (news || now - last_stats >= 30) {
+			news = 0;
 			write_stats(now);
 			last_stats = now;
 		}
@@ -1643,8 +1748,9 @@ main(int argc, char **argv)
 		rules_remove();
 #endif
 	write_stats(time(NULL));
-	for (i = 0; i < opened; i++)
-		pcap_close(handles[i]);
+	for (i = 0; i < num_interfaces; i++)
+		if (captures[i].handle != NULL)
+			pcap_close(captures[i].handle);
 	ndpi_exit_detection_module(ndpi);
 	logmsg(LOG_NOTICE, "stopped");
 	return 0;

@@ -556,6 +556,10 @@ Die Prüfungen sind die des Selbsttests, dazu zwei echte Proben:
   eigene Anfrage (192.0.2.1, `bergfried-check.invalid`). Die Regel `TEST_RULE` (gid 3302) meldet sie.
   Kommt 20 s nichts, gilt die Prüfung als ausgefallen (`Mirror::watching`).
 
+* **DPI** (ab 0.63): `bergfried-dpid` schickt alle 30 s eine Verbindung wie von BitTorrent (192.0.2.1 nach 198.51.100.1) durch dieselbe Auswertung wie jedes Paket (`probe()`), ohne sie zu zählen
+  oder zu senden. In `dpi_stats.json` stehen die Zeit des letzten Erfolgs und der Zustand jeder Schnittstelle. Als Ausfall gilt: 3 Minuten kein Erfolg, eine vorhandene Schnittstelle wird nicht
+  mitgelesen, oder eine Sperrregel fehlt in `pfctl -sr`. Nicht geprüft ist, ob pf die Pakete dieser Regel wirklich verwirft. Verschwindet eine VPN-Schnittstelle, öffnet der Daemon sie wieder, sobald sie zurück ist; vorher blieb er dafür bis zum Neustart blind.
+
 Dazu kommt das Alter der Listen (ab 0.61): Scheitert das Herunterladen, gilt eine Bedrohungsliste nach einem Tag als Ausfall, jede andere nach drei Tagen.
 
 Zwei Fehlschläge hintereinander sind ein Ausfall: Ereignis (`health`), Statusmeldung

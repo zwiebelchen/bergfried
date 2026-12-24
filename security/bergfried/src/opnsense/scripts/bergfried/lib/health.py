@@ -29,7 +29,8 @@ WAF_STATE = '/var/db/bergfried-waf'
 REPAIR_EVERY = 10
 SCAN_EVERY = 300
 REPAIR = {
-    'Deep packet inspection': ('bergfried_dpi', 'start'),
+    # it may also hang
+    'Deep packet inspection': ('bergfried_dpi', 'restart'),
     'HTML filter': ('bergfried_htmlfilter', 'start'),
     'Data loss prevention': ('bergfried_htmlfilter', 'start'),
     'Web application firewall': ('bergfried_waf', 'start'),

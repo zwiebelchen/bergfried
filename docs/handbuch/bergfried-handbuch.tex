@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.62 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.63 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -209,12 +209,12 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.62\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.63\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.7\\
 os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
-os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.8\\
+os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.9\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.23\\
 os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.22\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.6\\
@@ -2503,7 +2503,8 @@ TLS-Inspection & Squid nimmt Verbindungen an, die Umleitung ist geladen\\
 Virenprüfung & alle fünf Minuten die harmlose EICAR-Testdatei: Wird sie gefunden?\\
 Angriffe im entschlüsselten Verkehr & alle paar Sekunden eine eigene Testanfrage, die Suricata melden muss\\
 HTML-Filter & der Dienst antwortet und hat Regeln geladen\\
-IPS, DPI, DNS, dnsdist & der Dienst läuft; bei DPI zusätzlich, ob er Verbindungen auswertet\\
+IPS, DNS, dnsdist & der Dienst läuft\\
+DPI & alle 30 Sekunden eine eigene Testverbindung, die nDPI erkennen muss; jede Schnittstelle wird mitgelesen; die Sperrregeln sind in pf geladen\\
 Listen & Bedrohungslisten höchstens einen Tag alt, andere höchstens drei, wenn das Herunterladen scheitert\\
 \bottomrule
 \end{tabularx}

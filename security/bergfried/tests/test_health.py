@@ -287,6 +287,30 @@ def test_event_of_a_start(tmp_path):
     assert [(x['action'], x['detail']) for x in health.check()] == [('alert', 'ClamAV: did not run or did not work, started again')]
 
 
+def test_deep_packet_inspection(tmp_path):
+    """ the process alone says nothing """
+    fw = Firewall(tmp_path, dict(POLICY, extensions={'BergfriedDpi': {'enabled': '1'}}))
+    now, table = fw.now, 'bergfried_dpi_0123456789abcdef'
+    rules = 'block drop in quick on vtnet1 inet from any to <%s>' % table
+    answers = {'ifconfig': 'vtnet0 vtnet1 lo0', 'pfctl': rules}
+    good = {'started': now - 5000, 'updated': now - 20, 'probe': now - 20, 'flows': 7, 'interfaces': [{'name': 'vtnet1', 'open': True}, {'name': 'ovpns1', 'open': False}]}
+    (tmp_path / 'dpi_rules.json').write_text(json.dumps({'rules': [{'table': table, 'rule': {'type': 'block'}}, {'table': 'x', 'rule': None}, {'table': 'y', 'rule': {'type': 'pass'}}]}))
+
+    def result(**changes):
+        (tmp_path / 'dpi_stats.json').write_text(json.dumps(dict(good, **changes)))
+        test = SelfTest(fw.policy, str(tmp_path), runner=lambda x: next((v for k, v in answers.items() if k in x[0]), '1'), now=now)
+        return test._dpi_problems(json.loads((tmp_path / 'dpi_stats.json').read_text()))
+    # a VPN that is switched off is no failure
+    assert result() == []
+    assert 'does not answer' in result(updated=now - 400)[0]
+    assert 'not recognised' in result(probe=now - 400)[0] and 'not recognised' in result(probe=0)[0]
+    assert 'vtnet1' in result(interfaces=[{'name': 'vtnet1', 'open': False}])[0]
+    answers['pfctl'] = 'pass out all'
+    assert '1 rules are not loaded' in result()[0]
+    # just started
+    assert result(started=now - 30, probe=0) == []
+
+
 def test_lists_out_of_date(tmp_path):
     """ a source that is gone for good has to be noticed, a short failure and a list nobody uses any more not """
     fw = Firewall(tmp_path, dict(POLICY, enabled=True, policies=[], interfaces={}))

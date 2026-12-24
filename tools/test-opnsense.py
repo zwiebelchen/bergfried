@@ -1080,6 +1080,7 @@ FAILURES = (
     ('HTML filter (bergfried-icapd)', 'bergfried-icapd', 'HTML filter', 'open', 'closed', 'configctl bergfried_htmlfilter start'),
     ('intrusion prevention (suricata)', 'suricata', 'Intrusion prevention', None, 'closed', 'configctl ids start; configctl bergfried_htmlfilter inspect'),
     ('web application firewall (bergfried-wafd)', 'bergfried-wafd', 'Web application firewall', 'open', 'closed', 'configctl bergfried_waf start'),
+    ('deep packet inspection (bergfried-dpid)', 'bergfried-dpid', 'Deep packet inspection', None, 'closed', 'configctl bergfried_dpi start'),
     ('name server (unbound)', 'unbound', 'DNS', None, None, 'configctl unbound start'))
 
 
@@ -1109,6 +1110,12 @@ def failures(fw):
     scans = until(lambda: (not malware(), ''), 900)[0]
     result('malware is stopped before', scans)
     result('page with the malware scan', *until(lambda: (page(), '')))
+    # deep packet inspection: only runs when a policy needs it
+    fw.post('/api/bergfried/security/add_policy', {'security': {'enabled': '1', 'name': 'No P2P', 'interfaces': 'lan', 'network': 'any', 'entries': 'dpi:bittorrent=block', 'log': '1'}})
+    fw.post('/api/bergfried/dpi/set', {'dpi': {'enabled': '1'}})
+    fw.post('/api/bergfried/dpi/reconfigure')
+    dpi = lambda: json.loads(fw.run('cat /var/db/bergfried/dpi_stats.json')[1].strip() or '{}')  # noqa: E731
+    result('deep packet inspection recognises its own test', *until(lambda: (lambda x: (bool(x.get('probe')) and all(y['open'] for y in x['interfaces']), str(x)[:600]))(dpi()), 150))
     for what, name, _, _, wanted_malware, _ in FAILURES:
         before, old = len(alerts()), pids(name)
         if not old:
@@ -1139,6 +1146,13 @@ def failures(fw):
                 fw.run('configctl %s restart' % command)
             fw.run('configctl bergfried_htmlfilter restart; configctl bergfried_waf start')
             until(lambda: (page() and not malware(), ''), 240)
+
+    # the process is there, but does nothing any more: only its own test shows it
+    old = pids('bergfried-dpid')
+    fw.run('kill -STOP %s' % ' '.join(old or ['0']))
+    began = time.time()
+    back = until(lambda: (bool(pids('bergfried-dpid') - old) and time.time() - float(dpi().get('probe') or 0) < 90, ''), 600)[0]
+    result('deep packet inspection that hangs is started again', bool(old) and back, 'after %d s; %s' % (time.time() - began, '; '.join(x['detail'] for x in alerts()[:2])))
 
     section('no memory left')
     before, services = len(alerts()), {x: pids(x) for x in ('suricata', 'squid', 'clamd', 'bergfried-icapd', 'bergfried-wafd', 'unbound', 'lighttpd', 'configd.py')}

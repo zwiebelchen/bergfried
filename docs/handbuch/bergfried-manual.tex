@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.62 and extensions\\
+      Packages & \texttt{os-bergfried} 0.63 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,12 +208,12 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.62\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.63\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.7\\
 os-bergfried-appcontrol & 217 applications (\texttt{app:}) & 0.7\\
-os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.8\\
+os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.9\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.23\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.22\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.6\\
@@ -2431,7 +2431,8 @@ TLS inspection & Squid accepts connections, the redirection is loaded\\
 Malware scan & every five minutes the harmless EICAR test file: is it found?\\
 Attacks in decrypted traffic & every few seconds a test request of our own that Suricata has to report\\
 HTML filter & the service answers and has loaded rules\\
-IPS, DPI, DNS, dnsdist & the service runs; for DPI also whether it evaluates connections\\
+IPS, DNS, dnsdist & the service runs\\
+DPI & every 30 seconds a test connection of its own that nDPI has to recognise; every interface is watched; the blocking rules are loaded in pf\\
 Lists & lists of threats are not older than a day, others not older than three, when the download fails\\
 \bottomrule
 \end{tabularx}
