@@ -980,7 +980,8 @@ print(n, bad, size)
             # that waits there with a lock ends in "panic: spin lock held too long"
             fw.console.expect(pexpect.TIMEOUT, timeout=60)
             for name in random.sample(SITES, 4):
-                code = client("curl -sS -L %s -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%{http_code}' https://%s/" % (tls, name), 60)[1][-160:]
+                # IPv4: this lab has IPv6 addresses, but no IPv6 to the internet
+                code = client("curl -4 -sS -L %s -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%{http_code}' https://%s/" % (tls, name), 60)[1][-160:]
                 if not code.endswith('200'):
                     # the same page past the firewall: some sites do not like curl at all
                     direct = sh("curl -sS -L -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%{http_code}' https://%s/" % name)[1][-160:]
