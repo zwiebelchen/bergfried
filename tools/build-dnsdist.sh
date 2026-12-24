@@ -58,6 +58,22 @@ WRKDIRPREFIX=		/usr/obj
 ALLOW_UNSUPPORTED_SYSTEM=	yes
 CONF
 
+# quiche from the ports tree with a fix of its authors that this version does not have yet: without it nothing can be sent
+# after the handshake (tools/patches/quiche-mutable-key.patch)
+QUICHE="${PORTSDIR}/net/quiche"
+if [ "$(make -C "${QUICHE}" -V DISTVERSION)" = "0.24.5" ]; then
+	mkdir -p "${QUICHE}/files"
+	cp "${ROOT}/tools/patches/quiche-mutable-key.patch" "${QUICHE}/files/patch-mutable-key"
+	# newer than the package without the fix, so that firewalls take it
+	sed -i '' -e 's/^PORTREVISION=.*/PORTREVISION=	100/' "${QUICHE}/Makefile"
+else
+	echo ">>> quiche is another version, is the fix still needed?"
+fi
+for ORIGIN in $(make -C "${QUICHE}" missing); do
+	pkg install -y -A "${ORIGIN}" || echo ">>> ${ORIGIN}: no package, built from source"
+done
+make -C "${QUICHE}" clean install
+
 cd "${PORTSDIR}/dns/dnsdist"
 # binary packages where available; the rest (e.g. Python helpers in the
 # flavour of OPNsense) is built from the same ports tree by "make package"
@@ -92,6 +108,17 @@ done
 /usr/local/sbin/dnsdist --version
 /usr/local/sbin/dnsdist --version | grep -q 'dns-over-quic' || { echo "dnsdist without DoQ" >&2; exit 1; }
 /usr/local/sbin/dnsdist --version | grep -q 'dns-over-http3' || { echo "dnsdist without DoH3" >&2; exit 1; }
+# quiche itself: a page from its own server, that needs packets after the handshake
+QTMP=$(mktemp -d)
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "${QTMP}/key" -out "${QTMP}/crt" -days 1 -subj /CN=localhost 2>/dev/null
+echo quiche-works > "${QTMP}/x"
+quiche-server --listen 127.0.0.1:4433 --cert "${QTMP}/crt" --key "${QTMP}/key" --root "${QTMP}" > /dev/null 2>&1 &
+QPID=$!
+sleep 2
+timeout 10 quiche-client --no-verify https://127.0.0.1:4433/x > "${QTMP}/out" 2>&1 || true
+kill "${QPID}"
+grep -q quiche-works "${QTMP}/out" || { echo "quiche can not send:" >&2; tail -5 "${QTMP}/out" >&2; exit 1; }
+rm -rf "${QTMP}"
 # DoQ and DoH3 listeners as os-bergfried-dnsdist writes them
 TMP=$(mktemp -d)
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "${TMP}/key" -out "${TMP}/crt" -days 1 -subj /CN=test 2>/dev/null

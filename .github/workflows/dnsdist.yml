@@ -13,6 +13,7 @@ on:
     paths:
       - tools/dnsdist.conf
       - tools/build-dnsdist.sh
+      - tools/patches/**
       - tools/opnsense-keys/**
       - .github/workflows/dnsdist.yml
   schedule:
