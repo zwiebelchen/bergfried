@@ -976,7 +976,9 @@ print(n, bad, size)
             handle.write(script % part)
         workers = [subprocess.Popen(['ip', 'netns', 'exec', 'client', 'python3', '/tmp/worker.py'], stdout=subprocess.PIPE, text=True) for _ in range(20)]
         while any(x.poll() is None for x in workers):
-            time.sleep(60)
+            # Somebody has to read the console: when its buffer is full, QEMU stops the serial port, and the kernel
+            # that waits there with a lock ends in "panic: spin lock held too long"
+            fw.console.expect(pexpect.TIMEOUT, timeout=60)
             for name in random.sample(SITES, 4):
                 code = client("curl -sS -L %s -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%{http_code}' https://%s/" % (tls, name), 60)[1][-160:]
                 if not code.endswith('200'):
