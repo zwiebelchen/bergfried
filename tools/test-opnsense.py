@@ -361,6 +361,8 @@ def protection(fw, ca, certificate, key):
 
     host = {'enabled': '1', 'domain': 'example.test', 'rr': 'A', 'server': '11.11.11.1'}
     fw.post('/api/unbound/settings/addHostOverride', {'host': dict(host, hostname='shop')})
+    # DNS requests in the event log
+    fw.post('/api/unbound/settings/set', {'unbound': {'general': {'stats': '1'}}})
     fw.post('/api/trust/ca/add', {'ca': {'action': 'existing', 'descr': 'Test CA', 'crt_payload': ca}})
     fw.run('configctl system trust configure; configctl unbound restart')
     result('client: internet without policies', *until(lambda: (curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1] == '200', curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1])))
@@ -474,7 +476,8 @@ def protection(fw, ca, certificate, key):
     if 'phishing' in fw.get('/api/bergfried/htmlfilter/get').json().get('htmlfilter', {}):
         fake = lambda: curl(browser + "-H 'Accept-Language: de' https://shop.example.test/fake/login")[1]  # noqa: E731
         noted = lambda: [x.get('detail') for x in fw.post_search('/api/bergfried/events/search', {'current': 1, 'rowCount': 200, 'hours': 24, 'layer': 'url'}) if x.get('policy') == 'Fake sign-in pages']  # noqa: E731
-        result('fake sign-in page: only reported', 'type="password"' in fake() and until(lambda: (any('Netflix' in str(x) for x in noted()), ''), 150)[0], noted())
+        # asked again: the filter reads its settings within seconds, not at once
+        result('fake sign-in page: only reported', *until(lambda: ('type="password"' in fake() and any('Netflix' in str(x) for x in noted()), noted()), 150))
         fw.post('/api/bergfried/htmlfilter/set', {'htmlfilter': {'phishing': 'warn'}})
         fw.post('/api/bergfried/htmlfilter/reconfigure')
         result('fake sign-in page: warning', *until(lambda: (lambda x: ('gefälschte Seite' in x and 'type="password"' not in x, x[-500:]))(fake())))
@@ -1148,7 +1151,11 @@ def failures(fw):
     fw.post('/api/bergfried/security/add_policy', {'security': {'enabled': '1', 'name': 'No P2P', 'interfaces': 'lan', 'network': 'any', 'entries': 'dpi:bittorrent=block', 'log': '1'}})
     fw.post('/api/bergfried/dpi/set', {'dpi': {'enabled': '1'}})
     fw.post('/api/bergfried/dpi/reconfigure')
-    dpi = lambda: json.loads(fw.run('cat /var/db/bergfried/dpi_stats.json')[1].strip() or '{}')  # noqa: E731
+
+    def dpi():
+        # messages of the kernel appear between the lines of the console
+        found = re.search(r'^\{"started".*\}\s*$', fw.run('cat /var/db/bergfried/dpi_stats.json')[1], re.M)
+        return json.loads(found.group(0)) if found else {}
     result('deep packet inspection recognises its own test', *until(lambda: (lambda x: (bool(x.get('probe')) and all(y['open'] for y in x['interfaces']), str(x)[:600]))(dpi()), 150))
     for what, name, _, _, wanted_malware, _ in FAILURES:
         before, old = len(alerts()), pids(name)

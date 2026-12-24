@@ -172,7 +172,8 @@ def to_syslog(event):
         value = event.get(key)
         if value in (None, ''):
             continue
-        value = str(value).replace('"', "'")
+        # names from outside: no quotation mark ends the value, no new line begins an event of its own
+        value = ''.join(x if x.isprintable() else ' ' for x in str(value)).replace('"', "'")
         parts.append('%s="%s"' % (key, value) if (' ' in value or '=' in value) else '%s=%s' % (key, value))
     return ' '.join(parts)
 

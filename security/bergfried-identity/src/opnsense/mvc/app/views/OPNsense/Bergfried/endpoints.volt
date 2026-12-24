@@ -3,7 +3,7 @@
  #}
 <script>
     $(document).ready(function () {
-        const esc = s => $('<div/>').text(s ?? '').html();
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const states = {compromised: ['danger', "{{ lang._('reported an attack') }}"], attention: ['warning', "{{ lang._('needs attention') }}"], missing: ['default', "{{ lang._('agent does not answer') }}"], healthy: ['success', "{{ lang._('healthy') }}"]};
 
         function show() {

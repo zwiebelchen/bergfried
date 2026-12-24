@@ -158,7 +158,7 @@ class SelfTest:
         else:
             self.add('DNS layer', 'ok', '%d policies in the Unbound blocklist' % len(policies))
         if not os.path.isfile('/var/unbound/data/unbound.duckdb'):
-            self.add('DNS statistics', 'warn', 'enable Reporting: Settings: Unbound DNS statistics for the dashboard')
+            self.add('DNS statistics', 'warn', 'switch the statistics on at Reporting: Unbound DNS, without them the dashboard and the event log show no DNS requests')
 
     def check_sni(self, status):
         layers = [p.get('layers', []) for p in status.get('policies', {}).values()]

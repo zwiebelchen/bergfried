@@ -26,7 +26,7 @@
 
 <script>
     $(document).ready(function () {
-        const esc = s => $('<div/>').text(s ?? '').html();
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const when = t => t ? new Date(t * 1000).toLocaleString() : '';
         let timer = null;
 

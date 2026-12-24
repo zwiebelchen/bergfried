@@ -403,7 +403,7 @@
  "New site": "Neue Seite",
  "New volume": "Neues Volumen",
  "Next": "Weiter",
- "No DNS statistics available. Enable reporting under Services: Unbound DNS: General (Enable DNS query logging/statistics).": "Keine DNS-Statistik vorhanden. Schalten Sie sie unter Services: Unbound DNS: General ein (Enable DNS query logging/statistics).",
+ "No DNS statistics available. Switch them on at Reporting: Unbound DNS, the event log needs them, too.": "Keine DNS-Statistik vorhanden. Schalten Sie sie unter Reporting: Unbound DNS ein, auch das Ereignis-Log braucht sie.",
  "No active policies.": "Keine aktiven Policies.",
  "No change": "Keine Änderung",
  "No change in this period.": "Keine Änderung in diesem Zeitraum.",

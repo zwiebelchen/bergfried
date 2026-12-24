@@ -26,7 +26,7 @@
 
 <script>
     $(document).ready(function () {
-        const esc = s => $('<div/>').text(s ?? '').html();
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const filters = () => ({hours: $("#f_hours").val(), layer: $("#f_layer").val(), action: $("#f_action").val(), firewall: $("#f_firewall").val()});
         const actionClass = {block: 'text-danger', alert: 'text-warning', quarantine: 'text-danger', release: 'text-success', pass: 'text-success'};
 

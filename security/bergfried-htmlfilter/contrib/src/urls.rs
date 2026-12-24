@@ -116,7 +116,7 @@ fn pattern(host: &str, path: &str) -> String {
     format!("^{host}{end}")
 }
 
-/// one spelling for the same address: %61 is a, // is /, lower case
+/// one spelling for the same address: %61 is a, // is /, /x/../y is /y, lower case
 pub fn normalize(path: &str) -> String {
     let bytes = path.as_bytes();
     let mut result = Vec::with_capacity(bytes.len());
@@ -137,6 +137,19 @@ pub fn normalize(path: &str) -> String {
             continue;
         }
         result.push(c);
+        // a browser resolves these itself, other programs send them as they are and the server resolves them
+        if !query && (c == b'/' || i >= bytes.len() || matches!(bytes[i], b'?' | b'#')) {
+            let end = result.len() - usize::from(c == b'/');
+            let start = result[..end].iter().rposition(|x| *x == b'/').map_or(0, |x| x + 1);
+            match &result[start..end] {
+                b"." if start > 0 => result.truncate(start),
+                b".." if start > 0 => {
+                    let parent = result[..start - 1].iter().rposition(|x| *x == b'/').map_or(start, |x| x + 1);
+                    result.truncate(parent);
+                }
+                _ => {}
+            }
+        }
     }
     String::from_utf8_lossy(&result).to_lowercase()
 }

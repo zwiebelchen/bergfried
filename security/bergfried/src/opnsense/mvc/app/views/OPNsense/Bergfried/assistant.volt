@@ -46,7 +46,7 @@
 
 <script>
     $(document).ready(function () {
-        const esc = s => $('<div/>').text(s ?? '').html();
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         /* settings of the pages this assistant fills in, null: plugin not installed */
         const have = {settings: null, adblock: null, tls: null, html: null, yara: null, ids: null, dpi: null, identity: null, misp: null,
                       encdns: null, waf: null, wafSites: [], wafSite: {}, dlp: null, dlpRules: [], central: null, countries: {}, single: [], options: {}, apps: [], policies: [], tlsStatus: {}};

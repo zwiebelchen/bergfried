@@ -46,7 +46,7 @@
                             'pass': 'fa-play text-success'
                         };
                         const icon = icons[String(row.action ?? '').toLowerCase()] ?? 'fa-question';
-                        const esc = s => $('<div/>').text(s ?? '').html();
+                        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
                         let html = '<i class="fa fa-fw ' + icon + '"></i> ' + esc(row.action);
                         if (row.gateway) {
                             html += '<br/><i class="fa fa-fw fa-random"></i> ' + esc(row.gateway);
@@ -57,7 +57,7 @@
                         return html;
                     },
                     source: function (column, row) {
-                        const esc = s => $('<div/>').text(s ?? '').html();
+                        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
                         let html = esc(row.network);
                         if (row.users) {
                             html += '<br/><i class="fa fa-fw fa-users"></i> ' + esc(row.users.split(',').join(', '));
@@ -75,11 +75,11 @@
                         });
                         if (row.inactive) {
                             html += ' <i class="fa fa-fw fa-clock-o text-muted" data-toggle="tooltip" ' +
-                                'title="' + $('<div/>').text(row.inactive).html() + '"></i>';
+                                'title="' + escText(row.inactive) + '"></i>';
                         }
                         if (row.warnings) {
                             html += ' <i class="fa fa-fw fa-exclamation-triangle text-warning" data-toggle="tooltip" ' +
-                                'title="' + $('<div/>').text(row.warnings).html() + '"></i>';
+                                'title="' + escText(row.warnings) + '"></i>';
                         }
                         return html;
                     }
@@ -93,7 +93,7 @@
             reject: ["{{ lang._('Reject') }}", 'danger'], limit: ["{{ lang._('Limit') }}", 'warning'],
             route: ["{{ lang._('Route') }}", 'info'], inspect: ["{{ lang._('Inspect') }}", 'primary']
         };
-        const escText = s => $('<div/>').text(s ?? '').html();
+        const escText = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         let selectorNames = {};
         let gatewayOptions = [];
         const parseLines = value => String(value || '').split(',').filter(x => x).map(function (item) {
@@ -379,7 +379,7 @@
                 /* DNS enforcement: port rules plus the virtual policy for names */
                 const enforce = (data && data.enforce) || {};
                 const names = ((data && data.policies) || {})['bergfried-enforce'] || {};
-                const esc = s => $('<div/>').text(s ?? '').html();
+                const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
                 let html = '';
                 if (enforce.active) {
                     html += '<div class="text-success"><i class="fa fa-check fa-fw"></i> ' +
@@ -409,7 +409,7 @@
         });
 
         $("#selftestAct").click(function () {
-            const esc = s => $('<div/>').text(s ?? '').html();
+            const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
             const icons = {ok: 'fa-check text-success', warn: 'fa-exclamation-triangle text-warning',
                            fail: 'fa-times text-danger', info: 'fa-info-circle text-muted'};
             $("#selftestAct i").attr('class', 'fa fa-spinner fa-pulse fa-fw');
@@ -423,7 +423,7 @@
         /* quarantine */
         function loadQuarantine() {
             ajaxGet('/api/bergfried/events/quarantine', {}, function (data) {
-                const esc = s => $('<div/>').text(s ?? '').html();
+                const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
                 const rows = (data.rows || []).map(r => '<tr><td>' + esc(r.address) + '</td><td>' + esc(r.user) + '</td><td>' +
                     esc(r.reason) + '</td><td>' + esc(r.since) + '</td><td>' + esc(r.until) +
                     '</td><td><button class="btn btn-xs btn-default release" data-address="' + esc(r.address) + '">' +

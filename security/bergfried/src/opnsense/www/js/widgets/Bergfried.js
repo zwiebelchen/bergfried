@@ -58,7 +58,7 @@ export default class Bergfried extends BaseTableWidget {
     async _update() {
         const data = await this.ajaxCall('/api/bergfried/service/report/24');
         const fmt = n => Number(n || 0).toLocaleString();
-        const esc = s => $('<div/>').text(s ?? '').html();
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const dns = (data && data.dns) || {};
         const t = dns.totals || {};
         let summary = '';

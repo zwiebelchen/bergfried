@@ -3,7 +3,7 @@
  #}
 <script>
     $(document).ready(function () {
-        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;');
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const day = t => t ? new Date(t * 1000).toLocaleDateString() : '';
         const badge = (kind, text) => '<span class="label label-' + kind + '">' + text + '</span>';
         /* an address of a file is shown as a link only when it is one */

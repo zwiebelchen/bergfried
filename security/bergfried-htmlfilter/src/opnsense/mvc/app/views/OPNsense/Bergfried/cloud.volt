@@ -5,7 +5,7 @@
 
 <script>
     $(document).ready(function () {
-        const esc = s => $('<div/>').text(s ?? '').html();
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const size = x => x >= 1073741824 ? (x / 1073741824).toFixed(1) + ' GB' : x >= 104858 ? (x / 1048576).toFixed(1) + ' MB' : x ? Math.ceil(x / 1024) + ' KB' : '';
         const when = x => x ? new Date(x * 1000).toLocaleString() : '';
         let timer = null, open = {};

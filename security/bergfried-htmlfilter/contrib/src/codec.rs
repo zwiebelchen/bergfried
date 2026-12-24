@@ -5,10 +5,31 @@
 use flate2::{write::GzEncoder, write::MultiGzDecoder, Compression};
 use std::io::{self, Write};
 
+/// What one piece (64 KB) may become. Less than two kilobytes of brotli can hold gigabytes: a page like that would take
+/// all the memory of the firewall.
+const MAX_UNPACKED: usize = 32 * 1024 * 1024;
+
+#[derive(Default)]
+pub struct Unpacked(Vec<u8>);
+
+impl Write for Unpacked {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if self.0.len() + data.len() > MAX_UNPACKED {
+            return Err(io::Error::other("unpacks to far too much"));
+        }
+        self.0.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 pub enum Decoder {
     Plain,
-    Gzip(Box<MultiGzDecoder<Vec<u8>>>),
-    Brotli(Box<brotli_decompressor::DecompressorWriter<Vec<u8>>>),
+    Gzip(Box<MultiGzDecoder<Unpacked>>),
+    Brotli(Box<brotli_decompressor::DecompressorWriter<Unpacked>>),
 }
 
 impl Decoder {
@@ -16,8 +37,8 @@ impl Decoder {
     pub fn new(encoding: Option<&str>) -> Option<Decoder> {
         match encoding.unwrap_or("").trim().to_ascii_lowercase().as_str() {
             "" | "identity" => Some(Decoder::Plain),
-            "gzip" | "x-gzip" => Some(Decoder::Gzip(Box::new(MultiGzDecoder::new(Vec::new())))),
-            "br" => Some(Decoder::Brotli(Box::new(brotli_decompressor::DecompressorWriter::new(Vec::new(), 64 * 1024)))),
+            "gzip" | "x-gzip" => Some(Decoder::Gzip(Box::new(MultiGzDecoder::new(Unpacked::default())))),
+            "br" => Some(Decoder::Brotli(Box::new(brotli_decompressor::DecompressorWriter::new(Unpacked::default(), 64 * 1024)))),
             _ => None,
         }
     }
@@ -28,12 +49,12 @@ impl Decoder {
             Decoder::Gzip(x) => {
                 x.write_all(data)?;
                 x.flush()?;
-                Ok(std::mem::take(x.get_mut()))
+                Ok(std::mem::take(&mut x.get_mut().0))
             }
             Decoder::Brotli(x) => {
                 x.write_all(data)?;
                 x.flush()?;
-                Ok(std::mem::take(x.get_mut()))
+                Ok(std::mem::take(&mut x.get_mut().0))
             }
         }
     }

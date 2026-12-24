@@ -29,6 +29,8 @@ mod codec;
 mod cloud;
 mod dlp;
 mod files;
+#[cfg(test)]
+mod fuzz;
 mod html;
 mod icap;
 mod mirror;

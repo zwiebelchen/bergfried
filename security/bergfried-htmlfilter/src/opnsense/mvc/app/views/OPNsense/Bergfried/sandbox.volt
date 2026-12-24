@@ -3,7 +3,7 @@
  #}
 <script>
     $(document).ready(function () {
-        const esc = s => $('<div/>').text(s ?? '').html();
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const names = {
             malicious: ['label-danger', "{{ lang._('malware') }}"], clean: ['label-success', "{{ lang._('inconspicuous') }}"], waiting: ['label-default', "{{ lang._('waits') }}"],
             running: ['label-info', "{{ lang._('is examined') }}"], unknown: ['label-warning', "{{ lang._('no score') }}"], error: ['label-warning', "{{ lang._('not examined') }}"]

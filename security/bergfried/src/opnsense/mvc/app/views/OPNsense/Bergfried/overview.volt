@@ -32,7 +32,7 @@
 
 <script>
     $(document).ready(function () {
-        const esc = s => $('<div/>').text(s ?? '').html();
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const parts = {
             ads: ["{{ lang._('Advertisements (DNS)') }}", '/ui/bergfried/#adblock'],
             apps: ["{{ lang._('Applications') }}", '/ui/bergfried/#applications'],

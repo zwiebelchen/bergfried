@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 24. Dezember 2026, `os-bergfried` 0.64; auf der echten OPNsense zuletzt 0.62 (Hauptteil und verschlüsseltes DNS bestanden; Verbund und Ausfälle folgen mit 0.63). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 24. Dezember 2026, `os-bergfried` 0.65; auf der echten OPNsense zuletzt 0.63 (einzeln, Zusatzfunktionen und Verbund bestanden; bei den Ausfällen brach der Test bei *nDPI hängt* ab, siehe Abschnitt 4). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -267,6 +267,26 @@ Auswahl nach Schlagwort; öffentliche DNS-Server von der Warnliste werden ausgel
 * Ereignis-Log: Der Filter nach *Data in uploads*, *Cloud services* und *Sandbox* zeigte alle Ereignisse.
 * 802.1X, vor der Veröffentlichung: Im Accounting steht bei PEAP und TTLS ein Name, den das Gerät frei wählt. Mit echtem FreeRADIUS nachgestellt, jetzt zählt nur der geprüfte Name.
 
+* **Hängende Dienste, bis 0.64:** `daemon(8)` wartet auf sein Programm. Hing DPI-Dienst, HTML-Filter, Web Application Firewall oder zweite Suricata, kam der Neustart nie zu Ende, und die Überwachung wartete mit. Ab 0.65 wird ein Dienst, der sich nicht beenden lässt, nach 10 bis 45 Sekunden abgebrochen. Gefunden, weil der Test den DPI-Dienst anhält statt beendet.
+
+### Eigene Sicherheitsprüfung (24.12.2026)
+
+Vom selben Entwickler, kein Ersatz für eine unabhängige Prüfung. Behoben in 0.65:
+
+| Fund | Folge | Schwere |
+|---|---|---|
+| Domain-, Geräte- und Servernamen standen in Attributen der Seiten, ohne dass Anführungszeichen ersetzt wurden | Ein Gerät im Netz hätte mit einer gebauten DNS-Anfrage Programmcode in die Oberfläche des Administrators bringen können (*Top blocked domains*) | hoch |
+| Entpacken im HTML-Filter und in der DLP ohne Grenze pro Stück | 1.617 Byte Brotli werden zu 2 GB: Eine Webseite konnte den Speicher der Firewall füllen | hoch |
+| URL-Regeln verglichen `/x/../spiele` wörtlich | Ein Programm (kein Browser) kam an einer Sperre für `/spiele` vorbei | mittel |
+| Zeilenumbrüche in Namen im Syslog, Formeln im CSV-Export | Gefälschte Zeile im SIEM, Formel in der Tabellenkalkulation | niedrig |
+
+Geprüft ohne Fund: Alle Aufrufe, die etwas ändern, verlangen POST; Archive werden nur gelesen, nie auf die Platte entpackt; keine Eingabe gelangt in eine Shell.
+
+Zufällig beschädigte Eingaben: ICAP-Nachrichten, Kodierungen, Webseiten, Uploads (ZIP, Office, Formulare) und Adressen, kurz bei jedem Bau (`fuzz.rs`) und einmal 20 Minuten je Teil. Fertig: 2,7 Millionen Adressen und 18.873 kodierte Datenströme ohne Absturz.
+DPI-Dienst mit AddressSanitizer (`tools/fuzz-dpi.py`): 270.712 beschädigte Pakete aus 352 Mitschnitten, kein Absturz. nDPI selbst war dabei nicht instrumentiert.
+
+Offen: Der DPI-Dienst läuft mit vollen Rechten und liest fremde Pakete in C. Sinnvoll ist, das Auswerten in einen Prozess ohne Rechte zu verlegen.
+
 ## 5. Offen
 
 * Echte OPNsense: Anmeldung vor Webseiten mit einem echten Anbieter, Freigabe neuer Geräte, Trennung privater Konten bei Microsoft und Google,
@@ -280,6 +300,7 @@ Auswahl nach Schlagwort; öffentliche DNS-Server von der Warnliste werden ausgel
 * Agent in einer echten Domäne (Kerberos), Gruppen aus einem echten Active Directory, mehrere Domänen, echtes Entra ID.
 * Durchsatz, neue Verbindungen pro Sekunde und Latenz auf echter Hardware, mit 1 GBit/s und mehr.
 * Dauerbetrieb über Wochen.
+* Sicherheitsprüfung durch jemand anderen.
 
 ## Selbst ausführen
 

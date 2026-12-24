@@ -3,7 +3,7 @@
  #}
 <script>
     $(document).ready(function () {
-        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;');
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const kinds = {
             control: "{{ lang._('contact to a known malicious server') }}",
             phishing: "{{ lang._('probably a fake sign-in page') }}",

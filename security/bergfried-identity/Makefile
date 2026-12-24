@@ -1,5 +1,5 @@
 PLUGIN_NAME=		bergfried-identity
-PLUGIN_VERSION=		0.16
+PLUGIN_VERSION=		0.17
 PLUGIN_COMMENT=		Bergfried user identification with Active Directory (single sign-on)
 PLUGIN_MAINTAINER=	zwiebelchen@users.noreply.github.com
 PLUGIN_WWW=		https://github.com/zwiebelchen/bergfried

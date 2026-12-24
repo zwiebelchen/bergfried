@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.64 and extensions\\
+      Packages & \texttt{os-bergfried} 0.65 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,19 +208,19 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.64\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.65\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.7\\
 os-bergfried-appcontrol & 217 applications (\texttt{app:}) & 0.7\\
-os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.10\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.23\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.23\\
-os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.6\\
-os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.7\\
-os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.4\\
-os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.16\\
-os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.12\\
+os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.11\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.24\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.24\\
+os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.7\\
+os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.8\\
+os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.5\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.17\\
+os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.13\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.6\\
 \bottomrule
 \end{tabularx}
@@ -2395,6 +2395,10 @@ TLS/QUIC, URL rules, IPS, DPI, malware, quarantine, behaviour, new devices, atta
 export included. Set retention and syslog in the tab \menu{Settings}, section \feld{Event log} (30 days by
 default). To forward it to a SIEM: \menu{System\gt Settings\gt Logging\gt Remote}, application
 \enquote{bergfried}.
+
+\begin{hinweis}
+Blocked DNS requests are only listed when OPNsense records them: \menu{Reporting\gt Unbound DNS}, \feld{Enabled}. Without these statistics the DNS part of the dashboard stays empty, too.
+\end{hinweis}
 
 \subsection*{Something harmless was blocked}\label{sec:harmless}
 A click on the tick at the end of the line shows which exception helps. \btn{Make an exception} enters and applies it.

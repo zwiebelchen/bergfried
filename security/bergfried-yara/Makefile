@@ -1,5 +1,5 @@
 PLUGIN_NAME=		bergfried-yara
-PLUGIN_VERSION=		0.6
+PLUGIN_VERSION=		0.7
 PLUGIN_COMMENT=		Bergfried YARA rules for the malware scan with ClamAV
 PLUGIN_DEPENDS=		os-clamav os-bergfried-tls
 PLUGIN_MAINTAINER=	zwiebelchen@users.noreply.github.com

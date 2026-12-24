@@ -23,4 +23,32 @@ command="/usr/sbin/daemon"
 # daemon(8) supervises and restarts bergfried-dpid, which logs to syslog
 command_args="-f -P ${pidfile} -R 5 /usr/local/sbin/bergfried-dpid -c ${bergfried_dpid_config}"
 
+stop_cmd="${name}_stop"
+
+# A service that hangs does not end by itself, and daemon(8) waits for it: without the end of the patience no
+# restart would ever repair it.
+bergfried_dpid_stop()
+{
+	if [ -z "${rc_pid}" ]; then
+		echo "${name} is not running."
+		return 1
+	fi
+	echo "Stopping ${name}."
+	child=$(pgrep -P ${rc_pid})
+	kill -TERM ${rc_pid}
+	patience=10
+	while kill -0 ${rc_pid} 2>/dev/null; do
+		if [ ${patience} -le 0 ]; then
+			echo "${name} hangs, killed."
+			kill -KILL ${rc_pid} ${child} 2>/dev/null
+			# connections were diverted to it, nobody would take them any more
+			/sbin/ipfw -q delete set 7 2>/dev/null
+			break
+		fi
+		patience=$((patience - 1))
+		sleep 1
+	done
+	rm -f ${pidfile}
+}
+
 run_rc_command "$1"

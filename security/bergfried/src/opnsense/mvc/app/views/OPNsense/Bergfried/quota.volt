@@ -6,7 +6,7 @@
 
 <script>
     $(document).ready(function () {
-        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;');
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const size = n => n >= 1e12 ? (n / 1e12).toLocaleString(undefined, {maximumFractionDigits: 1}) + ' TB' : n >= 1e9 ? (n / 1e9).toLocaleString(undefined, {maximumFractionDigits: 1}) + ' GB' :
             Math.round(n / 1e6).toLocaleString() + ' MB';
         const periods = {day: "{{ lang._('today') }}", week: "{{ lang._('this week') }}", month: "{{ lang._('this month') }}"};

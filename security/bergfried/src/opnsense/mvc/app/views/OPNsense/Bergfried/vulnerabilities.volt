@@ -3,7 +3,7 @@
  #}
 <script>
     $(document).ready(function () {
-        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;');
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const cover = {
             block: ['success', "{{ lang._('blocked by the intrusion prevention') }}"],
             alert: ['warning', "{{ lang._('attacks are only reported') }}"],

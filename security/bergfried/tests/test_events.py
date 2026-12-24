@@ -125,6 +125,8 @@ def test_collect(logs):
     assert by_layer['av'][0]['detail'] == 'Eicar-Test-Signature' and by_layer['av'][0]['user'] is None
     assert by_layer['dpi'][0]['detail'] == 'BitTorrent'
     assert 'layer=pf action=block policy="Threat protection: botnet and malware"' in to_syslog(pf[0])
+    # a name somebody has chosen forges no second event
+    assert to_syslog({'layer': 'dns', 'dst': 'a"\nlayer=av action=pass'}) == 'layer=dns dst="a\' layer=av action=pass"'
     # nothing new: nothing twice
     c = collector(tmp_path, state, paths, policy)
     assert c.collect() == []

@@ -40,7 +40,7 @@
         let chart = null;
         let hours = 24;
         const fmt = n => Number(n || 0).toLocaleString();
-        const esc = s => $('<div/>').text(s ?? '').html();
+        const esc = s => $('<div/>').text(s ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
         function tile(label, value, extra) {
             return '<div class="bf-tile content-box"><div class="bf-value">' + value + '</div>' +
@@ -72,7 +72,7 @@
             } else if (!data.enabled) {
                 $("#bf_notice").html("{{ lang._('Bergfried is disabled.') }} <a href='/ui/bergfried/#settings'>{{ lang._('Settings') }}</a>").show();
             } else if (!dns.available) {
-                $("#bf_notice").text("{{ lang._('No DNS statistics available. Enable reporting under Services: Unbound DNS: General (Enable DNS query logging/statistics).') }}" + (dns.error ? ' (' + dns.error + ')' : '')).show();
+                $("#bf_notice").text("{{ lang._('No DNS statistics available. Switch them on at Reporting: Unbound DNS, the event log needs them, too.') }}" + (dns.error ? ' (' + dns.error + ')' : '')).show();
             }
             const hint = dns.forwarder_hint;
             if (hint && !(data.dns_forwarders || []).includes(hint.client)) {

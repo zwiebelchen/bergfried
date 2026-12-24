@@ -137,6 +137,12 @@ class EventsController extends ApiControllerBase
         return ['rows' => is_array($data) ? $data : []];
     }
 
+    /** a name from outside that begins like a formula must not become one in a spreadsheet */
+    private static function cell($value)
+    {
+        return is_string($value) && preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+    }
+
     /**
      * CSV of the current filter (at most 100000 rows)
      */
@@ -156,7 +162,7 @@ class EventsController extends ApiControllerBase
             ), $params);
             while (($row = $rows->fetchArray(SQLITE3_ASSOC)) !== false) {
                 $row['time'] = date('c', (int)$row['time']);
-                fputcsv($out, array_values($row));
+                fputcsv($out, array_map([self::class, 'cell'], array_values($row)));
             }
             $db->close();
         }
