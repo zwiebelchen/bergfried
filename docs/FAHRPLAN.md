@@ -56,8 +56,8 @@ Die Prüfung im entschlüsselten Verkehr hält Last, Fehlern und echten Clients 
 
 ### Größte Lücken, Stand 0.60
 
-1. **Neues Phishing**: Listen kennen unter Website-Baukästen nur etwa jede sechste neue Seite. Geplant: gefälschte Anmeldeseiten in entschlüsselten Seiten selbst erkennen (Kennwortfeld,
-   Name einer bekannten Marke, fremde Adresse), erst melden, dann warnen.
+1. **Neues Phishing**: Listen kennen unter Website-Baukästen nur etwa jede sechste neue Seite. Seit 0.62 erkennt der HTML-Filter gefälschte Anmeldeseiten selbst. Offen: Fehlalarme im Alltag
+   messen, mehr Marken, Seiten ohne Titel.
 2. **Nachweis im Betrieb**: Dauertest über Tage, echte Hardware, echte Gegenstellen (CAPEv2, Entra ID, Microsoft 365, Switch mit 802.1X).
 3. **Einfluss prüfen statt Prozess**: nDPI wie Suricata und ClamAV mit einer eigenen Probe überwachen.
 4. **Fingerabdrücke (JA4)** aus Suricata zum Erkennen von Programmen nutzen, als Hinweis, nicht als Beweis.

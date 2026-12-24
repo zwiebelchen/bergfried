@@ -32,14 +32,14 @@ The table shows the state of the repository. What can be installed is shown here
 
 | Directory | Package | Content | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.61 |
+| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.62 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.1 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.7 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 217 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.7 |
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`); optionally in the data path | 0.8 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.23 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal, logons at switches and in wireless networks (802.1X with os-freeradius) | 0.16 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; cloud services (CASB); sandbox with your own CAPEv2; data loss prevention in uploads; ICAP service with adblock-rust | 0.21 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; cloud services (CASB); sandbox with your own CAPEv2; data loss prevention in uploads; ICAP service with adblock-rust | 0.22 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.4 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.6 |
 | `security/bergfried-waf` | `os-bergfried-waf` | Web application firewall in front of own web servers: Coraza with the OWASP Core Rule Set, first report, then block; sign-in with Entra ID or OpenID Connect in front of internal sites (ZTNA) | 0.7 |
@@ -395,6 +395,8 @@ ICAP:
   answer is a refusal or "accept all";
 * applies to everything that is decrypted, or only to chosen networks and devices; exceptions are possible. The page
   shows for each network and device whether it is filtered, and why not;
+* **fake sign-in pages** are recognised without any list: a brand in the title or pictures, a question for a password or
+  card, a foreign address; report, warn or block. First measurement: 41 of 78 reported pages, no mistake with 100 genuine ones;
 * YouTube advertisements (experimental, in browsers only): the schedule of the advertisements is removed from the
   answers of YouTube.
 

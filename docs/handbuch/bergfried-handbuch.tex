@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.61 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.62 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -209,14 +209,14 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.61\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.62\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.7\\
 os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.8\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.23\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.21\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.22\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.6\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.4\\
@@ -1189,6 +1189,7 @@ Verkehr von Schadsoftware (IPS) & 45 & 65\\
 Schadsoftware in einem Download: Malware-Prüfung, Sandbox & 20 & 65\\
 Kontakt zu einem bekannten schädlichen Server & 35 & 60\\
 Bekannte schädliche Adresse unter einem großen Dienst aufgerufen & 20 & –\\
+Vermutlich gefälschte Anmeldeseite: gesehen, Warnung übergangen, Daten abgeschickt & 15 & 25, 40, 60\\
 Vom Computer gemeldet (Wazuh) & – & 60\\
 Angriff auf ein Gerät, das genau diese Lücke hat & 10 & 60\\
 DNS-Tunnel oder Suche nach vielen Domains, die es nicht gibt & – & 45\\
@@ -1475,6 +1476,28 @@ uBlock-Listen) und blendet leere Werbeplätze und Cookie-Hinweise aus.
   \texttt{example.com\#\#.banner}.
 \item \feld{YouTube advertisements} ist experimentell und wirkt nur im Browser.
 \end{enumerate}
+
+\subsection*{Gefälschte Anmeldeseiten}\label{sec:phishing}
+Listen kennen eine gefälschte Seite erst, wenn sie jemand gemeldet hat; viele leben nur Stunden. Bergfried sieht deshalb selbst nach: Eine Seite, die im Titel oder mit ihren Bildern
+eine bekannte Marke zeigt und nach Kennwort, Karte oder den Wörtern einer Krypto-Wallet fragt, aber nicht bei dieser Marke liegt, ist verdächtig. Mehr als 100 Marken sind
+eingetragen: Microsoft, PayPal, Banken, Paketdienste, Handelsplätze. Weitere Anzeichen sind kostenloser Webspace, der Markenname in einer fremden Adresse oder Eingaben, die in
+einen Telegram-Chat gehen. Es wird nichts nach außen gefragt.
+
+\begin{enumerate}
+\item \feld{Fake sign-in pages} steht auf \emph{Only report}. Fügen Sie unter \feld{own brands} die eigene Firma hinzu, so wie sie im Titel Ihrer Anmeldeseite steht, mit allen echten
+  Domains: \texttt{Muster GmbH = muster.de, muster-portal.de}.
+\item Sehen Sie zwei Wochen lang im Ereignis-Log nach (Schicht \emph{URL}, Policy \emph{Fake sign-in pages}). Echte Seiten, die dort stehen, gehören unter \feld{Never filter these sites}.
+\item Danach \emph{Warn}: Statt der Seite erscheint \enquote{Vermutlich eine gefälschte Seite}, mit einem Link zum Weitergehen. Bei \emph{Block} fehlt der Link.
+\end{enumerate}
+
+Manche Seiten bauen das Kennwortfeld erst im Browser auf. Verdächtige Seiten bekommen dafür ein kleines Skript, das nur meldet, dass so ein Feld erschienen ist. Fällt eine Seite erst an
+ihrem Ende auf, ist sie schon zu sehen; dann hält Bergfried bei \emph{Warn} und \emph{Block} die Eingaben zurück. Wer trotz Warnung weitergeht oder Daten abschickt, fällt bei den Vorfällen auf (Abschnitt \ref{sec:incidents}).
+
+\begin{hinweis}[Grenzen]
+Bei der ersten Messung erkannte der Filter 41 von 78 gemeldeten Seiten, bei 33 davon erst mit dem Kennwortfeld; bei 100 echten Seiten lag er nie falsch. Fast die Hälfte bleibt also
+unerkannt, vor allem unbekannte Marken und Seiten ohne Titel. Er wirkt nur in Seiten, die entschlüsselt werden. Gegen gestohlene Kennwörter hilft am besten die Anmeldung mit Passkey oder
+Sicherheitsschlüssel: Sie funktioniert auf einer fremden Adresse nicht.
+\end{hinweis}
 
 \subsection*{Welche Listen?}
 
@@ -2797,6 +2820,7 @@ Alle Tests sind harmlos. Prüfen Sie nur, was Sie eingeschaltet haben, und haken
 \kasten & Private und geschäftliche Konten & Im privaten Fenster bei {\ttfamily office.com} mit einem privaten oder fremden Konto anmelden, dann mit dem eigenen & Microsoft lehnt das fremde Konto ab (\emph{Zugriff blockiert}), das eigene geht\\
 \kasten & HTML-Filter & Eine Nachrichtenseite mit viel Werbung öffnen & Werbeplätze und Cookie-Hinweis fehlen; in der Übersicht steigt \emph{Pages filtered}\\
 \kasten & URL-Regeln & \texttt{example.com/test} sperren und öffnen, danach \texttt{example.com} & Zuerst die Sperrseite, dann die normale Seite\\
+\kasten & Gefälschte Anmeldeseite & \feld{own brands}: ein Wort aus dem Titel einer beliebigen Anmeldeseite mit einer falschen Domain eintragen, Seite öffnen & Ereignis \emph{Fake sign-in pages}, bei \emph{Warn} die Warnseite; Eintrag wieder löschen\\
 \kasten & Schädliche Adressen & Seite des HTML-Filters öffnen; bitte nichts Schädliches aufrufen & Hinweis \emph{known malicious addresses are blocked} mit etwa 300.000\\
 \kasten & Virenprüfung & EICAR-Testdatei von \texttt{https://www.eicar.org} laden (harmlos, dafür gemacht) & Statt der Datei kommt eine Sperrseite; Ereignis der Schicht \emph{Malware}\\
 \kasten & YARA & Eigene Regel mit dem Wort \texttt{bergfried-yara-test}; Textdatei mit dem Wort von einem Server im Internet laden & Datei kommt nicht an; Ereignis nennt die Regel\\

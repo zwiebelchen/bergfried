@@ -95,14 +95,14 @@ fn below(host: &str, domain: &str) -> bool {
 fn fold(text: &str) -> String {
     text.chars().filter_map(|c| Some(match c {
         '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}' | '\u{ad}' => return None,
-        'а' | 'А' | 'α' | 'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'Ä' => 'a',
-        'е' | 'Е' | 'ё' | 'è' | 'é' | 'ê' | 'ë' | 'É' => 'e',
-        'о' | 'О' | 'ο' | 'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'Ö' => 'o',
+        'а' | 'А' | 'α' | 'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'Ä' | 'ā' | 'ą' => 'a',
+        'е' | 'Е' | 'ё' | 'è' | 'é' | 'ê' | 'ë' | 'É' | 'ē' | 'ę' => 'e',
+        'о' | 'О' | 'ο' | 'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'Ö' | 'ō' | 'ő' | 'ø' => 'o',
         'р' | 'Р' | 'ρ' => 'p',
         'с' | 'С' | 'ç' => 'c',
         'х' | 'Х' => 'x',
         'у' | 'У' => 'y',
-        'і' | 'І' | 'ι' | 'ì' | 'í' | 'î' | 'ï' | 'ı' => 'i',
+        'і' | 'І' | 'ι' | 'ì' | 'í' | 'î' | 'ï' | 'ı' | 'ī' => 'i',
         'ѕ' => 's',
         'ԁ' => 'd',
         'М' | 'м' => 'm',
@@ -110,7 +110,7 @@ fn fold(text: &str) -> String {
         'В' => 'b',
         'Н' => 'h',
         'К' | 'к' => 'k',
-        'ù' | 'ú' | 'û' | 'ü' | 'Ü' => 'u',
+        'ù' | 'ú' | 'û' | 'ü' | 'Ü' | 'ū' => 'u',
         'ñ' => 'n',
         _ => c.to_ascii_lowercase(),
     })).collect()
@@ -560,6 +560,8 @@ mod tests {
             ("owa.pages.dev", "<title>Outlook</title><img src=//outlook.office365.com/x.png>", "Outlook"),
             ("konto.example", "<title>Muster GmbH Login</title>", "Muster GmbH"),
             ("dhl-paket-de.example", "<title>DHL Sendungsverfolgung</title>", "DHL"),
+            ("m.pages.dev", "<title>Meta for Business | Page Appeal</title>", "Facebook"),
+            ("k.vercel.app", "<title>KuCōin Login</title>", "KuCoin"),
             ("sites.google.com", "<title>Google Drive - Sign in</title>", "Google"),
         ] {
             assert_eq!(check(host, &format!("{html}{PASSWORD}")).map(|x| x.0).unwrap_or_default(), brand, "{host}");

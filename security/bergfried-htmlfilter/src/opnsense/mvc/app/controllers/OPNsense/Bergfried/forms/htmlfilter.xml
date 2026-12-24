@@ -96,7 +96,7 @@
         <id>htmlfilter.phishing</id>
         <label>Fake sign-in pages</label>
         <type>dropdown</type>
-        <help>Finds pages that look like Microsoft, PayPal, a bank or another of about 80 brands and ask for a password, a card or the words of a wallet, but are at another address. Works without any list of known pages, also for pages that are only minutes old. Nothing is sent anywhere. Start with "Only report" and look at the event log: genuine sites that appear there belong into "Never filter these sites".</help>
+        <help>Finds pages that look like Microsoft, PayPal, a bank or another of more than 100 brands and ask for a password, a card or the words of a wallet, but are at another address. Works without any list of known pages, also for pages that are only minutes old. Nothing is sent anywhere. Start with "Only report" and look at the event log: genuine sites that appear there belong into "Never filter these sites".</help>
     </field>
     <field>
         <id>htmlfilter.phishing_own</id>

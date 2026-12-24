@@ -854,7 +854,7 @@ def test_fake_pages(proxy):
     assert ' 205' in proxy.get('neu.pages.dev', '/.bergfried-test/form', 'empty', '-X', 'POST')[0].split('\r\n')[0]
     assert ' 403' in proxy.get('neu.pages.dev', '/fake/late')[0].split('\r\n')[0]
     # a normal site that was broken into: the page is through before its end is known, what is entered is not. The rest of the site stays
-    assert b'nflxext' in proxy.get('club.example', '/fake/end')[1]
+    assert b'nflxext' in proxy.get('club.example', '/fake/end', encoding='identity')[1]
     assert ' 403' in proxy.get('club.example', '/fake/send', 'document', '--data', 'p=secret')[0].split('\r\n')[0]
     assert ' 200' in proxy.get('club.example', '/')[0].split('\r\n')[0]
 

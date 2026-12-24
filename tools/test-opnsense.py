@@ -111,6 +111,8 @@ class Site(benchmark.Handler):
                 b'<div id="onetrust-consent-sdk">We value your privacy</div></body></html>') if self.path.startswith('/page') else b'hello from ' + self.path.encode()
         if self.path.startswith('/who'):
             body = self.client_address[0].encode()
+        if self.path.startswith('/fake'):
+            body = b'<!DOCTYPE html><html><head><title>Netflix - Login</title></head><body><img alt="Netflix"><form><input type="password"></form></body></html>'
         if self.path.startswith('/yara'):
             body = b'MZ harmless, but the word bergfried-yara-test is in it' + b'.' * 3000
         if self.path.startswith('/eicar'):
@@ -469,6 +471,16 @@ def protection(fw, ca, certificate, key):
     fw.post('/api/bergfried/htmlfilter/set', {'htmlfilter': {'clients': ''}})
     fw.post('/api/bergfried/htmlfilter/reconfigure')
     print('        HTML filter:', fw.get('/api/bergfried/htmlfilter/status').text[:2500], fw.run('tail -5 /var/log/squid/access.log; tail -5 /var/log/bergfried*/*.log 2>/dev/null')[1][-1500:], flush=True)
+    if 'phishing' in fw.get('/api/bergfried/htmlfilter/get').json().get('htmlfilter', {}):
+        fake = lambda: curl(browser + "-H 'Accept-Language: de' https://shop.example.test/fake/login")[1]  # noqa: E731
+        noted = lambda: [x.get('detail') for x in fw.post_search('/api/bergfried/events/search', {'current': 1, 'rowCount': 200, 'hours': 24, 'layer': 'url'}) if x.get('policy') == 'Fake sign-in pages']  # noqa: E731
+        result('fake sign-in page: only reported', 'type="password"' in fake() and until(lambda: (any('Netflix' in str(x) for x in noted()), ''), 150)[0], noted())
+        fw.post('/api/bergfried/htmlfilter/set', {'htmlfilter': {'phishing': 'warn'}})
+        fw.post('/api/bergfried/htmlfilter/reconfigure')
+        result('fake sign-in page: warning', *until(lambda: (lambda x: ('gefälschte Seite' in x and 'type="password"' not in x, x[-500:]))(fake())))
+        result('the form is not sent', 'hello' not in curl(browser + "--data 'p=secret' https://shop.example.test/fake/send")[1])
+        fw.post('/api/bergfried/htmlfilter/set', {'htmlfilter': {'phishing': 'report'}})
+        fw.post('/api/bergfried/htmlfilter/reconfigure')
     # programs get an empty 403, browsers a page that explains it
     result('URL rule', *until(lambda: (lambda x: ('hello' not in x and x.endswith('403'), x[-200:]))(curl(browser + "-w '%{http_code}' https://shop.example.test/secret")[1])))
     result('the rest of the site', 'hello' in curl(tls + 'https://shop.example.test/public')[1])

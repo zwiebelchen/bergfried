@@ -64,7 +64,7 @@ def main(binary):
     counts = collections.Counter(x[0].split(' ')[0] for x in there)
     print('reported addresses: %d, still a page: %d' % (len(fakes), len(there)))
     print('recognised at once: %d, as soon as the field for the password appears: %d, not recognised: %d' % (counts['fake'], counts['waits'], counts['nothing']))
-    print('brands: %s' % collections.Counter(re.sub(r'.*fake page of (.*)\\?.*', r'\\1', x[0]) for x in there if x[0] != 'nothing').most_common(20))
+    print('brands: %s' % collections.Counter(re.sub(r'.*fake page of (.*)\?.*', r'\1', x[0]) for x in there if x[0] != 'nothing').most_common(20))
     print('titles of pages that were not recognised: %s' % collections.Counter(x[1] for x in there if x[0] == 'nothing').most_common(60))
     good = [x for x in genuine if x[0] != 'gone']
     wrong = [(x[2], x[0]) for x in good if x[0] != 'nothing']

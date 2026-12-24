@@ -84,6 +84,9 @@ def test_repeats_and_blocks():
     # a click on a bad address that was blocked is only a hint, a wish of the administrator not even that
     assert sign(event(layer='url', action='block', policy='Threat protection: botnet and malware'), local)[1:3] == ('link', 20)
     assert sign(event(layer='url', action='block', policy='Apprentices'), local) is None
+    # the longer somebody stays on a fake page, the worse
+    fake = [sign(event(layer='url', action=a, policy='Fake sign-in pages', detail=d), local) for a, d in (('block', 'fake page of X? title'), ('alert', 'fake page of X? title'), ('alert', 'opened anyway: x'), ('alert', 'data sent: x'))]
+    assert [x[1:3] for x in fake] == [('phishing', 15), ('phishing', 25), ('phishing', 40), ('phishing', 60)]
     # a thousand blocked contacts to one server stay below a serious incident of their own
     assert risk({'control': {'weight': 35, 'count': 1}}) == 35
     assert risk({'control': {'weight': 35, 'count': 1000}}) < 75

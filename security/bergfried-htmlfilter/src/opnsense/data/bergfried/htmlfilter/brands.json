@@ -210,7 +210,11 @@
     "facebook",
     "meta",
     "messenger",
-    "meta business"
+    "meta business",
+    "meta for business",
+    "meta business suite",
+    "meta verified",
+    "facebook business"
    ],
    "hosts": [
     "facebook",
@@ -1465,6 +1469,361 @@
     "snapchat.com",
     "snap.com"
    ]
+  },
+  {
+   "name": "KuCoin",
+   "words": [
+    "kucoin"
+   ],
+   "hosts": [
+    "kucoin"
+   ],
+   "domains": [
+    "kucoin.com",
+    "kucoin.plus"
+   ]
+  },
+  {
+   "name": "OKX",
+   "words": [
+    "okx"
+   ],
+   "hosts": [
+    "okx"
+   ],
+   "domains": [
+    "okx.com",
+    "okx.cab"
+   ]
+  },
+  {
+   "name": "Bybit",
+   "words": [
+    "bybit"
+   ],
+   "hosts": [
+    "bybit"
+   ],
+   "domains": [
+    "bybit.com",
+    "bybit.eu",
+    "bybit.kz",
+    "bybit-global.com"
+   ]
+  },
+  {
+   "name": "Crypto.com",
+   "words": [
+    "crypto.com"
+   ],
+   "hosts": [],
+   "domains": [
+    "crypto.com"
+   ]
+  },
+  {
+   "name": "Phantom",
+   "words": [
+    "phantom wallet"
+   ],
+   "hosts": [
+    "phantomwallet"
+   ],
+   "domains": [
+    "phantom.app",
+    "phantom.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "SEUR",
+   "words": [
+    "seur"
+   ],
+   "hosts": [
+    "seur"
+   ],
+   "domains": [
+    "seur.com",
+    "dpd.com"
+   ]
+  },
+  {
+   "name": "Correos",
+   "words": [
+    "correos"
+   ],
+   "hosts": [
+    "correos"
+   ],
+   "domains": [
+    "correos.es",
+    "correos.com"
+   ]
+  },
+  {
+   "name": "La Poste",
+   "words": [
+    "la poste",
+    "colissimo"
+   ],
+   "hosts": [
+    "laposte",
+    "colissimo"
+   ],
+   "domains": [
+    "laposte.fr",
+    "laposte.net",
+    "colissimo.fr"
+   ]
+  },
+  {
+   "name": "Swisscom",
+   "words": [
+    "swisscom"
+   ],
+   "hosts": [
+    "swisscom"
+   ],
+   "domains": [
+    "swisscom.ch",
+    "swisscom.com",
+    "bluewin.ch"
+   ]
+  },
+  {
+   "name": "Orange",
+   "words": [
+    "orange",
+    "orange mail"
+   ],
+   "hosts": [],
+   "domains": [
+    "orange.fr",
+    "orange.com",
+    "orange.es",
+    "orange.pl"
+   ],
+   "common": true
+  },
+  {
+   "name": "SFR",
+   "words": [
+    "sfr",
+    "sfr mail"
+   ],
+   "hosts": [
+    "sfr"
+   ],
+   "domains": [
+    "sfr.fr",
+    "sfr.com",
+    "sfr.net"
+   ]
+  },
+  {
+   "name": "Telstra",
+   "words": [
+    "telstra",
+    "telstra id"
+   ],
+   "hosts": [
+    "telstra",
+    "telstraid"
+   ],
+   "domains": [
+    "telstra.com",
+    "telstra.com.au",
+    "bigpond.com"
+   ]
+  },
+  {
+   "name": "Xfinity",
+   "words": [
+    "xfinity",
+    "comcast"
+   ],
+   "hosts": [
+    "xfinity",
+    "comcast"
+   ],
+   "domains": [
+    "xfinity.com",
+    "comcast.net",
+    "comcast.com"
+   ]
+  },
+  {
+   "name": "Spectrum",
+   "words": [
+    "spectrum",
+    "spectrum webmail"
+   ],
+   "hosts": [],
+   "domains": [
+    "spectrum.net",
+    "spectrum.com",
+    "charter.com",
+    "charter.net"
+   ],
+   "common": true
+  },
+  {
+   "name": "BT",
+   "words": [
+    "bt mail",
+    "bt email",
+    "btinternet"
+   ],
+   "hosts": [
+    "btinternet"
+   ],
+   "domains": [
+    "bt.com",
+    "btinternet.com"
+   ]
+  },
+  {
+   "name": "HSBC",
+   "words": [
+    "hsbc"
+   ],
+   "hosts": [
+    "hsbc"
+   ],
+   "domains": [
+    "hsbc.com",
+    "hsbc.co.uk",
+    "hsbc.de",
+    "hsbc.com.hk",
+    "hsbc.fr"
+   ]
+  },
+  {
+   "name": "Barclays",
+   "words": [
+    "barclays"
+   ],
+   "hosts": [
+    "barclays"
+   ],
+   "domains": [
+    "barclays.co.uk",
+    "barclays.com",
+    "barclays.de",
+    "barclaycard.de"
+   ]
+  },
+  {
+   "name": "Lloyds Bank",
+   "words": [
+    "lloyds bank"
+   ],
+   "hosts": [
+    "lloydsbank"
+   ],
+   "domains": [
+    "lloydsbank.com",
+    "lloydsbank.co.uk"
+   ]
+  },
+  {
+   "name": "Rabobank",
+   "words": [
+    "rabobank"
+   ],
+   "hosts": [
+    "rabobank"
+   ],
+   "domains": [
+    "rabobank.nl",
+    "rabobank.com",
+    "rabobank.de"
+   ]
+  },
+  {
+   "name": "ABN AMRO",
+   "words": [
+    "abn amro"
+   ],
+   "hosts": [
+    "abnamro"
+   ],
+   "domains": [
+    "abnamro.nl",
+    "abnamro.com",
+    "abnamro.de"
+   ]
+  },
+  {
+   "name": "Intesa Sanpaolo",
+   "words": [
+    "intesa sanpaolo"
+   ],
+   "hosts": [
+    "intesasanpaolo"
+   ],
+   "domains": [
+    "intesasanpaolo.com",
+    "intesasanpaolo.it"
+   ]
+  },
+  {
+   "name": "Poste Italiane",
+   "words": [
+    "poste italiane",
+    "posteitaliane"
+   ],
+   "hosts": [
+    "posteitaliane",
+    "postepay"
+   ],
+   "domains": [
+    "poste.it",
+    "posteitaliane.it",
+    "postepay.it"
+   ]
+  },
+  {
+   "name": "Bancolombia",
+   "words": [
+    "bancolombia"
+   ],
+   "hosts": [
+    "bancolombia"
+   ],
+   "domains": [
+    "bancolombia.com",
+    "bancolombia.com.co"
+   ]
+  },
+  {
+   "name": "Itaú",
+   "words": [
+    "itau"
+   ],
+   "hosts": [
+    "itau"
+   ],
+   "domains": [
+    "itau.com.br",
+    "itau.com"
+   ]
+  },
+  {
+   "name": "PUBG",
+   "words": [
+    "pubg",
+    "pubg mobile"
+   ],
+   "hosts": [
+    "pubg"
+   ],
+   "domains": [
+    "pubg.com",
+    "pubgmobile.com",
+    "krafton.com"
+   ]
   }
  ],
  "hosters": [
@@ -1578,11 +1937,13 @@
   "accounts",
   "ag",
   "aktualisieren",
+  "alert",
   "an",
   "and",
   "anmelden",
   "anmeldung",
   "app",
+  "appeal",
   "apps",
   "at",
   "authentication",
@@ -1596,12 +1957,14 @@
   "bestatigen",
   "bestatigung",
   "billing",
+  "bonus",
   "business",
   "center",
   "centre",
   "client",
   "cloud",
   "com",
+  "community",
   "compte",
   "confirm",
   "confirmation",
@@ -1612,9 +1975,11 @@
   "conta",
   "continue",
   "conto",
+  "copyright",
   "corporation",
   "cuenta",
   "das",
+  "datenschutz",
   "de",
   "delivery",
   "den",
@@ -1654,6 +2019,7 @@
   "into",
   "invoice",
   "kennwort",
+  "konten",
   "konto",
   "kunde",
   "kunden",
@@ -1666,6 +2032,7 @@
   "logon",
   "ltd",
   "mail",
+  "manager",
   "mein",
   "meine",
   "mijn",
@@ -1673,6 +2040,7 @@
   "mon",
   "my",
   "net",
+  "notice",
   "oder",
   "of",
   "official",
@@ -1688,16 +2056,20 @@
   "payment",
   "personal",
   "plus",
+  "policy",
   "portal",
   "postfach",
   "premium",
+  "privacy",
   "privat",
   "private",
   "privatkunden",
   "pro",
   "rechnung",
   "recovery",
+  "restoration",
   "restore",
+  "restricted",
   "se",
   "secure",
   "security",
@@ -1716,12 +2088,16 @@
   "signon",
   "signup",
   "site",
+  "standards",
   "start",
   "startseite",
   "status",
   "su",
   "sua",
+  "suite",
   "support",
+  "suspended",
+  "suspension",
   "team",
   "teams",
   "the",
@@ -1738,6 +2114,7 @@
   "verified",
   "verify",
   "vindo",
+  "violation",
   "wallet",
   "web",
   "webmail",

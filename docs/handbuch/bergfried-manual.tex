@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.61 and extensions\\
+      Packages & \texttt{os-bergfried} 0.62 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,14 +208,14 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.61\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.62\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.7\\
 os-bergfried-appcontrol & 217 applications (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.8\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.23\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.21\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.22\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.6\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.4\\
@@ -1151,6 +1151,7 @@ Traffic of malware (IPS) & 45 & 65\\
 Malware in a download: malware scan, sandbox & 20 & 65\\
 Contact to a known malicious server & 35 & 60\\
 Opened a known malicious address under a large service & 20 & –\\
+Probably a fake sign-in page: seen, warning ignored, data sent & 15 & 25, 40, 60\\
 Reported by the computer (Wazuh) & – & 60\\
 Attack on a device that has exactly this hole & 10 & 60\\
 DNS tunnel, or search for many domains that do not exist & – & 45\\
@@ -1430,6 +1431,28 @@ advertisements by their full address (EasyList, uBlock lists) and hides empty sp
   as \texttt{example.com\#\#.banner}.
 \item \feld{YouTube advertisements} is experimental and only works in browsers.
 \end{enumerate}
+
+\subsection*{Fake sign-in pages}\label{sec:phishing}
+Lists only know a fake page after somebody has reported it, and many live for hours. So Bergfried looks for itself: a page that shows a well-known brand in its title or with its
+pictures and asks for a password, a card or the words of a crypto wallet, but is not at this brand, is suspicious. More than 100 brands are entered: Microsoft, PayPal, banks, parcel services,
+exchanges. Other signs are free web space, the name of the brand in a foreign address or input that goes to a Telegram chat. Nobody outside is asked.
+
+\begin{enumerate}
+\item \feld{Fake sign-in pages} is set to \emph{Only report}. Add your own company at \feld{own brands}, as it stands in the title of your sign-in page, with all genuine domains:
+  \texttt{Example Ltd = example.com, example-portal.com}.
+\item Look at the event log for two weeks (layer \emph{URL}, policy \emph{Fake sign-in pages}). Genuine sites that appear there belong to \feld{Never filter these sites}.
+\item Then \emph{Warn}: instead of the page \enquote{Probably a fake page} appears, with a link to go on. With \emph{Block} the link is missing.
+\end{enumerate}
+
+Some pages add the field for the password only in the browser. Suspicious pages get a small script for this that only reports that such a field has appeared. If a page gives itself away
+only at its end, it is already visible; with \emph{Warn} and \emph{Block} Bergfried then holds back what is entered. Somebody who goes on in spite of the warning or sends data shows up in the
+incidents (section \ref{sec:incidents}).
+
+\begin{hinweis}[Limits]
+In the first measurement the filter recognised 41 of 78 reported pages, 33 of them only with the field for the password; with 100 genuine pages it was never wrong. So almost half is not
+recognised, above all unknown brands and pages without a title. It only works in pages that are decrypted. The best help against stolen passwords is signing in with a passkey or a
+security key: it does not work at a foreign address.
+\end{hinweis}
 
 \subsection*{Which lists?}
 
@@ -2717,6 +2740,7 @@ All tests are harmless. Only check what you have switched on, and tick it off.
 \kasten & Private and business accounts & In a private window sign in at {\ttfamily office.com} with a private or foreign account, then with your own & Microsoft refuses the foreign account (\emph{Access is blocked}), your own works\\
 \kasten & HTML filter & Open a news site with a lot of advertisements & Advertisements and the cookie notice are gone; \emph{Pages filtered} goes up in the overview\\
 \kasten & URL rules & Block \texttt{example.com/test} and open it, then \texttt{example.com} & First the page of the block, then the normal site\\
+\kasten & Fake sign-in page & \feld{own brands}: enter a word from the title of any sign-in page with a wrong domain, open the page & Event \emph{Fake sign-in pages}, with \emph{Warn} the warning page; delete the entry again\\
 \kasten & Malicious addresses & Open the page of the HTML filter; please do not open anything malicious & Note \emph{known malicious addresses are blocked} with about 300,000\\
 \kasten & Malware scan & Download the EICAR test file from \texttt{https://www.eicar.org} (harmless, made for this) & A page of the block instead of the file; event of the layer \emph{Malware}\\
 \kasten & YARA & Own rule with the word \texttt{bergfried-yara-test}; download a text file with this word from a server in the internet & The file does not arrive; the event names the rule\\

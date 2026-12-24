@@ -462,6 +462,17 @@ geänderter Sammlung, ClamAV-Version oder Ausnahmeliste.
 
 ## HTML-Filter (os-bergfried-htmlfilter)
 
+### Gefälschte Anmeldeseiten (contrib/src/phishing.rs)
+
+`brands.json` nennt Marken mit Titelwörtern, typischen Teilen von Servernamen und echten Domains, dazu Anbieter von kostenlosem Webspace. `Catalog::judge` zählt Punkte: Marke im Titel (40, mit
+weiteren Wörtern 15), Symbol von der Marke geladen (30), Bild der Marke (15), Markenname im fremden Servernamen (35), kostenloser Webspace (25), nackte Adresse (20), Telegram-Chat (40), Feld für ein Geheimnis (30).
+Ab 70 gilt die Seite als Fälschung, ab 85 bei Marken, deren Software auch andere betreiben (`hosted`: Outlook im Web, Sparkassen). `common` heißt: auch ein gewöhnliches Wort, dann zählt nur ein Titel ohne weitere Wörter.
+
+* Verdächtiger Server (`suspicious`) oder Marke im Titel: Die Seite wird bis zu 1 MB zurückgehalten und dann beurteilt. Alle anderen laufen sofort durch und werden mitgelesen.
+* Fehlt nur das Feld, bekommt die Seite `…-form.js`. Es meldet `POST /.bergfried-<token>/form`; der Dienst kennt die Seite schon und lässt sie mit 205 neu laden. Eine Seite kann so nur sich selbst beschuldigen.
+* `Memory` merkt sich Fälschungen 24 Stunden: bei verdächtigen Servern ganz, sonst nur den Ordner, denn die Seite kann auf einem gehackten Server liegen. Weitere Anfragen dorthin, auch abgeschickte Formulare, enden bei der Warnung.
+* „Trotzdem öffnen“ braucht den Schlüssel aus der Warnseite und eine Navigation im Hauptfenster (`Sec-Fetch-Dest: document`), gilt pro Gerät und Server 24 Stunden.
+
 ```
 Client -> Squid (SSL-Bump) -REQMOD-> bergfried-icapd: Werbung? 403
                                      /.bergfried-<token>/<version>.css? Stylesheet

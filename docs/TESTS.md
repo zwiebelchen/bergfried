@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 24. Dezember 2026, `os-bergfried` 0.61; auf der echten OPNsense zuletzt 0.60 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 24. Dezember 2026, `os-bergfried` 0.62; auf der echten OPNsense zuletzt 0.60 (alles bestanden, einzeln und als Verbund). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -108,6 +108,18 @@ beweist aber nichts, denn sie enthält OpenPhish selbst, also die Vergleichslist
 Katalogen. Ihre handgeprüfte Liste trifft nur 7,9 %. Neu registrierte Domains der letzten sieben Tage (HaGeZi, 3,7 Mio.) treffen keine einzige Baukasten-Seite und 8,6 % der eigenen Domains.
 Mehr Listen schließen die Lücke also kaum; nötig ist eine eigene Erkennung gefälschter Seiten.
 Von den 10.000 meistbesuchten Domains sperrt die Liste 20, darunter `mybluehost.me` und `hikvision-cctv.su`.
+
+### Gefälschte Anmeldeseiten ohne Liste
+
+`tools/fake-pages.py`, 24. Dezember 2026, 12:34 Uhr, erster Lauf, danach erst wurden weitere Marken ergänzt. Die Seiten werden nur als Text gelesen, nichts davon ausgeführt oder ausgefüllt.
+
+| | Seiten | Ergebnis |
+|---|---:|---|
+| von OpenPhish gemeldet, noch erreichbar | 78 von 300 | 8 sofort erkannt, 33 sobald ein Kennwortfeld erscheint, 37 nicht |
+| echte Anmelde- und Startseiten | 100 | kein Fehlalarm |
+
+Die 33 sind eine Obergrenze: Ob das Feld im Browser wirklich erscheint, ist nicht geprüft, denn fremde Skripte führt der Test nicht aus. Nicht erkannt werden vor allem Marken, die nicht im Verzeichnis
+stehen, und Seiten ohne sprechenden Titel. 222 Adressen waren schon wieder fort. 100 echte Seiten sind wenig; deshalb meldet die Funktion zunächst nur.
 
 Nicht gemessen ist die Erkennung von Dateien: Die bekannten Listen neuer Schadprogramme verlangen ein Konto, und das Projekt benutzt nur, was ohne Konto frei ist.
 
