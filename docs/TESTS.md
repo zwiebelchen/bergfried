@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 24. Dezember 2026, `os-bergfried` 0.67; auf der echten OPNsense zuletzt 0.66: Zusatzfunktionen, Verbund und Ausfälle bestanden, die DNS-Statistik läuft wieder. Die Ausnahme für eine Domain fand der Test nicht, weil Unbound Namen mit Punkt am Ende speichert (behoben in 0.67). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 24. Dezember 2026, `os-bergfried` 0.68; auf der echten OPNsense zuletzt 0.67: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -286,7 +286,7 @@ Geprüft ohne Fund: Alle Aufrufe, die etwas ändern, verlangen POST; Archive wer
 Zufällig beschädigte Eingaben: ICAP-Nachrichten, Kodierungen, Webseiten, Uploads (ZIP, Office, Formulare) und Adressen, kurz bei jedem Bau (`fuzz.rs`) und einmal 20 Minuten je Teil. Fertig: 2,7 Millionen Adressen und 18.873 kodierte Datenströme ohne Absturz.
 DPI-Dienst mit AddressSanitizer (`tools/fuzz-dpi.py`): 270.712 beschädigte Pakete aus 352 Mitschnitten, kein Absturz. nDPI selbst war dabei nicht instrumentiert.
 
-Offen: Der DPI-Dienst läuft mit vollen Rechten und liest fremde Pakete in C. Sinnvoll ist, das Auswerten in einen Prozess ohne Rechte zu verlegen.
+Der DPI-Dienst liest fremde Pakete in C. Ab 0.68 hat der auswertende Prozess keine Rechte mehr: Ein Fehler in nDPI gibt einem Angreifer nicht mehr die ganze Firewall. Er sieht aber weiter den Verkehr der Policy-Schnittstellen.
 
 ## 5. Offen
 

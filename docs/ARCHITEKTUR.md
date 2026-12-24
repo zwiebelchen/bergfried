@@ -767,6 +767,11 @@ aus. Die pf-Regel dazu (`from <netz> to <bergfried_dpi_…>`) registriert
 aktuellen Tabelleninhalt in eine Datei, damit Sperren den Reload überleben.
 Alle fünf Minuten laufen Einträge per `pfctl -T expire` ab.
 
+**Ohne Rechte (ab 0.68):** Der Prozess, der die Pakete auswertet, öffnet Mitschnitt und divert-Socket, wechselt in das leere Verzeichnis `/var/empty` und
+gibt root ab (Benutzer 28021, keine neuen Prozesse, keine Dateien). Was Rechte braucht, erledigt ein Hilfsprozess, der nie ein Paket sieht. Er nimmt über ein
+Socket-Paar nur sechs Aufträge an: Adresse in die Tabelle einer Regel (mit Nummer statt Name, eigene Netze lehnt er ab), Tabellen altern lassen, Ereignis,
+Statistik in Stücken, Statistik schreiben, Protokollzeile. Kommt eine VPN-Schnittstelle zurück, startet der Dienst neu, denn nur root öffnet den Mitschnitt.
+
 Nur Ergebnisse mit nDPI-Konfidenz *DPI*, *DPI cache*, *custom rule* oder
 *match by IP* sperren; Vermutungen nach Port, partielle oder „aggressive“
 Treffer erscheinen nur in der Statistik (`/var/db/bergfried/dpi_stats.json`,

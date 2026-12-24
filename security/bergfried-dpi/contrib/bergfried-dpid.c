@@ -56,6 +56,12 @@
  * owns the ipfw rules and removes them as soon as the worker dies or hangs,
  * or blocks the interfaces that must not go on without inspection.
  *
+ * Rights: whoever reads packets from outside has none. The process that inspects
+ * opens its captures and the divert socket, then gives up root and sees an
+ * empty directory instead of the system. A helper that never sees a packet does
+ * what needs rights, from a fixed list: put an address into the table of a
+ * rule, kill its states, expire the tables, write events, statistics and log.
+ *
  * Usage:
  *   bergfried-dpid -c <config> [-d]           run in the foreground (-d: log to stderr)
  *   bergfried-dpid -c <config> -r <pcap> [-n] [-i] read a capture file (-n: dry run, -i: as if inline)
@@ -66,14 +72,19 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
+#include <net/if.h>
 #include <pcap.h>
 #include <poll.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -116,6 +127,9 @@
 #define MAX_PENDING 4096
 #define PENDING_MS 1500
 #define HANG_SECS 8
+#define EMPTY "/var/empty"
+#define NO_RIGHTS 28021		/* user and group of the inspection, belongs to nobody else */
+#define MAX_STATS (8 * 1024 * 1024)
 
 struct net {
 	int family;
@@ -180,6 +194,7 @@ static struct {
 	pcap_t *handle;
 	int dlt;
 	time_t tried;
+	int gone;	/* was not there, or not up, since the last attempt */
 	uint64_t packets;
 } captures[MAX_INTERFACES];
 static char stats_file[512];
@@ -211,10 +226,48 @@ static struct {
 	time_t when;
 } recent[RECENT_SIZE];
 
+/* what the inspection asks its helper for */
+struct request {
+	char kind;	/* b: block, e: event, x: expire, s: part of the statistics, w: write them, l: log */
+	int rule;	/* number of the rule, for l the priority */
+	struct addr local, remote;
+	uint32_t len;
+	char text[4000];
+};
+static int helper = -1;
+
+static void
+ask(struct request *r, const char *text, size_t len)
+{
+	ssize_t n;
+
+	r->len = (uint32_t)(len < sizeof(r->text) ? len : sizeof(r->text));
+	memcpy(r->text, text, r->len);
+	while ((n = send(helper, r, offsetof(struct request, text) + r->len, 0)) < 0 && (errno == EINTR || errno == ENOBUFS))
+		if (errno == ENOBUFS)
+			usleep(1000);
+	if (n < 0)
+		running = 0;	/* without the helper nothing is blocked any more, start again */
+}
+
 static void
 logmsg(int prio, const char *fmt, ...)
 {
 	va_list ap;
+
+	if (helper >= 0) {
+		struct request r;
+		char text[1024];
+
+		memset(&r, 0, offsetof(struct request, text));
+		r.kind = 'l';
+		r.rule = prio;
+		va_start(ap, fmt);
+		vsnprintf(text, sizeof(text), fmt, ap);
+		va_end(ap);
+		ask(&r, text, strlen(text));
+		return;
+	}
 
 	va_start(ap, fmt);
 	if (foreground || dry_run) {
@@ -580,13 +633,28 @@ stat_for(const char *client, const char *proto)
  * but never blocks (port 443 is not proof of TLS, port 1194 not of OpenVPN)
  */
 static void
-write_event(const struct rule *r, const char *protocol, const char *local, const char *remote, time_t now)
+write_event(int rule, const char *protocol, const struct addr *from, const struct addr *to)
 {
+	char local[INET6_ADDRSTRLEN], remote[INET6_ADDRSTRLEN];
+	const struct rule *r = &rules[rule];
 	FILE *fp;
 	struct stat st;
 
 	if (events_file[0] == '\0' || dry_run)
 		return;
+	if (helper >= 0) {
+		struct request q;
+
+		memset(&q, 0, offsetof(struct request, text));
+		q.kind = 'e';
+		q.rule = rule;
+		q.local = *from;
+		q.remote = *to;
+		ask(&q, protocol, strlen(protocol));
+		return;
+	}
+	addr_str(from, local, sizeof(local));
+	addr_str(to, remote, sizeof(remote));
 	/* the collector reads it every minute; never let it grow without bounds */
 	if (stat(events_file, &st) == 0 && st.st_size > 20 * 1024 * 1024)
 		if (truncate(events_file, 0) != 0)
@@ -594,7 +662,7 @@ write_event(const struct rule *r, const char *protocol, const char *local, const
 	fp = fopen(events_file, "a");
 	if (fp == NULL)
 		return;
-	fprintf(fp, "{\"time\": %ld, \"table\": ", (long)now);
+	fprintf(fp, "{\"time\": %ld, \"table\": ", (long)time(NULL));
 	json_string(fp, r->table);
 	fprintf(fp, ", \"protocol\": ");
 	json_string(fp, protocol);
@@ -604,6 +672,32 @@ write_event(const struct rule *r, const char *protocol, const char *local, const
 	json_string(fp, remote);
 	fprintf(fp, ", \"action\": \"%s\"}\n", r->watch ? "watch" : "block");
 	fclose(fp);
+}
+
+/* the address into the table; steered connections go on, the next ones take the new way */
+static void
+block(int rule, const struct addr *local, const struct addr *remote)
+{
+	char localstr[INET6_ADDRSTRLEN], remotestr[INET6_ADDRSTRLEN];
+	char *add[] = {PFCTL, "-t", rules[rule].table, "-T", "add", remotestr, NULL};
+	char *kill[] = {PFCTL, "-k", localstr, "-k", remotestr, NULL};
+
+	if (helper >= 0) {
+		struct request q;
+
+		memset(&q, 0, offsetof(struct request, text));
+		q.kind = 'b';
+		q.rule = rule;
+		q.local = *local;
+		q.remote = *remote;
+		ask(&q, "", 0);
+		return;
+	}
+	addr_str(local, localstr, sizeof(localstr));
+	addr_str(remote, remotestr, sizeof(remotestr));
+	run(add);
+	if (!rules[rule].watch)
+		run(kill);
 }
 
 static void
@@ -664,7 +758,6 @@ classified(struct flow *f, ndpi_protocol proto, time_t now, int guessed, int in_
 		} else {
 			continue;
 		}
-		(void)local;
 		rules[i].hits++;
 		if (in_path && !rules[i].watch)
 			f->drop = 1;
@@ -674,21 +767,15 @@ classified(struct flow *f, ndpi_protocol proto, time_t now, int guessed, int in_
 				e->blocked++;
 		}
 		if (!recently_blocked(remote, i, now)) {
-			char *add[] = {PFCTL, "-t", rules[i].table, "-T", "add", remotestr, NULL};
-			char *kill[] = {PFCTL, "-k", localstr, "-k", remotestr, NULL};
-
 			if (!rules[i].watch)
 				logmsg(LOG_NOTICE, "%s: %s from %s to %s blocked", rules[i].table, shown, localstr,
 				    remotestr);
 			if (rules[i].log)
-				write_event(&rules[i], shown, localstr, remotestr, now);
+				write_event(i, shown, local, remote);
 			if (f->drop)
 				break;
 			if (rules[i].watch != WATCH_ONLY)
-				run(add);
-			/* steered connections go on, the next ones take the new way */
-			if (!rules[i].watch)
-				run(kill);
+				block(i, local, remote);
 		}
 		break;
 	}
@@ -1531,17 +1618,33 @@ inlined_json(void)
 }
 
 static void
-write_stats(time_t now)
+save_stats(const char *text, size_t len)
 {
 	char tmp[600];
+	FILE *fp;
+	int good;
+
+	snprintf(tmp, sizeof(tmp), "%s.tmp", stats_file);
+	fp = fopen(tmp, "w");
+	if (fp == NULL)
+		return;
+	good = fwrite(text, 1, len, fp) == len;
+	if (fclose(fp) == 0 && good)
+		rename(tmp, stats_file);
+}
+
+static void
+write_stats(time_t now)
+{
+	char *text = NULL;
+	size_t len = 0;
 	FILE *fp;
 	struct stat_entry *e;
 	int i, first = 1;
 
 	if (stats_file[0] == '\0' || dry_run)
 		return;
-	snprintf(tmp, sizeof(tmp), "%s.tmp", stats_file);
-	fp = fopen(tmp, "w");
+	fp = open_memstream(&text, &len);
 	if (fp == NULL)
 		return;
 	fprintf(fp, "{\"started\": %ld, \"updated\": %ld, \"license\": \"%s\", \"flows\": %lu, \"active_flows\": %lu, "
@@ -1576,8 +1679,21 @@ write_stats(time_t now)
 		fprintf(fp, ", \"params\": \"%s\"}", dhcp[i].params);
 	}
 	fprintf(fp, "]}\n");
-	fclose(fp);
-	rename(tmp, stats_file);
+	if (fclose(fp) == 0 && helper < 0) {
+		save_stats(text, len);
+	} else if (helper >= 0) {
+		struct request q;
+		size_t at;
+
+		memset(&q, 0, offsetof(struct request, text));
+		for (at = 0; at < len; at += sizeof(q.text)) {
+			q.kind = 's';
+			ask(&q, text + at, len - at < sizeof(q.text) ? len - at : sizeof(q.text));
+		}
+		q.kind = 'w';
+		ask(&q, "", 0);
+	}
+	free(text);
 }
 
 static void
@@ -1586,12 +1702,154 @@ expire_tables(void)
 	char secs[16];
 	int i;
 
+	if (helper >= 0) {
+		struct request q;
+
+		memset(&q, 0, offsetof(struct request, text));
+		q.kind = 'x';
+		ask(&q, "", 0);
+		return;
+	}
 	snprintf(secs, sizeof(secs), "%d", expire_secs);
 	for (i = 0; i < num_rules; i++) {
 		char *argv[] = {PFCTL, "-t", rules[i].table, "-T", "expire", secs, NULL};
 
 		run(argv);
 	}
+}
+
+/*
+ * The helper: has all rights, never sees a packet and does nothing but this
+ * list. It takes the number of a rule instead of names, and refuses what the
+ * inspection would not do either: own networks, rules that only report.
+ */
+static void
+serve(int fd, pid_t owner)
+{
+	static struct request q;
+	char *buf = malloc(MAX_STATS), text[sizeof(q.text) + 1];
+	size_t have = 0;
+	ssize_t n;
+
+	signal(SIGTERM, SIG_IGN);
+	signal(SIGINT, SIG_IGN);
+	signal(SIGHUP, SIG_IGN);
+	while ((n = recv(fd, &q, sizeof(q), 0)) != 0) {
+		int known_rule;
+
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			break;
+		}
+		if ((size_t)n < offsetof(struct request, text) || q.len != (size_t)n - offsetof(struct request, text))
+			continue;
+		known_rule = q.rule >= 0 && q.rule < num_rules && (q.local.family == AF_INET || q.local.family == AF_INET6) &&
+		    (q.remote.family == AF_INET || q.remote.family == AF_INET6);
+		memcpy(text, q.text, q.len);
+		text[q.len] = '\0';
+		switch (q.kind) {
+		case 'b':
+			if (known_rule && rules[q.rule].watch != WATCH_ONLY && !excluded(&q.remote))
+				block(q.rule, &q.local, &q.remote);
+			break;
+		case 'e':
+			if (known_rule)
+				write_event(q.rule, text, &q.local, &q.remote);
+			break;
+		case 'x':
+			expire_tables();
+			break;
+		case 's':
+			if (buf != NULL && have + q.len <= MAX_STATS) {
+				memcpy(buf + have, q.text, q.len);
+				have += q.len;
+			} else {
+				have = MAX_STATS + 1;
+			}
+			break;
+		case 'w':
+			if (have > 0 && have <= MAX_STATS)
+				save_stats(buf, have);
+			have = 0;
+			break;
+		case 'l':
+			logmsg(q.rule & LOG_PRIMASK, "%s", text);
+			break;
+		}
+	}
+#ifdef __FreeBSD__
+	/* the guard does this, unless it is gone, too */
+	if (inline_port && kill(owner, 0) != 0)
+		rules_pause();
+#else
+	(void)owner;
+#endif
+	_exit(0);
+}
+
+/* from here on nothing that comes from outside meets any rights */
+static int
+give_up_rights(int beat, int divert)
+{
+	struct rlimit none = {0, 0};
+	int fd[2], size = 1024 * 1024, i;
+	pid_t pid, owner = getppid();
+
+	if (getuid() != 0)
+		return 0;
+	if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, fd) != 0)
+		return -1;
+	setsockopt(fd[0], SOL_SOCKET, SO_SNDBUF, &size, sizeof(size));
+	setsockopt(fd[1], SOL_SOCKET, SO_RCVBUF, &size, sizeof(size));
+	pid = fork();
+	if (pid < 0)
+		return -1;
+	if (pid == 0) {
+		close(fd[0]);
+		if (beat >= 0)
+			close(beat);
+		if (divert >= 0)
+			close(divert);
+		for (i = 0; i < num_interfaces; i++)
+			if (captures[i].handle != NULL)
+				close(pcap_get_selectable_fd(captures[i].handle));
+#ifdef __FreeBSD__
+		setproctitle("helper");
+#endif
+		serve(fd[1], owner);
+	}
+	close(fd[1]);
+	fcntl(fd[0], F_SETFD, FD_CLOEXEC);
+	if (chroot(EMPTY) != 0 || chdir("/") != 0)
+		logmsg(LOG_WARNING, "chroot %s: %s", EMPTY, strerror(errno));
+	if (setgroups(0, NULL) != 0 || setgid(NO_RIGHTS) != 0 || setuid(NO_RIGHTS) != 0 || setuid(0) == 0 ||
+	    setrlimit(RLIMIT_NPROC, &none) != 0 || setrlimit(RLIMIT_FSIZE, &none) != 0) {
+		logmsg(LOG_ERR, "unable to give up the rights: %s", strerror(errno));
+		return -1;
+	}
+	helper = fd[0];
+#ifdef __FreeBSD__
+	setproctitle("inspection");
+#endif
+	return 0;
+}
+
+/* is the interface there and up? needs no rights */
+static int
+present(const char *name)
+{
+	struct ifreq ifr;
+	int fd = socket(AF_INET, SOCK_DGRAM, 0), up = 0;
+
+	if (fd < 0)
+		return 0;
+	memset(&ifr, 0, sizeof(ifr));
+	snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", name);
+	if (ioctl(fd, SIOCGIFFLAGS, &ifr) == 0)
+		up = (ifr.ifr_flags & IFF_UP) != 0;
+	close(fd);
+	return up;
 }
 
 static void
@@ -1601,6 +1859,7 @@ open_capture(int i, time_t now)
 	pcap_t *p;
 
 	captures[i].tried = now;
+	captures[i].gone = !present(interfaces[i]);
 	p = pcap_create(interfaces[i], errbuf);
 	if (p == NULL)
 		return;
@@ -1628,6 +1887,7 @@ close_capture(int i, time_t now)
 	logmsg(LOG_ERR, "%s: %s, waiting for it to come back", interfaces[i], pcap_geterr(captures[i].handle));
 	pcap_close(captures[i].handle);
 	captures[i].handle = NULL;
+	captures[i].gone = !present(interfaces[i]);
 	captures[i].tried = now;
 	news = 1;
 }
@@ -1730,6 +1990,8 @@ main(int argc, char **argv)
 		logmsg(LOG_ERR, "no interface could be opened");
 		return 1;
 	}
+	if (give_up_rights(beat, divert) != 0)
+		return 1;
 	logmsg(LOG_NOTICE, "started with %d rules, nDPI %s, license %s", num_rules, ndpi_revision(),
 	    license_full ? "full (not-for-profit)" : "LGPL only");
 
@@ -1737,8 +1999,18 @@ main(int argc, char **argv)
 		time_t now = time(NULL);
 
 		for (i = 0; i < num_interfaces; i++) {
-			if (captures[i].handle == NULL && now - captures[i].tried >= 10)
-				open_capture(i, now);
+			if (captures[i].handle == NULL && now - captures[i].tried >= (helper >= 0 ? 2 : 10)) {
+				if (helper < 0) {
+					open_capture(i, now);
+				} else if (!present(interfaces[i])) {
+					captures[i].gone = 1;
+				} else if (captures[i].gone) {
+					/* only root opens it, and there is no way back: start again */
+					logmsg(LOG_NOTICE, "%s is back, starting again", interfaces[i]);
+					running = 0;
+				}
+				captures[i].tried = now;
+			}
 			/* poll() ignores negative ones */
 			pfds[i].fd = captures[i].handle != NULL ? pcap_get_selectable_fd(captures[i].handle) : -1;
 			pfds[i].events = POLLIN;
@@ -1772,7 +2044,10 @@ main(int argc, char **argv)
 		if (reload) {
 			reload = 0;
 			memset(recent, 0, sizeof(recent));
-			if (load_config(config) == 0)
+			if (helper >= 0) {
+				logmsg(LOG_NOTICE, "configuration changed, starting again");
+				running = 0;
+			} else if (load_config(config) == 0)
 				logmsg(LOG_NOTICE, "configuration reloaded, %d rules", num_rules);
 		}
 		if (now - last_expire >= 10) {
@@ -1797,7 +2072,7 @@ main(int argc, char **argv)
 	(void)divert;
 #ifdef __FreeBSD__
 	/* normally the guard does this, unless it is gone */
-	if (beat >= 0)
+	if (beat >= 0 && helper < 0)
 		rules_pause();
 #endif
 	write_stats(time(NULL));
