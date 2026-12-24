@@ -66,6 +66,8 @@ if [ "$(make -C "${QUICHE}" -V DISTVERSION)" = "0.24.5" ]; then
 	cp "${ROOT}/tools/patches/quiche-mutable-key.patch" "${QUICHE}/files/patch-mutable-key"
 	# newer than the package without the fix, so that firewalls take it
 	sed -i '' -e 's/^PORTREVISION=.*/PORTREVISION=	100/' "${QUICHE}/Makefile"
+	# LLVM is only needed to build it, no library of it is used: firewalls must not install hundreds of megabytes for this
+	sed -i '' -e 's/llvm:build,lib/llvm:build/' "${QUICHE}/Makefile"
 else
 	echo ">>> quiche is another version, is the fix still needed?"
 fi
@@ -73,6 +75,7 @@ for ORIGIN in $(make -C "${QUICHE}" missing); do
 	pkg install -y -A "${ORIGIN}" || echo ">>> ${ORIGIN}: no package, built from source"
 done
 make -C "${QUICHE}" clean install
+if pkg query '%dn' quiche | grep -q llvm; then echo "quiche still depends on LLVM" >&2; exit 1; fi
 
 cd "${PORTSDIR}/dns/dnsdist"
 # binary packages where available; the rest (e.g. Python helpers in the
