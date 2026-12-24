@@ -1,41 +1,27 @@
 #!/bin/sh
-# Why does dnsdist not answer over QUIC on FreeBSD? Runs in a VM of the CI with the packages of the release "deps".
-D=/tmp/q; mkdir -p $D/pkg; cd $D
-pkg install -y curl jq knot3 >/dev/null 2>&1 || pkg install -y curl jq >/dev/null 2>&1
-pkg search -q knot | head
-for u in $(curl -s https://api.github.com/repos/zwiebelchen/bergfried/releases/tags/deps | jq -r '.assets[].browser_download_url'); do (cd pkg; curl -sLO "$u"); done
-ls pkg
-pkg install -y lua54 libsodium libnghttp2 libedit boost-libs re2 quiche >/dev/null 2>&1
-for p in pkg/*.pkg; do IGNORE_OSVERSION=yes pkg add -f "$p" 2>&1 | tail -2; done
-echo "== libraries"; ldd /usr/local/sbin/dnsdist; ls -l /usr/local/lib/libquiche*; ldd /usr/local/lib/libquiche.so
-echo "== crypto symbols quiche offers"; nm -D --defined-only /usr/local/lib/libquiche.so | grep -c . ; nm -D --defined-only /usr/local/lib/libquiche.so | grep -E ' (EVP|AES|CRYPTO|SSL|HKDF|OPENSSL)_' | head -5
-echo "== crypto symbols quiche takes from somebody else"; nm -D --undefined-only /usr/local/lib/libquiche.so | grep -vE 'GLIBC|FBSD_' | head -40
-echo "== of dnsdist itself"; nm -D --defined-only /usr/local/sbin/dnsdist | grep -E ' (EVP|AES|CRYPTO|HKDF|quiche)_' | head
+# Why does quiche not send anything on FreeBSD ("CryptoFail")? Runs in a VM of the CI.
+D=/tmp/q; mkdir -p $D; cd $D
+pkg install -y quiche git cmake rust llvm19 pkgconf >/dev/null 2>&1
+pkg info -x quiche rust llvm19 | head; uname -a; sysctl hw.model
 openssl req -x509 -newkey rsa:2048 -nodes -keyout key -out crt -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost 2>/dev/null
-cat > dnsdist.conf <<C
-setLocal("127.0.0.1:5356")
-newServer({address="8.8.8.8", healthCheckMode="up"})
-addAction(QNameRule("local.test."), SpoofAction("10.1.2.3"))
-addDOQLocal("127.0.0.1:5358", "$D/crt", "$D/key")
-addDOH3Local("127.0.0.1:5359", "$D/crt", "$D/key")
-C
-query() {
-	kdig +quic +timeout=4 +retry=0 @127.0.0.1 -p 5358 "$1" 2>&1 | grep -E "ERROR|WARN|status|IN.*A.*[0-9]" | head -3
-	timeout 8 quiche-client --no-verify "https://127.0.0.1:5359/dns-query?dns=$2" 2>&1 | strings | tail -3
-}
-for how in plain preload static; do
-	echo "== dnsdist, $how"
-	case $how in
-	preload) env LD_PRELOAD=/usr/local/lib/libquiche.so /usr/local/sbin/dnsdist --supervised -C dnsdist.conf > log.$how 2>&1 & ;;
-	static) env LD_BIND_NOW=1 /usr/local/sbin/dnsdist --supervised -C dnsdist.conf > log.$how 2>&1 & ;;
-	*) /usr/local/sbin/dnsdist --supervised -C dnsdist.conf > log.$how 2>&1 & ;;
-	esac
-	pid=$!; sleep 3
-	echo "-- answered by dnsdist itself"; query local.test AAABAAABAAAAAAAABWxvY2FsBHRlc3QAAAEAAQ
-	echo "-- asked elsewhere"; query www.example.com AAABAAABAAAAAAAAA3d3dwdleGFtcGxlA2NvbQAAAQAB
-	kill $pid; wait $pid 2>/dev/null; tail -5 log.$how
-done
-echo "== quiche alone"
 mkdir -p root; echo hello-from-quiche > root/x
-quiche-server --listen 127.0.0.1:4433 --cert crt --key key --root root > log.server 2>&1 & pid=$!
-sleep 1; timeout 8 quiche-client --no-verify https://127.0.0.1:4433/x 2>&1 | strings | tail -3; kill $pid; tail -5 log.server
+try() {
+	echo "== $1"; shift
+	env "$@" ${SERVER:-quiche-server} --listen 127.0.0.1:4433 --cert crt --key key --root root > log.server 2>&1 & pid=$!
+	sleep 1; timeout 8 env "$@" ${CLIENT:-quiche-client} --no-verify https://127.0.0.1:4433/x 2>&1 | strings | tail -2; kill $pid; tail -2 log.server
+}
+try "package" A=1
+try "package, no special instructions" OPENSSL_ia32cap=0:0
+try "package, no AVX" OPENSSL_ia32cap=~0x1000000000000000:0
+try "package, no VAES and AVX512" "OPENSSL_ia32cap=:~0x20000000000:~0"
+echo "== from the sources"
+git clone -q --depth 1 --recursive -b 0.24.5 https://github.com/cloudflare/quiche src 2>&1 | tail -2
+cd src; git -C quiche/deps/boringssl log -1 --format=%H
+export BORING_BSSL_RUST_CPPLIB=c++ LIBCLANG_PATH=/usr/local/llvm19/lib
+sed -i '' -e 's,-D_XOPEN_SOURCE=700,,' $(grep -rlF -- '-D_XOPEN_SOURCE=700' quiche/deps/boringssl)
+for mode in "" "--release"; do
+	cargo build $mode -p quiche_apps > build.log 2>&1 || tail -20 build.log
+	kind=debug; [ -n "$mode" ] && kind=release
+	cd $D; SERVER=src/target/$kind/quiche-server CLIENT=src/target/$kind/quiche-client try "sources, $kind" A=1; cd src
+	timeout 900 cargo test $mode -p quiche --lib crypto packet 2>&1 | grep -E "^test .*FAILED|panicked|test result|error" | head -30
+done
