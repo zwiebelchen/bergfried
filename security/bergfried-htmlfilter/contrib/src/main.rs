@@ -32,6 +32,7 @@ mod files;
 mod html;
 mod icap;
 mod mirror;
+mod phishing;
 mod rules;
 mod links;
 mod urls;
@@ -85,6 +86,8 @@ struct Service {
     /// uses of a service that were reported, one line in ten minutes is enough
     noted: Mutex<HashMap<(IpAddr, String, String), Instant>>,
     who: RwLock<Who>,
+    fakes: phishing::Memory,
+    found: AtomicU64,
     memory: Budget,
     turns: Budget,
     uploads: AtomicU64,
@@ -268,6 +271,30 @@ impl Service {
             if let Some((_, digest)) = path.split_once("/held/") {
                 return self.held(rules, message, reader, writer, &request, &host, digest);
             }
+            let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
+            if path.ends_with("/form") && method == "POST" {
+                let found = client.and_then(|x| self.fakes.appeared(x, &host));
+                let stop = found.is_some() && rules.brands.mode != phishing::Mode::Report;
+                if let (Some(client), Some((finding, place))) = (client, found) {
+                    self.fake(rules, client, &host, &place, finding, stop);
+                }
+                return self.answer(rules, message, reader, writer, if stop { "205 Reset Content" } else { "204 No Content" }, &[("Cache-Control", "no-store")], b"");
+            }
+            if let Some((_, rest)) = path.split_once("/trust/") {
+                let (key, place) = rest.split_once('?').unwrap_or((rest, "/"));
+                // a click of a person, no script and no picture of another page
+                let person = rules.brands.mode == phishing::Mode::Warn && method == "GET" && matches!(request.get("Sec-Fetch-Dest"), None | Some("document"));
+                let trusted = client.filter(|_| person).and_then(|x| self.fakes.trust(x, &host, key));
+                if let (Some(client), Some(finding)) = (client, trusted) {
+                    self.note(rules, client, &host, &format!("opened anyway: {}", finding.text()), false);
+                }
+                let place = if place.starts_with('/') && !place[1..].starts_with(['/', '\\']) { place } else { "/" };
+                return self.answer(rules, message, reader, writer, "302 Found", &[("Location", place), ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer")], b"");
+            }
+            if path.ends_with("-form.js") {
+                let script = phishing::SCRIPT.replace("A+'form'", &format!("'/.bergfried-{}/form'", rules.config.token));
+                return self.answer(rules, message, reader, writer, "200 OK", &[("Content-Type", "text/javascript; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff")], script.as_bytes());
+            }
             if path.ends_with(".js") {
                 let mut script = rules.answers.script(&host).unwrap_or_default();
                 let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
@@ -317,6 +344,16 @@ impl Service {
         if !filtered && !channels {
             return icap::unchanged(message, reader, writer, &rules.version);
         }
+        if let (Some(client), true) = (client, filtered && rules.brands.active()) {
+            if let Some((finding, key)) = self.fakes.known(client, &host, path) {
+                if rules.brands.mode != phishing::Mode::Report {
+                    return self.warn(rules, message, reader, writer, &request, client, &host, path, &finding, &key);
+                }
+                if message.body.present {
+                    self.note(rules, client, &host, &format!("data sent: {}", finding.text()), false);
+                }
+            }
+        }
         if filtered && rules.blocks_requests() {
             // without a known page rules can not be judged, such requests pass
             let source = request.get("Referer").or(request.get("Origin")).unwrap_or("").to_string();
@@ -335,7 +372,7 @@ impl Service {
             }
         }
         // ask only for encodings that the response filter understands
-        let wanted = ((rules.hides_elements() || rules.answers.count() > 0 || rules.config.age) && is_navigation(&request)) || (rules.config.youtube && is_youtube(&host)) || channels;
+        let wanted = ((rules.hides_elements() || rules.answers.count() > 0 || rules.config.age || rules.brands.active()) && is_navigation(&request)) || (rules.config.youtube && is_youtube(&host)) || channels;
         if wanted {
             if let Some(value) = request.get("Accept-Encoding").map(str::to_string) {
                 let known: Vec<&str> = value.split(',').map(str::trim)
@@ -356,9 +393,9 @@ impl Service {
             return icap::unchanged(message, reader, writer, &rules.version);
         };
         let status: u16 = response.start.split(' ').nth(1).and_then(|x| x.parse().ok()).unwrap_or(0);
-        let target = request_line(&request).and_then(|(m, u)| split_url(u).map(|(site, host, _)| (m, u, site, host)));
+        let target = request_line(&request).and_then(|(m, u)| split_url(u).map(|(site, host, path)| (m, u, site, host, path)));
         let decoder = codec::Decoder::new(response.get("Content-Encoding"));
-        let (Some((method, url, site, host)), Some(decoder)) = (target, decoder) else {
+        let (Some((method, url, site, host, path)), Some(decoder)) = (target, decoder) else {
             return icap::unchanged(message, reader, writer, &rules.version);
         };
         let client: Option<IpAddr> = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok());
@@ -391,7 +428,12 @@ impl Service {
         });
         let whole = video && (page || (kind == "application/json" && rules.replaces(&plain_url(url))));
         let guard = (channels && (kind == "text/html" || kind == "application/json")).then_some(client).flatten();
-        if link.is_none() && !whole && guard.is_none() {
+        let watch = client.filter(|x| page && rules.brands.active() && !rules.brands.genuine(&host) && !self.fakes.trusts(*x, &host)).map(|client| {
+            let nonce = html::nonce(&policy).map(|x| format!(" nonce=\"{x}\"")).unwrap_or_default();
+            Watch { client, host: &host, path, hold: rules.brands.suspicious(&host), language: request.get("Accept-Language").unwrap_or(""),
+                    script: format!("<script{nonce} src=\"{site}/.bergfried-{}/{}-form.js\"></script>", rules.config.token, rules.version) }
+        });
+        if link.is_none() && !whole && guard.is_none() && watch.is_none() {
             return icap::unchanged(message, reader, writer, &rules.version);
         }
         if page {
@@ -423,23 +465,29 @@ impl Service {
             let task = Task { url, host: &host, page, video: whole, html: kind == "text/html", language: request.get("Accept-Language").unwrap_or(""), guard };
             self.whole(rules, message, reader, writer, changed, task, link)
         } else {
-            self.stream(rules, message, reader, writer, changed, &link.unwrap_or_default())
+            self.stream(rules, message, reader, writer, changed, &link.unwrap_or_default(), watch)
         }
     }
 
     /// Add the link while the page arrives. Until the place is found the
     /// original is kept, so anything unexpected passes unchanged.
     fn stream(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write,
-              mut changed: Changed, link: &str) -> io::Result<()> {
+              mut changed: Changed, link: &str, watch: Option<Watch>) -> io::Result<()> {
         let (mut raw, mut text) = (Vec::new(), Vec::new());
+        let mut ended;
+        let mut broken = false;
         let place = loop {
             let data = message.body.read(reader, writer)?;
             let eof = data.is_none();
+            ended = eof;
             if let Some(data) = data {
                 raw.extend_from_slice(&data);
                 match changed.decoder.push(&data) {
                     Ok(x) => text.extend_from_slice(&x),
-                    Err(_) => break None,
+                    Err(_) => {
+                        broken = true;
+                        break None;
+                    }
                 }
             }
             match html::find_place(&text, eof) {
@@ -448,11 +496,52 @@ impl Service {
                 html::Place::More => {}
             }
         };
+        let mut link = link.to_string();
+        if let Some(watch) = &watch {
+            // only pages that are suspicious so far are held back until they are complete, the others go on at once
+            if watch.hold || place.is_none() || rules.brands.judge(watch.host, &text).is_some() {
+                while !ended && !broken && text.len() < phishing::MAX_PAGE {
+                    match message.body.read(reader, writer)? {
+                        None => ended = true,
+                        Some(data) => {
+                            raw.extend_from_slice(&data);
+                            match changed.decoder.push(&data) {
+                                Ok(x) => text.extend_from_slice(&x),
+                                Err(_) => broken = true,
+                            }
+                        }
+                    }
+                }
+                if let Some(finding) = rules.brands.judge(watch.host, &text) {
+                    let stop = rules.brands.mode != phishing::Mode::Report;
+                    if !finding.secret {
+                        self.fakes.wait_for(watch.client, watch.host, watch.path, finding);
+                        link.push_str(&watch.script);
+                        let folder = format!("{}/", watch.script.split('"').rev().nth(1).and_then(|x| x.rsplit_once('/')).map_or("", |x| x.0));
+                        for (name, value) in changed.head.fields.iter_mut() {
+                            if name.eq_ignore_ascii_case("Content-Security-Policy") {
+                                *value = html::allow_script(value, &folder);
+                            }
+                        }
+                    } else {
+                        self.fake(rules, watch.client, watch.host, watch.path, finding, stop);
+                        if let Some((finding, key)) = self.fakes.known(watch.client, watch.host, watch.path).filter(|_| stop) {
+                            let page = self.warning(rules, watch.host, watch.path, &finding, &key, watch.language);
+                            let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Bergfried", "blocked")];
+                            return self.answer(rules, message, reader, writer, "403 Forbidden", &fields, page.as_bytes());
+                        }
+                    }
+                }
+            }
+        }
+        let place = place.filter(|_| !broken);
         let Some(pos) = place else {
             return original(message, reader, writer, &rules.version, &changed.original, raw);
         };
         self.pages.fetch_add(1, Relaxed);
         drop(raw);
+        // read along, what is found at the end holds for the next request: nothing entered there is sent
+        let mut seen = watch.as_ref().filter(|x| !x.hold).map(|_| text.clone());
         let mut encoder = codec::Encoder::new(changed.gzip);
         text.splice(pos..pos, link.bytes());
         icap::write_head(writer, &rules.version, "res", &changed.head, true)?;
@@ -460,11 +549,61 @@ impl Service {
         writer.flush()?;
         while let Some(data) = message.body.read(reader, writer)? {
             let text = changed.decoder.push(&data)?;
+            if let Some(seen) = seen.as_mut().filter(|x| x.len() < phishing::MAX_PAGE) {
+                seen.extend_from_slice(&text);
+            }
             icap::write_chunk(writer, &encoder.push(&text)?)?;
             writer.flush()?;
         }
+        if let (Some(watch), Some(seen)) = (&watch, seen) {
+            if let Some(finding) = rules.brands.judge(watch.host, &seen).filter(|x| x.secret) {
+                self.fake(rules, watch.client, watch.host, watch.path, finding, false);
+            }
+        }
         icap::write_chunk(writer, &encoder.finish()?)?;
         icap::write_end(writer)
+    }
+
+    /// a page that is probably a fake
+    fn fake(&self, rules: &Rules, client: IpAddr, host: &str, path: &str, finding: phishing::Finding, stopped: bool) {
+        self.note(rules, client, host, &finding.text(), stopped);
+        self.found.fetch_add(1, Relaxed);
+        self.fakes.remember(&rules.brands, host, path, finding);
+    }
+
+    fn note(&self, rules: &Rules, client: IpAddr, host: &str, text: &str, stopped: bool) {
+        if rules.config.url_events.is_empty() {
+            return;
+        }
+        let mut noted = self.noted.lock().unwrap();
+        let key = (client, host.to_string(), text.to_string());
+        if noted.get(&key).is_some_and(|x| x.elapsed() < Duration::from_secs(600)) {
+            return;
+        }
+        if noted.len() > 10_000 {
+            noted.clear();
+        }
+        noted.insert(key, Instant::now());
+        drop(noted);
+        urls::append(&rules.config.url_events, &serde_json::json!({"time": now(), "src": client.to_canonical().to_string(), "host": host,
+            "policy": "Fake sign-in pages", "rule": text, "action": if stopped { "block" } else { "alert" }}));
+    }
+
+    fn warning(&self, rules: &Rules, host: &str, path: &str, finding: &phishing::Finding, key: &str, language: &str) -> String {
+        let onward = (rules.brands.mode == phishing::Mode::Warn).then(|| format!("/.bergfried-{}/trust/{key}?{}", rules.config.token, if path.starts_with('/') { path } else { "/" }));
+        urls::phishing_page(host, &finding.brand, onward.as_deref(), language)
+    }
+
+    /// a request to an address that is known as a fake
+    #[allow(clippy::too_many_arguments)]
+    fn warn(&self, rules: &Rules, message: &mut Message, reader: &mut impl BufRead, writer: &mut impl Write, request: &Head,
+            client: IpAddr, host: &str, path: &str, finding: &phishing::Finding, key: &str) -> io::Result<()> {
+        self.count(Some(client), |x| x.denied += 1);
+        self.denied.fetch_add(1, Relaxed);
+        self.note(rules, client, host, &finding.text(), true);
+        let page = if is_navigation(request) { self.warning(rules, host, path, finding, key, request.get("Accept-Language").unwrap_or("")) } else { String::new() };
+        let fields = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Bergfried", "blocked")];
+        self.answer(rules, message, reader, writer, "403 Forbidden", &fields, page.as_bytes())
     }
 
     /// Change an answer that has to be known completely (YouTube).
@@ -1011,6 +1150,7 @@ impl Service {
                 "held": self.memory.used()},
             "cloud": {"rules": services.count(), "active": services.active()},
             "clients": *self.clients.lock().unwrap(),
+            "phishing": {"brands": rules.brands.count(), "found": self.found.load(Relaxed)},
             "url_blocked": self.denied.load(Relaxed), "top_blocked": names,
         });
         let tmp = format!("{}.tmp", rules.config.stats);
@@ -1031,6 +1171,17 @@ struct Task<'a> {
     language: &'a str,
     /// look at the channel for this client
     guard: Option<IpAddr>,
+}
+
+/// a page that is compared with those of well-known brands
+struct Watch<'a> {
+    client: IpAddr,
+    host: &'a str,
+    path: &'a str,
+    /// the server alone is suspicious
+    hold: bool,
+    language: &'a str,
+    script: String,
 }
 
 struct Changed {
@@ -1080,10 +1231,23 @@ fn file_stamp(filename: &str) -> Option<(SystemTime, u64)> {
     std::fs::metadata(filename).ok().and_then(|m| Some((m.modified().ok()?, m.len())))
 }
 
+fn page_process(catalog: &str, host: &str) -> ! {
+    let brands = phishing::Catalog::load(&phishing::Settings { mode: phishing::Mode::Report, catalog: catalog.into(), own: Vec::new() });
+    let mut html = Vec::new();
+    let _ = io::Read::read_to_end(&mut io::stdin().lock(), &mut html);
+    match brands.judge(host, &html) {
+        Some(x) => println!("{} {}", if x.secret { "fake" } else { "waits" }, x.text()),
+        None => println!("nothing"),
+    }
+    std::process::exit(0)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("-pdf") => dlp::pdf_process(),
+        // for measurements: -page <brands.json> <server>, the page comes from the standard input
+        Some("-page") => page_process(args.get(2).map_or("", String::as_str), args.get(3).map_or("", String::as_str)),
         Some("-fingerprint") => dlp::fingerprint_process(args.get(2).map_or("", String::as_str)),
         _ => {}
     }
@@ -1128,6 +1292,8 @@ fn main() {
         cloud: RwLock::new(Arc::new(services)),
         noted: Mutex::new(HashMap::new()),
         who: RwLock::new(who),
+        fakes: phishing::Memory::default(),
+        found: AtomicU64::new(0),
         memory: Budget::new(MAX_HELD, MAX_HELD_CLIENT),
         turns: Budget::new(turns, turns.div_ceil(2)),
         uploads: AtomicU64::new(0),

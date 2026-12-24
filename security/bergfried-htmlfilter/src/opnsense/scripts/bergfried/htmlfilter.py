@@ -63,6 +63,7 @@ SETTINGS = os.environ.get('BERGFRIED_HTML_SETTINGS', '/usr/local/etc/bergfried/h
 # own directory: bergfried-icapd runs as nobody and can not read /var/db/bergfried
 STATE_DIR = os.environ.get('BERGFRIED_HTML_STATE', '/var/db/bergfried-htmlfilter')
 CLOUD = os.environ.get('BERGFRIED_CLOUD', '/usr/local/opnsense/data/bergfried/htmlfilter/cloud.json')
+BRANDS = os.environ.get('BERGFRIED_HTML_BRANDS', '/usr/local/opnsense/data/bergfried/htmlfilter/brands.json')
 CATALOG = os.environ.get('BERGFRIED_HTML_LISTS', '/usr/local/opnsense/data/bergfried/htmlfilter/lists.json')
 TLS_STATUS = os.environ.get('BERGFRIED_TLS_STATUS', '/var/db/bergfried/tls_status.json')
 SOURCES_ACL = os.environ.get('BERGFRIED_TLS_SOURCES', '/usr/local/etc/squid/bergfried_src.acl')
@@ -169,6 +170,17 @@ def _addresses(text):
     return [x for x in _csv(text) if not x.startswith(('user:', 'group:', 'device:'))]
 
 
+def own_brands(text):
+    """ "Example Ltd = example.com, example.org", one per line  :return: [[name, [domains]]] """
+    result = []
+    for line in (text or '').splitlines():
+        name, _, domains = line.partition('=')
+        domains = [x.strip().lower().lstrip('*.').rstrip('.') for x in re.split(r'[,\s]+', domains) if '.' in x]
+        if len(name.strip()) > 1 and domains:
+            result.append([name.strip(), domains])
+    return result
+
+
 def load_settings(filename=None):
     data = _read_json(filename or SETTINGS)
     raw = data.get('htmlfilter') or {}
@@ -200,6 +212,8 @@ def load_settings(filename=None):
         'dlp_required': 'data' in _csv(data.get('fail_closed')),
         # page TLS inspection: is traffic blocked when this protection fails?
         'ips_required': 'attacks' in _csv(data.get('fail_closed')),
+        'phishing': raw.get('phishing') if raw.get('phishing') in ('off', 'warn', 'block') else 'report',
+        'phishing_own': own_brands(raw.get('phishing_own')),
         'exempt': [x.lower().lstrip('*.').rstrip('.') for x in _csv(raw.get('exempt'))],
         'rules': [x.strip() for x in (raw.get('rules') or '').splitlines() if x.strip()],
     }
@@ -545,6 +559,7 @@ def apply(settings, lists=None):
                   for key, active in used_lists(settings).items() if lists.available(key)],
         'rules': settings['rules'],
         'exempt': settings['exempt'],
+        'phishing': {'mode': settings['phishing'], 'catalog': BRANDS, 'own': settings['phishing_own']} if settings['enabled'] else {},
         'youtube': settings['youtube'],
         'channels_mode': settings['channels_mode'],
         'channels': settings['channels'],
@@ -657,7 +672,7 @@ def status(settings, lists=None, is_running=None):
             notes.append('%d known malicious addresses are blocked' % links)
         if urls:
             notes.append('%d URL rules of the security policies are active' % urls)
-        elif not used_lists(settings) and not settings['rules'] and not links:
+        elif not used_lists(settings) and not settings['rules'] and not links and settings['phishing'] == 'off':
             notes.append('nothing selected, pages stay as they are')
         for key, item in sorted(_read_json(dlp_users_file()).items()):
             if key.startswith('html:'):

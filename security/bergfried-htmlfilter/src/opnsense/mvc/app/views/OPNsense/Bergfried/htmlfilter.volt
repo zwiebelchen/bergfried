@@ -51,6 +51,9 @@
                     html += '<div class="text-muted">' + Number(stats.pages) + " {{ lang._('pages filtered') }}, " +
                         Number(stats.blocked) + " {{ lang._('requests blocked since') }} " +
                         esc(new Date(stats.started * 1000).toLocaleString()) + '</div>';
+                    if ((stats.phishing || {}).brands) {
+                        html += '<div class="text-muted">' + "{{ lang._('Fake sign-in pages') }}" + ': ' + Number(stats.phishing.found) + '</div>';
+                    }
                 }
                 $("#html_messages").html(html);
                 $("#html_lists").html((data.lists || []).map(x => '<tr><td>' + esc(x.name) + '</td><td>' + Number(x.rules) + '</td><td>' +

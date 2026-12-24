@@ -284,6 +284,21 @@ pub fn attack_page(host: &str, rule: &str, language: &str) -> String {
     })
 }
 
+/// a page that looks like that of a brand, at another address
+pub fn phishing_page(host: &str, brand: &str, onward: Option<&str>, language: &str) -> String {
+    let german = language.trim_start().to_ascii_lowercase().starts_with("de");
+    let page = render(host, brand, if german {
+        ("de", "Vermutlich eine gefälschte Seite", "Diese Seite sieht aus wie die einer bekannten Marke und fragt nach Kennwort, Karte oder anderen Geheimnissen, sie liegt aber nicht bei dieser Marke.           Geben Sie dort nichts ein. Kam der Link in einer Nachricht, öffnen Sie die echte Seite lieber selbst über ihre bekannte Adresse.", "Nachgeahmt wird vermutlich")
+    } else {
+        ("en", "Probably a fake page", "This page looks like the one of a well-known brand and asks for a password, a card or other secrets, but it does not belong to this brand.           Do not enter anything there. If the link came in a message, better open the genuine page yourself with the address you know.", "Probably imitates")
+    });
+    match onward {
+        None => page,
+        Some(address) => page.replace("</body>", &format!("<p style=\"margin-top:3em\"><a style=\"color:#64748b\" href=\"{}\">{}</a></p></body>", escape(address),
+            if german { "Ich kenne diese Seite, trotzdem öffnen" } else { "I know this page, open it anyway" })),
+    }
+}
+
 /// a video of a channel that is not wanted here
 pub fn channel_page(host: &str, channel: &str, language: &str) -> String {
     render(host, channel, if crate::channels::german(language) {

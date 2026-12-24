@@ -47,9 +47,9 @@ fn tag_end(buf: &[u8]) -> Option<usize> {
 /// everything else.
 /// Only documents that start with a doctype, html or head are changed.
 pub fn find_place(buf: &[u8], eof: bool) -> Place {
-    if buf.len() > LIMIT {
-        return Place::No;
-    }
+    // one packed piece may become much more than this, the place is at its beginning nevertheless
+    let eof = eof || buf.len() > LIMIT;
+    let buf = &buf[..buf.len().min(LIMIT)];
     let open = if eof { Place::No } else { Place::More };
     let mut pos = if buf.starts_with(b"\xef\xbb\xbf") { 3 } else { 0 };
     if buf.starts_with(b"\xfe\xff") || buf.starts_with(b"\xff\xfe") {
@@ -166,6 +166,7 @@ mod tests {
             assert_eq!(find_place(page.as_bytes(), true), Place::No, "{page}");
         }
         assert_eq!(find_place(&vec![b' '; LIMIT + 1], false), Place::No);
+        assert_eq!(find_place(format!("<html><head><script>{}", " ".repeat(2 * LIMIT)).as_bytes(), false), Place::At(12));
     }
 
     #[test]

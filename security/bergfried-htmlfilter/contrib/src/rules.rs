@@ -72,6 +72,8 @@ pub struct Config {
     pub dlp_users: String,
     /// nothing passes while the intrusion prevention does not work
     pub ips_required: bool,
+    /// fake sign-in pages
+    pub phishing: crate::phishing::Settings,
     /// intrusion prevention for decrypted traffic
     pub mirror: crate::mirror::Settings,
 }
@@ -128,6 +130,7 @@ pub struct Rules {
     replace: Vec<Replace>,
     pub answers: Answers,
     pub channels: crate::channels::Channels,
+    pub brands: crate::phishing::Catalog,
     css: Mutex<HashMap<String, Arc<Css>>>,
     pub hides: usize,
     pub blocks: usize,
@@ -295,7 +298,7 @@ impl Rules {
         let mut seen = HashSet::new();
         generic.retain(|x| !unhide.contains(&x.0) && clean(&x.0, &x.1) && seen.insert(x.clone()));
         Rules {
-channels: crate::channels::Channels::new(&config.channels_mode, &config.channels), version: format!("{:016x}", hasher.finish()),
+channels: crate::channels::Channels::new(&config.channels_mode, &config.channels), brands: crate::phishing::Catalog::load(&config.phishing), version: format!("{:016x}", hasher.finish()),
             engine: engine_of(&used),
             generic,
             replace,

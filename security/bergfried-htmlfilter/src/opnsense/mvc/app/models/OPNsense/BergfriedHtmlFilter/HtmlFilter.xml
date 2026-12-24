@@ -88,6 +88,20 @@
             <Mask>/^\s*(https:\/\/[^\s"'&lt;&gt;]+\s*)*$/</Mask>
             <ValidationMessage>Enter addresses starting with https://, one per line.</ValidationMessage>
         </own_lists>
+        <phishing type="OptionField">
+            <Default>report</Default>
+            <Required>Y</Required>
+            <OptionValues>
+                <off>Do not look for them</off>
+                <report>Only report</report>
+                <warn>Warn, the user may go on</warn>
+                <block>Block</block>
+            </OptionValues>
+        </phishing>
+        <phishing_own type="TextField">
+            <Mask>/^\s*([^=\r\n"'&lt;&gt;]{2,60}=[ \t]*[a-zA-Z0-9.*\-]+\.[a-zA-Z0-9\-]+([ \t]*,[ \t]*[a-zA-Z0-9.*\-]+\.[a-zA-Z0-9\-]+)*\s*)*$/u</Mask>
+            <ValidationMessage>Enter one brand per line, for example: Example Ltd = example.com, example.org</ValidationMessage>
+        </phishing_own>
         <youtube type="BooleanField">
             <Default>0</Default>
             <Required>Y</Required>

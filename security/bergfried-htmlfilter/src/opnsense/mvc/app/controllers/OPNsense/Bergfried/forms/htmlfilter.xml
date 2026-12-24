@@ -93,6 +93,19 @@
         <help>Further lists in the syntax of Adblock Plus or uBlock Origin, one address (https://) per line. Lists for many languages and purposes are collected on filterlists.com. Mind their licence.</help>
     </field>
     <field>
+        <id>htmlfilter.phishing</id>
+        <label>Fake sign-in pages</label>
+        <type>dropdown</type>
+        <help>Finds pages that look like Microsoft, PayPal, a bank or another of about 80 brands and ask for a password, a card or the words of a wallet, but are at another address. Works without any list of known pages, also for pages that are only minutes old. Nothing is sent anywhere. Start with "Only report" and look at the event log: genuine sites that appear there belong into "Never filter these sites".</help>
+    </field>
+    <field>
+        <id>htmlfilter.phishing_own</id>
+        <label>Fake sign-in pages: own brands</label>
+        <type>textbox</type>
+        <height>70</height>
+        <help>The name of your own company or service as it stands in the title of its sign-in page, and its genuine domains, one per line: Example Ltd = example.com, example.org</help>
+    </field>
+    <field>
         <id>htmlfilter.youtube</id>
         <label>YouTube advertisements (experimental)</label>
         <type>checkbox</type>

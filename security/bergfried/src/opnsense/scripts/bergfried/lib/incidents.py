@@ -60,6 +60,9 @@ def sign(event, local):
         return (src, 'control', 35 if blocked else 60, dst or '') if threat and local(src) else None
     if layer == 'url':
         # somebody clicked on it and nothing came through: only counts together with something else
+        if (event['policy'] or '') == 'Fake sign-in pages' and local(src):
+            # the page was seen, or something was even entered there
+            return src, 'phishing', 60 if detail.startswith('data sent') else 40 if detail.startswith('opened anyway') else 15 if blocked else 25, dst or ''
         return (src, 'link', 20, dst or '') if threat and local(src) else None
     if layer == 'av':
         return (src, 'malware', 20, detail) if local(src) else None

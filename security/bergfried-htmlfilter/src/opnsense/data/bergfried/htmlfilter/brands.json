@@ -1,0 +1,1758 @@
+{
+ "note": "names and genuine domains of brands that fake sign-in pages imitate; collected by the Bergfried project, BSD-2-Clause",
+ "brands": [
+  {
+   "name": "Microsoft",
+   "words": [
+    "microsoft",
+    "office 365",
+    "microsoft 365",
+    "onedrive",
+    "office365"
+   ],
+   "hosts": [
+    "microsoft",
+    "office365",
+    "onedrive",
+    "microsoftonline",
+    "0ffice",
+    "micros0ft"
+   ],
+   "domains": [
+    "microsoft.com",
+    "microsoftonline.com",
+    "microsoftonline.de",
+    "microsoftonline-p.com",
+    "live.com",
+    "office.com",
+    "office.net",
+    "office365.com",
+    "outlook.com",
+    "hotmail.com",
+    "msn.com",
+    "bing.com",
+    "azure.com",
+    "azure.net",
+    "windows.com",
+    "windows.net",
+    "xbox.com",
+    "skype.com",
+    "sharepoint.com",
+    "onedrive.com",
+    "microsoft365.com",
+    "cloud.microsoft",
+    "msauth.net",
+    "msftauth.net",
+    "msauthimages.net",
+    "msftauthimages.net",
+    "s-microsoft.com",
+    "microsoft.us",
+    "visualstudio.com",
+    "linkedin.com",
+    "github.com"
+   ]
+  },
+  {
+   "name": "Outlook",
+   "words": [
+    "outlook",
+    "outlook web app",
+    "owa"
+   ],
+   "hosts": [],
+   "domains": [
+    "microsoft.com",
+    "microsoftonline.com",
+    "live.com",
+    "office.com",
+    "office365.com",
+    "outlook.com",
+    "hotmail.com",
+    "cloud.microsoft",
+    "msauth.net"
+   ],
+   "hosted": true
+  },
+  {
+   "name": "Google",
+   "words": [
+    "google",
+    "gmail",
+    "google drive",
+    "google docs"
+   ],
+   "hosts": [
+    "google",
+    "gmail",
+    "g00gle"
+   ],
+   "domains": [
+    "google.com",
+    "google.de",
+    "google.at",
+    "google.ch",
+    "google.fr",
+    "google.it",
+    "google.es",
+    "google.nl",
+    "google.pl",
+    "google.co.uk",
+    "gmail.com",
+    "googlemail.com",
+    "youtube.com",
+    "withgoogle.com",
+    "googleapis.com",
+    "gstatic.com",
+    "googleusercontent.com",
+    "android.com",
+    "chromium.org",
+    "google.dev"
+   ]
+  },
+  {
+   "name": "Apple",
+   "words": [
+    "apple",
+    "icloud",
+    "apple id",
+    "apple account"
+   ],
+   "hosts": [
+    "apple",
+    "icloud",
+    "appleid"
+   ],
+   "domains": [
+    "apple.com",
+    "icloud.com",
+    "icloud.com.cn",
+    "me.com",
+    "itunes.com",
+    "cdn-apple.com",
+    "apple-cloudkit.com",
+    "beats.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "PayPal",
+   "words": [
+    "paypal"
+   ],
+   "hosts": [
+    "paypal",
+    "paypa1"
+   ],
+   "domains": [
+    "paypal.com",
+    "paypal.de",
+    "paypal.at",
+    "paypal.ch",
+    "paypal.ca",
+    "paypal.me",
+    "paypalobjects.com",
+    "paypal-communications.com",
+    "braintreegateway.com",
+    "braintreepayments.com",
+    "venmo.com",
+    "xoom.com"
+   ]
+  },
+  {
+   "name": "Amazon",
+   "words": [
+    "amazon",
+    "amazon prime",
+    "aws"
+   ],
+   "hosts": [
+    "amazon",
+    "amaz0n"
+   ],
+   "domains": [
+    "amazon.com",
+    "amazon.de",
+    "amazon.at",
+    "amazon.fr",
+    "amazon.it",
+    "amazon.es",
+    "amazon.nl",
+    "amazon.pl",
+    "amazon.se",
+    "amazon.co.uk",
+    "amazon.ca",
+    "amazon.co.jp",
+    "amazon.in",
+    "amazon.com.be",
+    "amazon.com.tr",
+    "amazon.com.au",
+    "amazon.com.br",
+    "amazon.com.mx",
+    "amazon.jobs",
+    "amazon.science",
+    "aboutamazon.com",
+    "aboutamazon.de",
+    "awsapps.com",
+    "aws.dev",
+    "primevideo.com",
+    "amazonpay.com",
+    "audible.com",
+    "audible.de",
+    "imdb.com",
+    "twitch.tv",
+    "media-amazon.com",
+    "ssl-images-amazon.com"
+   ]
+  },
+  {
+   "name": "Facebook",
+   "words": [
+    "facebook",
+    "meta",
+    "messenger",
+    "meta business"
+   ],
+   "hosts": [
+    "facebook",
+    "facebok"
+   ],
+   "domains": [
+    "facebook.com",
+    "fb.com",
+    "messenger.com",
+    "meta.com",
+    "fbcdn.net",
+    "fb.me",
+    "instagram.com",
+    "whatsapp.com",
+    "threads.net",
+    "threads.com",
+    "oculus.com",
+    "workplace.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "Instagram",
+   "words": [
+    "instagram"
+   ],
+   "hosts": [
+    "instagram"
+   ],
+   "domains": [
+    "instagram.com",
+    "facebook.com",
+    "cdninstagram.com",
+    "meta.com",
+    "threads.net"
+   ]
+  },
+  {
+   "name": "WhatsApp",
+   "words": [
+    "whatsapp",
+    "whatsapp web"
+   ],
+   "hosts": [
+    "whatsapp"
+   ],
+   "domains": [
+    "whatsapp.com",
+    "whatsapp.net",
+    "wa.me",
+    "facebook.com",
+    "meta.com"
+   ]
+  },
+  {
+   "name": "Netflix",
+   "words": [
+    "netflix"
+   ],
+   "hosts": [
+    "netflix"
+   ],
+   "domains": [
+    "netflix.com",
+    "netflix.net",
+    "nflxext.com",
+    "nflximg.net",
+    "nflxso.net"
+   ]
+  },
+  {
+   "name": "LinkedIn",
+   "words": [
+    "linkedin"
+   ],
+   "hosts": [
+    "linkedin"
+   ],
+   "domains": [
+    "linkedin.com",
+    "licdn.com",
+    "lnkd.in",
+    "microsoft.com"
+   ]
+  },
+  {
+   "name": "Telegram",
+   "words": [
+    "telegram",
+    "telegram web"
+   ],
+   "hosts": [
+    "telegram"
+   ],
+   "domains": [
+    "telegram.org",
+    "telegram.me",
+    "t.me",
+    "telegram.dog",
+    "tdesktop.com",
+    "telesco.pe"
+   ],
+   "common": true
+  },
+  {
+   "name": "Steam",
+   "words": [
+    "steam",
+    "steam community",
+    "steamcommunity"
+   ],
+   "hosts": [
+    "steamcommunity",
+    "steampowered",
+    "stearn",
+    "steamcomm"
+   ],
+   "domains": [
+    "steampowered.com",
+    "steamcommunity.com",
+    "steamstatic.com",
+    "steamgames.com",
+    "valvesoftware.com",
+    "steam.tv",
+    "s.team"
+   ],
+   "common": true
+  },
+  {
+   "name": "Discord",
+   "words": [
+    "discord",
+    "discord nitro"
+   ],
+   "hosts": [
+    "discord"
+   ],
+   "domains": [
+    "discord.com",
+    "discord.gg",
+    "discordapp.com",
+    "discordapp.net",
+    "discord.media"
+   ],
+   "common": true
+  },
+  {
+   "name": "Roblox",
+   "words": [
+    "roblox"
+   ],
+   "hosts": [
+    "roblox"
+   ],
+   "domains": [
+    "roblox.com",
+    "rbxcdn.com",
+    "roblox.cn"
+   ]
+  },
+  {
+   "name": "Dropbox",
+   "words": [
+    "dropbox",
+    "dropbox business"
+   ],
+   "hosts": [
+    "dropbox"
+   ],
+   "domains": [
+    "dropbox.com",
+    "dropboxusercontent.com",
+    "dropboxstatic.com",
+    "dropbox.tech",
+    "hellosign.com"
+   ]
+  },
+  {
+   "name": "Adobe",
+   "words": [
+    "adobe",
+    "adobe acrobat",
+    "adobe id",
+    "adobe document cloud"
+   ],
+   "hosts": [
+    "adobe"
+   ],
+   "domains": [
+    "adobe.com",
+    "adobelogin.com",
+    "adobe.io",
+    "adobecc.com",
+    "acrobat.com",
+    "behance.net",
+    "typekit.com"
+   ]
+  },
+  {
+   "name": "DocuSign",
+   "words": [
+    "docusign"
+   ],
+   "hosts": [
+    "docusign"
+   ],
+   "domains": [
+    "docusign.com",
+    "docusign.net",
+    "docusign.eu",
+    "docusign.de"
+   ]
+  },
+  {
+   "name": "WeTransfer",
+   "words": [
+    "wetransfer"
+   ],
+   "hosts": [
+    "wetransfer"
+   ],
+   "domains": [
+    "wetransfer.com",
+    "wetransfer.net",
+    "we.tl"
+   ]
+  },
+  {
+   "name": "Yahoo",
+   "words": [
+    "yahoo",
+    "yahoo mail"
+   ],
+   "hosts": [
+    "yahoo"
+   ],
+   "domains": [
+    "yahoo.com",
+    "yahoo.de",
+    "yahoo.co.jp",
+    "yahoo.net",
+    "yimg.com",
+    "aol.com",
+    "yahooinc.com",
+    "yahoo.co.uk",
+    "yahoo.fr",
+    "yahoo.it",
+    "yahoo.es"
+   ]
+  },
+  {
+   "name": "AT&T",
+   "words": [
+    "at&t",
+    "att"
+   ],
+   "hosts": [
+    "attmail",
+    "at-t",
+    "attnet"
+   ],
+   "domains": [
+    "att.com",
+    "att.net",
+    "attwatchtv.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "GitHub",
+   "words": [
+    "github"
+   ],
+   "hosts": [
+    "github"
+   ],
+   "domains": [
+    "github.com",
+    "github.dev",
+    "githubusercontent.com",
+    "githubassets.com",
+    "microsoft.com"
+   ],
+   "hosted": true
+  },
+  {
+   "name": "Zoom",
+   "words": [
+    "zoom",
+    "zoom meeting"
+   ],
+   "hosts": [],
+   "domains": [
+    "zoom.us",
+    "zoom.com",
+    "zoomgov.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "Coinbase",
+   "words": [
+    "coinbase",
+    "coinbase pro"
+   ],
+   "hosts": [
+    "coinbase"
+   ],
+   "domains": [
+    "coinbase.com",
+    "cbhq.net"
+   ]
+  },
+  {
+   "name": "Binance",
+   "words": [
+    "binance"
+   ],
+   "hosts": [
+    "binance"
+   ],
+   "domains": [
+    "binance.com",
+    "binance.us",
+    "binance.org",
+    "bnbstatic.com",
+    "binance.cloud"
+   ]
+  },
+  {
+   "name": "Kraken",
+   "words": [
+    "kraken"
+   ],
+   "hosts": [
+    "kraken"
+   ],
+   "domains": [
+    "kraken.com",
+    "kraken.tech"
+   ],
+   "common": true
+  },
+  {
+   "name": "Gemini",
+   "words": [
+    "gemini exchange"
+   ],
+   "hosts": [
+    "geminilogin"
+   ],
+   "domains": [
+    "gemini.com",
+    "google.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "Bitpanda",
+   "words": [
+    "bitpanda"
+   ],
+   "hosts": [
+    "bitpanda"
+   ],
+   "domains": [
+    "bitpanda.com",
+    "bitpanda.eu"
+   ]
+  },
+  {
+   "name": "MetaMask",
+   "words": [
+    "metamask"
+   ],
+   "hosts": [
+    "metamask"
+   ],
+   "domains": [
+    "metamask.io",
+    "consensys.io"
+   ]
+  },
+  {
+   "name": "Trezor",
+   "words": [
+    "trezor",
+    "trezor suite"
+   ],
+   "hosts": [
+    "trezor"
+   ],
+   "domains": [
+    "trezor.io",
+    "satoshilabs.com"
+   ]
+  },
+  {
+   "name": "Ledger",
+   "words": [
+    "ledger live",
+    "ledger wallet"
+   ],
+   "hosts": [
+    "ledgerlive",
+    "ledgerwallet",
+    "ledger-live"
+   ],
+   "domains": [
+    "ledger.com",
+    "ledgerwallet.com"
+   ]
+  },
+  {
+   "name": "Trust Wallet",
+   "words": [
+    "trust wallet",
+    "trustwallet"
+   ],
+   "hosts": [
+    "trustwallet"
+   ],
+   "domains": [
+    "trustwallet.com"
+   ]
+  },
+  {
+   "name": "Uniswap",
+   "words": [
+    "uniswap"
+   ],
+   "hosts": [
+    "uniswap"
+   ],
+   "domains": [
+    "uniswap.org"
+   ]
+  },
+  {
+   "name": "DHL",
+   "words": [
+    "dhl",
+    "dhl express",
+    "dhl paket"
+   ],
+   "hosts": [
+    "dhl"
+   ],
+   "domains": [
+    "dhl.de",
+    "dhl.com",
+    "dhl.at",
+    "dhl.ch",
+    "deutschepost.de",
+    "post.de",
+    "dpdhl.com",
+    "dhlparcel.nl",
+    "dhl.fr",
+    "dhl.it",
+    "dhl.es",
+    "dhl.nl"
+   ]
+  },
+  {
+   "name": "DPD",
+   "words": [
+    "dpd"
+   ],
+   "hosts": [
+    "dpd"
+   ],
+   "domains": [
+    "dpd.de",
+    "dpd.com",
+    "dpd.at",
+    "dpd.ch",
+    "dpd.co.uk",
+    "dpd.nl",
+    "dpd.fr",
+    "dpdgroup.com"
+   ]
+  },
+  {
+   "name": "Hermes",
+   "words": [
+    "hermes paket",
+    "myhermes"
+   ],
+   "hosts": [
+    "myhermes"
+   ],
+   "domains": [
+    "myhermes.de",
+    "hermesworld.com",
+    "evri.com",
+    "hermes.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "Deutsche Telekom",
+   "words": [
+    "telekom",
+    "t-online",
+    "telekom mail",
+    "magentacloud"
+   ],
+   "hosts": [
+    "telekom",
+    "t-online",
+    "tonline"
+   ],
+   "domains": [
+    "telekom.de",
+    "telekom.com",
+    "t-online.de",
+    "magentacloud.de",
+    "telekom-dienste.de",
+    "magenta.at",
+    "t-mobile.com",
+    "t-mobile.de",
+    "telekom-healthcare.com",
+    "magentatv.de"
+   ]
+  },
+  {
+   "name": "Vodafone",
+   "words": [
+    "vodafone",
+    "meinvodafone"
+   ],
+   "hosts": [
+    "vodafone",
+    "meinvodafone"
+   ],
+   "domains": [
+    "vodafone.de",
+    "vodafone.com",
+    "vodafone.it",
+    "vodafone.co.uk",
+    "vodafone.es",
+    "kabeldeutschland.de"
+   ]
+  },
+  {
+   "name": "1&1",
+   "words": [
+    "1&1",
+    "1und1",
+    "ionos"
+   ],
+   "hosts": [
+    "1und1",
+    "ionos"
+   ],
+   "domains": [
+    "1und1.de",
+    "ionos.de",
+    "ionos.com",
+    "1and1.com",
+    "1und1.net",
+    "ionos.at",
+    "ionos.co.uk",
+    "ionos.fr",
+    "ionos.es",
+    "ionos.it"
+   ]
+  },
+  {
+   "name": "GMX",
+   "words": [
+    "gmx",
+    "gmx freemail"
+   ],
+   "hosts": [
+    "gmx"
+   ],
+   "domains": [
+    "gmx.net",
+    "gmx.de",
+    "gmx.at",
+    "gmx.ch",
+    "gmx.com",
+    "ui-portal.de",
+    "uicdn.com"
+   ]
+  },
+  {
+   "name": "WEB.DE",
+   "words": [
+    "web.de",
+    "web.de freemail"
+   ],
+   "hosts": [
+    "web-de",
+    "webde"
+   ],
+   "domains": [
+    "web.de",
+    "ui-portal.de",
+    "uicdn.com"
+   ]
+  },
+  {
+   "name": "Sparkasse",
+   "words": [
+    "sparkasse",
+    "s-id-check",
+    "s-pushtan"
+   ],
+   "hosts": [],
+   "domains": [
+    "sparkasse.de",
+    "s-pushtan.de",
+    "starmoney.de",
+    "sparkasse.at",
+    "s-payment.com",
+    "berliner-sparkasse.de"
+   ],
+   "hosted": true
+  },
+  {
+   "name": "Volksbank",
+   "words": [
+    "volksbank",
+    "volksbanken raiffeisenbanken",
+    "vr banking",
+    "vr-networld"
+   ],
+   "hosts": [],
+   "domains": [
+    "volksbank.de",
+    "vr.de",
+    "volksbank.at",
+    "atruvia.de",
+    "vr-networld.de",
+    "fiducia.de",
+    "vr-bank.de"
+   ],
+   "hosted": true
+  },
+  {
+   "name": "Postbank",
+   "words": [
+    "postbank"
+   ],
+   "hosts": [
+    "postbank"
+   ],
+   "domains": [
+    "postbank.de",
+    "db.com",
+    "deutsche-bank.de"
+   ]
+  },
+  {
+   "name": "Deutsche Bank",
+   "words": [
+    "deutsche bank"
+   ],
+   "hosts": [
+    "deutsche-bank",
+    "deutschebank"
+   ],
+   "domains": [
+    "deutsche-bank.de",
+    "db.com",
+    "deutschebank.com",
+    "postbank.de"
+   ]
+  },
+  {
+   "name": "Commerzbank",
+   "words": [
+    "commerzbank"
+   ],
+   "hosts": [
+    "commerzbank"
+   ],
+   "domains": [
+    "commerzbank.de",
+    "commerzbank.com",
+    "comdirect.de"
+   ]
+  },
+  {
+   "name": "comdirect",
+   "words": [
+    "comdirect"
+   ],
+   "hosts": [
+    "comdirect"
+   ],
+   "domains": [
+    "comdirect.de",
+    "commerzbank.de"
+   ]
+  },
+  {
+   "name": "DKB",
+   "words": [
+    "dkb",
+    "dkb banking"
+   ],
+   "hosts": [
+    "dkb"
+   ],
+   "domains": [
+    "dkb.de"
+   ]
+  },
+  {
+   "name": "ING",
+   "words": [
+    "ing",
+    "ing diba",
+    "ing banking"
+   ],
+   "hosts": [
+    "ing-diba",
+    "ingdiba",
+    "ing-banking"
+   ],
+   "domains": [
+    "ing.de",
+    "ing.com",
+    "ing.nl",
+    "ing-diba.de",
+    "ing.be",
+    "ing.at"
+   ],
+   "common": true
+  },
+  {
+   "name": "N26",
+   "words": [
+    "n26"
+   ],
+   "hosts": [
+    "n26"
+   ],
+   "domains": [
+    "n26.com"
+   ]
+  },
+  {
+   "name": "Consorsbank",
+   "words": [
+    "consorsbank"
+   ],
+   "hosts": [
+    "consorsbank"
+   ],
+   "domains": [
+    "consorsbank.de",
+    "bnpparibas.com"
+   ]
+  },
+  {
+   "name": "Targobank",
+   "words": [
+    "targobank"
+   ],
+   "hosts": [
+    "targobank"
+   ],
+   "domains": [
+    "targobank.de"
+   ]
+  },
+  {
+   "name": "Santander",
+   "words": [
+    "santander"
+   ],
+   "hosts": [
+    "santander"
+   ],
+   "domains": [
+    "santander.de",
+    "santander.com",
+    "santander.co.uk",
+    "santander.es",
+    "santander.pt",
+    "santander.com.br",
+    "santanderbank.com",
+    "santander.pl",
+    "santander.at",
+    "santander-consumer.de"
+   ]
+  },
+  {
+   "name": "UBS",
+   "words": [
+    "ubs"
+   ],
+   "hosts": [
+    "ubs"
+   ],
+   "domains": [
+    "ubs.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "PostFinance",
+   "words": [
+    "postfinance"
+   ],
+   "hosts": [
+    "postfinance"
+   ],
+   "domains": [
+    "postfinance.ch"
+   ]
+  },
+  {
+   "name": "Raiffeisen",
+   "words": [
+    "raiffeisen",
+    "elba"
+   ],
+   "hosts": [],
+   "domains": [
+    "raiffeisen.at",
+    "raiffeisen.ch",
+    "raiffeisen.com",
+    "raiffeisen.it",
+    "raiffeisenbank.at",
+    "raiffeisen.ru",
+    "raiffeisen.hu",
+    "raiffeisen.ro"
+   ],
+   "hosted": true
+  },
+  {
+   "name": "Erste Bank",
+   "words": [
+    "erste bank",
+    "george"
+   ],
+   "hosts": [
+    "erstebank"
+   ],
+   "domains": [
+    "erstebank.at",
+    "sparkasse.at",
+    "erstegroup.com"
+   ]
+  },
+  {
+   "name": "Chase",
+   "words": [
+    "chase",
+    "chase bank",
+    "jpmorgan chase"
+   ],
+   "hosts": [
+    "chasebank",
+    "chase"
+   ],
+   "domains": [
+    "chase.com",
+    "jpmorgan.com",
+    "jpmorganchase.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "Wells Fargo",
+   "words": [
+    "wells fargo"
+   ],
+   "hosts": [
+    "wellsfargo"
+   ],
+   "domains": [
+    "wellsfargo.com",
+    "wf.com"
+   ]
+  },
+  {
+   "name": "Bank of America",
+   "words": [
+    "bank of america"
+   ],
+   "hosts": [
+    "bankofamerica",
+    "bofa"
+   ],
+   "domains": [
+    "bankofamerica.com",
+    "bofa.com"
+   ]
+  },
+  {
+   "name": "Citi",
+   "words": [
+    "citibank",
+    "citi bank"
+   ],
+   "hosts": [
+    "citibank"
+   ],
+   "domains": [
+    "citi.com",
+    "citibank.com",
+    "citibankonline.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "Crédit Agricole",
+   "words": [
+    "credit agricole",
+    "crédit agricole"
+   ],
+   "hosts": [
+    "credit-agricole",
+    "creditagricole"
+   ],
+   "domains": [
+    "credit-agricole.fr",
+    "credit-agricole.com",
+    "ca-nord-est.fr",
+    "credit-agricole.it"
+   ]
+  },
+  {
+   "name": "Visa",
+   "words": [
+    "visa",
+    "visa secure"
+   ],
+   "hosts": [],
+   "domains": [
+    "visa.com",
+    "visa.de",
+    "visa.co.uk",
+    "visa.fr"
+   ],
+   "common": true
+  },
+  {
+   "name": "Mastercard",
+   "words": [
+    "mastercard"
+   ],
+   "hosts": [
+    "mastercard"
+   ],
+   "domains": [
+    "mastercard.com",
+    "mastercard.de",
+    "mastercard.us"
+   ]
+  },
+  {
+   "name": "Klarna",
+   "words": [
+    "klarna"
+   ],
+   "hosts": [
+    "klarna"
+   ],
+   "domains": [
+    "klarna.com",
+    "klarna.de",
+    "sofort.com"
+   ]
+  },
+  {
+   "name": "eBay",
+   "words": [
+    "ebay"
+   ],
+   "hosts": [
+    "ebay"
+   ],
+   "domains": [
+    "ebay.com",
+    "ebay.de",
+    "ebay.at",
+    "ebay.ch",
+    "ebay.co.uk",
+    "ebay.fr",
+    "ebay.it",
+    "ebay.es",
+    "ebaystatic.com",
+    "ebay-kleinanzeigen.de",
+    "kleinanzeigen.de"
+   ]
+  },
+  {
+   "name": "Kleinanzeigen",
+   "words": [
+    "kleinanzeigen"
+   ],
+   "hosts": [
+    "kleinanzeigen"
+   ],
+   "domains": [
+    "kleinanzeigen.de",
+    "ebay-kleinanzeigen.de"
+   ]
+  },
+  {
+   "name": "Booking.com",
+   "words": [
+    "booking.com",
+    "booking com",
+    "booking extranet"
+   ],
+   "hosts": [
+    "booking"
+   ],
+   "domains": [
+    "booking.com",
+    "bstatic.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "Airbnb",
+   "words": [
+    "airbnb"
+   ],
+   "hosts": [
+    "airbnb"
+   ],
+   "domains": [
+    "airbnb.com",
+    "airbnb.de",
+    "airbnb.at",
+    "airbnb.ch",
+    "airbnb.fr",
+    "airbnb.it",
+    "airbnb.es",
+    "airbnb.co.uk",
+    "airbnb.hu",
+    "muscache.com"
+   ]
+  },
+  {
+   "name": "Spotify",
+   "words": [
+    "spotify"
+   ],
+   "hosts": [
+    "spotify"
+   ],
+   "domains": [
+    "spotify.com",
+    "scdn.co",
+    "spotifycdn.com"
+   ]
+  },
+  {
+   "name": "Disney+",
+   "words": [
+    "disney+",
+    "disney plus"
+   ],
+   "hosts": [
+    "disneyplus"
+   ],
+   "domains": [
+    "disneyplus.com",
+    "disney.com",
+    "disney.de",
+    "go.com",
+    "bamgrid.com"
+   ]
+  },
+  {
+   "name": "ELSTER",
+   "words": [
+    "elster",
+    "mein elster"
+   ],
+   "hosts": [
+    "elster"
+   ],
+   "domains": [
+    "elster.de",
+    "bundesfinanzministerium.de"
+   ],
+   "common": true
+  },
+  {
+   "name": "Bundesregierung",
+   "words": [
+    "bundid",
+    "finanzamt",
+    "bundeszentralamt fur steuern"
+   ],
+   "hosts": [
+    "bundid",
+    "finanzamt"
+   ],
+   "domains": [
+    "bund.de",
+    "bundid.de",
+    "bayern.de",
+    "nrw.de",
+    "elster.de",
+    "hessen.de",
+    "baden-wuerttemberg.de",
+    "niedersachsen.de",
+    "sachsen.de"
+   ]
+  },
+  {
+   "name": "HMRC",
+   "words": [
+    "hmrc",
+    "gov.uk"
+   ],
+   "hosts": [
+    "hmrc"
+   ],
+   "domains": [
+    "gov.uk"
+   ]
+  },
+  {
+   "name": "IRS",
+   "words": [
+    "irs",
+    "internal revenue service"
+   ],
+   "hosts": [
+    "irs-gov",
+    "irsgov"
+   ],
+   "domains": [
+    "irs.gov",
+    "id.me"
+   ]
+  },
+  {
+   "name": "USPS",
+   "words": [
+    "usps"
+   ],
+   "hosts": [
+    "usps"
+   ],
+   "domains": [
+    "usps.com"
+   ]
+  },
+  {
+   "name": "FedEx",
+   "words": [
+    "fedex"
+   ],
+   "hosts": [
+    "fedex"
+   ],
+   "domains": [
+    "fedex.com"
+   ]
+  },
+  {
+   "name": "UPS",
+   "words": [
+    "ups",
+    "ups tracking"
+   ],
+   "hosts": [
+    "ups"
+   ],
+   "domains": [
+    "ups.com"
+   ],
+   "common": true
+  },
+  {
+   "name": "Webmail",
+   "words": [
+    "webmail",
+    "roundcube",
+    "roundcube webmail",
+    "zimbra",
+    "cpanel",
+    "mailbox"
+   ],
+   "hosts": [],
+   "domains": [
+    "cpanel.net",
+    "zimbra.com",
+    "roundcube.net"
+   ],
+   "hosted": true
+  },
+  {
+   "name": "OpenAI",
+   "words": [
+    "chatgpt",
+    "openai"
+   ],
+   "hosts": [
+    "chatgpt",
+    "openai"
+   ],
+   "domains": [
+    "openai.com",
+    "chatgpt.com",
+    "oaistatic.com"
+   ]
+  },
+  {
+   "name": "X",
+   "words": [
+    "twitter"
+   ],
+   "hosts": [
+    "twitter"
+   ],
+   "domains": [
+    "twitter.com",
+    "x.com",
+    "twimg.com",
+    "t.co"
+   ],
+   "common": true
+  },
+  {
+   "name": "TikTok",
+   "words": [
+    "tiktok"
+   ],
+   "hosts": [
+    "tiktok"
+   ],
+   "domains": [
+    "tiktok.com",
+    "tiktokcdn.com",
+    "bytedance.com"
+   ]
+  },
+  {
+   "name": "Snapchat",
+   "words": [
+    "snapchat"
+   ],
+   "hosts": [
+    "snapchat"
+   ],
+   "domains": [
+    "snapchat.com",
+    "snap.com"
+   ]
+  }
+ ],
+ "hosters": [
+  "000webhostapp.com",
+  "42web.io",
+  "amazonaws.com",
+  "appspot.com",
+  "azurefd.net",
+  "azurestaticapps.net",
+  "azurewebsites.net",
+  "backblazeb2.com",
+  "base44.app",
+  "blob.core.windows.net",
+  "blogspot.com",
+  "bolt.host",
+  "bubbleapps.io",
+  "byethost.com",
+  "carrd.co",
+  "cloudflare-ipfs.com",
+  "cloudfront.net",
+  "codesandbox.io",
+  "contaboserver.net",
+  "cprapid.com",
+  "craftum.io",
+  "csb.app",
+  "ddns.net",
+  "deno.dev",
+  "digitaloceanspaces.com",
+  "duckdns.org",
+  "dweb.link",
+  "dynv6.net",
+  "edgeone.app",
+  "firebaseapp.com",
+  "fleek.co",
+  "fly.dev",
+  "framer.ai",
+  "framer.app",
+  "framer.website",
+  "gitbook.io",
+  "github.io",
+  "gitlab.io",
+  "glitch.me",
+  "godaddysites.com",
+  "great-site.net",
+  "herokuapp.com",
+  "hopto.org",
+  "hostingersite.com",
+  "infinityfreeapp.com",
+  "ipfs.io",
+  "jimdofree.com",
+  "jimdosite.com",
+  "koyeb.app",
+  "linodeobjects.com",
+  "loca.lt",
+  "lovable.app",
+  "mybluehost.me",
+  "myshopify.com",
+  "mystrikingly.com",
+  "mywire.org",
+  "netlify.app",
+  "ngrok-free.app",
+  "ngrok.app",
+  "ngrok.io",
+  "nip.io",
+  "notion.site",
+  "ondigitalocean.app",
+  "onrender.com",
+  "pages.dev",
+  "plesk.page",
+  "r2.dev",
+  "render.com",
+  "repl.co",
+  "replit.app",
+  "rf.gd",
+  "run.app",
+  "sites.google.com",
+  "softr.app",
+  "square.site",
+  "sslip.io",
+  "stackblitz.io",
+  "strikingly.com",
+  "surge.sh",
+  "temporary.site",
+  "tilda.ws",
+  "trycloudflare.com",
+  "typedream.app",
+  "ucraft.site",
+  "vercel.app",
+  "web.app",
+  "web.core.windows.net",
+  "webador.com",
+  "webflow.io",
+  "webnode.page",
+  "weebly.com",
+  "weeblysite.com",
+  "wixsite.com",
+  "wixstudio.com",
+  "wixstudio.io",
+  "wordpress.com",
+  "workers.dev",
+  "yolasite.com",
+  "zeabur.app"
+ ],
+ "generic": [
+  "a",
+  "acceder",
+  "accedi",
+  "access",
+  "accesso",
+  "account",
+  "accounts",
+  "ag",
+  "aktualisieren",
+  "an",
+  "and",
+  "anmelden",
+  "anmeldung",
+  "app",
+  "apps",
+  "at",
+  "authentication",
+  "authenticator",
+  "authentifizierung",
+  "bank",
+  "banking",
+  "bei",
+  "bem",
+  "benutzer",
+  "bestatigen",
+  "bestatigung",
+  "billing",
+  "business",
+  "center",
+  "centre",
+  "client",
+  "cloud",
+  "com",
+  "compte",
+  "confirm",
+  "confirmation",
+  "connect",
+  "connecter",
+  "connectez",
+  "connexion",
+  "conta",
+  "continue",
+  "conto",
+  "corporation",
+  "cuenta",
+  "das",
+  "de",
+  "delivery",
+  "den",
+  "der",
+  "die",
+  "document",
+  "documents",
+  "drive",
+  "e-mail",
+  "einloggen",
+  "einwahl",
+  "email",
+  "entrar",
+  "espace",
+  "file",
+  "files",
+  "for",
+  "free",
+  "gmbh",
+  "help",
+  "hilfe",
+  "home",
+  "http",
+  "https",
+  "id",
+  "identity",
+  "ihr",
+  "ihre",
+  "im",
+  "import",
+  "in",
+  "inbox",
+  "inc",
+  "iniciar",
+  "inloggen",
+  "internet",
+  "into",
+  "invoice",
+  "kennwort",
+  "konto",
+  "kunde",
+  "kunden",
+  "kundencenter",
+  "kundenkonto",
+  "kundenportal",
+  "lieferung",
+  "log",
+  "login",
+  "logon",
+  "ltd",
+  "mail",
+  "mein",
+  "meine",
+  "mijn",
+  "mit",
+  "mon",
+  "my",
+  "net",
+  "oder",
+  "of",
+  "official",
+  "offizielle",
+  "on",
+  "online",
+  "org",
+  "package",
+  "page",
+  "paket",
+  "password",
+  "passwort",
+  "payment",
+  "personal",
+  "plus",
+  "portal",
+  "postfach",
+  "premium",
+  "privat",
+  "private",
+  "privatkunden",
+  "pro",
+  "rechnung",
+  "recovery",
+  "restore",
+  "se",
+  "secure",
+  "security",
+  "seite",
+  "sendung",
+  "sendungsverfolgung",
+  "service",
+  "sesion",
+  "session",
+  "share",
+  "shared",
+  "sicher",
+  "sicherheit",
+  "sign",
+  "signin",
+  "signon",
+  "signup",
+  "site",
+  "start",
+  "startseite",
+  "status",
+  "su",
+  "sua",
+  "support",
+  "team",
+  "teams",
+  "the",
+  "to",
+  "track",
+  "tracking",
+  "uberprufen",
+  "uberprufung",
+  "und",
+  "unlock",
+  "update",
+  "user",
+  "verification",
+  "verified",
+  "verify",
+  "vindo",
+  "wallet",
+  "web",
+  "webmail",
+  "website",
+  "weiter",
+  "welcome",
+  "willkommen",
+  "with",
+  "www",
+  "you",
+  "your",
+  "zahlung",
+  "zu",
+  "zugang",
+  "zum",
+  "zur"
+ ]
+}

@@ -6,7 +6,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [tls, divert, inline, dpi, waf, waf-freebsd, rollback, quota, detection, doq, links, quiche]
+        options: [tls, divert, inline, dpi, waf, waf-freebsd, rollback, quota, detection, doq, links, quiche, fakes]
 
 permissions:
   contents: read
@@ -41,6 +41,14 @@ jobs:
           pip install pytest jinja2
           python3 -m pytest -q -rs security/bergfried-tls/tests
   # which free lists name single addresses under large services? Only their shape is printed, no address that works
+  # fake sign-in pages: how many are recognised, how many mistakes
+  fakes:
+    if: inputs.what == 'fakes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd security/bergfried-htmlfilter/contrib && cargo build --release
+      - run: python3 tools/fake-pages.py security/bergfried-htmlfilter/contrib/target/release/bergfried-icapd
   # dnsdist does not answer over QUIC on FreeBSD
   quiche:
     if: inputs.what == 'quiche'
@@ -94,7 +102,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
   inline:
-    if: inputs.what != 'waf' && inputs.what != 'tls' && inputs.what != 'detection' && inputs.what != 'doq' && inputs.what != 'links' && inputs.what != 'quiche'
+    if: inputs.what != 'waf' && inputs.what != 'tls' && inputs.what != 'detection' && inputs.what != 'doq' && inputs.what != 'links' && inputs.what != 'quiche' && inputs.what != 'fakes'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -246,6 +246,7 @@ def test_templates():
 
 # ---- with a real Squid ----------------------------------------------------
 
+BRANDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'opnsense', 'data', 'bergfried', 'htmlfilter', 'brands.json')
 PAGE = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>News</title><script>var a</script></head>' \
        '<body><div class="cookie-banner">Grüße</div>%s</body></html>' % ('<p>text</p>' * 20000)
 
@@ -321,7 +322,14 @@ class Origin(http.server.BaseHTTPRequestHandler):
                 time.sleep(3)
             self.wfile.write(b'0\r\n\r\n')
             return
-        if self.path == '/fragment':
+        if self.path.startswith('/fake'):
+            extra['Content-Security-Policy'] = "script-src 'none'"
+            field = {'/fake/late': b'<div id=root></div>'}.get(self.path, b'<form><input type=password></form>')
+            # what gives it away comes last, on a page that is already on its way
+            body = b'<!DOCTYPE html><html><head><title>%s</title></head><body>%s%s</body></html>' % (b'Club' if 'end' in self.path else b'Netflix - Login', b' ' * 300000, field)
+            if 'end' in self.path:
+                body = body.replace(b'</body>', b'<img src="https://assets.nflxext.com/a.png"><script src="https://api.telegram.org/bot1:2/send"></script></body>')
+        elif self.path == '/fragment':
             body = b'<div class="cookie-banner">part</div>'
         elif self.path == '/csp':
             extra['Content-Security-Policy'] = "default-src 'none'; img-src 'self'"
@@ -460,7 +468,7 @@ def proxy(request):
     if not ICAPD or not all(shutil.which(x) for x in ('squid', 'openssl', 'curl')) or not _certgen():
         pytest.skip('bergfried-icapd (BERGFRIED_ICAPD), squid with SSL bump, openssl or curl missing')
     d = pathlib.Path(tempfile.mkdtemp(prefix='bergfried-html-'))
-    names = ['news.example', 'www.shop.example', 'ads.example', 'www.youtube.com']
+    names = ['news.example', 'www.shop.example', 'ads.example', 'www.youtube.com', 'konto.pages.dev', 'neu.pages.dev', 'club.example', 'www.netflix.com']
 
     def cert(name, *extra):
         subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(d / (name + '.key')),
@@ -477,6 +485,7 @@ def proxy(request):
     port, icap_port, origin_port = _free_port(), _free_port(), _free_port()
     (d / 'icapd.json').write_text(json.dumps({
         'listen': '127.0.0.1:%d' % icap_port, 'token': 'test', 'youtube': True, 'channels_mode': 'allow', 'channels': ['https://www.youtube.com/channel/UC' + 'a' * 22], 'channel_clients': ['127.0.0.0/8'] if request.param == 'chained' else ['192.0.2.1'], 'exempt': ['shop.example'],
+        'phishing': {'mode': 'warn' if request.param == 'alone' else 'report', 'catalog': BRANDS, 'own': []},
         'answer_clients': ['127.0.0.0/8'] if request.param == 'chained' else ['192.0.2.1'],
         'age': True, 'age_limit': 16, 'age_clients': ['127.0.0.1'] if request.param == 'alone' else ['192.0.2.1'],
         'lists': [{'path': str(d / 'list.txt'), 'hide': True, 'block': True, 'answer': True}], 'stats': str(d / 'stats.json'),
@@ -801,6 +810,53 @@ def test_url_rules(proxy):
     assert (line['policy'], line['rule'], line['host']) == ('Threat protection: x', 'URLhaus', 'news.example')
     write(['10.0.0.0/8'])
     assert ' 403' not in proxy.get('news.example', path)[0].split('\r\n')[0]
+
+
+def test_fake_pages(proxy):
+    """ the page of a brand at another address: warning with a way on, or only a line in the log """
+    warn = proxy.mode == 'alone'
+    german = ('-H', 'Accept-Language: de')
+
+    def events():
+        file = proxy.folder / 'url_events.jsonl'
+        return [(x['host'], x['action'], x['rule']) for x in map(json.loads, file.read_text().splitlines()) if x['policy'] == 'Fake sign-in pages'] if file.exists() else []
+    # the genuine one, and a normal page at the same kind of address
+    assert b'Netflix - Login' in proxy.get('www.netflix.com', '/fake')[1] and b'News' in proxy.get('konto.pages.dev', '/')[1] and events() == []
+    headers, body = proxy.get('konto.pages.dev', '/fake/login?x=1', 'document', *german)
+    if not warn:
+        assert b'Netflix - Login' in body and b'type=password' in body and len(body) > 300000
+        [(host, action, rule)] = events()
+        assert (host, action) == ('konto.pages.dev', 'alert') and 'Netflix' in rule and 'free web space' in rule
+        assert proxy.get('konto.pages.dev', '/send', 'document', '--data', 'p=secret')[1] == b'8'
+        assert events()[1][2].startswith('data sent')
+        return
+    assert ' 403' in headers.split('\r\n')[0] and 'gefälschte Seite'.encode() in body and b'<b>konto.pages.dev</b>' in body
+    # nothing goes there, no form and no script
+    headers, body = proxy.get('konto.pages.dev', '/send', 'document', '--data', 'p=secret')
+    assert ' 403' in headers.split('\r\n')[0] and b'Probably a fake page' in body
+    assert proxy.get('konto.pages.dev', '/x.js', 'script')[1] == b''
+    # only with the key of the page, and only somebody who clicks
+    link = re.search(rb'href="(/\.bergfried-test/trust/[0-9a-f]{32}\?[^"]*)"', proxy.get('konto.pages.dev', '/fake/login?x=1')[1]).group(1).decode()
+    proxy.get('konto.pages.dev', link, 'empty')
+    proxy.get('konto.pages.dev', '/.bergfried-test/trust/%s?/' % ('0' * 32))
+    assert ' 403' in proxy.get('konto.pages.dev', '/fake/login')[0].split('\r\n')[0]
+    assert 'location: /\r' in proxy.get('konto.pages.dev', link.split('?')[0] + '?//evil.example/')[0].lower() + '\r'
+    headers, _ = proxy.get('konto.pages.dev', link)
+    assert ' 302' in headers.split('\r\n')[0] and 'location: /fake/login?x=1' in headers.lower()
+    assert b'Netflix - Login' in proxy.get('konto.pages.dev', '/fake/login?x=1')[1]
+    assert events()[-1][1:] == ('alert', events()[-1][2]) and events()[-1][2].startswith('opened anyway')
+    # the field comes later: a script tells, the page is loaded again
+    headers, body = proxy.get('neu.pages.dev', '/fake/late')
+    script = re.search(rb'src="https://neu\.pages\.dev:\d+(/\.bergfried-test/[0-9a-f]+-form\.js)"', body).group(1).decode()
+    assert ' 200' in headers.split('\r\n')[0] and '/.bergfried-test/' in headers.split('ontent-Security-Policy:')[1].split('\r\n')[0]
+    assert b"'/.bergfried-test/form'" in proxy.get('neu.pages.dev', script, 'script')[1]
+    assert ' 204' in proxy.get('konto.pages.dev', '/.bergfried-test/form', 'empty', '-X', 'POST')[0].split('\r\n')[0]
+    assert ' 205' in proxy.get('neu.pages.dev', '/.bergfried-test/form', 'empty', '-X', 'POST')[0].split('\r\n')[0]
+    assert ' 403' in proxy.get('neu.pages.dev', '/fake/late')[0].split('\r\n')[0]
+    # a normal site that was broken into: the page is through before its end is known, what is entered is not. The rest of the site stays
+    assert b'nflxext' in proxy.get('club.example', '/fake/end')[1]
+    assert ' 403' in proxy.get('club.example', '/fake/send', 'document', '--data', 'p=secret')[0].split('\r\n')[0]
+    assert ' 200' in proxy.get('club.example', '/')[0].split('\r\n')[0]
 
 
 def test_filter_down(proxy):

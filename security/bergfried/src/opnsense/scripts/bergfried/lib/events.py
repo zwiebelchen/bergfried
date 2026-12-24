@@ -402,7 +402,7 @@ class Collector:
                 item = json.loads(line)
             except ValueError:
                 continue
-            result.append(self.event(time=item.get('time') or self.now, layer='url', action='block', policy=item.get('policy'),
+            result.append(self.event(time=item.get('time') or self.now, layer='url', action='alert' if item.get('action') == 'alert' else 'block', policy=item.get('policy'),
                                      src=item.get('src'), dst=item.get('host'), detail=item.get('rule')))
         return result
 
