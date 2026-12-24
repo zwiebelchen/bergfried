@@ -6,7 +6,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [tls, divert, inline, dpi, waf, waf-freebsd, rollback, quota, detection, doq]
+        options: [tls, divert, inline, dpi, waf, waf-freebsd, rollback, quota, detection, doq, links]
 
 permissions:
   contents: read
@@ -40,6 +40,13 @@ jobs:
           sudo apt-get update -q; sudo apt-get install -y -q php-cli php-xml squid-openssl curl
           pip install pytest jinja2
           python3 -m pytest -q -rs security/bergfried-tls/tests
+  # which free lists name single addresses under large services? Only their shape is printed, no address that works
+  links:
+    if: inputs.what == 'links'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/link-lists.py
   # does DNS over QUIC of dnsdist work with this client at all? Linux, the image of the dnsdist project
   doq:
     if: inputs.what == 'doq'
@@ -75,7 +82,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
   inline:
-    if: inputs.what != 'waf' && inputs.what != 'tls' && inputs.what != 'detection' && inputs.what != 'doq'
+    if: inputs.what != 'waf' && inputs.what != 'tls' && inputs.what != 'detection' && inputs.what != 'doq' && inputs.what != 'links'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
