@@ -56,11 +56,11 @@
             <ValidationMessage>The path starts with / and may contain letters, digits, - and _.</ValidationMessage>
         </doh_path>
         <doh3 type="BooleanField">
-            <Default>0</Default>
+            <Default>1</Default>
             <Required>Y</Required>
         </doh3>
         <doq type="BooleanField">
-            <Default>0</Default>
+            <Default>1</Default>
             <Required>Y</Required>
         </doq>
         <doq_port type="PortField">

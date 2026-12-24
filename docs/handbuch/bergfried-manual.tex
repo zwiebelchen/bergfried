@@ -220,7 +220,7 @@ os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.6\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.4\\
 os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.16\\
-os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.11\\
+os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.12\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.6\\
 \bottomrule
 \end{tabularx}
@@ -2362,7 +2362,7 @@ DoH over HTTP/3 & 4443/UDP & dnsdist → Unbound & + os-bergfried-dnsdist\\
 With \pkg{os-bergfried-dnsdist} the switches for DoQ and DoH over HTTP/3 appear on the same page, the state is
 next to \enquote{QUIC (dnsdist)}. dnsdist passes every query to Unbound with the real address of the client; ad
 blocking, blocked apps and statistics work as with normal DNS.
-\textbf{Neither of them answers at the moment:} dnsdist on OPNsense accepts the connection, but can not send the answer. Leave both switches off; DoT and DoH work.
+Both answer only with the package \texttt{quiche} 0.24.5\_100 or newer, which comes with the update; older ones could not send on OPNsense. If the page was saved before, the switches stay off: switch them on here. To check: \texttt{kdig +quic @FIREWALL www.example.com}.
 
 \begin{pruefen}
 \texttt{kdig +tls @firewall.example.com example.com},

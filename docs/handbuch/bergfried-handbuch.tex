@@ -221,7 +221,7 @@ os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.6\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.7\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.4\\
 os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.16\\
-os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.11\\
+os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.12\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.6\\
 \bottomrule
 \end{tabularx}
@@ -2427,7 +2427,7 @@ DoH über HTTP/3 & 4443/UDP & dnsdist → Unbound & + os-bergfried-dnsdist\\
 
 Mit \pkg{os-bergfried-dnsdist} erscheinen auf derselben Seite die Schalter für
 DoQ und DoH über HTTP/3, der Status steht neben \enquote{QUIC (dnsdist)}.
-\textbf{Beide antworten zurzeit nicht:} dnsdist nimmt unter OPNsense die Verbindung an, kann die Antwort aber nicht senden. Lassen Sie beide Schalter aus; DoT und DoH gehen.
+Beide antworten erst mit dem Paket \texttt{quiche} 0.24.5\_100 oder neuer, das mit dem Update kommt; ältere konnten unter OPNsense nicht senden. Wurde die Seite vorher schon gespeichert, bleiben die Schalter aus: hier einschalten. Prüfen: \texttt{kdig +quic @FIREWALL www.example.com}.
 dnsdist reicht jede Anfrage mit der echten Client-Adresse an Unbound weiter;
 Werbefilter, App-Sperren und Statistik gelten wie bei normalem DNS.
 

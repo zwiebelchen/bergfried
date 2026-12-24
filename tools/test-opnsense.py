@@ -1248,11 +1248,6 @@ def more(image, only_dns=False):
                                                  client('dig +short +time=3 @192.168.1.1 shop.example.test')[1]), flush=True)
         good, bad = ask('shop.example.test'), ask('www.tiktok.com')
         for way in ('DoT', 'DoH', 'DoH3', 'DoQ'):
-            if way in ('DoH3', 'DoQ') and good.get(way) != '11.11.11.1':
-                # known: dnsdist on FreeBSD can not send the answer (docs/TESTS.md); when this is gone, switch both on by default again
-                print('known   %s does not answer: %s' % (way, good.get(way)), flush=True)
-                rows.append((way, 'ℹ️', 'does not answer, known (docs/TESTS.md)'))
-                continue
             result('%s: answer' % way, good.get(way) == '11.11.11.1', (good, fw.run('sockstat -l | grep -e unbound -e 853 -e 4443; tail -5 /var/log/resolver/latest.log')[1][-1200:]))
             result('%s: a policy blocks' % way, bad.get(way) in ('0.0.0.0', 'nothing'), bad)
 
