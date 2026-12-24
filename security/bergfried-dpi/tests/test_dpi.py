@@ -178,7 +178,15 @@ def test_in_path(dpi):
     compile_xml(dpi, POLICY)
     assert 'inline' not in (dpi / 'dpid.conf').read_text()
     compile_xml(dpi, POLICY.replace('<license>', '<in_path>1</in_path><license>'))
-    assert 'inline 8021\n' in (dpi / 'dpid.conf').read_text()
+    assert 'inline 8021\n' in (dpi / 'dpid.conf').read_text() and 'closed' not in (dpi / 'dpid.conf').read_text()
+    # blocked when the daemon fails: only in the data path, and only what it inspects
+    closed = '<closed>lan,opt9</closed><license>'
+    compile_xml(dpi, POLICY.replace('<license>', '<in_path>1</in_path>' + closed))
+    lines = (dpi / 'dpid.conf').read_text().splitlines()
+    found = [x.split()[1] for x in lines if x.startswith('closed ')]
+    assert len(found) == 1 and 'interface %s' % found[0] in lines
+    compile_xml(dpi, POLICY.replace('<license>', closed))
+    assert 'closed' not in (dpi / 'dpid.conf').read_text()
 
 
 def test_full_mode(dpi):

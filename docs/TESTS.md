@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 24. Dezember 2026, `os-bergfried` 0.66; auf der echten OPNsense zuletzt 0.65: Zusatzfunktionen, Verbund und alle Ausfälle bestanden, auch ein hängender DPI-Dienst (nach 61 Sekunden neu gestartet). Im Hauptteil fehlte nur die Ausnahme für eine Domain, siehe *DNS-Statistik* in Abschnitt 4. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 24. Dezember 2026, `os-bergfried` 0.67; auf der echten OPNsense zuletzt 0.66: Zusatzfunktionen, Verbund und Ausfälle bestanden, die DNS-Statistik läuft wieder. Die Ausnahme für eine Domain fand der Test nicht, weil Unbound Namen mit Punkt am Ende speichert (behoben in 0.67). Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense

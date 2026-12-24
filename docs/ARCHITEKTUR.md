@@ -62,7 +62,7 @@ Dabei gelten drei Regeln:
 | DNS (Unbound) | Antwort auf die Anfrage | nichts, die Verbindung entsteht nicht | kein DNS |
 | TLS/QUIC, IPS (Suricata, netmap) | im Datenpfad (nur IPS-Modus) | Verbindungsaufbau; der Servername steht in den ersten Paketen des Clients | siehe OPNsense, *Intrusion Detection* |
 | DPI (`bergfried-dpid`) | Kopie der Pakete, sperrt über pf-Tabelle | die ersten Pakete (bis zu 32) gehen durch | Verkehr läuft weiter |
-| DPI im Datenpfad (wählbar) | ipfw divert, verwirft die Verbindung | dieselben Pakete bis zur Erkennung, das erkennende nicht mehr | Verkehr läuft weiter |
+| DPI im Datenpfad (wählbar) | ipfw divert, verwirft die Verbindung | dieselben Pakete bis zur Erkennung, das erkennende nicht mehr | Verkehr läuft weiter, pro Netz wählbar: gesperrt |
 | TLS-Inspection (Squid), Malware, URL-Regeln | Proxy | nichts, Dateien werden erst nach der Prüfung ausgeliefert | für jeden Schutz wählbar (Feld `fail_closed`); Vorgabe: Entschlüsselung und Malware sperren, URL-Regeln lassen durch |
 | Web Application Firewall | Proxy vor eigenen Webservern | ab der ersten Anfrage; Uploads nur bis zur Grenze, Antworten nicht | wählbar: nicht erreichbar oder ungeprüft |
 | IPS im entschlüsselten Verkehr | Klartext läuft durch Suricata, weiter geht nur Freigegebenes | ab dem ersten Paket | wählbar: sperren oder durchlassen |
@@ -788,6 +788,8 @@ Tabellen und pf-Regeln braucht es dafür nicht.
 * **Regeln:** Set 7. Nummer 2890 überspringt eigene Netze und TTL 1, 2900 leitet um, 65533 erlaubt den Rest. Ein
   Wächterprozess legt sie an, sobald der Arbeitsprozess sich meldet, entfernt sie bei Absturz sofort und nach
   acht Sekunden ohne Lebenszeichen, und setzt sie neu, wenn OPNsense `ipfw` neu geladen hat.
+* **Sperren bei Ausfall** (`closed <Schnittstelle>`): Set 6 enthält dieselben Ausnahmen und statt der Umleitung ein `deny`. Immer ist nur eines der
+  beiden Sets eingeschaltet, der Wechsel ist ein einziger Befehl, dazwischen rutscht kein Paket durch. Beendet der Administrator den Dienst, entfernt der Wächter beide.
 * **Kopie nebenbei:** Was ipfw nicht vom Client her sieht (Squid, Regeln mit Gateway), entscheidet weiter die
   Kopie. Ihre Urteile warten 1,5 Sekunden und entfallen, wenn der Datenpfad die Verbindung kennt.
 * **Unbekannt** gilt nur für Verbindungen, deren Anfang der Daemon gesehen hat. Sonst träfe es nach jedem

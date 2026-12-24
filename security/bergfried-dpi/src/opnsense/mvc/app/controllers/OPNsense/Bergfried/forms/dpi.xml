@@ -15,7 +15,13 @@
         <id>dpi.in_path</id>
         <label>Decide in the data path</label>
         <type>checkbox</type>
-        <help>Off: nDPI looks at a copy, a hit blocks the remote address for a while, including everything else on that address. On: every TCP and UDP packet of the policy interfaces passes nDPI and only the recognised connection is cut, at once and without blocking the address. Costs processor time, a small firewall handles about 1 to 2.5 Gbit/s. If the daemon fails, traffic passes without it.</help>
+        <help>Off: nDPI looks at a copy, a hit blocks the remote address for a while, including everything else on that address. On: every TCP and UDP packet of the policy interfaces passes nDPI and only the recognised connection is cut, at once and without blocking the address. Costs processor time, a small firewall handles about 1 to 2.5 Gbit/s. If the daemon fails, traffic passes without it, unless you choose otherwise below.</help>
+    </field>
+    <field>
+        <id>dpi.closed</id>
+        <label>Block these networks when it fails</label>
+        <type>select_multiple</type>
+        <help>Only for the data path. Off: when the daemon fails, traffic passes without inspection. For the networks chosen here TCP and UDP to other networks are blocked instead until the daemon works again, usually within a few seconds. The firewall itself and your own networks stay reachable. Takes effect on interfaces with a policy that uses this inspection.</help>
     </field>
     <field>
         <id>dpi.block_minutes</id>

@@ -45,6 +45,7 @@
  *   events <file>        append one JSON line per block (Bergfried event log)
  *
  *   inline <divert port> decide in the data path instead of on a copy, see below
+ *   closed <ifname>      inline: block TCP and UDP of this interface while the worker does not work (repeatable)
  *
  * Inline: ipfw hands every packet of the watched interfaces to a divert
  * socket and only what this daemon hands back goes on. A connection that
@@ -52,7 +53,8 @@
  * therefore without other services on the same address. pf has decided
  * before, its rules stay in force. Traffic that ipfw does not see (proxied by
  * Squid, policy routed) is handled as before, on the copy. A guard process
- * owns the ipfw rules and removes them as soon as the worker dies or hangs.
+ * owns the ipfw rules and removes them as soon as the worker dies or hangs,
+ * or blocks the interfaces that must not go on without inspection.
  *
  * Usage:
  *   bergfried-dpid -c <config> [-d]           run in the foreground (-d: log to stderr)
@@ -104,6 +106,7 @@
 #define PFCTL "/sbin/pfctl"
 #define IPFW "/sbin/ipfw"
 #define IPFW_SET "7"		/* our rules, removed in one step */
+#define IPFW_CLOSED "6"		/* what blocks while nobody inspects, only one of the two sets is enabled */
 #define IPFW_OWN "2890"		/* own networks do not pass the daemon */
 #define IPFW_DIVERT 2900
 #define IPFW_NEXT "2990"	/* before the captive portal (3000) and the shaper (60000) of OPNsense */
@@ -170,6 +173,8 @@ static struct net excludes[MAX_EXCLUDES];
 static int num_excludes;
 static char interfaces[MAX_INTERFACES][32];
 static int num_interfaces;
+static char closed[MAX_INTERFACES][32];
+static int num_closed;
 /* an interface can go away and come back (OpenVPN, WireGuard), then its capture has to be opened again */
 static struct {
 	pcap_t *handle;
@@ -266,6 +271,7 @@ load_config(const char *filename)
 	num_rules = 0;
 	num_excludes = 0;
 	num_interfaces = 0;
+	num_closed = 0;
 	/* never block loopback, multicast or broadcast addresses */
 	{
 		const char *builtin[] = {"127.0.0.0/8", "::1/128", "224.0.0.0/4", "ff00::/8", "255.255.255.255/32",
@@ -294,6 +300,8 @@ load_config(const char *filename)
 			license_full = strcmp(argv[1], "full") == 0;
 		} else if (argc == 2 && strcmp(argv[0], "interface") == 0 && num_interfaces < MAX_INTERFACES) {
 			snprintf(interfaces[num_interfaces++], sizeof(interfaces[0]), "%s", argv[1]);
+		} else if (argc == 2 && strcmp(argv[0], "closed") == 0 && num_closed < MAX_INTERFACES) {
+			snprintf(closed[num_closed++], sizeof(closed[0]), "%s", argv[1]);
 		} else if (argc == 2 && strcmp(argv[0], "exclude") == 0 && num_excludes < MAX_EXCLUDES) {
 			if (parse_net(argv[1], &excludes[num_excludes]) == 0)
 				num_excludes++;
@@ -1102,6 +1110,17 @@ static void
 rules_remove(void)
 {
 	CALL(IPFW, "-q", "delete", "set", IPFW_SET);
+	CALL(IPFW, "-q", "delete", "set", IPFW_CLOSED);
+}
+
+/* own networks go on without the daemon, in both sets */
+static void
+rules_own(char *set)
+{
+	CALL(IPFW, "-q", "add", IPFW_OWN, "set", set, "skipto", IPFW_NEXT, "ip", "from", "any", "to",
+	    "table(" IPFW_TABLE ")", "in");
+	CALL(IPFW, "-q", "add", IPFW_OWN, "set", set, "skipto", IPFW_NEXT, "ip", "from",
+	    "table(" IPFW_TABLE ")", "to", "any", "out");
 }
 
 static void
@@ -1156,9 +1175,12 @@ hooks_in_order(void)
 	return 1;
 }
 
-/* :return 0 when connections are diverted */
+/*
+ * :param divert: 1: to the worker, 0: nobody inspects, block the interfaces that want that
+ * :return 0 when the rules are in force
+ */
 static int
-rules_install(void)
+rules_install(int divert)
 {
 	char number[16], port[16], net[80], addr[INET6_ADDRSTRLEN];
 	int i, on = 1;
@@ -1169,7 +1191,7 @@ rules_install(void)
 	/* the last word is always "allow", whatever the default of the module is */
 	if (CALL(IPFW, "-q", "list", "65533") != 0)
 		CALL(IPFW, "-q", "add", "65533", "allow", "ip", "from", "any", "to", "any");
-	CALL(IPFW, "-q", "set", "disable", IPFW_SET);
+	CALL(IPFW, "-q", "set", "disable", IPFW_SET, IPFW_CLOSED);
 	CALL(IPFW, "-q", "table", IPFW_TABLE, "destroy");
 	CALL(IPFW, "-q", "table", IPFW_TABLE, "create", "type", "addr");
 	for (i = 0; i < num_excludes; i++) {
@@ -1177,10 +1199,15 @@ rules_install(void)
 		snprintf(net, sizeof(net), "%s/%d", addr, excludes[i].bits);
 		CALL(IPFW, "-q", "table", IPFW_TABLE, "add", net);
 	}
-	CALL(IPFW, "-q", "add", IPFW_OWN, "set", IPFW_SET, "skipto", IPFW_NEXT, "ip", "from", "any", "to",
-	    "table(" IPFW_TABLE ")", "in");
-	CALL(IPFW, "-q", "add", IPFW_OWN, "set", IPFW_SET, "skipto", IPFW_NEXT, "ip", "from",
-	    "table(" IPFW_TABLE ")", "to", "any", "out");
+	rules_own(IPFW_SET);
+	if (num_closed > 0)
+		rules_own(IPFW_CLOSED);
+	for (i = 0; i < num_closed; i++) {
+		CALL(IPFW, "-q", "add", number, "set", IPFW_CLOSED, "deny", "{", "tcp", "or", "udp", "}", "from",
+		    "any", "to", "not", "me", "in", "recv", closed[i]);
+		CALL(IPFW, "-q", "add", number, "set", IPFW_CLOSED, "deny", "{", "tcp", "or", "udp", "}", "from",
+		    "not", "me", "to", "any", "out", "xmit", closed[i]);
+	}
 	/* the kernel answers an expired packet (traceroute), not we */
 	CALL(IPFW, "-q", "add", IPFW_OWN, "set", IPFW_SET, "skipto", IPFW_NEXT, "ip4", "from", "any", "to", "any",
 	    "in", "ipttl", "1");
@@ -1192,6 +1219,10 @@ rules_install(void)
 	}
 	sysctlbyname("net.inet.ip.fw.enable", NULL, NULL, &on, sizeof(on));
 	sysctlbyname("net.inet6.ip6.fw.enable", NULL, NULL, &on, sizeof(on));
+	if (!divert) {
+		CALL(IPFW, "-q", "set", "enable", IPFW_CLOSED);
+		return 0;
+	}
 	/* pf before ipfw for incoming packets, the other way round for outgoing ones */
 	if (access(HOOKS, X_OK) == 0)
 		CALL(HOOKS);
@@ -1220,6 +1251,20 @@ rules_present(void)
 	    CALL(IPFW, "-q", "list", number) == 0;
 }
 
+/* nobody inspects any more: let the traffic pass, or block it where that was chosen */
+static void
+rules_pause(void)
+{
+	if (num_closed == 0) {
+		rules_remove();
+		return;
+	}
+	/* one step, not a packet slips through in between */
+	CALL(IPFW, "-q", "set", "disable", IPFW_SET, "enable", IPFW_CLOSED);
+	if (!rules_present())
+		rules_install(0);
+}
+
 /*
  * The guard never touches a packet. It starts the worker, lets ipfw divert
  * only while the worker shows signs of life, and puts the rules back when
@@ -1235,6 +1280,8 @@ guard(const char *config)
 	CALL("/bin/kenv", "net.inet.ip.fw.default_to_accept=1");
 	CALL("/sbin/kldload", "-n", "ipfw", "ipdivert");
 	rules_remove();
+	if (num_closed > 0)
+		rules_install(0);
 	while (running) {
 		int fd[2], sig = SIGTERM, active = 0;
 		time_t alive = time(NULL), since = alive, again = 0;
@@ -1264,7 +1311,7 @@ guard(const char *config)
 			if (reload) {
 				reload = 0;
 				if (load_config(config) == 0 && inline_port && active)
-					again = rules_install() == 0 ? 0 : time(NULL) + 60;
+					again = rules_install(1) == 0 ? 0 : time(NULL) + 60;
 				kill(worker, SIGHUP);
 			}
 			if (n > 0) {
@@ -1272,7 +1319,7 @@ guard(const char *config)
 					break;
 				alive = time(NULL);
 				if (!active) {
-					again = rules_install() == 0 ? 0 : alive + 60;
+					again = rules_install(1) == 0 ? 0 : alive + 60;
 					active = 1;
 				}
 			}
@@ -1280,12 +1327,18 @@ guard(const char *config)
 				break;
 			/* OPNsense has loaded its own rules or moved the hooks */
 			if (active && time(NULL) >= again && (!rules_present() || !hooks_in_order()))
-				again = rules_install() == 0 ? 0 : time(NULL) + 60;
+				again = rules_install(1) == 0 ? 0 : time(NULL) + 60;
+			if (!active && num_closed > 0 && !rules_present())
+				rules_install(0);
 		}
-		/* first let the traffic pass again, then clean up */
-		rules_remove();
+		/* first the traffic, then clean up */
+		if (running)
+			rules_pause();
+		else
+			rules_remove();
 		if (running) {
-			logmsg(LOG_ERR, "inline: worker stopped, traffic passes without it, restarting");
+			logmsg(LOG_ERR, "inline: worker stopped, traffic %s, restarting",
+			    num_closed > 0 ? "of the chosen interfaces is blocked" : "passes without it");
 			kill(worker, SIGKILL);
 			failures = time(NULL) - since > 600 ? 1 : failures + 1;
 		} else {
@@ -1745,7 +1798,7 @@ main(int argc, char **argv)
 #ifdef __FreeBSD__
 	/* normally the guard does this, unless it is gone */
 	if (beat >= 0)
-		rules_remove();
+		rules_pause();
 #endif
 	write_stats(time(NULL));
 	for (i = 0; i < num_interfaces; i++)

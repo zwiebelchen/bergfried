@@ -513,7 +513,7 @@ class Collector:
             label = str(row['blocklist'] or '')[len('Bergfried: '):]
             policy = re.sub(r' \([^)]*\)$', '', label)
             result.append(self.event(time=float(row['time']), layer='dns', action='block', policy=policy,
-                                     src=row['client'], dst=row['domain'], detail=label))
+                                     src=row['client'], dst=(row['domain'] or '').rstrip('.'), detail=label))
             last = max(last, float(row['time']))
         self.state['dns_time'] = last
         return result

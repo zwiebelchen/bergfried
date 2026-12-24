@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.66 and extensions\\
+      Packages & \texttt{os-bergfried} 0.67 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,12 +208,12 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.66\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.67\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.7\\
 os-bergfried-appcontrol & 217 applications (\texttt{app:}) & 0.7\\
-os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.11\\
+os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.12\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.24\\
 os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.24\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.7\\
@@ -301,7 +301,7 @@ Cloud services (rules) & \textsf{\textbf{O}} & passes\\
 Web application firewall & \textsf{\textbf{O}} & site not reachable, your choice\\
 Central management, high availability & \textsf{\textbf{O}} & last settings stay\\
 Malware scan, YARA & \textsf{\textbf{O}} & blocked, your choice\\
-Deep packet inspection (nDPI) & \textsf{\textbf{O}} & passes\\
+Deep packet inspection (nDPI) & \textsf{\textbf{O}} & passes, your choice in the data path\\
 Incidents per device & \textsf{\textbf{A}} & passes\\
 Data volume and time & \textsf{\textbf{P}} & passes\\
 802.1X, sign-in in front of sites (ZTNA) & \textsf{\textbf{A}} & no access\\
@@ -1265,7 +1265,7 @@ The DPI daemon recognises the protocol of a connection with nDPI from its first 
 On a hit & connection cut, remote address blocked for a while & only this connection cut, at once\\
 Other services on the same address & blocked as well & continue\\
 Performance & hardly any influence & about 2.5\,Gbit/s in the test, less on small devices\\
-Daemon fails & traffic continues & traffic continues unchecked after a few seconds\\
+Daemon fails & traffic continues & traffic continues unchecked after a few seconds, your choice per network: blocked\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -1275,6 +1275,8 @@ Daemon fails & traffic continues & traffic continues unchecked after a few secon
 \item \feld{nDPI mode}: \emph{LGPL only} in companies, \emph{Full} only in private use (nDPI permits the
   recognition of TLS, QUIC, DNS and DHCP for non-commercial use only).
 \item \feld{Decide in the data path}: on for the mode in the data path.
+\item \feld{Block these networks when it fails}: only in the data path. In these networks Bergfried blocks TCP and UDP to other networks
+  while the daemon does not work. The firewall and your own networks stay reachable. When you stop the service yourself, traffic continues.
 \item \feld{Block remote address for (minutes)}, \btn{Apply}.
 \item Create a policy with a selection such as \emph{Protocol (DPI): BitTorrent} or \emph{Protocol
   category (DPI): VPN}.
@@ -2492,7 +2494,7 @@ Data loss prevention & passes & uploads leave without a check\\
 \end{center}
 
 The behaviour of the other parts is fixed: firewall rules and country lists stay active in pf. If DPI fails,
-the traffic continues, even when it works in the data path. Without Unbound there is no name resolution. Lists and MISP data remain valid in their last
+the traffic continues; in the data path you can have single networks blocked instead. Without Unbound there is no name resolution. Lists and MISP data remain valid in their last
 version.
 
 \begin{achtung}[Attack detection set to \enquote{blocked}]

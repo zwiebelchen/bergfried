@@ -43,6 +43,7 @@ bergfried_dpid_stop()
 			kill -KILL ${rc_pid} ${child} 2>/dev/null
 			# connections were diverted to it, nobody would take them any more
 			/sbin/ipfw -q delete set 7 2>/dev/null
+			/sbin/ipfw -q delete set 6 2>/dev/null
 			break
 		fi
 		patience=$((patience - 1))

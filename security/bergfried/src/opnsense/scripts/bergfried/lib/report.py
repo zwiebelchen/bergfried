@@ -104,7 +104,7 @@ def dns_report(hours, db_path=UNBOUND_DB, now=None):
         result['series'] = [{k: int(v or 0) for k, v in row.items()} for row in _rows(con, """
             SELECT (time // ?) * ? AS t, COUNT(*) AS total, COUNT(CASE WHEN action = 1 THEN 1 END) AS blocked
             FROM query WHERE time >= ? GROUP BY 1 ORDER BY 1""", [bucket, bucket, since])]
-        result['top_blocked'] = [{'domain': r['domain'], 'count': int(r['cnt']), 'blocklist': r['blocklist'] or '',
+        result['top_blocked'] = [{'domain': (r['domain'] or '').rstrip('.'), 'count': int(r['cnt']), 'blocklist': r['blocklist'] or '',
                                   'bergfried': (r['blocklist'] or '').startswith('Bergfried')}
                                  for r in _rows(con, """
             SELECT domain, blocklist, COUNT(*) AS cnt FROM query

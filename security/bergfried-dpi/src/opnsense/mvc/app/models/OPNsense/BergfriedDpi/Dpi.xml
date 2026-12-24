@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/BergfriedDpi</mount>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
     <description>Bergfried deep packet inspection (nDPI)</description>
     <items>
         <enabled type="BooleanField">
@@ -19,6 +19,13 @@
             <Default>0</Default>
             <Required>Y</Required>
         </in_path>
+        <closed type="InterfaceField">
+            <filters>
+                <if>/^(?!lo[0-9])/</if>
+            </filters>
+            <AllowDynamic>Y</AllowDynamic>
+            <Multiple>Y</Multiple>
+        </closed>
         <block_minutes type="IntegerField">
             <Default>60</Default>
             <Required>Y</Required>

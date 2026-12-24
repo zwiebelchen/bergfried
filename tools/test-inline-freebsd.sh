@@ -127,6 +127,30 @@ until_is get '*reset*' 20 > /dev/null
 kill $GUARD; wait $GUARD
 check "stopped: everything passes" hello "$(get)"
 check "stopped: no rule is left" 0 "$(ipfw show | grep -c divert)"
+
+# the same, but this network must not go on without inspection
+echo "closed ${E1}a" >> "$W/dpid.conf"
+/usr/local/sbin/bergfried-dpid -d -c "$W/dpid.conf" > "$W/log" 2>&1 &
+GUARD=$!
+check "closed: inspected as before after" "[0-9] s" "$(until_is get '*reset*' 20)"
+check "closed: other traffic passes" ok "$(ask)"
+kill -STOP $(worker)
+# a hang is noticed after eight seconds; from then on neither HTTP nor anything else comes through, and never HTTP
+S=$(date +%s); SEEN=; BLOCKED=
+while [ $(($(date +%s) - S)) -lt 25 ]; do
+	R=$(jexec client timeout 3 fetch -T 2 -q -o - "http://10.2.0.2:8081/page" 2>&1 | tail -1)
+	case "$R" in hello) SEEN=1;; esac
+	ipfw -q list 2900 2>/dev/null | grep -q deny && BLOCKED=1
+	[ -n "$BLOCKED" ] && ! ipfw list 2900 2>/dev/null | grep -q deny && break
+	sleep 0.2
+done
+check "closed: the network was blocked" 1 "$BLOCKED"
+check "closed: nothing slipped through" "" "$SEEN"
+check "closed: works again after" "[0-9]* s" "$(until_is ask ok 25)"
+check "closed: and inspects" "*reset*" "$(get)"
+kill $GUARD; wait $GUARD
+check "closed, stopped on purpose: everything passes" hello "$(get)"
+check "closed: no rule is left" 0 "$(ipfw show | grep -c 'divert\|deny tcp')"
 grep -v "^nDPI\|^Dissector" "$W/log" | tail -3; cat "$W/stats.json" 2>/dev/null | cut -c1-300
 jail -r client; jail -r server; pfctl -q -d
 ifconfig ${E1}a destroy; ifconfig ${E2}a destroy

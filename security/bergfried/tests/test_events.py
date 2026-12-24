@@ -250,7 +250,7 @@ def test_collect_dns(logs):
     db_path = str(tmp_path / 'unbound.duckdb')
     con = duckdb.connect(db_path)
     con.execute('CREATE TABLE query (time BIGINT, client VARCHAR, domain VARCHAR, action INTEGER, blocklist VARCHAR)')
-    con.execute("INSERT INTO query VALUES (?, '192.168.40.23', 'doubleclick.net', 1, 'Bergfried: Ad blocking (ads:multi)'),"
+    con.execute("INSERT INTO query VALUES (?, '192.168.40.23', 'doubleclick.net.', 1, 'Bergfried: Ad blocking (ads:multi)'),"
                 "(?, '192.168.40.24', 'example.com', 0, NULL), (?, '192.168.40.25', 'ads.example', 1, 'OISD'),"
                 "(?, '192.168.40.23', 'old.example', 1, 'Bergfried: Ad blocking (ads:multi)')",
                 [int(NOW) - 10, int(NOW) - 9, int(NOW) - 8, int(NOW) - 3600])
