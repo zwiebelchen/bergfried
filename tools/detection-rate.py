@@ -94,30 +94,27 @@ def hosts(text):
     return found, addresses
 
 
-def addresses_below(text, big):
-    """ :return: [name/path] below big services in a feed of addresses """
-    result = set()
-    for line in text.splitlines():
-        found = re.match(r'https?://([^/\s:]+)(?::\d+)?(/\S*[A-Za-z0-9]\S*)$', line.strip())
-        if found and blocked(found.group(1).lower(), big):
-            result.add(found.group(1).lower() + found.group(2))
-    return result
-
-
-def links(big):
-    """ single addresses under large services: how many of the current feed are in the list, which is built twice a day? """
-    print('== single addresses under large services, only in decrypted traffic')
-    known = set()
+def links(big, now):
+    """ under large services: how much of the current feeds is in the lists that are built twice a day, by name or by address? """
+    print('== below large services: names and single addresses of malware-filter')
+    known, entries = set(), set()
     for label, url in LINKS.items():
-        text = first([url])
-        entries = {re.sub(r'\^?(\$[a-z,]+)?$', '', x.strip()[2:]).replace('&amp;', '&') for x in text.splitlines() if x.startswith('||') and '/' in x}
-        print('  list of %s: %d, %s' % (label, len(entries), next((x for x in text.splitlines() if 'Updated' in x), '')))
-        known |= entries
-    found = addresses_below(first(FEEDS['phishing (OpenPhish)']), big)
-    hit = {x for x in found if any(x == y or x.startswith(y) for y in (x, x.rstrip('/'), x.split('?')[0], x.split('#')[0]) if y in known)}
-    print('  phishing (OpenPhish) with a path: %s' % percent(len(hit), len(found)))
-    whole = {x for x in known if x.rstrip('/') in {y.split('/')[0] for y in found}}
-    print('  (%d of the names are in the list as a whole)' % len(whole), flush=True)
+        lines = [re.sub(r'\^?(\$[a-z,]+)?$', '', x.strip()[2:]).replace('&amp;', '&') for x in first([url]).splitlines() if x.startswith('||')]
+        known |= {x.lower() for x in lines if '/' not in x}
+        entries |= {x.rstrip('/') for x in lines if '/' in x}
+        print('  list of %s: %d names, %d addresses' % (label, sum('/' not in x for x in lines), sum('/' in x for x in lines)))
+    print('  names that are not in the normal list: %d, below large services %d' % (sum(not blocked(x, now) for x in known), sum(not blocked(x, now) and blocked(x, big) for x in known)))
+    for feed in ('phishing (OpenPhish)', 'new phishing of the day (Phishing.Database)'):
+        found = set()
+        for line in first(FEEDS[feed]).splitlines():
+            url = re.match(r'(?:https?://)?([^/\s:]+)(?::\d+)?(/\S*)?$', line.strip())
+            if url:
+                found.add((url.group(1).lower(), url.group(2) or ''))
+        for title, part in (('below large services', {x for x in found if blocked(x[0], big)}), ('own domains', {x for x in found if not blocked(x[0], big)})):
+            old = {x for x in part if blocked(x[0], now)}
+            name = {x for x in part if blocked(x[0], known)}
+            path = {x for x in part if any(x[0] + y in entries for y in (x[1].rstrip('/'), x[1].split('?')[0].rstrip('/')))}
+            print('  %s, %s: normal list %s; names %d; addresses %d; together %s' % (feed, title, percent(len(old), len(part)), len(name), len(path), percent(len(old | name | path), len(part))), flush=True)
 
 
 def percent(part, whole):
@@ -145,7 +142,7 @@ def main():
             print('  own domains, list "%s": %s' % (label, percent(sum(blocked(x, known) for x in own), len(own))))
         print('  below big services: %s' % percent(sum(blocked(x, now) for x in shared), len(shared)), flush=True)
     wrong = [x for x in top if blocked(x, now)]
-    links(big)
+    links(big, now)
     print('of the 10000 most visited domains are blocked: %d %s' % (len(wrong), ', '.join(wrong[:15])))
 
 
