@@ -239,15 +239,21 @@ static int helper = -1;
 static void
 ask(struct request *r, const char *text, size_t len)
 {
-	ssize_t n;
+	size_t size, at = 0;
 
 	r->len = (uint32_t)(len < sizeof(r->text) ? len : sizeof(r->text));
 	memcpy(r->text, text, r->len);
-	while ((n = send(helper, r, offsetof(struct request, text) + r->len, 0)) < 0 && (errno == EINTR || errno == ENOBUFS))
-		if (errno == ENOBUFS)
-			usleep(1000);
-	if (n < 0)
-		running = 0;	/* without the helper nothing is blocked any more, start again */
+	size = offsetof(struct request, text) + r->len;
+	while (at < size) {
+		ssize_t n = write(helper, (const char *)r + at, size - at);
+
+		if (n > 0) {
+			at += (size_t)n;
+		} else if (n == 0 || errno != EINTR) {
+			running = 0;	/* without the helper nothing is blocked any more, start again */
+			return;
+		}
+	}
 }
 
 static void
@@ -1729,21 +1735,15 @@ serve(int fd, pid_t owner)
 	static struct request q;
 	char *buf = malloc(MAX_STATS), text[sizeof(q.text) + 1];
 	size_t have = 0;
-	ssize_t n;
 
 	signal(SIGTERM, SIG_IGN);
 	signal(SIGINT, SIG_IGN);
 	signal(SIGHUP, SIG_IGN);
-	while ((n = recv(fd, &q, sizeof(q), 0)) != 0) {
+	/* a length that cannot be is the end: nothing after it could be trusted */
+	while (recv(fd, &q, offsetof(struct request, text), MSG_WAITALL) == (ssize_t)offsetof(struct request, text) &&
+	    q.len <= sizeof(q.text) && (q.len == 0 || recv(fd, q.text, q.len, MSG_WAITALL) == (ssize_t)q.len)) {
 		int known_rule;
 
-		if (n < 0) {
-			if (errno == EINTR)
-				continue;
-			break;
-		}
-		if ((size_t)n < offsetof(struct request, text) || q.len != (size_t)n - offsetof(struct request, text))
-			continue;
 		known_rule = q.rule >= 0 && q.rule < num_rules && (q.local.family == AF_INET || q.local.family == AF_INET6) &&
 		    (q.remote.family == AF_INET || q.remote.family == AF_INET6);
 		memcpy(text, q.text, q.len);
@@ -1798,7 +1798,7 @@ give_up_rights(int beat, int divert)
 
 	if (getuid() != 0)
 		return 0;
-	if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, fd) != 0)
+	if (socketpair(AF_UNIX, SOCK_STREAM, 0, fd) != 0)
 		return -1;
 	setsockopt(fd[0], SOL_SOCKET, SO_SNDBUF, &size, sizeof(size));
 	setsockopt(fd[1], SOL_SOCKET, SO_RCVBUF, &size, sizeof(size));
