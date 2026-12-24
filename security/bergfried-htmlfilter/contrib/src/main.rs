@@ -292,7 +292,7 @@ impl Service {
                 return self.answer(rules, message, reader, writer, "302 Found", &[("Location", place), ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer")], b"");
             }
             if path.ends_with("-form.js") {
-                let script = phishing::SCRIPT.replace("A+'form'", &format!("'/.bergfried-{}/form'", rules.config.token));
+                let script = phishing::script(&format!("/.bergfried-{}/form", rules.config.token));
                 return self.answer(rules, message, reader, writer, "200 OK", &[("Content-Type", "text/javascript; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff")], script.as_bytes());
             }
             if path.ends_with(".js") {

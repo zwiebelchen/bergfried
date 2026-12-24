@@ -332,5 +332,11 @@ def test_lists_out_of_date(tmp_path):
     meta('threat/c2.json', 30, 1, 'HTTP Error 503')
     [(status, detail)] = result()
     assert status == 'fail' and 'threat/c2' in detail and 'last version of' in detail and 'ads' not in detail and 'games' not in detail
+    # no attempt at all leaves no error behind
+    (tmp_path / 'lists' / 'threat' / 'c2.json').unlink()
+    (tmp_path / 'lists_checked').write_text('%d\n' % (now - 3 * 3600))
+    assert result()[0][0] == 'warn'
+    (tmp_path / 'lists_checked').write_text('%d\n' % (now - 8 * 3600))
+    assert result()[0][0] == 'fail' and 'for 8 hours' in result()[0][1]
     fw.minute()
     assert ('alert' in [x[0] for x in fw.minute()]) and fw.state['checks']['List downloads']['failed']

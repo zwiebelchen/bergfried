@@ -404,6 +404,14 @@ class SelfTest:
                 limit = 1 if os.path.basename(os.path.dirname(meta_file)) == 'threat' else 3
                 if self.now - float(meta.get('last_attempt') or 0) < 2 * 86400 and self.now - float(meta.get('last_success') or 0) > limit * 86400:
                     stale.append(failed[-1] + (', last version of %s' % time.strftime('%Y-%m-%d', time.localtime(meta['last_success'])) if meta.get('last_success') else ', never downloaded'))
+        # nobody tries it at all: the job that runs once an hour is missing or breaks off. The file is there after its first run
+        try:
+            with open(os.path.join(self.state_dir, 'lists_checked')) as handle:
+                silent = self.now - float(handle.read().strip() or 0)
+        except (OSError, ValueError):
+            silent = 0
+        if silent > 6 * 3600:
+            stale.insert(0, 'nobody has looked for new versions for %d hours' % (silent / 3600))
         if stale:
             self.add('List downloads', 'fail', 'out of date: ' + '; '.join(stale[:5]))
         elif failed:

@@ -305,8 +305,8 @@ fn secret(attributes: &[(String, String)]) -> bool {
             "autocomplete" => value.contains("password") || value.contains("cc-number") || value.contains("cc-csc"),
             "name" | "id" | "placeholder" | "aria-label" => {
                 let short: String = value.chars().filter(|x| x.is_ascii_alphanumeric()).collect();
-                ["password", "passwort", "kennwort", "passwd", "cardnumber", "kartennummer", "cvv", "seedphrase", "recoveryphrase", "secretphrase", "mnemonic", "privatekey"].iter().any(|x| short.contains(x))
-                    && !["reset", "forgot", "hint"].iter().any(|x| short.contains(x))
+                SECRETS.iter().any(|x| short.contains(x))
+                    && !HARMLESS.iter().any(|x| short.contains(x))
             }
             _ => false,
         }
@@ -527,10 +527,29 @@ impl Memory {
     }
 }
 
-/// asks once whether a field for a password has appeared, pages built by scripts have it only later
-pub const SCRIPT: &str = "(function(){var done=0;function look(){if(done)return;var x=document.querySelector('input[type=password],input[autocomplete*=\"password\"],input[autocomplete*=\"cc-\"]');\
-if(!x)return;done=1;watch.disconnect();fetch(A+'form',{method:'POST',credentials:'omit'}).then(function(r){if(r.status===205)location.reload()}).catch(function(){})}\
-var watch=new MutationObserver(look);watch.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['type']});look()})();\n";
+/// parts of the names of fields that ask for a secret, and what makes them harmless again
+const SECRETS: [&str; 12] = ["password", "passwort", "kennwort", "passwd", "cardnumber", "kartennummer", "cvv", "seedphrase", "recoveryphrase", "secretphrase", "mnemonic", "privatekey"];
+const HARMLESS: [&str; 3] = ["reset", "forgot", "hint"];
+
+/// Tells when a field for a secret appears, pages built by scripts have it only later. The same rules as in secret().
+pub fn script(address: &str) -> String {
+    SCRIPT.replace("ADDRESS", address).replace("SECRETS", &SECRETS.join("|")).replace("HARMLESS", &HARMLESS.join("|"))
+}
+
+const SCRIPT: &str = r#"(function(){
+var done=0,yes=/SECRETS/,no=/HARMLESS/,wait=0;
+function text(x,n){return String(x.getAttribute(n)||'').toLowerCase()}
+function secret(x){
+if(text(x,'type')==='password'||/password|cc-number|cc-csc/.test(text(x,'autocomplete')))return true;
+return ['name','id','placeholder','aria-label'].some(function(n){var v=text(x,n).replace(/[^a-z0-9]/g,'');return yes.test(v)&&!no.test(v)})}
+function look(){
+wait=0;if(done||!Array.prototype.some.call(document.querySelectorAll('input,textarea'),secret))return;
+done=1;watch.disconnect();
+fetch('ADDRESS',{method:'POST',credentials:'omit'}).then(function(r){if(r.status===205)location.reload()}).catch(function(){})}
+var watch=new MutationObserver(function(){if(!wait)wait=setTimeout(look,50)});
+watch.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['type','name','id','placeholder','autocomplete','aria-label']});
+look()})();
+"#;
 
 #[cfg(test)]
 mod tests {
@@ -615,6 +634,25 @@ mod tests {
             let started = Instant::now();
             let _ = catalog.judge("a.pages.dev", text.as_bytes());
             assert!(started.elapsed() < Duration::from_secs(3), "{piece} {:?}", started.elapsed());
+        }
+    }
+
+    /// the script and the filter have to agree, tried with a real interpreter
+    #[test]
+    fn script_agrees() {
+        let fields = ["<input type=password>", "<input TYPE='text' name='pass-word'>", "<textarea placeholder='Enter your Recovery Phrase'>", "<input name=privateKey>", "<input autocomplete='cc-number'>", "<input id=CVV>",
+                      "<input name=user>", "<textarea name=message>", "<input name='forgot-password'>", "<input type=search placeholder='Search'>", "<input autocomplete='current-password'>"];
+        let list: Vec<serde_json::Value> = fields.iter().map(|x| {
+            let tag = x.trim_start_matches("<input").trim_start_matches("<textarea").trim_end_matches('>');
+            attributes(tag).into_iter().map(|(k, v)| (k, serde_json::Value::from(v))).collect::<serde_json::Map<_, _>>().into()
+        }).collect();
+        let code = format!("var fields={},sent=0,now=[];var document={{documentElement:1,querySelectorAll:function(){{return now}}}},location={{}};function MutationObserver(f){{this.observe=function(){{}};this.disconnect=function(){{}}}}\
+            function fetch(){{sent=1;return {{then:function(){{return {{catch:function(){{}}}}}}}}}}var result=fields.map(function(x){{sent=0;now=[{{getAttribute:function(n){{return n in x?x[n]:null}}}}];{}return sent}});console.log(JSON.stringify(result))", serde_json::json!(list), script("/x/form"));
+        let expected: Vec<u8> = fields.iter().map(|x| u8::from(read(x.as_bytes()).secret)).collect();
+        assert_eq!(expected, [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1]);
+        match std::process::Command::new("node").args(["-e", &code]).output() {
+            Ok(x) => assert_eq!(String::from_utf8_lossy(&x.stdout).trim(), serde_json::json!(expected).to_string(), "{}", String::from_utf8_lossy(&x.stderr)),
+            Err(_) => eprintln!("no node here, the script was not tried"),
         }
     }
 

@@ -453,6 +453,9 @@ def main(argv):
             print('ERROR %s' % exc)
             return 1
         if command == 'update':
+            # lib/selftest.py notices when this does not happen any more
+            with open(os.path.join(STATE_DIR, 'lists_checked'), 'w') as handle:
+                handle.write('%d\n' % time.time())
             backend.apply_tables()
             Vulnerabilities(STATE_DIR).refresh()
         if command == 'update' and status['dns_changed']:

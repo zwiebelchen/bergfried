@@ -161,7 +161,7 @@ TLS-Aufbau zwischen Webproxy und Server und von der Rechenzeit der verschachtelt
 
 ### Gesamtlauf unter Linux
 
-Bau von 0.60, 24. Dezember 2026: 627 bestanden, 0 fehlgeschlagen, 33 übersprungen, dazu 50 in Rust. Suricata 7.0.3, Squid, Coraza, FreeRADIUS und nDPI sind dabei echte Programme; die Modelle
+Bau von 0.62, 24. Dezember 2026: 630 bestanden, 0 fehlgeschlagen, 34 übersprungen, dazu 54 in Rust. Suricata 7.0.3, Squid, Coraza, FreeRADIUS und nDPI sind dabei echte Programme; die Modelle
 werden mit den Original-Klassen von OPNsense (Zweig 26.7) geprüft. Übersprungene Tests brauchen Netzwerkrechte oder Programme, die nur in eigenen Schritten des
 Baus vorhanden sind.
 
@@ -179,7 +179,7 @@ Baus vorhanden sind.
 ### Auf FreeBSD 15.1, bei jedem Bau
 
 In einer virtuellen Maschine mit den fertigen Paketen: IPS im entschlüsselten Verkehr mit echter Suricata, nDPI im Datenpfad (ipfw divert), Web
-Application Firewall zwischen zwei Jails, DLP für PDF in Capsicum, Zurückgehen auf eine ältere Version. Letzter vollständiger Bau: 0.59, alles
+Application Firewall zwischen zwei Jails, DLP für PDF in Capsicum, Zurückgehen auf eine ältere Version. Letzter vollständiger Bau: 0.62, alles
 bestanden.
 
 * **Datenvolumen** (0.52): 17 Prüfungen mit dem echten pf, alle bestanden. IPv4, IPv6 und Verkehr über den Proxy der Firewall werden gezählt, der im eigenen Netz

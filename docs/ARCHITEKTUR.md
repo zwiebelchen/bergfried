@@ -469,7 +469,7 @@ weiteren Wörtern 15), Symbol von der Marke geladen (30), Bild der Marke (15), M
 Ab 70 gilt die Seite als Fälschung, ab 85 bei Marken, deren Software auch andere betreiben (`hosted`: Outlook im Web, Sparkassen). `common` heißt: auch ein gewöhnliches Wort, dann zählt nur ein Titel ohne weitere Wörter.
 
 * Verdächtiger Server (`suspicious`) oder Marke im Titel: Die Seite wird bis zu 1 MB zurückgehalten und dann beurteilt. Alle anderen laufen sofort durch und werden mitgelesen.
-* Fehlt nur das Feld, bekommt die Seite `…-form.js`. Es meldet `POST /.bergfried-<token>/form`; der Dienst kennt die Seite schon und lässt sie mit 205 neu laden. Eine Seite kann so nur sich selbst beschuldigen.
+* Fehlt nur das Feld, bekommt die Seite `…-form.js`. Skript und Filter erkennen Felder nach derselben Tabelle (`SECRETS`), ein Test vergleicht beide mit Node. Es meldet `POST /.bergfried-<token>/form`; der Dienst kennt die Seite schon und lässt sie mit 205 neu laden. Eine Seite kann so nur sich selbst beschuldigen.
 * `Memory` merkt sich Fälschungen 24 Stunden: bei verdächtigen Servern ganz, sonst nur den Ordner, denn die Seite kann auf einem gehackten Server liegen. Weitere Anfragen dorthin, auch abgeschickte Formulare, enden bei der Warnung.
 * „Trotzdem öffnen“ braucht den Schlüssel aus der Warnseite und eine Navigation im Hauptfenster (`Sec-Fetch-Dest: document`), gilt pro Gerät und Server 24 Stunden.
 
@@ -560,7 +560,7 @@ Die Prüfungen sind die des Selbsttests, dazu zwei echte Proben:
   oder zu senden. In `dpi_stats.json` stehen die Zeit des letzten Erfolgs und der Zustand jeder Schnittstelle. Als Ausfall gilt: 3 Minuten kein Erfolg, eine vorhandene Schnittstelle wird nicht
   mitgelesen, oder eine Sperrregel fehlt in `pfctl -sr`. Nicht geprüft ist, ob pf die Pakete dieser Regel wirklich verwirft. Verschwindet eine VPN-Schnittstelle, öffnet der Daemon sie wieder, sobald sie zurück ist; vorher blieb er dafür bis zum Neustart blind.
 
-Dazu kommt das Alter der Listen (ab 0.61): Scheitert das Herunterladen, gilt eine Bedrohungsliste nach einem Tag als Ausfall, jede andere nach drei Tagen.
+Dazu kommt das Alter der Listen (ab 0.61): Scheitert das Herunterladen, gilt eine Bedrohungsliste nach einem Tag als Ausfall, jede andere nach drei Tagen. Unabhängig davon schreibt der stündliche Lauf seine Zeit nach `lists_checked` (ab 0.63): Bleibt er 6 Stunden aus, ist auch das ein Ausfall.
 
 Zwei Fehlschläge hintereinander sind ein Ausfall: Ereignis (`health`), Statusmeldung
 (`BergfriedHealthStatus.php`), Neustart eigener Dienste (`REPAIR`, dann alle 10 Minuten).
