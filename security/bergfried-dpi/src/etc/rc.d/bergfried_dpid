@@ -41,6 +41,8 @@ bergfried_dpid_stop()
 		if [ ${patience} -le 0 ]; then
 			echo "${name} hangs, killed."
 			kill -KILL ${rc_pid} ${child} 2>/dev/null
+			# also the inspection and its helper
+			pkill -KILL -x bergfried-dpid 2>/dev/null
 			# connections were diverted to it, nobody would take them any more
 			/sbin/ipfw -q delete set 7 2>/dev/null
 			/sbin/ipfw -q delete set 6 2>/dev/null

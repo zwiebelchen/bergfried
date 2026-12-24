@@ -383,20 +383,64 @@ def test_daemon_probe_and_lost_interface(tmp_path):
                 pass
             time.sleep(0.2)
         raise AssertionError((tmp_path / 'stats.json').read_text())
-    (tmp_path / 'dpid.conf').write_text('license lgpl\nstats %s\ninterface lo\ninterface bfdpi0\nrule bergfried_dpi_0123456789abcdef any bittorrent\n' % (tmp_path / 'stats.json'))
+    def processes():
+        """ user of every process of the daemon, the helper is the child of the inspection """
+        found = {}
+        for pid in subprocess.run(['pgrep', '-f', '^%s .*%s' % (DAEMON, tmp_path)], capture_output=True, text=True).stdout.split():
+            try:
+                lines = dict(x.split(':', 1) for x in open('/proc/%s/status' % pid).read().splitlines() if ':' in x)
+                found[int(pid)] = (int(lines['Uid'].split()[0]), int(lines['CapEff'], 16), os.readlink('/proc/%s/root' % pid))
+            except OSError:
+                pass
+        return found
+
+    def packet(payload, seq):
+        head = struct.pack('!BBHHHBBH4s4s', 0x45, 0, 40 + len(payload), 1, 0, 64, 6, 0, socket.inet_aton('198.18.0.5'), socket.inet_aton('203.0.113.9'))
+        return b'\2\0\0\0\0\1\2\0\0\0\0\2\x08\0' + head + struct.pack('!HHIIBBHHH', 40000, 6881, seq, 1, 0x50, 0x18 if payload else 2, 8192, 0, 0) + payload
+    os.makedirs('/var/empty', exist_ok=True)
+    (tmp_path / 'dpid.conf').write_text('license lgpl\nstats %s\nevents %s\ninterface lo\ninterface bfdpi0\nrule bergfried_dpi_0123456789abcdef any bittorrent\n'
+                                        % (tmp_path / 'stats.json', tmp_path / 'events.jsonl'))
     device = tap()
-    daemon = subprocess.Popen([DAEMON, '-d', '-c', str(tmp_path / 'dpid.conf')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # daemon(8) starts it again
+    daemon = subprocess.Popen(['sh', '-c', 'trap "exit 0" TERM; while :; do "$0" -d -c "$1"; sleep 0.3; done', DAEMON, str(tmp_path / 'dpid.conf')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         opened = lambda x: [y['open'] for y in x['interfaces']]  # noqa: E731
         stats = wait(lambda x: x['probe'] and opened(x) == [True, True])
         # the probe is not in the numbers
         assert stats['blocked'] == 0 and '192.0.2.1' not in str(stats['clients'])
+        # what reads the packets has no rights and sees an empty directory, the helper has both
+        assert sorted(x[0] for x in processes().values()) == [0, 28021], processes()
+        assert [x[1:] for x in processes().values() if x[0]] == [(0, '/var/empty')]
+        # and it still reports what it finds
+        os.write(device, packet(b'', 1))
+        os.write(device, packet(b'\x13BitTorrent protocol' + bytes(8) + b'a' * 40, 2))
+        for _ in range(50):
+            if (tmp_path / 'events.jsonl').exists():
+                break
+            time.sleep(0.1)
+        event = json.loads((tmp_path / 'events.jsonl').read_text())
+        assert (event['protocol'].lower(), event['src'], event['dst'], event['action']) == ('bittorrent', '198.18.0.5', '203.0.113.9', 'block')
         os.close(device)
         wait(lambda x: opened(x) == [True, False])
+        before = set(processes())
         device = tap()
         wait(lambda x: opened(x) == [True, True])
+        assert len(processes()) == 2 and not before & set(processes())
+        # without the inspection the helper ends, without the helper the inspection
+        for user in (28021, 0):
+            before = set(processes())
+            os.kill([k for k, v in processes().items() if v[0] == user][0], signal.SIGKILL)
+            for _ in range(100):
+                if len(processes()) == 2 and not before & set(processes()):
+                    break
+                time.sleep(0.1)
+            assert len(processes()) == 2 and not before & set(processes()), (user, processes())
         daemon.send_signal(signal.SIGTERM)
-        assert daemon.wait(10) == 0
+        for pid in [k for k, v in processes().items() if v[0]]:
+            os.kill(pid, signal.SIGKILL)
+        daemon.wait(10)
     finally:
         daemon.kill()
+        for pid in processes():
+            os.kill(pid, signal.SIGKILL)
         os.close(device)

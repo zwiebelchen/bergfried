@@ -46,6 +46,7 @@ P
 pf() { printf '%s\n' "$@" | pfctl -q -F rules -f -; }
 pfctl -q -e; pf "pass all"
 
+worker() { pgrep -P $GUARD bergfried-dpid; }
 get() { jexec client timeout 6 fetch -T 4 -q -o - "http://10.2.0.2:8081/page" 2>&1 | tail -1; }
 get6() { jexec client timeout 6 fetch -T 4 -q -o - "http://[fd02::2]:8080/page" 2>&1 | tail -1; }
 ask() { jexec client timeout 20 python3 "$W/ask.py" "${1:-50}" 2>&1 | tail -1; }
@@ -81,6 +82,8 @@ check "without the daemon, IPv6" hello "$(get6)"
 /usr/local/sbin/bergfried-dpid -d -c "$W/dpid.conf" > "$W/log" 2>&1 &
 GUARD=$!
 check "blocking starts after" "[0-9] s" "$(until_is get '*reset*' 20)"
+check "the inspection has no rights" 28021 "$(ps -o uid= -p $(worker) | tr -d ' ')"
+check "and sees an empty directory" "*/var/empty*" "$(procstat -f $(worker) | grep ' root ')"
 S=$(date +%s); check "HTTP is cut" "*reset*" "$(get)"; check "at once, seconds" "[01]" "$(($(date +%s) - S))"
 check "HTTP over IPv6 is cut" "*reset*" "$(get6)"
 check "other traffic passes, every byte" ok "$(ask 2000)"
@@ -102,7 +105,6 @@ ipfw -q -f flush; ipfw -q add 60000 return via any; ipfw -q add 65533 pass ip fr
 check "together with the rules of OPNsense" "[0-9] s" "$(until_is get '*reset*' 9)"
 check "and other traffic passes" ok "$(ask)"
 
-worker() { pgrep -P $GUARD bergfried-dpid; }
 pkill -9 -P $GUARD bergfried-dpid
 check "worker killed, traffic passes after" "[0-2] s" "$(until_is ask ok 9)"
 check "blocks again after" "[0-9] s" "$(until_is get '*reset*' 15)"
@@ -151,6 +153,15 @@ check "closed: and inspects" "*reset*" "$(get)"
 kill $GUARD; wait $GUARD
 check "closed, stopped on purpose: everything passes" hello "$(get)"
 check "closed: no rule is left" 0 "$(ipfw show | grep -c 'divert\|deny tcp')"
+
+# on a copy: the helper puts the address into the table and kills the connection
+grep -v "^inline\|^closed" "$W/dpid.conf" > "$W/copy.conf"
+/usr/local/sbin/bergfried-dpid -d -c "$W/copy.conf" > "$W/log" 2>&1 &
+GUARD=$!; sleep 4; get > /dev/null; sleep 2
+check "copy: the address is in the table" "*10.2.0.2*" "$(pfctl -q -t bergfried_dpi_0123456789abcdef -T show)"
+check "copy: the inspection has no rights" 28021 "$(ps -o uid= -p $GUARD | tr -d ' ')"
+kill $GUARD; wait $GUARD; sleep 1
+check "copy: no process left" "" "$(pgrep bergfried-dpid)"
 grep -v "^nDPI\|^Dissector" "$W/log" | tail -3; cat "$W/stats.json" 2>/dev/null | cut -c1-300
 jail -r client; jail -r server; pfctl -q -d
 ifconfig ${E1}a destroy; ifconfig ${E2}a destroy
