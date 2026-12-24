@@ -6,7 +6,7 @@ on:
     inputs:
       what:
         type: choice
-        options: [tls, divert, inline, dpi, waf, waf-freebsd, rollback, quota, detection, doq, links]
+        options: [tls, divert, inline, dpi, waf, waf-freebsd, rollback, quota, detection, doq, links, quiche]
 
 permissions:
   contents: read
@@ -41,6 +41,18 @@ jobs:
           pip install pytest jinja2
           python3 -m pytest -q -rs security/bergfried-tls/tests
   # which free lists name single addresses under large services? Only their shape is printed, no address that works
+  # dnsdist does not answer over QUIC on FreeBSD
+  quiche:
+    if: inputs.what == 'quiche'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          release: '15.1'
+          usesh: true
+          run: sh tools/quiche-freebsd.sh
   links:
     if: inputs.what == 'links'
     runs-on: ubuntu-latest
@@ -82,7 +94,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
   inline:
-    if: inputs.what != 'waf' && inputs.what != 'tls' && inputs.what != 'detection' && inputs.what != 'doq' && inputs.what != 'links'
+    if: inputs.what != 'waf' && inputs.what != 'tls' && inputs.what != 'detection' && inputs.what != 'doq' && inputs.what != 'links' && inputs.what != 'quiche'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
