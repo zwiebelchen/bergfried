@@ -1235,7 +1235,7 @@ def more(image, only_dns=False):
         section('encrypted DNS')
         fw.post('/api/trust/cert/add', {'cert': {'action': 'import', 'descr': 'intern', 'crt_payload': certificate, 'prv_payload': key}})
         refid = [x['refid'] for x in fw.get('/api/trust/cert/search').json()['rows'] if x['descr'] == 'intern']
-        fw.post('/api/bergfried/encdns/set', {'encdns': {'enabled': '1', 'interfaces': 'lan', 'certificate': (refid or [''])[0]}})
+        fw.post('/api/bergfried/encdns/set', {'encdns': {'enabled': '1', 'interfaces': 'lan', 'doq': '1', 'doh3': '1', 'certificate': (refid or [''])[0]}})
         fw.post('/api/bergfried/encdns/reconfigure')
 
         def ask(question):
