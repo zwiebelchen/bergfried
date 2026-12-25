@@ -16,8 +16,10 @@ import os
 import urllib.parse
 import json
 import hashlib
+import pty
 import random
 import re
+import select
 import socket
 import subprocess
 import ssl
@@ -25,6 +27,7 @@ import sys
 import tempfile
 import threading
 import time
+import tty
 
 import pexpect
 import requests
@@ -214,6 +217,34 @@ openssl x509 -req -in web.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 
     return [open('%s/%s' % (folder, x)).read() for x in ('ca.crt', 'web.crt', 'web.key')]
 
 
+def pump(command):
+    """
+    Between QEMU and pexpect: always reads. When nobody takes what the serial port says, for example during a long
+    download, QEMU stops the port, and the kernel that writes a message there stands still with all its interfaces.
+    """
+    pid, port = pty.fork()
+    if pid == 0:
+        os.execvp(command[0], command)
+    tty.setraw(0)
+    os.set_blocking(1, False)
+    waiting = b''
+    while True:
+        ready, free, _ = select.select([0, port], [1] if waiting else [], [])
+        try:
+            if port in ready:
+                waiting += os.read(port, 65536)
+            if 0 in ready:
+                os.write(port, os.read(0, 4096))
+            if free:
+                waiting = waiting[os.write(1, waiting):]
+        except BlockingIOError:
+            continue
+        except OSError:
+            break
+    os.set_blocking(1, True)
+    os.write(1, waiting)
+
+
 class Firewall:
     def __init__(self, image, number=1):
         self.number, self.address = number, '192.168.1.%d' % (1 if number == 1 else 3)
@@ -228,7 +259,8 @@ class Firewall:
 
     def start(self):
         number, disk = self.number, '/tmp/opnsense%d.qcow2' % self.number
-        self.console = pexpect.spawn('qemu-system-x86_64', [
+        self.console = pexpect.spawn(sys.executable, [
+            os.path.abspath(__file__), 'pump', 'qemu-system-x86_64',
             '-enable-kvm', '-cpu', 'host', '-smp', '4', '-m', '6144', '-nographic', '-drive', 'file=%s,if=virtio' % disk,
             '-netdev', 'tap,id=lan,ifname=tap-lan%d,script=no,downscript=no' % number, '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:0%d:00:01,' % number + PLAIN,
             '-netdev', 'tap,id=wan,ifname=tap-wan%d,script=no,downscript=no' % number, '-device', 'virtio-net-pci,netdev=wan,mac=52:54:00:0%d:00:02,' % number + PLAIN],
@@ -1474,6 +1506,8 @@ def volume(image):
 
 
 if __name__ == '__main__':
+    if sys.argv[1] == 'pump':
+        sys.exit(pump(sys.argv[2:]))
     try:
         what = sys.argv[2] if len(sys.argv) > 2 else ''
         code = main(sys.argv[1], int(sys.argv[3])) if what == 'soak' else {'pair': pair, 'ipv6': look, 'quota': volume, 'more': more, 'doq': lambda x: more(x, True), 'failures': lambda x: main(x, broken=True)}.get(what, main)(sys.argv[1])
