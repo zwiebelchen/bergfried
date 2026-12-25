@@ -1083,12 +1083,12 @@ urls = ['https://shop.example.test/page'] * 6 + ['https://shop.example.test/%%d'
 while time.time() < end:
     url = random.choice(urls)
     extra = ['-F', 'a=' + 'x' * random.randint(10, 60000)] if random.random() < .1 else []
-    done = subprocess.run(['curl', '-sS', '--cacert', '/tmp/firewall.crt', '-H', 'Accept: text/html', '-m', '60', '-o', '/dev/null', '-w', '%%{http_code} %%{size_download} %%{time_total}', url] + extra, capture_output=True, text=True)
+    done = subprocess.run(['curl', '-sS', '--cacert', '/tmp/firewall.crt', '-H', 'Accept: text/html', '-m', '60', '-o', '/dev/null', '-w', '%%{http_code} %%{size_download} %%{time_total} %%header{x-squid-error} %%header{server}', url] + extra, capture_output=True, text=True)
     error, done = done.stderr.strip()[:90], done.stdout.split()
     n += 1
     if len(done) < 2 or done[0] != '200' or error:
         bad += 1
-        why.append('%%d|%%s|%%s|%%s|%%s' %% (time.time(), url.split('/', 3)[3] + (' upload' if extra else ''), done[0] if done else '', done[2] if len(done) > 2 else '', error))
+        why.append('%%d|%%s|%%s|%%s|%%s' %% (time.time(), url.split('/', 3)[3] + (' upload' if extra else ''), done[0] if done else '', done[2] if len(done) > 2 else '', error or ' '.join(done[3:])))
     else:
         size += int(done[1])
     if random.random() < .05:
