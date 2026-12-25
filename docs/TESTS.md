@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 24. Dezember 2026, `os-bergfried` 0.68; auf der echten OPNsense zuletzt 0.68: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 24. Dezember 2026, `os-bergfried` 0.69; auf der echten OPNsense zuletzt 0.68: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -267,6 +267,7 @@ Auswahl nach Schlagwort; öffentliche DNS-Server von der Warnliste werden ausgel
 * Ereignis-Log: Der Filter nach *Data in uploads*, *Cloud services* und *Sandbox* zeigte alle Ereignisse.
 * 802.1X, vor der Veröffentlichung: Im Accounting steht bei PEAP und TTLS ein Name, den das Gerät frei wählt. Mit echtem FreeRADIUS nachgestellt, jetzt zählt nur der geprüfte Name.
 
+* **Hängende Verbindungen, bis 0.68:** Im Dauertest vom 25.12. (5 Stunden, 550.019 Anfragen, 244 GB) blieb etwa jede 2.100. Verbindung zum Web Proxy 60 Sekunden ohne Antwort. In 12 von 12 untersuchten Fällen hatte die Firewall genau einmal geantwortet und dann nie wieder. Erklärung: Suricata im IPS-Modus nutzt netmap, und unter Volllast verwirft netmap einzelne Pakete. Trifft es die erste Antwort, vergisst der Kernel den Versuch und beantwortet den nächsten mit einer anderen Sequenznummer, die pf nicht mehr zuordnet und verwirft. Ab 0.69 ist die Regel für den Web Proxy an dieser Stelle weniger streng (`sloppy state`), die Nummern prüft der TCP-Stack der Firewall selbst. Nachweis im Dauertest steht noch aus. Speicher und Schutzfunktionen blieben über die 5 Stunden stabil.
 * **DNS-Statistik von OPNsense, bis 0.65:** Unbound schreibt zu jeder gesperrten Anfrage die Kennung der Policy in seine Statistik, und die Spalte nimmt nur UUIDs an. Unsere Kennungen waren keine: Beim ersten von Bergfried gesperrten Namen beendete sich der Protokolldienst von OPNsense. Danach fehlten alle DNS-Anfragen in *Reporting ▸ Unbound DNS*, im Dashboard und im Ereignis-Log, gesperrt wurde weiter richtig. Ab 0.66 behoben, und die Überwachung startet den Protokolldienst wieder. Gefunden, weil der Test eine Ausnahme aus einem DNS-Ereignis machen wollte.
 * **Hängende Dienste, bis 0.64:** `daemon(8)` wartet auf sein Programm. Hing DPI-Dienst, HTML-Filter, Web Application Firewall oder zweite Suricata, kam der Neustart nie zu Ende, und die Überwachung wartete mit. Ab 0.65 wird ein Dienst, der sich nicht beenden lässt, nach 10 bis 45 Sekunden abgebrochen. Gefunden, weil der Test den DPI-Dienst anhält statt beendet.
 

@@ -110,6 +110,10 @@ function bergfried_tls_firewall($fw)
                 /*
                  * not "rdr pass": that would go past every rule of the filter, also those that count.
                  * After quarantine and new devices, before the policies (150000), so a strict rule set needs no rule of its own.
+                 *
+                 * sloppy: when the first answer of the firewall is lost (netmap drops it while its queue is full), the kernel
+                 * forgets the attempt and answers the next one with another sequence number. A strict state drops that,
+                 * and the client waits for a minute. The own TCP stack checks the numbers anyway.
                  */
                 $fw->registerFilterRule(149900, [
                     'type' => 'pass',
@@ -121,7 +125,7 @@ function bergfried_tls_firewall($fw)
                     'from' => $table,
                     'to' => $target,
                     'to_port' => $port[1],
-                    'statetype' => 'keep',
+                    'statetype' => 'sloppy',
                     'descr' => "Bergfried TLS inspection: {$port[2]} to web proxy",
                     'label' => 'bergfried_tls_proxy',
                     '#ref' => 'ui/bergfried/tls',
