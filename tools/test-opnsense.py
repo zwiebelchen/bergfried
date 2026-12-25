@@ -996,6 +996,42 @@ SITES = ['www.wikipedia.org', 'www.heise.de', 'www.tagesschau.de', 'www.spiegel.
 SERVICES = ('suricata', 'squid', 'unbound', 'bergfried-icapd', 'bergfried-wafd', 'bergfried-dpid', 'dnsdist', 'clamd', 'c-icap', 'configd', 'lighttpd', 'php-cgi', 'syslog-ng', 'python3')
 
 
+class Unanswered(threading.Thread):
+    """ connections of the client whose first packet is not answered, seen at the client: number of tries per port """
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.tries, self.ready, self.told = {}, [], 0
+        self.start()
+
+    def run(self):
+        # only SYN without ACK
+        dump = subprocess.Popen(['ip', 'netns', 'exec', 'client', 'tcpdump', '-l', '-n', '-t', '-i', 'eth0', '(tcp[13] & 18 == 2) or (ip6 and tcp and ip6[53] & 18 == 2)'],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        for line in dump.stdout:
+            found = re.match(r'IP6? (\S+)\.(\d+) > (\S+)\.(\d+):.* seq (\d+)', line)
+            if found:
+                # a port is used again with another number
+                count = self.tries[found.groups()] = self.tries.get(found.groups(), 0) + 1
+                if count == 4:
+                    self.ready.append(found.groups())
+                if len(self.tries) > 200000:
+                    self.tries.clear()
+
+    def explain(self, fw):
+        """ while the client still tries: what knows the firewall about this connection? """
+        while self.ready:
+            source, port, target, service, _ = self.ready.pop(0)
+            self.told += 1
+            print('        unanswered: %s port %s to %s port %s' % (source, port, target, service), flush=True)
+            if self.told > 12:
+                continue
+            text = fw.run("(timeout 20 tcpdump -n -e -i pflog0 port %(p)s 2>/dev/null | head -4 > /tmp/u1 &); (timeout 20 tcpdump -n -i vtnet0 port %(p)s 2>/dev/null | head -6 > /tmp/u2 &); "
+                          "echo states:; pfctl -ss -vv | grep -A3 '[:\\[]%(p)s\\b' | head -12; echo sockets:; netstat -an -p tcp | grep '[.]%(p)s ' | head -5; "
+                          "echo suricata:; grep -h '\"src_port\":%(p)s,\\|\"dest_port\":%(p)s,' /var/log/suricata/eve.json | tail -4 | cut -c1-900; "
+                          "echo listen:; netstat -Lan | grep 312; sleep 21; echo pflog:; cat /tmp/u1; echo lan:; cat /tmp/u2" % {'p': port})[1]
+            print('\n'.join('          ' + x.rstrip() for x in text.splitlines()), flush=True)
+
+
 def soak(fw, minutes):
     """
     The same work for hours: does the memory grow, does a service die, does a page stop working? With reports of the
@@ -1003,7 +1039,7 @@ def soak(fw, minutes):
     """
     section('%d minutes of work' % minutes)
     end, started, samples, broken, work = time.time() + minutes * 60, time.time(), [], {}, {'requests': 0, 'failed': 0, 'megabytes': 0}
-    lost, applied = [], []
+    lost, applied, unanswered = [], [], Unanswered()
     tls = '--cacert /tmp/firewall.crt '
 
     def sample():
@@ -1055,7 +1091,9 @@ print('\\n'.join(why))
         while any(x.poll() is None for x in workers):
             # Somebody has to read the console: when its buffer is full, QEMU stops the serial port, and the kernel
             # that waits there with a lock ends in "panic: spin lock held too long"
-            fw.console.expect(pexpect.TIMEOUT, timeout=60)
+            for _ in range(12):
+                fw.console.expect(pexpect.TIMEOUT, timeout=5)
+                unanswered.explain(fw)
             for name in random.sample(SITES, 4):
                 # IPv4: this lab has IPv6 addresses, but no IPv6 to the internet
                 code = client("curl -4 -sS -L %s -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%{http_code}' https://%s/" % (tls, name), 60)[1][-160:]
