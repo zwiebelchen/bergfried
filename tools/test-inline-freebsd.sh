@@ -62,7 +62,12 @@ until_is() { S=$(date +%s); while :; do R=$("$1"); T=$(($(date +%s) - S)); case 
 # the script with which OPNsense puts pf and ipfw in order
 HOOKS=/usr/local/opnsense/scripts/shaper/sync_fw_hooks.py
 mkdir -p "$(dirname $HOOKS)"
-fetch -q -o $HOOKS https://raw.githubusercontent.com/opnsense/core/stable/26.7/src/opnsense/scripts/shaper/sync_fw_hooks.py || exit 1
+# GitHub sometimes does not answer for a moment
+for i in 1 2 3 4 5 6 7 8; do
+	fetch -q -o $HOOKS https://raw.githubusercontent.com/opnsense/core/stable/26.7/src/opnsense/scripts/shaper/sync_fw_hooks.py && break
+	sleep 15
+done
+[ -s $HOOKS ] || exit 1
 sed -i '' "1s|.*|#!$(which python3)|" $HOOKS; chmod +x $HOOKS
 
 cat > "$W/dpid.conf" <<C
