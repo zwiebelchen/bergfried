@@ -996,6 +996,20 @@ SITES = ['www.wikipedia.org', 'www.heise.de', 'www.tagesschau.de', 'www.spiegel.
 SERVICES = ('suricata', 'squid', 'unbound', 'bergfried-icapd', 'bergfried-wafd', 'bergfried-dpid', 'dnsdist', 'clamd', 'c-icap', 'configd', 'lighttpd', 'php-cgi', 'syslog-ng', 'python3')
 
 
+# what knows the firewall about the connection of the client with port $1?
+EXPLAIN = r"""timeout 20 tcpdump -n -e -i pflog0 port $1 2>/dev/null | head -4 > /tmp/u1 &
+timeout 20 tcpdump -n -i vtnet0 port $1 2>/dev/null | head -6 > /tmp/u2 &
+timeout 20 tcpdump -n -i lo0 port $1 2>/dev/null | head -6 > /tmp/u3 &
+echo states:; pfctl -ss -vv 2>/dev/null | grep -A3 "[:[]$1[^0-9]" | head -12
+echo sockets:; netstat -an -p tcp | grep "[.]$1 " | head -5
+echo queues:; netstat -Lan | grep 312
+echo suricata:; tail -200000 /var/log/suricata/eve.json | grep -E "\"(src|dest)_port\":$1," | tail -4 | cut -c1-900
+grep -E "[:]$1 " /var/log/suricata/fast.log 2>/dev/null | tail -3
+sleep 21
+echo pflog:; cat /tmp/u1; echo lan:; cat /tmp/u2; echo loopback:; cat /tmp/u3
+"""
+
+
 class Unanswered(threading.Thread):
     """ connections of the client whose first packet is not answered, seen at the client: number of tries per port """
     def __init__(self):
@@ -1025,10 +1039,7 @@ class Unanswered(threading.Thread):
             print('        unanswered: %s port %s to %s port %s' % (source, port, target, service), flush=True)
             if self.told > 12:
                 continue
-            text = fw.run("(timeout 20 tcpdump -n -e -i pflog0 port %(p)s 2>/dev/null | head -4 > /tmp/u1 &); (timeout 20 tcpdump -n -i vtnet0 port %(p)s 2>/dev/null | head -6 > /tmp/u2 &); "
-                          "echo states:; pfctl -ss -vv | grep -A3 '[:\\[]%(p)s\\b' | head -12; echo sockets:; netstat -an -p tcp | grep '[.]%(p)s ' | head -5; "
-                          "echo suricata:; grep -h '\"src_port\":%(p)s,\\|\"dest_port\":%(p)s,' /var/log/suricata/eve.json | tail -4 | cut -c1-900; "
-                          "echo listen:; netstat -Lan | grep 312; sleep 21; echo pflog:; cat /tmp/u1; echo lan:; cat /tmp/u2" % {'p': port})[1]
+            text = fw.run('sh /tmp/explain.sh %s' % port)[1]
             print('\n'.join('          ' + x.rstrip() for x in text.splitlines()), flush=True)
 
 
@@ -1040,6 +1051,11 @@ def soak(fw, minutes):
     section('%d minutes of work' % minutes)
     end, started, samples, broken, work = time.time() + minutes * 60, time.time(), [], {}, {'requests': 0, 'failed': 0, 'megabytes': 0}
     lost, applied, unanswered = [], [], Unanswered()
+    # in pieces, the console takes only short lines
+    script = base64.b64encode(EXPLAIN.encode()).decode()
+    for at in range(0, len(script), 200):
+        fw.run("printf %%s '%s' %s /tmp/explain.b64" % (script[at:at + 200], '>>' if at else '>'))
+    fw.run('openssl base64 -d -A -in /tmp/explain.b64 -out /tmp/explain.sh')
     tls = '--cacert /tmp/firewall.crt '
 
     def sample():
