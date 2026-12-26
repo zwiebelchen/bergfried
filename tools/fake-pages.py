@@ -2,22 +2,26 @@
 """
 How many fake sign-in pages does the HTML filter recognise by itself, and how often is it wrong?
 
-    python3 tools/fake-pages.py <bergfried-icapd>
+    python3 tools/fake-pages.py <bergfried-icapd> [number of well-known sites]
 
 Reads pages as text, nothing of them is run, kept or answered, and nothing is entered anywhere:
   * addresses reported as phishing right now (OpenPhish), as far as they still answer
   * genuine sign-in pages and the start pages of well-known sites, where every finding is a mistake
+  * with a number: that many of the most visited sites (Tranco) and a quarter as many below .de, .at and .ch: the start page
+    and the sign-in page that it links to, at most two requests for each site
 Prints numbers and the names of genuine sites, no addresses of fakes.
 """
 import collections
 import concurrent.futures
-import json
+import html
+import io
 import os
 import re
 import subprocess
 import sys
 import urllib.parse
 import urllib.request
+import zipfile
 
 FEEDS = ['https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt']
 TOP = 'https://tranco-list.eu/top-1m.csv.zip'
@@ -48,10 +52,69 @@ def judge(binary, url):
         return 'gone', type(exc).__name__, ''
     if not found or len(found[1]) < 100:
         return 'gone', 'no page', ''
-    host, html = found
-    result = subprocess.run([binary, '-page', BRANDS, host], input=html, capture_output=True, timeout=60).stdout.decode().strip()
-    title = re.search(rb'<title[^>]*>([^<]{0,80})', html, re.I)
+    host, text = found
+    result = subprocess.run([binary, '-page', BRANDS, host], input=text, capture_output=True, timeout=60).stdout.decode().strip()
+    title = re.search(rb'<title[^>]*>([^<]{0,80})', text, re.I)
     return result, (title.group(1) if title else b'').decode('utf-8', 'replace').strip(), host
+
+
+
+SIGN_IN = re.compile(r'(log-?in|sign-?in|signin|anmeld|einlogg|/account|/konto|/auth|/sso)', re.I)
+
+
+def sites(count):
+    """ the most visited names, and some of the German speaking countries, which are rare among the first """
+    with urllib.request.urlopen(TOP, timeout=120) as answer:
+        lines = zipfile.ZipFile(io.BytesIO(answer.read())).read('top-1m.csv').decode().split()
+    names = [x.split(',')[1] for x in lines]
+    near = [x for x in names[count:] if x.endswith(('.de', '.at', '.ch'))]
+    return names[:count] + near[:count // 4]
+
+
+def visit(binary, name):
+    """ :return: [(kind, outcome, host)] of the start page and the sign-in page behind it """
+    for start in ('https://www.' + name, 'https://' + name):
+        try:
+            found = page(start)
+            break
+        except Exception:
+            found = None
+    if not found or len(found[1]) < 100:
+        return []
+    host, text = found
+    pages = [('start', host, text)]
+    for link in re.findall(rb'<a[^>]{1,400}?href=["\']([^"\'#]{1,400})["\']', text, re.I):
+        link = html.unescape(link.decode('utf-8', 'replace'))
+        if SIGN_IN.search(link):
+            address = urllib.parse.urljoin('https://%s/' % host, link)
+            try:
+                found = page(address) if address.startswith('https://') else None
+            except Exception:
+                found = None
+            if found and len(found[1]) >= 100:
+                pages.append(('sign-in', *found))
+            break
+    result = []
+    for kind, host, text in pages:
+        try:
+            done = subprocess.run([binary, '-page', BRANDS, host], input=text, capture_output=True, timeout=60)
+            result.append((kind, done.stdout.decode().strip() if done.returncode == 0 else 'crash', host))
+        except subprocess.TimeoutExpired:
+            result.append((kind, 'slow', host))
+    return result
+
+
+def many(binary, count):
+    names = sites(count)
+    with concurrent.futures.ThreadPoolExecutor(48) as pool:
+        found = [x for y in pool.map(lambda x: visit(binary, x), names) for x in y]
+    for kind in ('start', 'sign-in'):
+        some = [x for x in found if x[0] == kind]
+        counts = collections.Counter(x[1].split(' ')[0] for x in some)
+        print('%s pages of %d well-known sites: %d answered, %s' % (kind, len(names), len(some), dict(counts)))
+    for kind, outcome, host in found:
+        if outcome != 'nothing':
+            print('  mistake? %s %s: %s' % (kind, host, outcome))
 
 
 def main(binary):
@@ -71,4 +134,7 @@ def main(binary):
     print('genuine pages: %d of %d answered, mistakes: %d %s' % (len(good), len(GENUINE), len(wrong), wrong))
 
 
-main(os.path.abspath(sys.argv[1]))
+if len(sys.argv) > 2:
+    many(os.path.abspath(sys.argv[1]), int(sys.argv[2]))
+else:
+    main(os.path.abspath(sys.argv[1]))
