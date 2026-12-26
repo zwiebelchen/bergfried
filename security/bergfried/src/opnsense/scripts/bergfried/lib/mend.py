@@ -42,6 +42,7 @@ LOST = {
     'devices.json': 'the known devices are collected again',
 }
 PF_FILE = re.compile(r'^(quarantine|newdevices|exclude|enforce_exclude|enforce_doh|quota_over|quota_near|tls_src|tls_browsers|bergfried_\w+)\.txt$')
+COUNTERS = ('dpi_stats.json',)
 DATABASES = ('events.db', 'central_events.db', 'incidents.db', 'usage.db')
 TABLE_LINE = re.compile(rb'^!?[0-9a-fA-F:.]+(/[0-9]+)?$')
 
@@ -191,6 +192,10 @@ class Mend:
             if fine:
                 continue
             now.pop(path, None)
+            if name in COUNTERS:
+                # written again within seconds, nothing is lost
+                self.set_aside(path)
+                continue
             self.damaged(path)
             if folder in self.others:
                 self.actions.append(self.others[folder])

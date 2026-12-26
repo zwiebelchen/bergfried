@@ -113,7 +113,7 @@ class SelfTest:
             status = space.level((left, size))
             detail = '%s: %d MB of %d MB free' % (path, left / space.MB, size / space.MB)
             if status != 'ok':
-                self.add('Disk space', status, detail + (', the event log drops old events, lists and signatures stay as they are' if status == 'fail' else ''))
+                self.add('Disk space', status, detail + (', the event log drops old events, lists and signatures stay as they are; when it is full, nothing can be scanned for malware' if status == 'fail' else ''))
                 return
         self.add('Disk space', 'ok', '')
 

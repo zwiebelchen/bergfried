@@ -1327,7 +1327,7 @@ def storage(fw):
     section('damaged files')
     before, crashes = rules(), tracebacks()
     result('everything works before', *until(works, 300))
-    damage = ("cd %s; for i in events.db incidents.db pf_rules.json dns_policies.json quarantine.txt; do head -c 300 /dev/zero > $i; done; "
+    damage = ("cd %s; for i in events.db incidents.db pf_rules.json dns_policies.json quarantine.txt; do head -c 9000 /dev/zero > $i; done; "
               "head -c 200 /usr/local/etc/bergfried/policy.json > /tmp/cut; cp /tmp/cut /usr/local/etc/bergfried/policy.json; cd /" % state)
     fw.run(damage)
     began = time.time()
@@ -1349,14 +1349,18 @@ def storage(fw):
 
     section('no space on the disk')
     print(fw.run('df -h / /var/log /tmp; dd if=/dev/zero of=/var/db/fill bs=1m; dd if=/dev/zero of=/var/db/fill2 bs=512; df -h /', 900)[1], flush=True)
-    end, bad = time.time() + 300, []
+    end, bad, seen = time.time() + 300, [], [0, 0]
     while time.time() < end:
-        good, text = works()
+        # c-icap puts every file on the disk before ClamAV sees it: no space, no scan, and then the page stays away as chosen
+        good, seen = not malware() and name(), [seen[0] + page(), seen[1] + 1]
         if not good:
-            bad.append(text)
+            bad.append(time.time())
         time.sleep(15)
-    result('protection goes on without space', not bad, bad)
+    result('no malware and no blocked name without space', not bad, bad)
+    rows.append(('without space, blocked when the malware scan fails', 'ℹ️', 'page %d of %d times' % tuple(seen)))
+    print('        page %d of %d times' % tuple(seen), client('curl -s %s -m 8 https://shop.example.test/page | sed "s/<[^>]*>//g" | grep -v "^ *$" | tail -12' % tls, 20)[1], flush=True)
     print(fw.run('configctl bergfried compile; df -h /; tail -5 /var/log/system/latest.log | cut -c1-200')[1], flush=True)
+    result('Apply names the reason', 'No space left' in fw.run('configctl bergfried compile')[1])
     result('the same rules without space', rules() == before, '%d, before %d' % (rules(), before))
     text = fw.run('cat %shealth.json' % state)[1]
     result('no space is noticed', 'the event log drops old events' in text, text[:600])
@@ -1365,6 +1369,15 @@ def storage(fw):
     result('the event log goes on', *until(lambda: (bool(fw.post_search('/api/bergfried/events/search', {'current': 1, 'rowCount': 5, 'hours': 1})), ''), 200))
     fw.post('/api/bergfried/service/reconfigure')
     result('the same rules in the end', *until(lambda: (rules() == before, '%d, before %d' % (rules(), before)), 120))
+    fw.post('/api/bergfried/tls/set', {'tls': {'fail_closed': 'proxy'}})
+    fw.post('/api/bergfried/tls/reconfigure')
+    result('works before the second time', *until(works, 300))
+    fw.run('dd if=/dev/zero of=/var/db/fill bs=1m; dd if=/dev/zero of=/var/db/fill2 bs=512', 900)
+    result('no space, the malware scan may fail: pages arrive', *until(lambda: (page() and page() and page(), ''), 180))
+    fw.run('rm /var/db/fill /var/db/fill2')
+    fw.post('/api/bergfried/tls/set', {'tls': {'fail_closed': 'proxy,malware'}})
+    fw.post('/api/bergfried/tls/reconfigure')
+    result('everything works in the end', *until(works, 300))
     result('no crash of a program', tracebacks() == crashes or not tracebacks(), tracebacks())
 
 

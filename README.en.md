@@ -32,7 +32,7 @@ The table shows the state of the repository. What can be installed is shown here
 
 | Directory | Package | Content | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.71 |
+| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.72 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.1 |
 | `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.8 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 217 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.7 |
@@ -389,8 +389,9 @@ you choose for each protection whether the traffic is then blocked or continues 
 
 **Power failure and full disk** (since 0.71): Bergfried looks for damaged files at the start, before the firewall
 loads its rules, and every minute after that. It puts them aside, restores them from the last good copy or from the
-settings, and reports it. When the disk is almost full there is a warning; protection goes on with the last state,
-and the event log drops its oldest entries instead of growing.
+settings, and reports it. When the disk is almost full there is a warning; rules and lists go on with the last state,
+and the event log drops its oldest entries instead of growing. When it is completely full nothing can be scanned for
+malware: decrypted pages then do not load, unless you allow it.
 
 ### HTML filter (os-bergfried-htmlfilter)
 

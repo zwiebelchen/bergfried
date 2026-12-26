@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.71 and extensions\\
+      Packages & \texttt{os-bergfried} 0.72 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,7 +208,7 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.71\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.72\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.8\\
@@ -2503,6 +2503,8 @@ Bergfried reports it like a protection that has failed. Then:
 
 \begin{itemize}
 \item Rules, lists and signatures keep their last state and go on working.
+\item The malware scan puts every file on the disk for a moment. When it is completely full nothing can be scanned, and your choice from the next section applies. The default is
+  to block: then decrypted websites do not load until there is space again.
 \item The event log deletes its oldest fifth and stops growing. When nothing fits at all, new events only go to syslog and the SIEM.
 \item Settings that you change now may not take effect, because OPNsense can not write them. Make space first and press \btn{Apply} afterwards.
 \end{itemize}

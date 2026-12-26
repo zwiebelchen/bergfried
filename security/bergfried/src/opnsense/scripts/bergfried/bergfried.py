@@ -524,8 +524,9 @@ def main(argv):
         try:
             status, backend = compile_policy(POLICY_FILE, STATE_DIR, update_providers=(command == 'update'))
         except Exception as exc:
+            # with another code configd replaces the reason by "Execute error"
             print('ERROR %s' % exc)
-            return 1
+            return 0
         if command == 'update':
             # lib/selftest.py notices when this does not happen any more
             with open(os.path.join(STATE_DIR, 'lists_checked'), 'w') as handle:
@@ -560,7 +561,7 @@ def main(argv):
             status = apply(render=(command == 'apply'))
         except Exception as exc:
             print('ERROR %s' % exc)
-            return 1
+            return 0
         print('OK %d policies, %d entries applied' % (status['active'], status['entries']))
         return 0
     if command == 'identity':
@@ -579,7 +580,7 @@ def main(argv):
             print('OK')
             return 0
         print('ERROR Unbound did not start with SafeSearch, the change was taken back')
-        return 1
+        return 0
     if command == 'vulnerabilities':
         work = Vulnerabilities(STATE_DIR)
         what = argv[2] if len(argv) > 2 else ''

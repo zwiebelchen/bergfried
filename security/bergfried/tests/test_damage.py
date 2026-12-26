@@ -197,3 +197,16 @@ def test_full_disk(tmp_path):
         assert box.run('compile').startswith('OK') and (box.state / 'pf_rules.json').read_bytes() == rules
     finally:
         subprocess.run(['umount', str(disk)], check=True)
+
+
+def test_reason_reaches_the_page(box):
+    """ configd replaces the output of a command that fails by "Execute error" """
+    box.policy.write_bytes(b'{')
+    done = subprocess.run([sys.executable, SCRIPT, 'compile'], env=box.env, capture_output=True, text=True)
+    assert done.returncode == 0 and done.stdout.startswith('ERROR ')
+
+
+def test_counters_are_no_message(box):
+    (box.state / 'dpi_stats.json').write_bytes(b'{"star')
+    box.run('collect')
+    assert box.messages() == [] and not (box.state / 'dpi_stats.json').exists()

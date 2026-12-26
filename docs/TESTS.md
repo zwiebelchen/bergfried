@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 26. Dezember 2026, `os-bergfried` 0.71; auf der echten OPNsense zuletzt 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 26. Dezember 2026, `os-bergfried` 0.72; auf der echten OPNsense zuletzt 0.71: Hauptteil, Zusatzfunktionen und Verbund vollständig bestanden, Ausfälle bis auf die volle Platte (siehe dort); 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -161,7 +161,18 @@ ist jede ersetzt und gemeldet, isolierte Geräte bleiben isoliert. Auf einer vol
 Vor 0.71 fand derselbe Test drei schwere Fehler: Ein beschädigtes Ereignis-Log legte jede Minute auch Überwachung, Quarantäne und Datenvolumen lahm, dauerhaft. Beschädigte Vorfälle fielen still aus. Nach Datenmüll in vier erzeugten
 Dateien ließen sich Policies nicht mehr anwenden.
 
-Auf der echten OPNsense (`tools/test-opnsense.py`, Teil *failures*: Dateien beschädigen, Strom weg, Platte füllen): Ergebnis folgt mit dem Lauf von 0.71.
+Auf der echten OPNsense, 26. Dezember 2026, 0.71 (`tools/test-opnsense.py`, Teil *failures*):
+
+| Fall | Ergebnis |
+|---|---|
+| Fünf Dateien im Betrieb beschädigt | nach 67 Sekunden ersetzt und gemeldet, danach dieselben 24 Regeln |
+| Dieselben Dateien beschädigt, dann Strom weg | Regeln beim Start geladen, Schutz arbeitet, Meldung im Ereignis-Log |
+| Platte ganz voll, 5 Minuten | Regeln und Namenssperren wirken, keine Malware kommt durch, wird gemeldet. **Entschlüsselte Webseiten laden nicht** |
+| Wieder Platz | alles arbeitet ohne Eingriff |
+
+Dass bei voller Platte keine Seiten laden, war nicht erwartet. Die wahrscheinliche Ursache: c-icap legt jede Datei vor dem Virenscan auf der Platte ab, und die Voreinstellung sperrt, wenn der Scan ausfällt. Ob Seiten mit der
+Wahl *durchlassen* laden, prüft der Lauf mit 0.72. Die Datenbanken waren in diesem Lauf zu klein beschädigt (300 Bytes, für SQLite eine leere Datenbank), auch das holt 0.72 nach. Außerdem zeigte *Apply* bei einem Fehler
+nur *Execute error* statt der Ursache; behoben in 0.72.
 
 ### Latenz der Prüfkette
 
