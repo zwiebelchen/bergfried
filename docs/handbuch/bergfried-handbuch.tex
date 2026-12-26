@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.73 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.74 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -209,7 +209,7 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.73\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.74\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
 os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.8\\
@@ -2836,6 +2836,7 @@ Damit wissen Sie, dass es auf der Firewall läuft. Ob ein bestimmtes Gerät gesc
 \item Nehmen Sie ein Gerät, für das die Policy gilt, und schreiben Sie sich seine Adresse auf.
 \item Handy: WLAN statt Mobilfunk, oder das VPN zur Firewall mit \emph{allem} Verkehr durch den Tunnel. Andere VPNs und \emph{iCloud
   Privat-Relay} ausschalten.
+\item Nach \btn{Apply} eine Minute warten: So lange kann es dauern, bis Unbound neue gesperrte Namen kennt.
 \item DNS-Cache leeren: Windows \texttt{ipconfig /flushdns}, sonst Flugmodus kurz ein- und ausschalten. Browser neu starten.
 \item Auf dem PC die Seite \menu{Firewall\gt Bergfried\gt Events} offen lassen. Jeder Treffer steht dort nach höchstens zwei Minuten
   mit Gerät und Policy.

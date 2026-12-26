@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 26. Dezember 2026, `os-bergfried` 0.73; auf der echten OPNsense zuletzt 0.72: Hauptteil, Zusatzfunktionen und Verbund vollständig bestanden, Ausfälle bis auf die volle Platte (siehe dort); 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 26. Dezember 2026, `os-bergfried` 0.74; auf der echten OPNsense zuletzt 0.73: Zusatzfunktionen und Verbund vollständig bestanden, Hauptteil und Ausfälle bis auf drei Prüfungen (siehe *Stromausfall, beschädigte Dateien, volle Platte*); 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -177,7 +177,14 @@ Grund. Zwei Prüfungen bestanden nicht:
   und mit echtem Squid und c-icap geprüft: Platte voll, ClamAV fort, c-icap fort, danach wieder in Ordnung; leere, kleine, 300 KB und 30 MB große Dateien, mit und ohne Vorschau. Alles kommt an; arbeitet der Scan, bleibt Malware gesperrt.
 * **Die Verhaltensanalyse brach ohne Platz ab** und hinterließ eine Fehlermeldung im Log. Behoben in 0.73.
 
-Außerdem reparierte sich das beschädigte Ereignis-Log, ohne dass die Meldung es nannte; auch das ist in 0.73 behoben. Der Lauf auf der echten OPNsense mit diesen Fassungen steht noch aus.
+Außerdem reparierte sich das beschädigte Ereignis-Log, ohne dass die Meldung es nannte; auch das ist in 0.73 behoben.
+
+Der Lauf mit 0.73 und `os-bergfried-htmlfilter` 0.27 in der Nacht zum 27. Dezember bestätigte alles auf der echten OPNsense: Mit der Wahl *durchlassen* laden Seiten bei ganz voller Platte, mit *sperren* nicht, die Meldung nennt auch das
+Ereignis-Log, kein Programm brach ab, und danach arbeitet alles wieder. Zwei Beobachtungen aus diesem Lauf:
+
+* Zwei Namensprüfungen im Hauptteil scheiterten, direkt nach dem ersten *Apply*. Wahrscheinliche Ursache: Unbound startete für SafeSearch neu, bevor die Liste der gesperrten Namen fertig war, und liest sie danach nur einmal pro Minute. Eine
+  bestehende Sperre war nicht betroffen, eine neue wirkte bis zu einer Minute später. Ab 0.74 kommt erst die Liste, dann der Neustart.
+* *Apply* hatte trotz voller Platte noch genug Platz und meldete Erfolg. Die Prüfung erwartete einen Fehler; sie lässt jetzt beides zu.
 
 ### Latenz der Prüfkette
 

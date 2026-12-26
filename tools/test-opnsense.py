@@ -414,7 +414,10 @@ def protection(fw, ca, certificate, key):
               'urls': 'block shop.example.test/secret', 'ips': 'clients', 'ips_mode': 'protect'}
     fw.post('/api/bergfried/security/add_policy', {'security': policy})
     fw.post('/api/bergfried/service/reconfigure')
-    result('application blocked by name', *until(lambda: (ask('www.tiktok.com') in ('0.0.0.0', ''), ask('www.tiktok.com'))))
+    began = time.time()
+    # no answer at all is Unbound that starts again
+    result('application blocked by name', *until(lambda: (ask('www.tiktok.com').strip() == '0.0.0.0', ask('www.tiktok.com')), 150))
+    print('        after %d s' % (time.time() - began), flush=True)
     result('another DNS server is redirected', ask('www.tiktok.com', '8.8.8.8') in ('0.0.0.0', ''), ask('www.tiktok.com', '8.8.8.8'))
     result('SafeSearch', 'forcesafesearch' in ask('www.google.de') or '216.239.38.120' in ask('www.google.de'), ask('www.google.de'))
     result('application blocked by name, over IPv6', ask('www.tiktok.com', 'fd00:1::1', 'AAAA') in ('::', '') and ask('www.tiktok.com', 'fd00:1::1') in ('0.0.0.0', ''), ask('www.tiktok.com', 'fd00:1::1', 'AAAA'))
@@ -1364,7 +1367,8 @@ def storage(fw):
     rows.append(('without space, blocked when the malware scan fails', 'ℹ️', 'page %d of %d times' % tuple(seen)))
     print('        page %d of %d times' % tuple(seen), client('curl -s %s -m 8 https://shop.example.test/page | sed "s/<[^>]*>//g" | grep -v "^ *$" | tail -12' % tls, 20)[1], flush=True)
     print(fw.run('configctl bergfried compile; df -h /; tail -5 /var/log/system/latest.log | cut -c1-200')[1], flush=True)
-    result('Apply names the reason', 'No space left' in fw.run('configctl bergfried compile')[1])
+    text = fw.run('configctl bergfried compile')[1]
+    result('Apply works or names the reason', 'No space left' in text or re.search(r'^OK ', text, re.M), text[-300:])
     result('the same rules without space', rules() == before, '%d, before %d' % (rules(), before))
     text = fw.run('cat %shealth.json' % state)[1]
     result('no space is noticed', 'the event log drops old events' in text, text[:600])

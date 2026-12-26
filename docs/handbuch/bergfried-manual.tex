@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.73 and extensions\\
+      Packages & \texttt{os-bergfried} 0.74 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,7 +208,7 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.73\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.74\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
 os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.8\\
@@ -2757,6 +2757,7 @@ Now you know that it runs on the firewall. Whether a certain device is protected
 \item Take a device to which the policy applies and write down its address.
 \item Phone: wireless network instead of mobile data, or the VPN to the firewall with \emph{all} traffic through the tunnel. Switch other VPNs
   and \emph{iCloud Private Relay} off.
+\item Wait for a minute after \btn{Apply}: it can take that long until Unbound knows new blocked names.
 \item Empty the DNS cache: \texttt{ipconfig /flushdns} on Windows, otherwise switch flight mode on and off. Restart the browser.
 \item Leave the page \menu{Firewall\gt Bergfried\gt Events} open on a PC. Every hit is listed there within two minutes, with device and policy.
 \item \texttt{nslookup} exists on Windows, macOS and Linux. On a phone just open the site.

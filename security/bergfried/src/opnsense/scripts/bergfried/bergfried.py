@@ -459,10 +459,11 @@ def apply(render=True):
         # HTTPS record filter (ECH) of the DNS enforcement: dnsdist of os-bergfried-dnsdist
         configctl('bergfried_dnsdist', 'apply')
     configctl('filter', 'reload')
-    if 'safesearch' in status.get('changed', []):
-        activate_safesearch(STATE_DIR)
+    # first the names, then the restart: Unbound reads them at its start, and after that only once a minute
     if status['dns_changed']:
         configctl('unbound', 'dnsbl')
+    if 'safesearch' in status.get('changed', []):
+        activate_safesearch(STATE_DIR)
     if status['sni_changed']:
         configctl('ids', 'reload')
     return status
