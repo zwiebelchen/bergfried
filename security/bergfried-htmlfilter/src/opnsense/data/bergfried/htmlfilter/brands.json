@@ -49,7 +49,11 @@
     "microsoft.us",
     "visualstudio.com",
     "linkedin.com",
-    "github.com"
+    "github.com",
+    "microsoftonline.us",
+    "azure.us",
+    "azure.cn",
+    "partner.microsoftonline.cn"
    ]
   },
   {
@@ -106,7 +110,39 @@
     "googleusercontent.com",
     "android.com",
     "chromium.org",
-    "google.dev"
+    "google.dev",
+    "google",
+    "goog",
+    "google.cn",
+    "google.com.hk",
+    "googleapis.cn",
+    "web.dev",
+    "waze.com",
+    "goo.gl",
+    "g.co",
+    "google.be",
+    "google.cz",
+    "google.dk",
+    "google.fi",
+    "google.gr",
+    "google.hu",
+    "google.ie",
+    "google.no",
+    "google.pt",
+    "google.ro",
+    "google.se",
+    "google.ru",
+    "google.ca",
+    "google.com.tr",
+    "google.com.ua",
+    "google.com.br",
+    "google.com.mx",
+    "google.com.au",
+    "google.co.in",
+    "google.co.jp",
+    "google.co.kr",
+    "google.com.sg",
+    "google.com.tw"
    ]
   },
   {
@@ -201,7 +237,15 @@
     "imdb.com",
     "twitch.tv",
     "media-amazon.com",
-    "ssl-images-amazon.com"
+    "ssl-images-amazon.com",
+    "amazontrust.com",
+    "amazonaws.cn",
+    "amazon.ae",
+    "amazon.sa",
+    "amazon.sg",
+    "amazon.eg",
+    "amazon.ie",
+    "amazon.cn"
    ]
   },
   {
@@ -462,7 +506,8 @@
     "yahoo.co.uk",
     "yahoo.fr",
     "yahoo.it",
-    "yahoo.es"
+    "yahoo.es",
+    "flurry.com"
    ]
   },
   {
@@ -1454,7 +1499,11 @@
    "domains": [
     "tiktok.com",
     "tiktokcdn.com",
-    "bytedance.com"
+    "bytedance.com",
+    "tiktokw.us",
+    "tiktokv.us",
+    "tiktokv.com",
+    "tiktokcdn-us.com"
    ]
   },
   {
@@ -1894,7 +1943,6 @@
   "pages.dev",
   "plesk.page",
   "r2.dev",
-  "render.com",
   "repl.co",
   "replit.app",
   "rf.gd",

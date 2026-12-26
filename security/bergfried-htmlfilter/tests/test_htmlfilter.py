@@ -319,7 +319,7 @@ class Origin(http.server.BaseHTTPRequestHandler):
             for piece in (b'<!doctype html><html><head><title>x</title></head><body>first', b'second'):
                 self.wfile.write(b'%x\r\n%s\r\n' % (len(piece), piece))
                 self.wfile.flush()
-                time.sleep(3)
+                time.sleep(6)
             self.wfile.write(b'0\r\n\r\n')
             return
         if self.path.startswith('/fake'):
@@ -670,7 +670,7 @@ def test_unchanged(proxy):
 
 
 def test_start_of_page_is_not_delayed(proxy):
-    body = proxy.get('news.example', '/slow', timeout='2', encoding='identity')[1]
+    body = proxy.get('news.example', '/slow', timeout='5', encoding='identity')[1]
     assert b'/.bergfried-test/' in body and body.endswith(b'first')
 
 

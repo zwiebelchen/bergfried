@@ -21,6 +21,10 @@ const ENOUGH: u32 = 70;
 /// brands whose software also runs at other people's addresses need one more sign
 const ENOUGH_HOSTED: u32 = 85;
 const SECRET: u32 = 30;
+/// everybody can put pictures there, although the name belongs to a brand
+const SHARED: [&str; 4] = ["googleusercontent.com", "storage.googleapis.com", "ggpht.com", "bp.blogspot.com"];
+/// web space where the page is behind the slash and not in the name
+const PATHS: [&str; 3] = ["sites.google.com", "ipfs.io", "cloudflare-ipfs.com"];
 
 #[derive(Default, Clone, Copy, PartialEq, Debug, Hash, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -237,6 +241,8 @@ fn read(html: &[u8]) -> Page {
     let mut page = Page::default();
     let html = &html[..html.len().min(MAX_PAGE)];
     page.chat = find(html, 0, b"api.telegram.org/bot").is_some();
+    // end of the drawing we are in, and whether another one can end at all
+    let (mut drawing, mut ends) = (0, true);
     let mut i = 0;
     while let Some(start) = html[i..].iter().position(|x| *x == b'<').map(|x| x + i) {
         i = start + 1;
@@ -263,9 +269,18 @@ fn read(html: &[u8]) -> Page {
             "script" | "style" | "template" | "noscript" if name != "noscript" => {
                 i = find(html, i, format!("</{name}").as_bytes()).unwrap_or(html.len());
             }
+            // only its titles do not count: everything else in it works like outside
+            "svg" if ends && i >= drawing => {
+                let end = find(html, i, b"</svg");
+                ends = end.is_some();
+                drawing = end.unwrap_or(0);
+            }
             "title" => {
                 let stop = find(html, i, b"</title").unwrap_or(html.len()).min(i + 1000);
-                page.titles.push(String::from_utf8_lossy(&html[i..stop]).into_owned());
+                // the title of a drawing: a link to Facebook at the bottom of a page has one
+                if i >= drawing {
+                    page.titles.push(String::from_utf8_lossy(&html[i..stop]).into_owned());
+                }
                 i = stop;
             }
             "meta" => {
@@ -345,7 +360,8 @@ impl Catalog {
 
     /// everybody can put a page there
     fn hosted(&self, host: &str) -> bool {
-        self.hosters.iter().any(|x| below(host, x))
+        // the start page of a hoster is its own
+        self.hosters.iter().any(|x| below(host, x) && (PATHS.contains(&x.as_str()) || host.strip_prefix("www.").unwrap_or(host) != x))
     }
 
     /// is the whole server suspicious before anything of the page is known? Its pages are held back until they are judged
@@ -388,11 +404,11 @@ impl Catalog {
                 score += title;
                 signs.push("title");
             }
-            if page.icons.iter().any(|x| brand.domains.iter().any(|d| below(x, d))) {
+            if page.icons.iter().any(|x| shows(x, brand)) {
                 score += 30;
                 signs.push("icon of the brand");
             }
-            if !brand.hosted && (page.pictures.iter().any(|x| brand.domains.iter().any(|d| below(x, d))) || labels.iter().any(|x| names.iter().any(|n| x.len() <= n.len() + 1 && position(x, n).is_some()))) {
+            if !brand.hosted && (page.pictures.iter().any(|x| shows(x, brand)) || labels.iter().any(|x| names.iter().any(|n| x.len() <= n.len() + 1 && position(x, n).is_some()))) {
                 score += 15;
                 signs.push("picture of the brand");
             }
@@ -427,6 +443,11 @@ impl Catalog {
         }
         best.map(|x| x.1)
     }
+}
+
+/// a picture from a server of the brand
+fn shows(server: &str, brand: &Brand) -> bool {
+    brand.domains.iter().any(|d| below(server, d)) && !SHARED.iter().any(|x| below(server, x))
 }
 
 fn public(address: &IpAddr) -> bool {
@@ -587,6 +608,11 @@ mod tests {
         }
         // other secrets
         assert_eq!(check("t.pages.dev", "<title>Trezor Suite</title><textarea placeholder='Enter your recovery phrase'>"), Some(("Trezor".into(), true)));
+        // a drawing around the page, one that does not end: no way to hide
+        for html in ["<title>Netflix</title><svg><foreignObject>", "<svg><title>x</title></svg><title>Netflix</title>", "<svg><title>Netflix</title>"] {
+            assert_eq!(check("t.pages.dev", &format!("{html}{PASSWORD}")), Some(("Netflix".into(), true)), "{html}");
+        }
+        assert!(check("ipfs.io", "<title>Netflix</title>").is_some());
         assert_eq!(check("t.pages.dev", "<title>Netflix</title><input autocomplete=cc-number>"), Some(("Netflix".into(), true)));
         // the field comes later from a script
         assert_eq!(check("t.pages.dev", "<title>Netflix</title><div id=root></div><script>x='<input type=password>'</script>"), Some(("Netflix".into(), false)));
@@ -608,6 +634,13 @@ mod tests {
             ("shop.example", "<title>My account - Shop</title><img alt=PayPal src=https://www.paypalobjects.com/x.png><img alt=Visa><button>Sign in with Google</button>"),
             ("forum.example", "<title>Steam Deck Forum - Login</title>"),
             ("blog.example", "<title>How to sign in to Google Drive - Blog</title>"),
+            // drawings of links at the bottom of a page
+            ("magazine.example", "<title>The Magazine - Sign in</title><svg role=img><title>Facebook</title><path d='M0'/></svg><svg><title>X</title></svg>"),
+            ("shop.example", "<title>Shop</title><button><svg viewBox='0 0 1 1'><title>Google</title></svg></button>"),
+            ("dns.google", "<title>Google Public DNS</title>"),
+            // the start page of a hoster, and pictures that anybody can put on a server of Google
+            ("www.duckdns.org", "<title>Duck DNS</title><img alt=PayPal>"),
+            ("store.example", "<title>Store</title><link rel=icon href=https://storage.googleapis.com/a.png><img src=https://lh3.googleusercontent.com/b>"),
             ("app.pages.dev", "<title>My little app</title>"),
             ("apple-pie.example", "<title>Apple Pie Recipes</title>"),
             ("192.168.1.1", "<title>Microsoft</title>"), ("localhost", "<title>Microsoft</title>"),
