@@ -214,6 +214,8 @@ def load_settings(filename=None):
         'dlp_required': 'data' in _csv(data.get('fail_closed')),
         # page TLS inspection: is traffic blocked when this protection fails?
         'ips_required': 'attacks' in _csv(data.get('fail_closed')),
+        # the malware scan of the web proxy, when its failure must not stop the traffic
+        'scan': data.get('scan') or '',
         'phishing': raw.get('phishing') if raw.get('phishing') in ('off', 'warn', 'block') else 'report',
         'phishing_own': own_brands(raw.get('phishing_own')),
         'exempt': [x.lower().lstrip('*.').rstrip('.') for x in _csv(raw.get('exempt'))],
@@ -530,7 +532,7 @@ def dlp_status(settings, is_running=None):
 
 
 def service_wanted(settings):
-    return settings['enabled'] or settings['ips'] or settings['dlp']['enabled'] or settings['cloud']['enabled'] or settings['files']['enabled']
+    return settings['enabled'] or settings['ips'] or settings['dlp']['enabled'] or settings['cloud']['enabled'] or settings['files']['enabled'] or bool(settings['scan'])
 
 
 def apply(settings, lists=None):
@@ -574,6 +576,7 @@ def apply(settings, lists=None):
         'age_limit': settings['age_limit'],
         'age_clients': settings['age_clients'],
         'ips_required': _ips_required(settings),
+        'scan': settings['scan'],
         'stats': os.path.join(stats, 'stats.json'),
         'url_rules': url_rules_file(),
         'url_events': os.path.join(stats, 'url_events.jsonl'),

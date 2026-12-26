@@ -36,6 +36,7 @@ mod icap;
 mod mirror;
 mod phishing;
 mod rules;
+mod scan;
 mod links;
 mod urls;
 
@@ -91,6 +92,7 @@ struct Service {
     fakes: phishing::Memory,
     found: AtomicU64,
     memory: Budget,
+    scans: Budget,
     turns: Budget,
     uploads: AtomicU64,
     leaks: AtomicU64,
@@ -231,6 +233,16 @@ impl Service {
                 "RESPMOD" if inspect => self.inspect_response(&rules, &mut message, &mut reader, &mut writer)?,
                 "REQMOD" if message.icap.start.contains("/data-") => self.data(&rules, &mut message, &mut reader, &mut writer)?,
                 "RESPMOD" if message.icap.start.contains("/files-") => self.files(&rules, &mut message, &mut reader, &mut writer)?,
+                "RESPMOD" if message.icap.start.contains("/scan-") => {
+                    if rules.config.scan.is_empty() {
+                        icap::unchanged(&mut message, &mut reader, &mut writer, &rules.version)?;
+                    } else {
+                        let client = message.icap.get("X-Client-IP").and_then(|x| x.trim().parse().ok()).unwrap_or(IpAddr::from([0, 0, 0, 0]));
+                        if !scan::relay(&rules.config.scan, &mut message, &mut reader, &mut writer, &rules.version, self.scans.share(client))? {
+                            return Ok(());
+                        }
+                    }
+                }
                 "REQMOD" => self.request(&rules, &mut message, &mut reader, &mut writer)?,
                 "RESPMOD" => self.response(&rules, &mut message, &mut reader, &mut writer)?,
                 _ => {
@@ -1297,6 +1309,7 @@ fn main() {
         fakes: phishing::Memory::default(),
         found: AtomicU64::new(0),
         memory: Budget::new(MAX_HELD, MAX_HELD_CLIENT),
+        scans: Budget::new(MAX_HELD, MAX_HELD_CLIENT),
         turns: Budget::new(turns, turns.div_ceil(2)),
         uploads: AtomicU64::new(0),
         leaks: AtomicU64::new(0),

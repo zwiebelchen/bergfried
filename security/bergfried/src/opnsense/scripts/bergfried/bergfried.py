@@ -51,6 +51,7 @@
       selftest          check that everything generated is active (JSON)
 """
 import fcntl
+import errno
 import json
 import os
 import sqlite3
@@ -303,8 +304,10 @@ def keep_events(events, retention=None):
             return True
         except (sqlite3.Error, OSError) as exc:
             syslog.syslog(syslog.LOG_ERR, 'bergfried: event log: %s' % exc)
-            if isinstance(exc, sqlite3.OperationalError) or not again or not make_mend().databases():
+            work = make_mend()
+            if isinstance(exc, sqlite3.OperationalError) or not again or not work.databases():
                 return False
+            work.remember()
 
 
 def make_mend():
@@ -825,3 +828,9 @@ if __name__ == '__main__':
         syslog.syslog(syslog.LOG_ERR, 'bergfried: %s: %s' % (' '.join(sys.argv[1:3]), problem))
         print(json.dumps({'error': 'stored data cannot be read (%s), it is repaired within a minute' % problem}))
         sys.exit(1)
+    except OSError as problem:
+        if problem.errno not in (errno.ENOSPC, errno.EDQUOT):
+            raise
+        # the page Overview tells it, too
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: %s: %s' % (' '.join(sys.argv[1:3]), problem))
+        print('ERROR %s' % problem)

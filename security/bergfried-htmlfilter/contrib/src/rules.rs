@@ -72,6 +72,8 @@ pub struct Config {
     pub dlp_users: String,
     /// nothing passes while the intrusion prevention does not work
     pub ips_required: bool,
+    /// malware scan of the web proxy whose failure must not stop the traffic, empty: Squid asks it itself
+    pub scan: String,
     /// fake sign-in pages
     pub phishing: crate::phishing::Settings,
     /// intrusion prevention for decrypted traffic

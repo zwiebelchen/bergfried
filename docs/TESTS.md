@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 26. Dezember 2026, `os-bergfried` 0.72; auf der echten OPNsense zuletzt 0.71: Hauptteil, Zusatzfunktionen und Verbund vollständig bestanden, Ausfälle bis auf die volle Platte (siehe dort); 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 26. Dezember 2026, `os-bergfried` 0.73; auf der echten OPNsense zuletzt 0.72: Hauptteil, Zusatzfunktionen und Verbund vollständig bestanden, Ausfälle bis auf die volle Platte (siehe dort); 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -170,9 +170,14 @@ Auf der echten OPNsense, 26. Dezember 2026, 0.71 (`tools/test-opnsense.py`, Teil
 | Platte ganz voll, 5 Minuten | Regeln und Namenssperren wirken, keine Malware kommt durch, wird gemeldet. **Entschlüsselte Webseiten laden nicht** |
 | Wieder Platz | alles arbeitet ohne Eingriff |
 
-Dass bei voller Platte keine Seiten laden, war nicht erwartet. Die wahrscheinliche Ursache: c-icap legt jede Datei vor dem Virenscan auf der Platte ab, und die Voreinstellung sperrt, wenn der Scan ausfällt. Ob Seiten mit der
-Wahl *durchlassen* laden, prüft der Lauf mit 0.72. Die Datenbanken waren in diesem Lauf zu klein beschädigt (300 Bytes, für SQLite eine leere Datenbank), auch das holt 0.72 nach. Außerdem zeigte *Apply* bei einem Fehler
-nur *Execute error* statt der Ursache; behoben in 0.72.
+Dass bei voller Platte keine Seiten laden, war nicht erwartet. Der zweite Lauf (0.72, am selben Abend) bestätigte die Ursache: c-icap legt jede Datei vor dem Virenscan auf der Platte ab, und Squid zeigt *ICAP protocol error*. *Apply* nennt jetzt den
+Grund. Zwei Prüfungen bestanden nicht:
+
+* **Mit der Wahl *durchlassen* luden trotzdem keine Seiten.** Mit Squid und c-icap nachgestellt: Dasselbe geschah auch, wenn nur ClamAV fehlte. Die Wahl half also nur, wenn der ICAP-Dienst selbst fort war. Behoben in `os-bergfried-htmlfilter` 0.27
+  und mit echtem Squid und c-icap geprüft: Platte voll, ClamAV fort, c-icap fort, danach wieder in Ordnung; leere, kleine, 300 KB und 30 MB große Dateien, mit und ohne Vorschau. Alles kommt an; arbeitet der Scan, bleibt Malware gesperrt.
+* **Die Verhaltensanalyse brach ohne Platz ab** und hinterließ eine Fehlermeldung im Log. Behoben in 0.73.
+
+Außerdem reparierte sich das beschädigte Ereignis-Log, ohne dass die Meldung es nannte; auch das ist in 0.73 behoben. Der Lauf auf der echten OPNsense mit diesen Fassungen steht noch aus.
 
 ### Latenz der Prüfkette
 

@@ -1333,6 +1333,7 @@ def storage(fw):
     began = time.time()
     good, _ = until(lambda: (bool(messages('Stored files')), ''), 200)
     result('damaged files are replaced and reported', good, 'after %d s: %s' % (time.time() - began, messages('Stored files')))
+    result('the message names the event log', *until(lambda: ('events.db' in str(messages('Stored files')), messages('Stored files')), 150))
     result('works with them', *until(works, 200))
     result('the same rules as before', rules() == before, '%d, before %d' % (rules(), before))
 
@@ -1373,7 +1374,7 @@ def storage(fw):
     fw.post('/api/bergfried/tls/reconfigure')
     result('works before the second time', *until(works, 300))
     fw.run('dd if=/dev/zero of=/var/db/fill bs=1m; dd if=/dev/zero of=/var/db/fill2 bs=512', 900)
-    result('no space, the malware scan may fail: pages arrive', *until(lambda: (page() and page() and page(), ''), 180))
+    result('no space, the malware scan may fail: pages arrive', *until(lambda: (page() and page() and page(), client('curl -s %s -m 8 https://shop.example.test/page | sed "s/<[^>]*>//g" | grep -v "^ *$" | tail -9' % tls, 20)[1][-500:]), 180))
     fw.run('rm /var/db/fill /var/db/fill2')
     fw.post('/api/bergfried/tls/set', {'tls': {'fail_closed': 'proxy,malware'}})
     fw.post('/api/bergfried/tls/reconfigure')

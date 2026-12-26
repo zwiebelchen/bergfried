@@ -585,6 +585,10 @@ Nach einem Start der Firewall gilt eine Schonfrist von 10 Minuten. Zustand: `/va
 * `lib/space.py`: Grenzen als Anteil mit Obergrenze, damit eine kleine RAM-Disk für Logs nicht ständig warnt. Unter der unteren Grenze führt SQLite sein Journal im Speicher, und das Ereignis-Log löscht sein ältestes Fünftel.
 * Grenze: Was OPNsense selbst schreibt (`config.xml`, Vorlagen, Logs), sichert Bergfried nicht ab. Eine abgeschnittene Vorlage der eigenen Dienste ersetzt es durch die letzte gute Kopie.
 
+**Virenscan durchlassen** (`scan.rs`, ab `os-bergfried-htmlfilter` 0.27): `bypass=on` von Squid hilft nur, solange beim ICAP-Dienst niemand antwortet. Antwortet c-icap mit *500 Server error* (ClamAV fort, kein Platz), hat Squid den Inhalt schon
+abgegeben und bricht ab. Ist *Malware* nicht unter `fail_closed`, geht der Scan deshalb durch `bergfried-icapd` (`/scan-response`): Er reicht alles an den ICAP-Dienst des Web-Proxys weiter und behält bis 16 MB als Kopie, bis der sich entschieden
+hat. Scheitert der Scan, geht das Original weiter. Bei *sperren* fragt Squid den ICAP-Dienst wie bisher direkt.
+
 Was dann mit dem Verkehr geschieht, steht im Feld `fail_closed` der TLS-Inspection:
 
 | Schutz | gesperrt durch | durchgelassen durch |

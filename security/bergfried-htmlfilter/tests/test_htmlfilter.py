@@ -1145,6 +1145,10 @@ def test_choice_what_passes(env):
     assert 'icap_service' not in render(text, 'squid.conf')
     text = render(text.replace('>malware<', '>proxy<'), 'squid.conf')
     assert 'adaptation_access bergfried_scan allow bergfried_html_src' in text and 'bergfried_html_req' not in text
+    # it passes through our service, which then has to run even without the filter
+    without = CONFIG.replace('<fail_closed>proxy,malware</fail_closed>', '<fail_closed>proxy</fail_closed>').replace('<enabled>1</enabled><ads>', '<enabled>0</enabled><ads>').replace('<enable>0</enable>', '<enable>1</enable>')
+    assert '="YES"' in render(without, 'rc.conf.d') and htmlfilter.service_wanted(settings(without))
+    assert json.loads(render(without, 'htmlfilter.json').split('#}')[-1])['scan'].startswith('icap://')
     # the number of rules changes later
     htmlfilter.apply(settings(xml.replace('<fail_closed>proxy,malware</fail_closed>', '<fail_closed>attacks</fail_closed>')))
     (tmp_path / 'inspection' / 'state.json').write_text('{"rules": 0}')
@@ -1212,3 +1216,94 @@ def test_every_list_can_be_downloaded(tmp_path, monkeypatch):
     result = subprocess.run([ICAPD, '-t', '-c', str(tmp_path / 'icapd.json')], capture_output=True, text=True)
     print(result.stdout, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024, 'MB with all lists')
     assert result.returncode == 0 and not [x for x in lists.meta if lists.meta[x].get('error')]
+
+
+@pytest.mark.skipif(not ICAPD, reason='bergfried-icapd not built')
+def test_malware_scan_that_fails(tmp_path):
+    """ its failure must not stop the traffic: whatever the scanner does, the original arrives, and what it changes, too """
+    import socketserver
+    mode = {}
+
+    class Scanner(socketserver.StreamRequestHandler):
+        def handle(self):
+            head = b''
+            while not head.endswith(b'\r\n\r\n'):
+                head += self.rfile.readline()
+            assert b'Preview' not in head and b'/avscan ICAP' in head
+            mode['allowed'] = b'Allow: 204' in head
+            if mode['now'] == 'early':
+                return self.wfile.write(b'ICAP/1.0 500 Server error\r\nConnection: close\r\n\r\n')
+            size = int(re.search(rb'res-body=(\d+)', head).group(1))
+            self.rfile.read(size)
+            body = b''
+            while True:
+                count = int(self.rfile.readline(), 16)
+                body += self.rfile.read(count)
+                self.rfile.readline()
+                if not count:
+                    break
+            mode['body'] = body
+            if mode['now'] == 'found':
+                page = b'HTTP/1.1 403 Forbidden\r\nContent-Length: 5\r\n\r\n'
+                self.wfile.write(b'ICAP/1.0 200 OK\r\nConnection: keep-alive\r\nEncapsulated: res-hdr=0, res-body=%d\r\n\r\n%s5\r\nvirus\r\n0\r\n\r\n' % (len(page), page))
+            elif mode['now'] != 'silent':
+                self.wfile.write(b'ICAP/1.0 %s\r\n\r\n' % (b'204 Unmodified' if mode['now'] == 'clean' else b'500 Server error'))
+    server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), Scanner)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with socket.socket() as free:
+        free.bind(('127.0.0.1', 0))
+        port = free.getsockname()[1]
+    (tmp_path / 'icapd.json').write_text(json.dumps({'listen': '127.0.0.1:%d' % port, 'token': 'test', 'scan': 'icap://127.0.0.1:%d/avscan' % server.server_address[1]}))
+    icapd = subprocess.Popen([ICAPD, '-c', str(tmp_path / 'icapd.json')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def ask(body, known=True, allow=False):
+        request = b'GET http://a.example/x HTTP/1.1\r\nHost: a.example\r\n\r\n'
+        response = b'HTTP/1.1 200 OK\r\n%s\r\n' % (b'Content-Length: %d\r\n' % len(body) if known else b'')
+        with socket.create_connection(('127.0.0.1', port), 20) as s:
+            s.settimeout(20)
+            s.sendall(b'RESPMOD icap://127.0.0.1/scan-response ICAP/1.0\r\nHost: x\r\n%sPreview: 0\r\nEncapsulated: req-hdr=0, res-hdr=%d, res-body=%d\r\n\r\n%s%s0\r\n\r\n' % (
+                b'Allow: 204\r\n' if allow else b'', len(request), len(request) + len(response), request, response))
+            f = s.makefile('rb')
+            assert f.readline() == b'ICAP/1.0 100 Continue\r\n' and f.readline() == b'\r\n'
+            s.sendall(b'%x\r\n%s\r\n0\r\n\r\n' % (len(body), body))
+            status = f.readline()
+            sizes = [f.readline()]
+            while sizes[-1] != b'\r\n':
+                sizes.append(f.readline())
+            if b' 204 ' in status:
+                return 204, b''
+            offset = int(re.search(rb'res-body=(\d+)', b''.join(sizes)).group(1))
+            head, got = f.read(offset), b''
+            while True:
+                count = int(f.readline(), 16)
+                got += f.read(count)
+                f.readline()
+                if not count:
+                    return int(head.split()[1]), got
+    try:
+        for _ in range(100):
+            try:
+                socket.create_connection(('127.0.0.1', port), 1).close()
+                break
+            except OSError:
+                time.sleep(.05)
+        for size in (10, 3000000):
+            body = os.urandom(size)
+            for now in ('clean', 'broken', 'early', 'silent'):
+                for known in (True, False):
+                    mode['now'] = now
+                    assert ask(body, known) == (200, body), (size, now, known)
+                    assert mode['allowed'] == known
+                assert ask(body, allow=True) in ((204, b''), (200, body)), (size, now)
+            assert mode['body'] == body
+            mode['now'] = 'found'
+            assert ask(body) == ask(body, False) == (403, b'virus')
+        # too large to keep: scanned all the same, but nothing left to go on with
+        body = bytes(17 << 20)
+        assert ask(body) == (403, b'virus') and not mode['allowed']
+        server.shutdown()
+        server.server_close()
+        assert ask(b'nobody there') == (200, b'nobody there')
+    finally:
+        icapd.kill()
+        icapd.wait()

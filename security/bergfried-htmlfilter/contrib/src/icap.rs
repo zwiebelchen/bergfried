@@ -19,7 +19,7 @@ pub struct Head {
 }
 
 impl Head {
-    fn parse(data: &[u8]) -> Head {
+    pub fn parse(data: &[u8]) -> Head {
         // header bytes are kept as they are (latin-1)
         let text: String = data.iter().map(|b| *b as char).collect();
         let mut lines = text.split("\r\n");

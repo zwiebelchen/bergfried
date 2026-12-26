@@ -1,2 +1,5 @@
 {# Settings for scripts/bergfried/htmlfilter.py #}
-{{ {'htmlfilter': OPNsense.BergfriedHtmlFilter|default({}), 'cloud': OPNsense.BergfriedCloud|default({}), 'fail_closed': (OPNsense.BergfriedTls|default({})).fail_closed|default('')}|tojson }}
+{% set tls = OPNsense.BergfriedTls|default({}) %}
+{% set icap = ((OPNsense.proxy|default({})).forward|default({})).icap|default({}) %}
+{% set scan = tls.enabled|default('0') == '1' and icap.enable|default('0') == '1' and icap.ResponseURL|default('') != '' and 'malware' not in (tls.fail_closed|default('')).split(',') %}
+{{ {'htmlfilter': OPNsense.BergfriedHtmlFilter|default({}), 'cloud': OPNsense.BergfriedCloud|default({}), 'fail_closed': (OPNsense.BergfriedTls|default({})).fail_closed|default(''), 'scan': icap.ResponseURL if scan else ''}|tojson }}

@@ -235,6 +235,13 @@ class Mend:
             syslog.syslog(syslog.LOG_ERR, 'bergfried: stored files: %s' % exc)
         return self.found
 
+    def remember(self):
+        """ the next collect reports it """
+        try:
+            write(os.path.join(self.state_dir, SEEN), {'files': self.seen, 'found': self.found}, in_place=True)
+        except OSError as exc:
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: stored files: %s' % exc)
+
     def databases(self):
         """ after an error: which one was it?  :return: True when a damaged one was put aside """
         count = len(self.found)

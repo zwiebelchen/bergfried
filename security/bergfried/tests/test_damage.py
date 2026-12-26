@@ -210,3 +210,13 @@ def test_counters_are_no_message(box):
     (box.state / 'dpi_stats.json').write_bytes(b'{"star')
     box.run('collect')
     assert box.messages() == [] and not (box.state / 'dpi_stats.json').exists()
+
+
+def test_silent_repair_is_reported(box):
+    """ the event log repairs itself while it writes, before the next look at the files """
+    (box.state / 'events.db').write_bytes(b'\0' * 9000)
+    box.run('collect')
+    box.run('collect')
+    assert len(box.messages()) == 1 and 'events.db (the event log starts anew)' in box.messages()[0]
+    box.run('collect')
+    assert len(box.messages()) == 1
