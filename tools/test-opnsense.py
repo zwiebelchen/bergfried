@@ -1015,6 +1015,9 @@ def main(image, minutes=0, broken=False):
         result('no errors of PHP', not errors, errors)
         errors = fw.run('grep -h -i -e traceback -e "bergfried.*error" -e "error.*bergfried" /var/log/configd/latest.log /var/log/system/latest.log | cut -c1-300 | tail -20')[1]
         result('no errors in the log', not errors, errors)
+        if broken:
+            # last: what it does shows up in the logs
+            storage(fw)
     finally:
         fw.console.terminate(True)
     print('%d s, %s' % (time.time() - started, 'FAILED: ' + ', '.join(failed) if failed else 'everything works'))
@@ -1292,6 +1295,77 @@ def failures(fw):
     print('        ended: %s\n%s' % (dead, text), flush=True)
     result('the firewall still answers', fw.get('/ui/bergfried/overview').status_code == 200)
     result('works again by itself', *until(lambda: (all(pids(x) for x in dead) and page() and not malware(), (dead, len(alerts()) - before, [x['detail'] for x in alerts()[:4]])), 400))
+
+
+
+def storage(fw):
+    """ damaged files, a power failure in the middle of the work, no space on the disk """
+    tls = '-k --resolve shop.example.test:443:11.11.11.1 '
+    state = '/var/db/bergfried/'
+
+    def page():
+        return client('curl -s %s -m 8 -o /dev/null -w "%%{http_code}" https://shop.example.test/page' % tls, 20)[1][-3:] == '200'
+
+    def malware():
+        return 'EICAR-STANDARD' in client('curl -s %s -m 8 https://shop.example.test/eicar' % tls, 20)[1]
+
+    def name():
+        return client('dig +short +time=3 +tries=1 @192.168.1.1 www.tiktok.com')[1].strip() in ('0.0.0.0', '')
+
+    def rules():
+        found = re.findall(r'^(\d+)\s*$', fw.run("pfctl -sr | grep -c -i bergfried")[1], re.M)
+        return int(found[-1]) if found else 0
+
+    def messages(text):
+        return [x['detail'] for x in fw.post_search('/api/bergfried/events/search', {'current': 1, 'rowCount': 500, 'hours': 2, 'layer': 'health'}) if text in x['detail']]
+
+    def tracebacks():
+        return fw.run('grep -h -i -A12 traceback /var/log/configd/latest.log /var/log/system/latest.log | cut -c1-200 | tail -40')[1]
+
+    def works():
+        return (page() and not malware() and name(), 'page %s, malware stopped %s, name blocked %s' % (page(), not malware(), name()))
+    section('damaged files')
+    before, crashes = rules(), tracebacks()
+    result('everything works before', *until(works, 300))
+    damage = ("cd %s; for i in events.db incidents.db pf_rules.json dns_policies.json quarantine.txt; do head -c 300 /dev/zero > $i; done; "
+              "head -c 200 /usr/local/etc/bergfried/policy.json > /tmp/cut; cp /tmp/cut /usr/local/etc/bergfried/policy.json; cd /" % state)
+    fw.run(damage)
+    began = time.time()
+    good, _ = until(lambda: (bool(messages('Stored files')), ''), 200)
+    result('damaged files are replaced and reported', good, 'after %d s: %s' % (time.time() - began, messages('Stored files')))
+    result('works with them', *until(works, 200))
+    result('the same rules as before', rules() == before, '%d, before %d' % (rules(), before))
+
+    section('power failure')
+    fw.run(damage + '; sync')
+    fw.console.terminate(True)
+    fw.start()
+    fw.login()
+    result('rules are loaded after the start', *until(lambda: (rules() >= before * .8, '%d, before %d' % (rules(), before)), 120))
+    fw.open_web()
+    result('works again after a power failure', *until(works, 900))
+    result('and tells what was damaged', *until(lambda: (len(messages('Stored files')) >= 1, messages('Stored files')), 200))
+    result('the same rules as before the power failure', *until(lambda: (rules() == before, '%d, before %d' % (rules(), before)), 200))
+
+    section('no space on the disk')
+    print(fw.run('df -h / /var/log /tmp; dd if=/dev/zero of=/var/db/fill bs=1m; dd if=/dev/zero of=/var/db/fill2 bs=512; df -h /', 900)[1], flush=True)
+    end, bad = time.time() + 300, []
+    while time.time() < end:
+        good, text = works()
+        if not good:
+            bad.append(text)
+        time.sleep(15)
+    result('protection goes on without space', not bad, bad)
+    print(fw.run('configctl bergfried compile; df -h /; tail -5 /var/log/system/latest.log | cut -c1-200')[1], flush=True)
+    result('the same rules without space', rules() == before, '%d, before %d' % (rules(), before))
+    text = fw.run('cat %shealth.json' % state)[1]
+    result('no space is noticed', 'the event log drops old events' in text, text[:600])
+    fw.run('rm /var/db/fill /var/db/fill2')
+    result('works with space again', *until(works, 300))
+    result('the event log goes on', *until(lambda: (bool(fw.post_search('/api/bergfried/events/search', {'current': 1, 'rowCount': 5, 'hours': 1})), ''), 200))
+    fw.post('/api/bergfried/service/reconfigure')
+    result('the same rules in the end', *until(lambda: (rules() == before, '%d, before %d' % (rules(), before)), 120))
+    result('no crash of a program', tracebacks() == crashes or not tracebacks(), tracebacks())
 
 
 def look(image):

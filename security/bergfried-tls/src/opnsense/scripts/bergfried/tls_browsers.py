@@ -130,6 +130,8 @@ class Helper:
         try:
             with open(self.counts + '.tmp', 'w') as handle:
                 handle.write(text)
+                handle.flush()
+                os.fsync(handle.fileno())
             os.replace(self.counts + '.tmp', self.counts)
         except OSError:
             pass

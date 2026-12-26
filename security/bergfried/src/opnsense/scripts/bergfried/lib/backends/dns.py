@@ -45,18 +45,12 @@ import re
 import subprocess
 import uuid
 
+from ..files import write
 from ..learn import names_of
 
 PFCTL = '/sbin/pfctl'
 IFCONFIG = '/sbin/ifconfig'
 MAX_EXCEPTIONS = 2000       # names of a pass policy, every blocked query is compared with them
-
-
-def _write_atomic(filename, content):
-    tmp = '%s.tmp' % filename
-    with open(tmp, 'w') as handle:
-        handle.write(content)
-    os.replace(tmp, filename)
 
 
 def policy_id(name):
@@ -340,5 +334,5 @@ class DnsBackend:
                 previous = hashlib.sha256(handle.read().encode()).hexdigest()
         changed = previous != hashlib.sha256(content.encode()).hexdigest()
         if changed:
-            _write_atomic(self.output, content)
+            write(self.output, content)
         return status, changed

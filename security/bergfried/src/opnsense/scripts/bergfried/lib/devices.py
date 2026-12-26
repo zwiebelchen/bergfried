@@ -20,6 +20,7 @@ import subprocess
 import time
 
 from . import devicetype
+from .files import write
 
 HOSTS = ['/usr/local/opnsense/scripts/interfaces/list_hosts.py', '-v', '-n']
 LEASES = (['/usr/local/opnsense/scripts/dnsmasq/get_dnsmasq_leases.py'], ['/usr/local/opnsense/scripts/kea/get_kea_leases.py'])
@@ -139,9 +140,7 @@ def refresh(networks, state_dir, runner=run, now=None, asked=devicetype.asked):
     known = {k: v for k, v in known.items() if now - v['last'] < FORGET}
     known = dict(sorted(known.items(), key=lambda x: -x[1]['last'])[:LIMIT])
     path = os.path.join(state_dir, 'devices.json')
-    with open(path + '.tmp', 'w') as handle:
-        json.dump({'updated': now, 'devices': known, 'typed': now if look else (state or {}).get('typed', 0)}, handle)
-    os.replace(path + '.tmp', path)
+    write(path, {'updated': now, 'devices': known, 'typed': now if look else (state or {}).get('typed', 0)}, backup=True)
     return [] if state is None else new
 
 
@@ -178,13 +177,11 @@ def restrict(settings, state_dir, pfctl=PFCTL):
     try:
         with open(path) as handle:
             before = set(handle.read().split())
-    except OSError:
+    except (OSError, ValueError):
         before = set()
     found = set(waiting(settings, state_dir))
     if found != before:
-        with open(path + '.tmp', 'w') as handle:
-            handle.write(''.join('%s\n' % x for x in sorted(found)))
-        os.replace(path + '.tmp', path)
+        write(path, ''.join('%s\n' % x for x in sorted(found)), in_place=True)
     if pfctl and (found != before or found):
         # always: a reload of the filter may have come between
         subprocess.run([pfctl, '-t', TABLE, '-T', 'replace', '-f', path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)

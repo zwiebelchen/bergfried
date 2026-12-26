@@ -70,6 +70,8 @@ def write(name, text):
     handle, tmp = tempfile.mkstemp(dir=STATE_DIR)
     with os.fdopen(handle, 'w') as output:
         output.write(text)
+        output.flush()
+        os.fsync(output.fileno())
     os.replace(tmp, path(name))
 
 
@@ -136,7 +138,7 @@ def session_key():
     try:
         with open(path('session.key')) as handle:
             return handle.read()
-    except OSError:
+    except (OSError, ValueError):
         write('session.key', base64.b64encode(os.urandom(32)).decode())
         return session_key()
 
@@ -308,7 +310,7 @@ def redirect(rules):
         with open(path('rules.json')) as handle:
             if handle.read() == text:
                 return
-    except OSError:
+    except (OSError, ValueError):
         if not rules['active']:
             return
     write('rules.json', text)

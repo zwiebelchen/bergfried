@@ -580,6 +580,8 @@ def test_rules_of_pf():
         assert redirects[0].startswith('250 rdr on vtnet0 inet proto tcp from {any} to {(vtnet0)} port {443} -> 127.0.0.1 port 18443'), redirects[0]
         assert any(x.startswith('250 rdr on vtnet1 inet6 proto tcp from {any} to {(vtnet0)} port {80} -> ::1 port 18080') for x in redirects), redirects
         assert 'in' in passes[0].split() and 'quick' in passes[0] and '{127.0.0.1} port {18443}' in passes[0], passes[0]
+        # a lost first answer must not cost the visitor a minute
+        assert all('sloppy' in x for x in passes), passes[0]
         marker.touch()
         assert rules() == []
         marker.unlink()

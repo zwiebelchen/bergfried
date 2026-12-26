@@ -32,18 +32,18 @@ Die Tabelle nennt den Stand im Repository. Installierbar ist, was hier als verö
 
 | Verzeichnis | Paket | Inhalt | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Freigabe neuer Geräte, zentrale Verwaltung mehrerer Firewalls, Einrichtungsassistent | 0.70 |
+| `security/bergfried` | `os-bergfried` | Policy-Engine: Policies, Objekte, Compiler; Schichten pf, DNS (Unbound) und TLS/QUIC (Suricata); Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Selbsttest, Zeitpläne, Benutzer/Gruppen in Policies, HA-Sync, Dashboard, Lobby-Widget; Gateway und Bandbreite pro Policy; Security policies mit einer Aktion pro App, SafeSearch, URL-Regeln und IPS-Profil; Übersicht, Überwachung aller Schutzarten, Freigabe neuer Geräte, zentrale Verwaltung mehrerer Firewalls, Einrichtungsassistent | 0.71 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Gesamtpaket ohne eigene Dateien, installiert alle Plugins | 1.1 |
-| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.7 |
+| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1-Kategorien (`category:`), Werbe-/Tracking-Listen von HaGeZi (`ads:`), Listen gegen DNS-/VPN-Umgehung (`bypass:`), Bedrohungslisten (`threat:`) | 0.8 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 217 Apps/Dienste als `app:`-Selektoren, Reiter *Applications* mit Kacheln; per DNS und TLS/QUIC-SNI, Telegram zusätzlich per Adressliste | 0.7 |
-| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`); auf Wunsch im Datenpfad | 0.13 |
-| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.26 |
-| `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (mehrere Domänen, nach dem Vorbild von FortiGate FSSO), Entra ID und lokale Benutzer von OpenVPN, IPsec und Captive Portal, Anmeldungen an Switch und WLAN (802.1X mit os-freeradius) | 0.17 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Cloud-Dienste (CASB); Sandbox mit eigenem CAPEv2; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.24 |
-| `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.5 |
-| `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.7 |
-| `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren; Anmeldung mit Entra ID oder OpenID Connect vor internen Seiten (ZTNA) | 0.8 |
-| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.13 |
+| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`); auf Wunsch im Datenpfad | 0.14 |
+| `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.27 |
+| `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (mehrere Domänen, nach dem Vorbild von FortiGate FSSO), Entra ID und lokale Benutzer von OpenVPN, IPsec und Captive Portal, Anmeldungen an Switch und WLAN (802.1X mit os-freeradius) | 0.18 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Cloud-Dienste (CASB); Sandbox mit eigenem CAPEv2; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.25 |
+| `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.6 |
+| `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.8 |
+| `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren; Anmeldung mit Entra ID oder OpenID Connect vor internen Seiten (ZTNA) | 0.9 |
+| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT und DoH für Clients, beantwortet vom Unbound der Firewall selbst | 0.14 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ und DoH über HTTP/3 für Clients, ECH-Filter der DNS-Erzwingung; mit dnsdist, das die CI unverändert aus den OPNsense-Ports baut und im Bergfried-Repo mitliefert | 0.6 |
 | `security/geoblock` | `os-geoblock` | Länder-Aliase, Länderkarte, Widget „Access map“; liefert `country:` für Bergfried, läuft auch allein | 1.2 |
 
@@ -234,6 +234,7 @@ entschlüsselt mit den Zertifikaten von OPNsense, prüft jede Anfrage mit [Coraz
 *Only report*; Fehlalarme schaltet ein Klick ab, möglichst nur für einen Pfad. Eine vorhandene Portweiterleitung kann
 bleiben und gilt wieder, sobald die Prüfung aus ist. Auf Wunsch prüft sie auch
 die Antworten der Webserver: Fehlermeldungen der Datenbank, Quelltext, Ordnerlisten, Seiten bekannter Hintertüren.
+Auf derselben Schnittstelle kann zugleich Suricata im IPS-Modus laufen.
 
 **Nur auf eigenen Geräten:** Eine Seite kann zusätzlich oder allein ein Zertifikat der eigenen CA verlangen; gesperrte
 Zertifikate (CRL) kommen nicht mehr hinein. Ein gestohlenes Passwort reicht dann nicht.
@@ -415,6 +416,11 @@ die EICAR-Testdatei? Meldet Suricata die Testanfrage im entschlüsselten Verkehr
 HTML-Filter Regeln? Ein Ausfall steht nach zwei Minuten in der Statusleiste von
 OPNsense, im Ereignis-Log und im SIEM. Auf der Seite *TLS inspection* wählen Sie pro
 Schutz, ob der Verkehr dann gesperrt wird oder ungeprüft weiterläuft.
+
+**Stromausfall und volle Platte** (ab 0.71): Beschädigte Dateien erkennt Bergfried beim Start, bevor die Firewall
+ihre Regeln lädt, und danach jede Minute. Es legt sie zur Seite, stellt sie aus der letzten guten Kopie oder aus den
+Einstellungen wieder her und meldet es. Ist die Platte fast voll, meldet es das; der Schutz läuft mit dem
+letzten Stand weiter, und das Ereignis-Log verwirft die ältesten Einträge, statt zu wachsen.
 
 ### HTML-Filter (os-bergfried-htmlfilter)
 

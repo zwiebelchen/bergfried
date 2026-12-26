@@ -39,6 +39,7 @@ import os
 import subprocess
 import time
 
+from .files import write
 from .ips import collapse, subtract
 
 DATA = os.environ.get('BERGFRIED_SAFESEARCH_DATA') or os.path.join(
@@ -109,15 +110,8 @@ def _read(filename):
     try:
         with open(filename) as handle:
             return handle.read()
-    except OSError:
+    except (OSError, ValueError):
         return None
-
-
-def _write(filename, content):
-    os.makedirs(os.path.dirname(filename), exist_ok=True)
-    with open(filename + '.tmp', 'w') as handle:
-        handle.write(content)
-    os.replace(filename + '.tmp', filename)
 
 
 def include_file():
@@ -129,7 +123,7 @@ def compile_safesearch(policy, resolver, state_dir):
     networks, warnings = plan(policy.get('security', []) if policy['enabled'] else [], resolver, policy.get('dns_forwarders', []))
     with open(DATA) as handle:
         content = render(networks, json.load(handle))
-    _write(os.path.join(state_dir, 'safesearch.conf'), content)
+    write(os.path.join(state_dir, 'safesearch.conf'), content)
     if content != EMPTY and content == _read(os.path.join(state_dir, 'safesearch.failed')):
         for notes in warnings.values():
             notes.append('SafeSearch is off: Unbound did not start with it (Services: Unbound DNS: Log File)')
@@ -157,12 +151,12 @@ def activate(state_dir, restart=_restart, running=_running):
     if (_read(filename) or EMPTY) == content:
         return True
     # the start script of Unbound copies files, it never removes them: an empty one first
-    _write(filename, content)
+    write(filename, content)
     restart()
     ok = content == EMPTY or running()
     if not ok:
-        _write(failed, content)
-        _write(filename, EMPTY)
+        write(failed, content)
+        write(filename, EMPTY)
         restart()
     elif os.path.isfile(failed):
         os.unlink(failed)

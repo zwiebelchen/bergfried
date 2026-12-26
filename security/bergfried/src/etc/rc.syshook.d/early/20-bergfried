@@ -1,0 +1,8 @@
+#!/bin/sh
+
+# After a power failure files can be damaged. A list of addresses with a single
+# wrong line keeps pf from loading any rules: put such files aside before the
+# firewall reads them. The message follows with the first minute of the event log.
+
+/usr/local/opnsense/scripts/bergfried/bergfried.py mend > /dev/null 2>&1
+exit 0

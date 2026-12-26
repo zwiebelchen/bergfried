@@ -49,6 +49,7 @@ import ipaddress
 import os
 
 from .dns import MAX_EXCEPTIONS
+from ..files import write
 from ..learn import names_of
 
 RULES_FILE = '/usr/local/etc/suricata/rules/bergfried.rules'
@@ -65,14 +66,6 @@ MAX_NEGATIONS = 60
 MAX_NAMES = 1500000
 # labels stripped in front of a "*.domain" entry: www.a.b.example.com is found below example.com
 MAX_DEPTH = 9
-
-
-def _write_atomic(filename, content):
-    os.makedirs(os.path.dirname(filename), exist_ok=True)
-    tmp = '%s.tmp' % filename
-    with open(tmp, 'w') as handle:
-        handle.write(content)
-    os.replace(tmp, filename)
 
 
 def _match(entry):
@@ -300,7 +293,7 @@ class SniBackend:
             return status, False
         changed = previous != content
         if changed:
-            _write_atomic(self.rules_file, content)
+            write(self.rules_file, content)
         return status, changed or dataset_changed
 
     def _dataset_rules(self, item, entries, action, source, label, datasets, names=(), number=0):
@@ -340,7 +333,7 @@ class SniBackend:
         for filename, content in datasets.items():
             path = os.path.join(directory, filename)
             if not os.path.isfile(path):
-                _write_atomic(path, content)
+                write(path, content)
                 changed = True
         for path in glob.glob(os.path.join(directory, 'bergfried-*.lst')):
             if os.path.basename(path) not in datasets:

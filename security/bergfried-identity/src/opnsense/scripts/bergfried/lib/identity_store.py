@@ -67,6 +67,8 @@ def _write_json(filename, data):
     tmp = '%s.tmp' % filename
     with open(tmp, 'w') as handle:
         json.dump(data, handle, indent=1, sort_keys=True)
+        handle.flush()
+        os.fsync(handle.fileno())
     os.replace(tmp, filename)
 
 

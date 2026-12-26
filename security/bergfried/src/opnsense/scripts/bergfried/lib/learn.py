@@ -46,6 +46,8 @@ import re
 import subprocess
 import time
 
+from .files import write
+
 UNBOUND_CONTROL = ['/usr/local/sbin/unbound-control', '-c', '/var/unbound/unbound.conf', 'dump_cache']
 KEEP = 24 * 3600
 # lists with more names (categories, advertising) are not meant for routing
@@ -61,13 +63,6 @@ def _read(filename):
             return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
-
-
-def _write(filename, data):
-    tmp = '%s.tmp' % filename
-    with open(tmp, 'w') as handle:
-        json.dump(data, handle)
-    os.replace(tmp, filename)
 
 
 def names_of(resolution, limit=MAX_NAMES):
@@ -112,7 +107,7 @@ def prepare(policy, resolutions, state_dir, now=None):
     filename = os.path.join(state_dir, 'learn.json')
     if wanted or os.path.isfile(filename):
         if _read(filename) != wanted:
-            _write(filename, wanted)
+            write(filename, wanted)
     now = now or time.time()
     learned = _read(os.path.join(state_dir, 'learned.json'))
     result = {}
@@ -258,5 +253,5 @@ def learn(state_dir, lines, now=None):
             changed.add(uuid)
         result[uuid] = current
     if result != learned:
-        _write(filename, result)
+        write(filename, result)
     return changed

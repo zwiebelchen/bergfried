@@ -39,7 +39,7 @@ sys.path.insert(0, %r)
 import bergfried
 called = []
 bergfried.load_policy = lambda x: {}
-bergfried.collect = lambda x: called.append(1) or []
+bergfried.collect = lambda x, **k: called.append(1) or []
 bergfried.STATE_DIR = bergfried.POLICY_FILE = %r
 assert bergfried.main(['bergfried.py', 'collect']) == 0 and called
 """ % (os.path.dirname(source), str(tmp_path))

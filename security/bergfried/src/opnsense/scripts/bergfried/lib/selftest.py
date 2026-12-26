@@ -38,6 +38,7 @@ import ssl
 import subprocess
 import time
 
+from . import space
 from .icap import finds_malware
 from .ips import push
 
@@ -107,6 +108,15 @@ class SelfTest:
             status['compiled'], status.get('active', 0), len(warned)))
         return status
 
+    def check_space(self):
+        for path, left, size in space.places(self.state_dir):
+            status = space.level((left, size))
+            detail = '%s: %d MB of %d MB free' % (path, left / space.MB, size / space.MB)
+            if status != 'ok':
+                self.add('Disk space', status, detail + (', the event log drops old events, lists and signatures stay as they are' if status == 'fail' else ''))
+                return
+        self.add('Disk space', 'ok', '')
+
     def check_pf(self):
         compiled = self.state('pf_rules.json', {})
         rules = compiled.get('rules', [])
@@ -149,7 +159,7 @@ class SelfTest:
         try:
             with open(self.unbound_dnsbl, 'rb') as handle:
                 content = handle.read()
-        except OSError:
+        except (OSError, ValueError):
             self.add('DNS layer', 'fail', 'no blocklist compiled by Unbound (Services: Unbound DNS: Blocklist, Apply)')
             return
         missing = [p['description'] for p in policies if p['id'].encode() not in content]
@@ -459,7 +469,7 @@ class SelfTest:
     def run_all(self):
         status = self.check_compile()
         if self.policy['enabled']:
-            for check in (self.check_pf, self.check_dns, self.check_statistics, lambda: self.check_sni(status),
+            for check in (self.check_space, self.check_pf, self.check_dns, self.check_statistics, lambda: self.check_sni(status),
                           lambda: self.check_ips(status), self.check_extensions, self.check_scan,
                           self.check_lists, self.check_events):
                 try:

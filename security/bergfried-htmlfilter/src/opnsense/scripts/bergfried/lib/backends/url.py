@@ -154,7 +154,7 @@ class Backend:
             with open(self.output) as handle:
                 if handle.read() == content and all(os.path.isfile(os.path.join(os.path.dirname(self.output), x)) for x in files):
                     return status, False
-        except OSError:
+        except (OSError, ValueError):
             if not result and not links:
                 return status, False
         os.makedirs(os.path.dirname(self.output), exist_ok=True)
@@ -163,6 +163,8 @@ class Backend:
         self._copy(files)
         with open(self.output + '.tmp', 'w') as handle:
             handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.chmod(self.output + '.tmp', 0o644)
         os.replace(self.output + '.tmp', self.output)
         self._clean(files)

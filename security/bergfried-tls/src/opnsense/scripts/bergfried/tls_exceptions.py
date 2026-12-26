@@ -69,6 +69,8 @@ def _read(filename):
 def _write(filename, text):
     with open(filename + '.tmp', 'w') as handle:
         handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
     os.replace(filename + '.tmp', filename)
 
 

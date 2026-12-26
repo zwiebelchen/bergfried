@@ -35,6 +35,7 @@
       identity users logged on or off: update the policies with users and groups
       learn    addresses of applications from the DNS cache (cron, every minute)
       safesearch  hand the names of SafeSearch to Unbound (restarts it)
+      mend     damaged files after a power failure, before the network comes up
       collect  event log and quarantine (cron, every minute)
       quarantine        list quarantined hosts (JSON)
       release <address> end a quarantine
@@ -52,6 +53,7 @@
 import fcntl
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import syslog
@@ -59,7 +61,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lib import POLICY_FILE, STATE_DIR  # noqa: E402
+from lib import POLICY_FILE, STATE_DIR, space  # noqa: E402
 from lib.apps import app_report  # noqa: E402
 from lib.compiler import compile_policy  # noqa: E402
 from lib.config import load_policy  # noqa: E402
@@ -79,11 +81,20 @@ DNSDIST_ACTIONS = '/usr/local/opnsense/service/conf/actions.d/actions_bergfried_
 
 EVENTS_DB = os.path.join(STATE_DIR, 'events.db')
 
+CHECK_DATABASES = os.path.join(STATE_DIR, 'check_databases')
+# gone after a start
+MENDED = os.environ.get('BERGFRIED_MENDED', '/var/run/bergfried.mend')
+OTHER_STATES = {'/var/db/bergfried-waf': ('bergfried_waf', 'apply'), '/var/db/bergfried-htmlfilter': ('bergfried_htmlfilter', 'apply')}
+
 CONFIGCTL = '/usr/local/sbin/configctl'
 
 
 def configctl(*args):
-    return subprocess.run([CONFIGCTL] + list(args), capture_output=True, text=True).stdout.strip()
+    try:
+        return subprocess.run([CONFIGCTL] + list(args), capture_output=True, text=True).stdout.strip()
+    except OSError as exc:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: configctl %s: %s' % (' '.join(args), exc))
+        return ''
 
 
 def read_status():
@@ -223,6 +234,7 @@ def count_volume(policy):
             apply_identity()
         return events
     except Exception as exc:
+        note_trouble(exc)
         syslog.syslog(syslog.LOG_ERR, 'bergfried: %s' % exc)
         return []
 
@@ -250,6 +262,7 @@ def find_incidents(policy):
             store.close()
             work.close()
     except Exception as exc:
+        note_trouble(exc)
         syslog.syslog(syslog.LOG_ERR, 'bergfried: incidents: %s' % exc)
         return []
 
@@ -264,11 +277,72 @@ def mail_incidents(policy, events):
             syslog.syslog(syslog.LOG_ERR, 'bergfried: mail not sent (%s)' % exc)
 
 
+def note_trouble(exc):
+    """ a damaged database is put aside with the next collect (lib/mend.py), pages that show it cannot do that """
+    if isinstance(exc, sqlite3.DatabaseError) and not isinstance(exc, sqlite3.OperationalError):
+        try:
+            with open(CHECK_DATABASES, 'w'):
+                pass
+        except OSError:
+            pass
+
+
+def keep_events(events, retention=None):
+    """ the event log must not stop anything else: a damaged one starts anew, on a full disk the events only go to syslog """
+    for again in (True, False):
+        try:
+            store = EventStore(EVENTS_DB, space.low(STATE_DIR))
+            try:
+                if retention is not None:
+                    store.purge(retention)
+                    if store.low:
+                        store.shrink()
+                store.add(events)
+            finally:
+                store.close()
+            return True
+        except (sqlite3.Error, OSError) as exc:
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: event log: %s' % exc)
+            if isinstance(exc, sqlite3.OperationalError) or not again or not make_mend().databases():
+                return False
+
+
+def make_mend():
+    from lib.mend import Mend
+    return Mend(STATE_DIR, os.path.dirname(POLICY_FILE), OTHER_STATES, MENDED)
+
+
+def mend(early=False):
+    """ after a power failure: put damaged files aside and generate them again  :return: events """
+    work = make_mend()
+    found, started = work.run(early), work.started
+    if os.path.exists(CHECK_DATABASES) and not early:
+        os.unlink(CHECK_DATABASES)
+        work.databases()
+    if found:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: damaged files: %s' % ', '.join(found))
+    if early:
+        return []
+    if work.templates and not space.full(STATE_DIR):
+        for name in sorted(set(work.templates)):
+            configctl('template', 'reload', 'OPNsense/%s' % name)
+    try:
+        if found:
+            apply(render=False)
+        elif started and os.path.exists(POLICY_FILE):
+            # tables and lists of the last run may be older than the settings
+            apply_identity()
+    except Exception as exc:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: %s' % exc)
+    for action in dict.fromkeys(work.actions):
+        configctl(*action)
+    return [{'time': time.time(), 'layer': 'health', 'action': 'alert', 'src': None, 'dst': None, 'user': None, 'severity': 1,
+             'detail': 'Stored files: damaged, probably by a power failure, and replaced: %s' % ', '.join(found)}] if found else []
+
+
 def store_events(policy, events):
     if events:
-        store = EventStore(EVENTS_DB)
-        store.add(events)
-        store.close()
+        keep_events(events)
         if policy['logging']['syslog']:
             syslog.openlog('bergfried', syslog.LOG_PID, syslog.LOG_LOCAL4)
             for event in events:
@@ -339,31 +413,31 @@ def check_health(policy):
         return []
 
 
-def collect(policy, write_syslog=True):
+def collect(policy, write_syslog=True, damage=()):
+    """ :param damage: events about damaged files """
     collector = Collector(STATE_DIR, policy, label_map(STATE_DIR), load_users())
     events = collector.collect(include_pass=policy['logging']['pass'])
     quarantine = make_quarantine(policy)
     quarantine.learn(inbox(STATE_DIR))
     events.extend(quarantine.process(events))
     events.extend(count_volume(policy))
-    failed = check_health(policy)
+    failed = list(damage) + check_health(policy)
     events.extend(failed)
-    store = EventStore(EVENTS_DB)
+    keep_events(events, policy['logging']['retention'])
     try:
-        store.add(events)
-        store.purge(policy['logging']['retention'])
-    finally:
-        store.close()
-    collector.save()
+        collector.save()
+    except OSError as exc:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: place in the logs not saved: %s' % exc)
     found = find_incidents(policy)
     if found:
         # serious enough to isolate the device?
         found.extend(make_quarantine(policy).process(found))
-        store = EventStore(EVENTS_DB)
-        store.add(found)
-        store.close()
+        keep_events(found)
         events.extend(found)
-    exchange_state(policy)
+    try:
+        exchange_state(policy)
+    except Exception as exc:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: state not exchanged: %s' % exc)
     mail_failures(policy, failed)
     mail_incidents(policy, found)
     if write_syslog and policy['logging']['syslog'] and events:
@@ -517,6 +591,10 @@ def main(argv):
         else:
             print(json.dumps(work.report()))
         return 0
+    if command == 'mend':
+        mend(early=True)
+        return 0
+    damage = mend() if command == 'collect' else []
     if command == 'collect' and not os.path.exists(POLICY_FILE):
         # just being installed, the first Apply or the next start writes it
         print('OK not set up yet')
@@ -531,7 +609,7 @@ def main(argv):
         except (OSError, ValueError, SyntaxError) as exc:
             # being saved right now, or the disk is full: the events are more important
             syslog.syslog(syslog.LOG_WARNING, 'bergfried: no new version of the settings (%s)' % exc)
-        events = collect(load_policy(POLICY_FILE))
+        events = collect(load_policy(POLICY_FILE), damage=damage)
         print('OK %d events' % len(events))
         return 0
     if command == 'lists' and len(argv) > 3 and argv[2] in ('offer', 'put'):
@@ -732,15 +810,17 @@ def main(argv):
                               'trace': traceback.format_exc().split('\n')[-6:]}))
         return 0
     if command == 'status':
-        try:
-            with open(os.path.join(STATE_DIR, 'status.json')) as handle:
-                print(handle.read())
-        except FileNotFoundError:
-            print(json.dumps({}))
+        print(json.dumps(read_status()))
         return 0
     print('ERROR unknown command %s' % command)
     return 1
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv))
+    try:
+        sys.exit(main(sys.argv))
+    except sqlite3.DatabaseError as problem:
+        note_trouble(problem)
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: %s: %s' % (' '.join(sys.argv[1:3]), problem))
+        print(json.dumps({'error': 'stored data cannot be read (%s), it is repaired within a minute' % problem}))
+        sys.exit(1)

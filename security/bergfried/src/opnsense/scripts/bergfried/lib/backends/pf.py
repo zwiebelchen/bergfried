@@ -44,6 +44,7 @@ import os
 import subprocess
 
 from ..config import steering
+from ..files import write
 
 RULE_PRIORITY = 150000   # after system rules, before floating (200000) and interface (400000) rules
 PFCTL = '/sbin/pfctl'
@@ -92,14 +93,7 @@ def merge_table(base_file, exclude_file, out_file, protect=True):
     if protect and os.path.isfile(exclude_file):
         with open(exclude_file) as handle:
             excludes = ['!%s' % x.strip() for x in handle if x.strip() and not x.startswith('#')]
-    _write_atomic(out_file, ''.join('%s\n' % x for x in entries + excludes))
-
-
-def _write_atomic(filename, content):
-    tmp = '%s.tmp' % filename
-    with open(tmp, 'w') as handle:
-        handle.write(content)
-    os.replace(tmp, filename)
+    write(out_file, ''.join('%s\n' % x for x in entries + excludes))
 
 
 class PfBackend:
@@ -175,9 +169,9 @@ class PfBackend:
                 }, **steering(item))
             })
         for table, networks in list(tables.items()) + list(source_tables.items()):
-            _write_atomic(os.path.join(self.table_dir, '%s.txt' % table), ''.join('%s\n' % x for x in networks))
+            write(os.path.join(self.table_dir, '%s.txt' % table), ''.join('%s\n' % x for x in networks))
         for table, networks in statics.items():
-            _write_atomic(os.path.join(self.table_dir, '%s.static' % table), ''.join('%s\n' % x for x in networks))
+            write(os.path.join(self.table_dir, '%s.static' % table), ''.join('%s\n' % x for x in networks))
         # remove tables of deleted policies
         for filename in os.listdir(self.table_dir):
             name, ext = os.path.splitext(filename)
@@ -185,14 +179,14 @@ class PfBackend:
                 os.unlink(os.path.join(self.table_dir, filename))
         for rule in rules:
             rule['rule'] = {k: v for k, v in rule['rule'].items() if v is not None}
-        _write_atomic(self.rules_file, json.dumps({
+        write(self.rules_file, json.dumps({
             'priority': RULE_PRIORITY,
             'protect_local': policy.get('protect_local', True),
             'exclude_file': self.exclude_file,
             'source_tables': [{'table': x, 'file': os.path.join(self.table_dir, '%s.txt' % x)}
                               for x in sorted(source_tables)],
             'rules': rules
-        }, indent=2))
+        }, indent=2), backup=True)
         return status
 
     def update_learned(self, uuids, learned):
@@ -209,7 +203,7 @@ class PfBackend:
             addresses = [x for x in learned.get(rule['uuid'], {}) if version is None or (6 if ':' in x else 4) == version]
             with open(rule['static_file']) as handle:
                 static = [x.strip() for x in handle if x.strip()]
-            _write_atomic(rule['file'], ''.join('%s\n' % x for x in sorted(set(static) | set(addresses))))
+            write(rule['file'], ''.join('%s\n' % x for x in sorted(set(static) | set(addresses))))
         self.apply_tables(uuids)
 
     def apply_tables(self, uuids=None):

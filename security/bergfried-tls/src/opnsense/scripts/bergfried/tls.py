@@ -121,6 +121,8 @@ def _write_atomic(filename, content, mode=None):
     tmp = '%s.tmp' % filename
     with open(tmp, 'w') as handle:
         handle.write(content)
+        handle.flush()
+        os.fsync(handle.fileno())
     if mode is not None:
         os.chmod(tmp, mode)
     os.replace(tmp, filename)
@@ -130,7 +132,7 @@ def _read(filename):
     try:
         with open(filename) as handle:
             return handle.read()
-    except OSError:
+    except (OSError, ValueError):
         return None
 
 

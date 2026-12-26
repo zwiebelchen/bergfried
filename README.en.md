@@ -32,18 +32,18 @@ The table shows the state of the repository. What can be installed is shown here
 
 | Directory | Package | Content | Version |
 |---|---|---|---|
-| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.70 |
+| `security/bergfried` | `os-bergfried` | Policy engine: policies, objects, compiler; layers pf, DNS (Unbound) and TLS/QUIC (Suricata); ad blocking, DNS enforcement, threat protection, quarantine, event log, self test, schedules, users/groups in policies, HA sync, dashboard, lobby widget; gateway and bandwidth per policy; security policies with one action per app, SafeSearch, URL rules and IPS profile; overview, monitoring of all protections, setup assistant, approval of new devices, central management of several firewalls | 0.71 |
 | `security/bergfried-suite` | `os-bergfried-suite` | Complete package without files of its own, installs all plugins | 1.1 |
-| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.7 |
+| `security/bergfried-webfilter` | `os-bergfried-webfilter` | UT1 categories (`category:`), advertisement and tracking lists of HaGeZi (`ads:`), lists against DNS/VPN circumvention (`bypass:`), threat lists (`threat:`) | 0.8 |
 | `security/bergfried-appcontrol` | `os-bergfried-appcontrol` | 217 apps/services as `app:` selectors, tab *Applications* with tiles; by DNS and TLS/QUIC SNI, Telegram also by address list | 0.7 |
-| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`); optionally in the data path | 0.13 |
-| `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.26 |
-| `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal, logons at switches and in wireless networks (802.1X with os-freeradius) | 0.17 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; cloud services (CASB); sandbox with your own CAPEv2; data loss prevention in uploads; ICAP service with adblock-rust | 0.24 |
-| `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.5 |
-| `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.7 |
-| `security/bergfried-waf` | `os-bergfried-waf` | Web application firewall in front of own web servers: Coraza with the OWASP Core Rule Set, first report, then block; sign-in with Entra ID or OpenID Connect in front of internal sites (ZTNA) | 0.8 |
-| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT and DoH for clients, answered by the Unbound of the firewall itself | 0.13 |
+| `security/bergfried-dpi` | `os-bergfried-dpi` | Deep packet inspection with nDPI: about 490 protocols (`dpi:`), 33 categories (`dpicat:`), unknown protocols (`dpi:unknown`); optionally in the data path | 0.14 |
+| `security/bergfried-tls` | `os-bergfried-tls` | TLS inspection with the unmodified Squid plugin (os-squid, SSL bump), blocking of file types, connection of the malware scan (c-icap/ClamAV); choice of what is blocked in case of a failure | 0.27 |
+| `security/bergfried-identity` | `os-bergfried-identity` | Users and groups from Active Directory (several domains, modelled on FortiGate FSSO), Entra ID and local users of OpenVPN, IPsec and captive portal, logons at switches and in wireless networks (802.1X with os-freeradius) | 0.18 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML filter in decrypted pages: advertisements by full address, cookie notices, YouTube advertisements (experimental); URL rules of the security policies; IPS in decrypted traffic with a second Suricata; cloud services (CASB); sandbox with your own CAPEv2; data loss prevention in uploads; ICAP service with adblock-rust | 0.25 |
+| `security/bergfried-misp` | `os-bergfried-misp` | Threat data from your own MISP server: addresses, domains, file hashes (ClamAV); reports hits back (sightings) | 0.6 |
+| `security/bergfried-yara` | `os-bergfried-yara` | YARA rules for the malware scan with ClamAV: YARA Forge (open licences only) and your own rules | 0.8 |
+| `security/bergfried-waf` | `os-bergfried-waf` | Web application firewall in front of own web servers: Coraza with the OWASP Core Rule Set, first report, then block; sign-in with Entra ID or OpenID Connect in front of internal sites (ZTNA) | 0.9 |
+| `security/bergfried-encdns` | `os-bergfried-encdns` | DoT and DoH for clients, answered by the Unbound of the firewall itself | 0.14 |
 | `security/bergfried-dnsdist` | `os-bergfried-dnsdist` | DoQ and DoH over HTTP/3 for clients, ECH filter of the DNS enforcement; with dnsdist, which the CI builds unchanged from the OPNsense ports and ships in the Bergfried repository | 0.6 |
 | `security/geoblock` | `os-geoblock` | Country aliases, country map, widget "Access map"; provides `country:` for Bergfried, also works alone | 1.2 |
 
@@ -222,7 +222,7 @@ with the certificates of OPNsense, checks every request with [Coraza](https://gi
 [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset) and hands it on. Every site starts with *Only report*; one
 click switches a false alarm off, if possible only for a path. An existing port forward can stay and applies again as soon as
 the check is off. On request it also inspects the answers of the web servers: error messages of the
-database, source code, folder listings, pages of known back doors.
+database, source code, folder listings, pages of known back doors. Suricata in IPS mode can run on the same interface.
 
 **Only on own devices:** a site can demand a certificate of your own CA, alone or in addition; revoked certificates (CRL)
 no longer get in. A stolen password is then not enough.
@@ -386,6 +386,11 @@ Every minute Bergfried checks whether each protection really works: does the mal
 file? Does Suricata report the test request in decrypted traffic? Does the HTML filter have rules? A failure is
 in the status area of OPNsense, in the event log and in the SIEM after two minutes. On the page *TLS inspection*
 you choose for each protection whether the traffic is then blocked or continues uninspected.
+
+**Power failure and full disk** (since 0.71): Bergfried looks for damaged files at the start, before the firewall
+loads its rules, and every minute after that. It puts them aside, restores them from the last good copy or from the
+settings, and reports it. When the disk is almost full there is a warning; protection goes on with the last state,
+and the event log drops its oldest entries instead of growing.
 
 ### HTML filter (os-bergfried-htmlfilter)
 

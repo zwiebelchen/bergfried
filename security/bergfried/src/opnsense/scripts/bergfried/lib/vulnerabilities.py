@@ -23,6 +23,7 @@ import urllib.request
 import xml.etree.ElementTree as ElementTree
 
 from . import devices
+from .files import write
 from .ips import Archive, RULES_FILE, group_of, inside, original_sid
 
 KEV_URLS = ('https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
@@ -140,10 +141,7 @@ def read_report(filename):
 
 def _write(filename, data):
     os.makedirs(os.path.dirname(filename), mode=0o750, exist_ok=True)
-    with open(filename + '.tmp', 'w') as handle:
-        json.dump(data, handle)
-    os.chmod(filename + '.tmp', 0o600)
-    os.replace(filename + '.tmp', filename)
+    write(filename, data, 0o600)
 
 
 def _read(filename):

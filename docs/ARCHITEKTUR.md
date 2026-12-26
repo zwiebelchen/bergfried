@@ -574,6 +574,17 @@ Zwei Fehlschläge hintereinander sind ein Ausfall: Ereignis (`health`), Statusme
 (`BergfriedHealthStatus.php`), Neustart eigener Dienste (`REPAIR`, dann alle 10 Minuten).
 Nach einem Start der Firewall gilt eine Schonfrist von 10 Minuten. Zustand: `/var/db/bergfried/health.json`.
 
+### Beschädigte Dateien und volle Platte (ab 0.71)
+
+* `lib/files.py` schreibt jede eigene Datei neben die alte, bringt sie mit `fsync` auf die Platte und benennt sie erst dann um. Ohne `fsync` kann nach einem Stromausfall der neue Name da sein und
+  der Inhalt fehlen. `backup=True` legt eine zweite Kopie an (`.bak`: `pf_rules.json`, `enforce.json`, `quarantine.json`, `devices.json`). `in_place=True` überschreibt bei voller Platte die alte Datei, wenn sie
+  groß genug ist: für die Quarantäne und die Zustände, bei denen der neue Inhalt wichtiger ist als Sicherheit beim Stromausfall.
+* `lib/mend.py` prüft beim Start (`rc.syshook.d/early/20-bergfried`, also nach dem Erzeugen der Vorlagen und vor den Regeln) und als erster Schritt von `collect`. JSON muss lesbar sein, Tabellen dürfen nur Adressen enthalten.
+  Eine Tabelle wird durch eine leere ersetzt, denn fehlt ihre Datei, lädt pf gar keine Regeln. Danach läuft `apply()`. Nach jedem Start wird einmal neu übersetzt, damit Regeln und Einstellungen zusammenpassen.
+* Datenbanken prüft `PRAGMA quick_check` nur nach einem Start und wenn ein Zugriff scheitert (`check_databases`). *Belegt* und *kein Platz* (`OperationalError`) zählen nicht als beschädigt.
+* `lib/space.py`: Grenzen als Anteil mit Obergrenze, damit eine kleine RAM-Disk für Logs nicht ständig warnt. Unter der unteren Grenze führt SQLite sein Journal im Speicher, und das Ereignis-Log löscht sein ältestes Fünftel.
+* Grenze: Was OPNsense selbst schreibt (`config.xml`, Vorlagen, Logs), sichert Bergfried nicht ab. Eine abgeschnittene Vorlage der eigenen Dienste ersetzt es durch die letzte gute Kopie.
+
 Was dann mit dem Verkehr geschieht, steht im Feld `fail_closed` der TLS-Inspection:
 
 | Schutz | gesperrt durch | durchgelassen durch |

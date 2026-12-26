@@ -62,6 +62,8 @@ def _write(filename, content, mode=0o644):
     tmp = filename + '.tmp'
     with open(tmp, 'w') as handle:
         handle.write(content)
+        handle.flush()
+        os.fsync(handle.fileno())
     os.chmod(tmp, mode)
     os.replace(tmp, filename)
 
@@ -97,7 +99,7 @@ def publish(files):
         with open(results_file()) as handle:
             if handle.read() == text:
                 return
-    except OSError:
+    except (OSError, ValueError):
         pass
     _write(results_file(), text)
 
@@ -267,7 +269,7 @@ def signatures(files, settings, run=subprocess.run):
     try:
         with open(filename) as handle:
             old = handle.read()
-    except OSError:
+    except (OSError, ValueError):
         old = ''
     if ''.join(lines) == old:
         return

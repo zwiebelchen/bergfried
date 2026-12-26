@@ -43,6 +43,8 @@
 import json
 import os
 
+from .files import write
+
 VIRTUAL_UUID = 'bergfried-enforce'
 # Firefox (DoH), Apple iCloud Private Relay: NXDOMAIN asks the client to use the local resolver
 CANARY_DOMAINS = ['use-application-dns.net', 'mask.icloud.com', 'mask-h2.icloud.com']
@@ -79,18 +81,11 @@ def virtual_policy(enforce):
     }
 
 
-def _write_atomic(filename, content):
-    tmp = '%s.tmp' % filename
-    with open(tmp, 'w') as handle:
-        handle.write(content)
-    os.replace(tmp, filename)
-
-
 def _read(filename):
     try:
         with open(filename) as handle:
             return handle.read()
-    except OSError:
+    except (OSError, ValueError):
         return None
 
 
@@ -154,7 +149,7 @@ def compile_enforce(policy, resolver, providers, state_dir):
                               (os.path.join(state_dir, 'enforce.json'), json.dumps(rules, indent=2))):
         old = _read(filename)
         if old != content:
-            _write_atomic(filename, content)
+            write(filename, content, backup=filename.endswith('.json'))
             # a first, inactive configuration changes nothing in pf
             changed = changed or active or old is not None
     status = {

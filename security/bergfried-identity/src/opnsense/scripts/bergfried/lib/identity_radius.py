@@ -197,7 +197,7 @@ def install(enabled, raddb=None, run=subprocess.run):
         try:
             with open(filename) as handle:
                 before[filename] = handle.read()
-        except OSError:
+        except (OSError, ValueError):
             before[filename] = None
         after[filename] = None
         if enabled:

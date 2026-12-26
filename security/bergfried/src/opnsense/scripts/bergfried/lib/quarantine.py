@@ -43,8 +43,10 @@ import ipaddress
 import json
 import os
 import subprocess
+import syslog
 import time
 
+from .files import write
 from .threat import UUID_OUT
 
 TABLE = 'bergfried_quarantine'
@@ -178,16 +180,13 @@ class Quarantine:
                 'detail': 'released by hand'}
 
     def save(self):
-        tmp = self.file + '.tmp'
-        with open(tmp, 'w') as handle:
-            json.dump(self.hosts, handle)
-        os.replace(tmp, self.file)
-        with open(os.path.join(self.state_dir, 'quarantine_released.json.tmp'), 'w') as handle:
-            json.dump(self.released, handle)
-        os.replace(os.path.join(self.state_dir, 'quarantine_released.json.tmp'), os.path.join(self.state_dir, 'quarantine_released.json'))
-        with open(self.table_file + '.tmp', 'w') as handle:
-            handle.write(''.join('%s\n' % x for x in sorted(self.hosts)))
-        os.replace(self.table_file + '.tmp', self.table_file)
+        # the table first: without space on the disk the isolation matters more than the reason for it
+        for filename, content, backup in ((self.table_file, ''.join('%s\n' % x for x in sorted(self.hosts)), False), (self.file, self.hosts, True),
+                                          (os.path.join(self.state_dir, 'quarantine_released.json'), self.released, False)):
+            try:
+                write(filename, content, backup=backup, in_place=True)
+            except OSError as exc:
+                syslog.syslog(syslog.LOG_ERR, 'bergfried: quarantine not saved: %s' % exc)
 
     def apply(self, new):
         if not self.pfctl:

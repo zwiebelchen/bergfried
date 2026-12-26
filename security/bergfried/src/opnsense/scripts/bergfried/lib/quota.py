@@ -27,9 +27,11 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import syslog
 import time
 
 from . import apptime
+from .files import write
 
 ANCHOR = 'bergfried_quota'
 PFCTL, DNCTL = '/sbin/pfctl', '/sbin/dnctl'
@@ -156,10 +158,11 @@ class Pf:
     def main(self, state_dir, name, addresses):
         """ a table of the main rules, the file is for the next time OPNsense loads them """
         filename, text = os.path.join(state_dir, 'quota_%s.txt' % name), ''.join('%s\n' % x for x in sorted(addresses))
-        with open(filename + '.tmp', 'w') as handle:
-            handle.write(text)
-        os.replace(filename + '.tmp', filename)
-        subprocess.run([self.pfctl, '-q', '-t', 'bergfried_' + name, '-T', 'replace', '-f', filename], capture_output=True)
+        try:
+            write(filename, text, in_place=True)
+        except OSError as exc:
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: %s' % exc)
+        subprocess.run([self.pfctl, '-q', '-t', 'bergfried_' + name, '-T', 'replace', '-f', '-'], input=text, text=True, capture_output=True)
 
     def read(self):
         return counters(self.run('-t', 'usage', '-T', 'show', '-v').stdout)
@@ -366,7 +369,7 @@ class Quota:
         try:
             with open(self.marker) as handle:
                 same = handle.read() == text
-        except OSError:
+        except (OSError, ValueError):
             same = False
         store = Usage(self.file)
         try:

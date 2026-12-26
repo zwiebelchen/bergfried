@@ -37,13 +37,15 @@ class Backend:
             with open(self.output) as handle:
                 if handle.read() == content:
                     return {}, False
-        except OSError:
+        except (OSError, ValueError):
             if not result:
                 return {}, False
         os.makedirs(os.path.dirname(self.output), exist_ok=True)
         os.chmod(os.path.dirname(self.output), 0o755)
         with open(self.output + '.tmp', 'w') as handle:
             handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.chmod(self.output + '.tmp', 0o644)
         os.replace(self.output + '.tmp', self.output)
         return {}, False

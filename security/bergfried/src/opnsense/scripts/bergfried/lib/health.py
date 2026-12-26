@@ -16,9 +16,11 @@ import hashlib
 import json
 import os
 import re
+import syslog
 import time
 import xml.etree.ElementTree as ET
 
+from .files import write
 from .selftest import SelfTest, run
 from .services import Services
 
@@ -78,7 +80,7 @@ class Health:
     def results(self):
         """ checks of the self test that concern something running """
         test = self.selftest(self.policy, self.state_dir, runner=self.run, now=self.now)
-        checks = [test.check_extensions]
+        checks = [test.check_space, test.check_extensions]
         before = self.state.get('scan') or {}
         if before.get('works') and 0 <= self.now - before.get('time', 0) < SCAN_EVERY:
             test.scan_result = (True, before.get('detail', ''))
@@ -205,10 +207,11 @@ class Health:
                 'severity': 1 if action == 'alert' else None}
 
     def _save(self):
-        tmp = self.file + '.tmp'
-        with open(tmp, 'w') as handle:
-            json.dump(self.state, handle)
-        os.replace(tmp, self.file)
+        try:
+            write(self.file, self.state, in_place=True)
+        except OSError as exc:
+            # the message about it has to go out all the same
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: state of the services not saved: %s' % exc)
 
 
 def load(state_dir):

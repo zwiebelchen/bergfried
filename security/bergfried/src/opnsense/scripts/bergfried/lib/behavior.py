@@ -19,6 +19,8 @@ import os
 import statistics
 import time
 
+from .files import write
+
 from .report import UNBOUND_DB, _connection, _rows
 
 HOUR = 3600
@@ -153,7 +155,5 @@ def check(policy, state_dir, users=None, db_path=UNBOUND_DB, now=None):
         user = (users or {}).get(client)
         events.append({'time': now, 'layer': 'behavior', 'action': 'alert', 'src': client, 'dst': domain or None, 'detail': detail,
                        'severity': severity, 'user': user.get('user') if isinstance(user, dict) else None})
-    with open(state_file + '.tmp', 'w') as handle:
-        json.dump(reported, handle)
-    os.replace(state_file + '.tmp', state_file)
+    write(state_file, reported)
     return events

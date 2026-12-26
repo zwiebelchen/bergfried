@@ -21,6 +21,8 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
+from .files import write
+
 INBOX = 'peer.json'
 STATE = 'peer_state.json'
 CONFIG = os.environ.get('BERGFRIED_CONFIG', '/conf/config.xml')
@@ -38,10 +40,7 @@ def _read(filename):
 
 
 def _write(filename, data):
-    os.makedirs(os.path.dirname(filename), exist_ok=True)
-    with os.fdopen(os.open(filename + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as handle:
-        json.dump(data, handle)
-    os.replace(filename + '.tmp', filename)
+    write(filename, data, 0o600)
 
 
 def wanted(config=None):

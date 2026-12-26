@@ -53,6 +53,7 @@ import sqlite3
 import syslog
 import time
 
+from .files import write
 from .ips import group_of, original_sid
 from .vulnerabilities import Vulnerabilities
 
@@ -97,11 +98,19 @@ CICAP_VIRUS = re.compile(r'VIRUS DETECTED:\s*(?P<virus>[^,]+?)\s*,\s*http client
 
 
 class EventStore:
-    def __init__(self, path):
-        self.path = path
+    def __init__(self, path, low=False):
+        """ :param low: hardly any space on the disk """
+        self.path, self.low = path, low
         os.makedirs(os.path.dirname(path), exist_ok=True)
         self.db = sqlite3.connect(path, timeout=30)
-        self.db.executescript(SCHEMA)
+        try:
+            if low:
+                # without a file next to the database, for which there is no space
+                self.db.execute('PRAGMA journal_mode = MEMORY')
+            self.db.executescript(SCHEMA)
+        except sqlite3.Error:
+            self.db.close()
+            raise
 
     def close(self):
         self.db.close()
@@ -125,6 +134,13 @@ class EventStore:
         cursor = self.db.execute('DELETE FROM events WHERE time < ?', ((now or time.time()) - days * 86400,))
         self.db.commit()
         return cursor.rowcount
+
+    def shrink(self):
+        """ the oldest fifth, when less than that is free inside of the file: new events go there and the file does not grow """
+        unused, pages = (self.db.execute('PRAGMA ' + x).fetchone()[0] for x in ('freelist_count', 'page_count'))
+        if unused * 5 < pages:
+            self.db.execute('DELETE FROM events WHERE id <= (SELECT MIN(id) + (MAX(id) - MIN(id)) / 5 FROM events)')
+            self.db.commit()
 
     def search(self, hours=24, layer=None, action=None, text=None, limit=100, offset=0, now=None):
         where = ['time >= ?']
@@ -282,10 +298,7 @@ class Collector:
 
     def save(self):
         self.state['initialized'] = True
-        tmp = self.state_file + '.tmp'
-        with open(tmp, 'w') as handle:
-            json.dump(self.state, handle)
-        os.replace(tmp, self.state_file)
+        write(self.state_file, self.state, in_place=True)
 
     def user(self, *addresses):
         for address in addresses:

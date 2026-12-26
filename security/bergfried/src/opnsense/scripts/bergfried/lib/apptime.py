@@ -18,6 +18,7 @@ import json
 import os
 import re
 
+from .files import write as write_file
 from .learn import match, parse_cache
 
 # bytes per minute in both directions: a video, a game, scrolling; not a message or what an app does in the background
@@ -45,9 +46,7 @@ def read(filename):
 
 
 def write(filename, data):
-    with open(filename + '.tmp', 'w') as handle:
-        json.dump(data, handle)
-    os.replace(filename + '.tmp', filename)
+    write_file(filename, data)
 
 
 def states(text, clients, servers):

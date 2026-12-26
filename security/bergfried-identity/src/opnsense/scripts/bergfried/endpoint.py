@@ -72,7 +72,7 @@ def followed():
     try:
         with open(POLICY_FILE) as handle:
             text = handle.read()
-    except OSError:
+    except (OSError, ValueError):
         return False
     return any('device:*' + x in text for x in list(wazuh.STATES) + ['unmanaged'])
 

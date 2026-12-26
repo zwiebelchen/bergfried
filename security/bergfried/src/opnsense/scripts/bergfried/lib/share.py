@@ -24,6 +24,8 @@ import re
 import time
 import zlib
 
+from .files import write
+
 NAME = re.compile(r'^([a-z0-9]+)/([a-z0-9-]+)$')
 DOMAIN = re.compile(r'^([a-z0-9_]([a-z0-9_-]{0,62}\.)+[a-z0-9-]{2,63})$')
 LINK = re.compile(r'^(?![0-9.]+/[0-9]{1,2}$)((?:[a-z0-9_-]{1,63}\.)+[a-z0-9-]{2,63}|\d{1,3}(?:\.\d{1,3}){3})(:\d{1,5})?(/[!-~]*[A-Za-z0-9][!-~]*)$')
@@ -47,9 +49,7 @@ class Shared:
             return {}
 
     def save(self, name, meta):
-        with open(self.file(name, 'json') + '.tmp', 'w') as handle:
-            json.dump(meta, handle)
-        os.replace(self.file(name, 'json') + '.tmp', self.file(name, 'json'))
+        write(self.file(name, 'json'), meta)
 
     def names(self):
         result = []
@@ -109,9 +109,7 @@ class Shared:
         meta = self.meta(name)
         if meta.get('count', 0) > SMALL and len(lines) < meta['count'] / 2:
             return 'only %d of %d entries are left' % (len(lines), meta['count'])
-        with open(self.file(name, 'txt') + '.tmp', 'wb') as handle:
-            handle.write(text)
-        os.replace(self.file(name, 'txt') + '.tmp', self.file(name, 'txt'))
+        write(self.file(name, 'txt'), text)
         self.save(name, dict(meta, digest=item['digest'], count=len(lines), last_success=min(float(item.get('time') or 0), self.now), last_modified=None, shared=self.now, error=None, failures=0))
         return ''
 

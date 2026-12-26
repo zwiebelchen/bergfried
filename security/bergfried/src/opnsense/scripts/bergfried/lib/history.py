@@ -15,6 +15,8 @@ import os
 import re
 import xml.etree.ElementTree as ET
 
+from .files import write
+
 CONFIG = os.environ.get('BERGFRIED_CONFIG', '/conf/config.xml')
 KEEP = 200
 SECRET = re.compile(r'(^|_)(key|secret|password|token|privkey|prv)$', re.I)
@@ -97,7 +99,7 @@ class History:
             with open(seen) as handle:
                 if handle.read() == stamp:
                     return None
-        except OSError:
+        except (OSError, ValueError):
             pass
         nodes, user, when, what = self.current()
         names = self.names()
@@ -107,9 +109,7 @@ class History:
             name = 'v%d' % (int(names[0][1:]) + 1 if names else 1)
             changed = len([x for x in difflib.ndiff(lines(last['nodes']), lines(nodes)) if x[0] in '+-']) if last else 0
             # with secrets, like the configuration of OPNsense itself: nobody but root may read it
-            with os.fdopen(os.open(self.file(name) + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as handle:
-                json.dump({'id': name, 'time': when, 'user': user, 'what': what, 'changed': changed, 'nodes': nodes}, handle)
-            os.replace(self.file(name) + '.tmp', self.file(name))
+            write(self.file(name), {'id': name, 'time': when, 'user': user, 'what': what, 'changed': changed, 'nodes': nodes}, 0o600)
             for old in names[KEEP - 1:]:
                 os.unlink(self.file(old))
         with open(seen, 'w') as handle:

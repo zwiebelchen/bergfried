@@ -1,0 +1,199 @@
+""" a power failure or a full disk: files that are empty, cut off or full of something else """
+import errno
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src/opnsense/scripts/bergfried'))
+from lib import files, space  # noqa: E402
+from lib.events import EventStore  # noqa: E402
+from lib.mend import Mend  # noqa: E402
+from test_compiler import CONFIG, render  # noqa: E402
+
+SCRIPT = os.path.join(os.path.dirname(__file__), '..', 'src/opnsense/scripts/bergfried/bergfried.py')
+DAMAGE = {'empty': lambda x: b'', 'zeros': lambda x: b'\0' * max(len(x), 64), 'cut': lambda x: x[:len(x) // 2], 'junk': lambda x: b'\xff\xfe\x01SQL' * 40}
+MORE = '''<quarantine><enabled>1</enabled><interfaces>lan</interfaces><on_av>1</on_av></quarantine><logging><retention>30</retention></logging>
+<incidents><enabled>1</enabled></incidents><devices><enabled>1</enabled></devices>'''
+
+
+class Box:
+    """ a firewall with its files """
+    def __init__(self, folder):
+        self.state, self.generated, self.marker = folder / 'state', folder / 'generated', folder / 'mended'
+        self.state.mkdir()
+        self.generated.mkdir()
+        self.policy = self.generated / 'policy.json'
+        shutil.copy(render(folder, CONFIG.replace('</general>', '</general>' + MORE)), self.policy)
+        self.env = dict(os.environ, BERGFRIED_POLICY=str(self.policy), BERGFRIED_STATE_DIR=str(self.state), BERGFRIED_MENDED=str(self.marker))
+
+    def run(self, *command):
+        done = subprocess.run([sys.executable, SCRIPT] + list(command), env=self.env, capture_output=True, text=True, timeout=100)
+        assert 'Traceback' not in done.stderr, done.stderr
+        return done.stdout
+
+    def messages(self):
+        db = sqlite3.connect(self.state / 'events.db')
+        found = [x[0] for x in db.execute("SELECT detail FROM events WHERE layer = 'health' AND detail LIKE 'Stored files:%'")]
+        db.close()
+        return found
+
+
+@pytest.fixture
+def box(tmp_path):
+    result = Box(tmp_path)
+    assert result.run('compile').startswith('OK')
+    result.run('collect')
+    result.run('collect')
+    assert result.messages() == []
+    return result
+
+
+def test_whole_files_only(tmp_path, monkeypatch):
+    path = str(tmp_path / 'a' / 'x.json')
+    files.write(path, {'a': 1}, 0o600, backup=True)
+    assert json.load(open(path)) == json.load(open(path + '.bak')) == {'a': 1} and os.stat(path).st_mode & 0o777 == 0o600
+    real = os.fsync
+
+    def full(_):
+        raise OSError(errno.ENOSPC, 'No space left on device')
+    monkeypatch.setattr(os, 'fsync', full)
+    with pytest.raises(OSError):
+        files.write(path, {'b': 2})
+    # the old content is still there and nothing is left behind
+    assert json.load(open(path)) == {'a': 1} and sorted(os.listdir(tmp_path / 'a')) == ['x.json', 'x.json.bak']
+    # what matters more than being whole after a power failure
+    files.write(path, {'b': 2}, in_place=True)
+    assert json.load(open(path)) == {'b': 2}
+    with pytest.raises(OSError):
+        files.write(path, 'x' * 100000, in_place=True)
+    monkeypatch.setattr(os, 'fsync', real)
+
+
+@pytest.mark.parametrize('kind', DAMAGE)
+@pytest.mark.parametrize('name', ['events.db', 'incidents.db', 'pf_rules.json', 'enforce.json', 'dns_policies.json', 'status.json', 'collect_state.json', 'health.json', 'policy.json'])
+def test_every_file(box, name, kind):
+    """ after one minute everything is as before, and somebody hears about it """
+    folder = box.generated if name == 'policy.json' else box.state
+    before = (folder / name).read_bytes()
+    (folder / name).write_bytes(DAMAGE[kind](before))
+    if name.endswith('.db') and kind == 'empty':
+        # for SQLite an empty file is an empty database
+        box.run('collect')
+        assert box.run('summary')
+        return
+    if name.endswith('.db'):
+        # a page has seen it, or the firewall has just started
+        assert 'repaired' in box.run('incidents' if name == 'incidents.db' else 'summary')
+    assert box.run('collect').startswith('OK')
+    assert len(box.messages()) == 1 and name in box.messages()[0]
+    if name.endswith('.json') and name not in ('status.json', 'collect_state.json', 'health.json'):
+        assert (folder / name).read_bytes() == before
+    json.loads(box.run('summary')), json.loads(box.run('incidents')), json.loads(box.run('status'))
+    assert box.run('collect').startswith('OK') and len(box.messages()) == 1
+    assert (box.state / 'damaged' / name).exists()
+
+
+def test_tables(box):
+    """ a single wrong line, and pf loads no rules at all """
+    table = [x for x in (box.state / 'tables').iterdir() if x.suffix == '.txt' and x.stat().st_size][0]
+    before = table.read_bytes()
+    for name, damage in (('quarantine.txt', b'\0' * 50), (str(table), before[:-3] + b'\0\0\0')):
+        path = box.state / name
+        path.write_bytes(damage)
+        box.marker.write_text('')
+        # at the start, before the rules are loaded
+        box.run('mend')
+        assert path.read_bytes() == b'' and not box.marker.exists(), name
+        assert box.run('collect').startswith('OK')
+        assert any(path.name in x for x in box.messages()) and box.marker.exists()
+    assert table.read_bytes() == before
+
+
+def test_isolated_devices_stay_isolated(tmp_path):
+    from lib.quarantine import Quarantine
+    now = time.time()
+    make = lambda: Quarantine(str(tmp_path), {'enabled': True}, pfctl=None)  # noqa: E731
+    item = make()
+    item.hosts['10.0.0.9'] = {'since': now, 'until': now + 3600, 'reason': 'virus'}
+    item.save()
+    for damage in DAMAGE.values():
+        (tmp_path / 'quarantine.json').write_bytes(damage((tmp_path / 'quarantine.json').read_bytes()))
+        found = Mend(str(tmp_path), str(tmp_path / 'none'), marker=str(tmp_path / 'mended')).run()
+        assert found == ['quarantine.json (from the second copy)']
+        assert '10.0.0.9' in make().hosts
+
+
+def test_busy_is_not_damaged(box):
+    """ a locked database is not a damaged one """
+    lock = sqlite3.connect(box.state / 'incidents.db', isolation_level=None)
+    lock.execute('BEGIN EXCLUSIVE')
+    box.marker.unlink()
+    try:
+        from lib import mend
+        real = mend.sqlite3.connect
+        mend.sqlite3.connect = lambda *a, **k: real(*a, **dict(k, timeout=.1))
+        assert Mend(str(box.state), str(box.generated), marker=str(box.marker)).run() == []
+    finally:
+        mend.sqlite3.connect = real
+        lock.close()
+
+
+def test_space(tmp_path, monkeypatch):
+    mb, gb = 1 << 20, 1 << 30
+    assert space.level((30 * gb, 100 * gb)) == 'ok' and space.level((800 * mb, 100 * gb)) == 'warn' and space.level((100 * mb, 100 * gb)) == 'fail'
+    # a small RAM disk for the logs
+    assert space.level((200 * mb, 256 * mb)) == 'ok' and space.level((10 * mb, 256 * mb)) == 'fail' and space.level(None) == 'ok'
+    # hardly any space: the event log stops growing, new events are still kept
+    path = str(tmp_path / 'events.db')
+    store = EventStore(path)
+    store.add([{'time': 1000 + i, 'layer': 'pf', 'action': 'block', 'detail': 'x' * 200} for i in range(5000)])
+    store.close()
+    size = os.path.getsize(path)
+    for i in range(12):
+        store = EventStore(path, low=True)
+        store.shrink()
+        store.add([{'time': 9000 + i, 'layer': 'pf', 'action': 'block', 'detail': 'new %d' % i + 'y' * 200} for _ in range(300)])
+        store.close()
+    assert os.path.getsize(path) <= size * 1.05
+    store = EventStore(path)
+    assert store.search(hours=1, text='new 11', now=9100)[0] == 300
+    store.close()
+
+
+def test_full_disk(tmp_path):
+    """ on a real one, where that is allowed: isolating, compiling and the event log go on """
+    disk = tmp_path / 'disk'
+    disk.mkdir()
+    if os.geteuid() or subprocess.run(['mount', '-t', 'tmpfs', '-o', 'size=6m', 'tmpfs', str(disk)], capture_output=True).returncode:
+        pytest.skip('no small disk here')
+    try:
+        box = Box(disk)
+        assert box.run('compile').startswith('OK')
+        box.run('collect')
+        rules = (box.state / 'pf_rules.json').read_bytes()
+        with open(disk / 'fill', 'wb', buffering=0) as handle:
+            try:
+                while True:
+                    handle.write(b'x' * 4096)
+            except OSError:
+                pass
+        assert box.run('collect').startswith('OK')
+        box.run('compile')
+        assert (box.state / 'pf_rules.json').read_bytes() == rules
+        # a template of OPNsense that did not fit
+        policy = box.policy.read_bytes()
+        box.policy.write_bytes(policy[:99])
+        assert box.run('collect').startswith('OK')
+        assert box.policy.read_bytes() == policy
+        os.unlink(disk / 'fill')
+        for _ in range(3):
+            assert box.run('collect').startswith('OK')
+        assert box.run('compile').startswith('OK') and (box.state / 'pf_rules.json').read_bytes() == rules
+    finally:
+        subprocess.run(['umount', str(disk)], check=True)

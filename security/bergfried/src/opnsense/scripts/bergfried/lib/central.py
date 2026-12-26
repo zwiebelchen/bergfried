@@ -21,6 +21,8 @@ import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 
+from .files import write
+
 CONFIG = os.environ.get('BERGFRIED_CONFIG', '/conf/config.xml')
 # part: (node of the configuration, [what of it])
 PARTS = {
@@ -197,9 +199,7 @@ class Central:
 
     def write(self, data):
         os.makedirs(os.path.dirname(self.file('x')), mode=0o700, exist_ok=True)
-        with os.fdopen(os.open(self.file(data['id']) + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as handle:
-            json.dump(data, handle)
-        os.replace(self.file(data['id']) + '.tmp', self.file(data['id']))
+        write(self.file(data['id']), data, 0o600)
 
     def diff(self, version):
         """ from a version to the settings now, in lines a person can read """
@@ -244,10 +244,7 @@ class Central:
 
     def progress(self, **data):
         os.makedirs(self.base, mode=0o700, exist_ok=True)
-        tmp = os.path.join(self.base, 'push.json.tmp')
-        with open(tmp, 'w') as handle:
-            json.dump(dict(data, time=time.time()), handle)
-        os.replace(tmp, os.path.join(self.base, 'push.json'))
+        write(os.path.join(self.base, 'push.json'), dict(data, time=time.time()))
         return data
 
     def last_push(self):

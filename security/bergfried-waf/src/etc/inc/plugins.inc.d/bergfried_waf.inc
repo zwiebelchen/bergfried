@@ -74,7 +74,12 @@ function bergfried_waf_firewall($fw)
                     'protocol' => 'tcp',
                     'direction' => 'in',
                     'quick' => true,
-                    'statetype' => 'keep',
+                    /*
+                     * sloppy, as with TLS inspection: when the first answer of the firewall is lost (netmap drops it while
+                     * its queue is full), the kernel answers the next attempt with another sequence number. A strict state
+                     * drops that, and the visitor waits for a minute. The own TCP stack checks the numbers anyway.
+                     */
+                    'statetype' => 'sloppy',
                     'from' => 'any',
                     'to' => $target,
                     'to_port' => (string)(int)$port[1],

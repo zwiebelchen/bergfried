@@ -241,10 +241,12 @@ def _write(filename, content):
         with open(filename) as handle:
             if handle.read() == content:
                 return False
-    except OSError:
+    except (OSError, ValueError):
         pass
     with open(filename + '.tmp', 'w') as handle:
         handle.write(content)
+        handle.flush()
+        os.fsync(handle.fileno())
     os.replace(filename + '.tmp', filename)
     return True
 

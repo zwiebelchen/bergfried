@@ -140,6 +140,8 @@ class ListStore:
         tmp = self._meta_file(key) + '.tmp'
         with open(tmp, 'w') as handle:
             json.dump(meta, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp, self._meta_file(key))
 
     def available(self, key):
@@ -203,6 +205,8 @@ class ListStore:
                 tmp = self.path(key) + '.tmp'
                 with open(tmp, 'w') as handle:
                     handle.write(text)
+                    handle.flush()
+                    os.fsync(handle.fileno())
                 os.replace(tmp, self.path(key))
             meta.update(last_success=time.time(), last_modified=last_modified, error=None, failures=0, count=len(domains), digest=digest, shared=None)
             self._save_meta(key, meta)

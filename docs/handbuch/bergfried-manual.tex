@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Date & December 2026\\
       For & OPNsense 26.7\\
-      Packages & \texttt{os-bergfried} 0.70 and extensions\\
+      Packages & \texttt{os-bergfried} 0.71 and extensions\\
       Project & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -208,19 +208,19 @@ installed one by one.
 \toprule
 \textsf{\textbf{Package}} & \textbf{What for} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.70\\
+os-bergfried & Policy engine, security policies with IPS profiles and SafeSearch, routing and bandwidth, ad blocking, DNS enforcement, threat protection, quarantine, event log, dashboard, self test, overview, monitoring, data volume, central management, setup assistant & 0.71\\
 os-bergfried-suite & Complete package: installs all of the following & 1.1\\
 os-geoblock & Country lists, country map, \texttt{country:} selectors & 1.2\\
-os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.7\\
+os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.8\\
 os-bergfried-appcontrol & 217 applications (\texttt{app:}) & 0.7\\
-os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.13\\
-os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.26\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.24\\
-os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.7\\
-os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.8\\
-os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.5\\
-os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.17\\
-os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.13\\
+os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.14\\
+os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.27\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.25\\
+os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.8\\
+os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.9\\
+os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.6\\
+os-bergfried-identity & Users and groups from AD, Entra ID and local VPN users, 802.1X & 0.18\\
+os-bergfried-encdns & DNS over TLS and HTTPS for clients & 0.14\\
 os-bergfried-dnsdist & DNS over QUIC, DoH over HTTP/3, ECH filter & 0.6\\
 \bottomrule
 \end{tabularx}
@@ -2281,6 +2281,8 @@ with \emph{Block} a page \emph{Forbidden} appears.
   and the names point to the public address.
 \item \textbf{Failure}: without the service the sites can not be reached. With \feld{Pass unchecked on failure} your port
   forward applies again after about two minutes, without protection.
+\item \textbf{Intrusion prevention on WAN}: both work together. Under load Suricata in IPS mode loses single packets; up to
+  \texttt{os-bergfried-waf} 0.8 a visitor could wait for a minute because of that, since then the browser only asks again.
 \item A web application firewall does not replace updates of the web applications.
 \end{itemize}
 
@@ -2463,6 +2465,7 @@ HTML filter & the service answers and has loaded rules\\
 IPS, DNS, dnsdist & the service runs\\
 DPI & every 30 seconds a test connection of its own that nDPI has to recognise; every interface is watched; the blocking rules are loaded in pf\\
 Lists & lists of threats are not older than a day, others not older than three, when the download fails\\
+Disk space & enough is free for lists, settings and logs\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -2473,6 +2476,38 @@ services that ended again within a minute: its own, but also Squid, ClamAV, c-ic
 off, switch it off there; stopping it is not enough. ClamAV then needs about a minute for its signatures. The state of all
 checks is at \menu{Firewall\gt Bergfried\gt Overview}, section \feld{Does it really work?}. During the first ten
 minutes after a restart of the firewall there are no messages, because all services are still loading.
+
+\subsection*{Power failure}
+When the power fails in the middle of writing, a file can be empty or half written. A single wrong line in a list of
+addresses would keep the firewall from loading its rules. That is why Bergfried checks its files at every start,
+before the rules are loaded, and every minute after that all files that have changed:
+
+\begin{itemize}
+\item \textbf{Rules, lists and settings of the services} come from the last good copy or are generated again from the settings.
+\item \textbf{Isolated and known devices} come from a second copy: whoever was in quarantine stays there.
+\item \textbf{Event log, incidents and used data volume} can not be restored. When their database is damaged, they start anew.
+\end{itemize}
+
+Afterwards the event log has an entry of the layer \emph{health} that begins with \enquote{Stored files} and names every file.
+The damaged files are kept in \texttt{/var/\allowbreak{}db/\allowbreak{}bergfried/\allowbreak{}damaged}, in case you want to look at them.
+
+\begin{hinweis}
+The settings themselves are stored by OPNsense in \texttt{/conf/\allowbreak{}config.xml}, and OPNsense takes care of them. Keep a
+backup of that file in another place (\menu{System\gt Configuration\gt Backups}).
+\end{hinweis}
+
+\subsection*{Full disk}
+Below 10\,\% or 1\,GB of free space (whichever is smaller) the line \feld{Disk space} of the self test turns yellow, below 5\,\% or 200\,MB red, and
+Bergfried reports it like a protection that has failed. Then:
+
+\begin{itemize}
+\item Rules, lists and signatures keep their last state and go on working.
+\item The event log deletes its oldest fifth and stops growing. When nothing fits at all, new events only go to syslog and the SIEM.
+\item Settings that you change now may not take effect, because OPNsense can not write them. Make space first and press \btn{Apply} afterwards.
+\end{itemize}
+
+Logs almost always need the most space: shorten how long they are kept at \menu{System\gt Settings\gt Logging}, and for the
+event log at \menu{Settings}.
 
 \subsection*{Block or let pass?}
 You choose this on the page Overview, section \feld{Does it really work?}, with \btn{change} in every line. The same setting is on the page

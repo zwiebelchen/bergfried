@@ -40,6 +40,7 @@ import syslog
 import time
 
 from .config import load_policy
+from .files import write
 from .providers import Resolution, load_providers
 from .backends.pf import PfBackend
 from .backends.dns import DnsBackend, NetworkResolver
@@ -79,10 +80,7 @@ def load_extra_backends():
 
 def _write_status(state_dir, status):
     filename = os.path.join(state_dir, 'status.json')
-    tmp = filename + '.tmp'
-    with open(tmp, 'w') as handle:
-        json.dump(status, handle, indent=2)
-    os.replace(tmp, filename)
+    write(filename, json.dumps(status, indent=2))
 
 
 # matches no client: keeps the rules of a user policy in place while nobody is logged on

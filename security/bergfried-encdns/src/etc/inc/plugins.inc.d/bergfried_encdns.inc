@@ -89,7 +89,8 @@ function bergfried_encdns_firewall($fw)
                     'protocol' => $protocol,
                     'to' => '(self)',
                     'to_port' => $port,
-                    'statetype' => 'keep',
+                    /* sloppy: see bergfried_waf.inc, a lost first answer must not cost a minute; UDP does not know it */
+                    'statetype' => $protocol == 'tcp' ? 'sloppy' : 'keep',
                     'quick' => true,
                     'descr' => "Bergfried: encrypted DNS ({$name})",
                     '#ref' => 'ui/bergfried/encdns',

@@ -150,7 +150,7 @@
     {\begin{tabular}{@{}>{\bfseries}l@{\hspace{1em}}l@{}}
       Stand & Dezember 2026\\
       Für & OPNsense 26.7\\
-      Pakete & \texttt{os-bergfried} 0.70 und Erweiterungen\\
+      Pakete & \texttt{os-bergfried} 0.71 und Erweiterungen\\
       Projekt & \texttt{github.com/zwiebelchen/bergfried}
      \end{tabular}};
   \node[anchor=north west,font=\sffamily\small,text width=16.2cm,align=left]
@@ -209,19 +209,19 @@ lassen sich einzeln installieren.
 \toprule
 \textsf{\textbf{Paket}} & \textbf{Wofür} & \textbf{Version}\\
 \midrule
-os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.70\\
+os-bergfried & Policy-Engine, Security policies mit IPS-Profilen und SafeSearch, Routing und Bandbreite, Werbefilter, DNS-Erzwingung, Bedrohungsschutz, Quarantäne, Ereignis-Log, Dashboard, Selbsttest, Übersicht, Überwachung, Vorfälle, Datenvolumen, zentrale Verwaltung, Einrichtungsassistent & 0.71\\
 os-bergfried-suite & Gesamtpaket: installiert alle folgenden & 1.1\\
 os-geoblock & Länderlisten, Länderkarte, \texttt{country:}-Selektoren & 1.2\\
-os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.7\\
+os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.8\\
 os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
-os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.13\\
-os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.26\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.24\\
-os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.7\\
-os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.8\\
-os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.5\\
-os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.17\\
-os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.13\\
+os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.14\\
+os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.27\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.25\\
+os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.8\\
+os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.9\\
+os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.6\\
+os-bergfried-identity & Benutzer und Gruppen aus AD, Entra ID und lokale VPN-Benutzer, 802.1X & 0.18\\
+os-bergfried-encdns & DNS over TLS und HTTPS für Clients & 0.14\\
 os-bergfried-dnsdist & DNS over QUIC, DoH über HTTP/3, ECH-Filter & 0.6\\
 \bottomrule
 \end{tabularx}
@@ -2343,6 +2343,8 @@ wenigen Sekunden in der Tabelle; mit \emph{Block} erscheint eine Seite \emph{For
   \feld{Also from these networks} steht und die Namen auf die öffentliche Adresse zeigen.
 \item \textbf{Ausfall}: Ohne den Dienst sind die Seiten nicht erreichbar. Mit \feld{Pass unchecked on failure} gilt nach
   etwa zwei Minuten wieder Ihre Portweiterleitung, ohne Schutz.
+\item \textbf{Angriffsschutz auf WAN}: Beides verträgt sich. Unter Last verliert Suricata im Modus IPS einzelne Pakete; bis
+  \texttt{os-bergfried-waf} 0.8 konnte ein Besucher dadurch eine Minute warten, seither fragt sein Browser nur kurz nach.
 \item Eine Web Application Firewall ersetzt keine Updates der Webanwendungen.
 \end{itemize}
 
@@ -2535,6 +2537,7 @@ HTML-Filter & der Dienst antwortet und hat Regeln geladen\\
 IPS, DNS, dnsdist & der Dienst läuft\\
 DPI & alle 30 Sekunden eine eigene Testverbindung, die nDPI erkennen muss; jede Schnittstelle wird mitgelesen; die Sperrregeln sind in pf geladen\\
 Listen & Bedrohungslisten höchstens einen Tag alt, andere höchstens drei, wenn das Herunterladen scheitert\\
+Speicherplatz & genug frei für Listen, Einstellungen und Logs\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -2545,6 +2548,38 @@ beendete Dienste innerhalb einer Minute neu: seine eigenen, aber auch Squid, Cla
 davon aus bleiben, schalten Sie ihn dort aus; nur anhalten genügt nicht. ClamAV braucht danach rund eine Minute für seine Signaturen. Der Zustand aller Prüfungen steht unter \menu{Firewall\gt
 Bergfried\gt Overview}, Abschnitt \feld{Does it really work?}. In den ersten zehn
 Minuten nach einem Neustart der Firewall bleibt es still, dann laden alle Dienste noch.
+
+\subsection*{Stromausfall}
+Fällt der Strom mitten im Schreiben aus, kann eine Datei leer oder halb geschrieben sein. Schon eine falsche Zeile in
+einer Adressliste würde verhindern, dass die Firewall ihre Regeln lädt. Bergfried prüft seine Dateien deshalb
+bei jedem Start, bevor die Regeln geladen werden, und danach jede Minute alle, die sich geändert haben:
+
+\begin{itemize}
+\item \textbf{Regeln, Listen und Einstellungen der Dienste} kommen aus der letzten guten Kopie oder entstehen neu aus den Einstellungen.
+\item \textbf{Isolierte und bekannte Geräte} kommen aus einer zweiten Kopie: Wer in Quarantäne war, bleibt es.
+\item \textbf{Ereignis-Log, Vorfälle und verbrauchtes Datenvolumen} lassen sich nicht wiederherstellen. Ist ihre Datenbank beschädigt, beginnen sie neu.
+\end{itemize}
+
+Danach steht im Ereignis-Log ein Eintrag der Schicht \emph{health}, der mit \enquote{Stored files} beginnt und jede Datei nennt.
+Die beschädigten Dateien liegen zum Nachsehen in \texttt{/var/\allowbreak{}db/\allowbreak{}bergfried/\allowbreak{}damaged}.
+
+\begin{hinweis}
+Die Einstellungen selbst speichert OPNsense in \texttt{/conf/\allowbreak{}config.xml}, darum kümmert sich OPNsense. Bewahren Sie eine
+Sicherung davon an einem anderen Ort auf (\menu{System\gt Configuration\gt Backups}).
+\end{hinweis}
+
+\subsection*{Volle Platte}
+Unter 10\,\% oder 1\,GB freiem Platz (der kleinere Wert zählt) wird die Zeile \feld{Disk space} im Selbsttest gelb, unter 5\,\% oder 200\,MB rot, und Bergfried meldet es
+wie einen ausgefallenen Schutz. Dann gilt:
+
+\begin{itemize}
+\item Regeln, Listen und Signaturen bleiben auf dem letzten Stand und wirken weiter.
+\item Das Ereignis-Log löscht das älteste Fünftel und wächst nicht mehr. Passt gar nichts mehr hinein, gehen neue Ereignisse nur noch an Syslog und SIEM.
+\item Einstellungen, die Sie jetzt ändern, wirken womöglich nicht, weil OPNsense sie nicht schreiben kann. Schaffen Sie zuerst Platz und drücken Sie danach \btn{Apply}.
+\end{itemize}
+
+Den meisten Platz brauchen fast immer Logs: Kürzen Sie die Aufbewahrung unter \menu{System\gt Settings\gt Logging} und die
+des Ereignis-Logs unter \menu{Settings}.
 
 \subsection*{Sperren oder durchlassen?}
 Das wählen Sie in der Übersicht, Abschnitt \feld{Does it really work?}, in jeder Zeile mit \btn{change}. Dieselbe Einstellung steht auf der
