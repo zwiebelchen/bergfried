@@ -118,6 +118,10 @@
 #define IPFW "/sbin/ipfw"
 #define IPFW_SET "7"		/* our rules, removed in one step */
 #define IPFW_CLOSED "6"		/* what blocks while nobody inspects, only one of the two sets is enabled */
+/* new rules are put together here, disabled, and then take the place of the old ones in one step */
+#define IPFW_NEW "12"
+#define IPFW_CLOSED_NEW "13"
+#define IPFW_TABLE_NEW IPFW_TABLE "_new"
 #define IPFW_OWN "2890"		/* own networks do not pass the daemon */
 #define IPFW_DIVERT 2900
 #define IPFW_NEXT "2990"	/* before the captive portal (3000) and the shaper (60000) of OPNsense */
@@ -1204,6 +1208,8 @@ rules_remove(void)
 {
 	CALL(IPFW, "-q", "delete", "set", IPFW_SET);
 	CALL(IPFW, "-q", "delete", "set", IPFW_CLOSED);
+	CALL(IPFW, "-q", "delete", "set", IPFW_NEW);
+	CALL(IPFW, "-q", "delete", "set", IPFW_CLOSED_NEW);
 }
 
 /* own networks go on without the daemon, in both sets */
@@ -1269,6 +1275,8 @@ hooks_in_order(void)
 }
 
 /*
+ * The old rules stay in force until the new ones are complete: a network that must not go on without inspection
+ * would otherwise be open for a moment with every start of the worker, and what connects then is never inspected.
  * :param divert: 1: to the worker, 0: nobody inspects, block the interfaces that want that
  * :return 0 when the rules are in force
  */
@@ -1280,44 +1288,53 @@ rules_install(int divert)
 
 	snprintf(number, sizeof(number), "%d", IPFW_DIVERT);
 	snprintf(port, sizeof(port), "%d", inline_port);
-	rules_remove();
 	/* the last word is always "allow", whatever the default of the module is */
 	if (CALL(IPFW, "-q", "list", "65533") != 0)
 		CALL(IPFW, "-q", "add", "65533", "allow", "ip", "from", "any", "to", "any");
-	CALL(IPFW, "-q", "set", "disable", IPFW_SET, IPFW_CLOSED);
-	CALL(IPFW, "-q", "table", IPFW_TABLE, "destroy");
+	/* in the wrong order a diverted packet comes back for ever */
+	if (!divert || !hooks_in_order())
+		CALL(IPFW, "-q", "set", "disable", IPFW_SET, "enable", IPFW_CLOSED);
+	CALL(IPFW, "-q", "set", "disable", IPFW_NEW, IPFW_CLOSED_NEW);
+	CALL(IPFW, "-q", "delete", "set", IPFW_NEW);
+	CALL(IPFW, "-q", "delete", "set", IPFW_CLOSED_NEW);
 	CALL(IPFW, "-q", "table", IPFW_TABLE, "create", "type", "addr");
+	CALL(IPFW, "-q", "table", IPFW_TABLE_NEW, "destroy");
+	CALL(IPFW, "-q", "table", IPFW_TABLE_NEW, "create", "type", "addr");
 	for (i = 0; i < num_excludes; i++) {
 		inet_ntop(excludes[i].family, excludes[i].addr, addr, sizeof(addr));
 		snprintf(net, sizeof(net), "%s/%d", addr, excludes[i].bits);
-		CALL(IPFW, "-q", "table", IPFW_TABLE, "add", net);
+		CALL(IPFW, "-q", "table", IPFW_TABLE_NEW, "add", net);
 	}
-	rules_own(IPFW_SET);
+	CALL(IPFW, "-q", "table", IPFW_TABLE, "swap", IPFW_TABLE_NEW);
+	CALL(IPFW, "-q", "table", IPFW_TABLE_NEW, "destroy");
+	rules_own(IPFW_NEW);
 	if (num_closed > 0)
-		rules_own(IPFW_CLOSED);
+		rules_own(IPFW_CLOSED_NEW);
 	for (i = 0; i < num_closed; i++) {
-		CALL(IPFW, "-q", "add", number, "set", IPFW_CLOSED, "deny", "{", "tcp", "or", "udp", "}", "from",
+		CALL(IPFW, "-q", "add", number, "set", IPFW_CLOSED_NEW, "deny", "{", "tcp", "or", "udp", "}", "from",
 		    "any", "to", "not", "me", "in", "recv", closed[i]);
-		CALL(IPFW, "-q", "add", number, "set", IPFW_CLOSED, "deny", "{", "tcp", "or", "udp", "}", "from",
+		CALL(IPFW, "-q", "add", number, "set", IPFW_CLOSED_NEW, "deny", "{", "tcp", "or", "udp", "}", "from",
 		    "not", "me", "to", "any", "out", "xmit", closed[i]);
 	}
 	/* the kernel answers an expired packet (traceroute), not we */
-	CALL(IPFW, "-q", "add", IPFW_OWN, "set", IPFW_SET, "skipto", IPFW_NEXT, "ip4", "from", "any", "to", "any",
+	CALL(IPFW, "-q", "add", IPFW_OWN, "set", IPFW_NEW, "skipto", IPFW_NEXT, "ip4", "from", "any", "to", "any",
 	    "in", "ipttl", "1");
 	for (i = 0; i < num_interfaces; i++) {
-		CALL(IPFW, "-q", "add", number, "set", IPFW_SET, "divert", port, "{", "tcp", "or", "udp", "}", "from",
+		CALL(IPFW, "-q", "add", number, "set", IPFW_NEW, "divert", port, "{", "tcp", "or", "udp", "}", "from",
 		    "any", "to", "not", "me", "in", "recv", interfaces[i]);
-		CALL(IPFW, "-q", "add", number, "set", IPFW_SET, "divert", port, "{", "tcp", "or", "udp", "}", "from",
+		CALL(IPFW, "-q", "add", number, "set", IPFW_NEW, "divert", port, "{", "tcp", "or", "udp", "}", "from",
 		    "not", "me", "to", "any", "out", "xmit", interfaces[i]);
 	}
+	CALL(IPFW, "-q", "set", "swap", IPFW_CLOSED, IPFW_CLOSED_NEW);
+	CALL(IPFW, "-q", "set", "swap", IPFW_SET, IPFW_NEW);
+	CALL(IPFW, "-q", "delete", "set", IPFW_CLOSED_NEW);
+	CALL(IPFW, "-q", "delete", "set", IPFW_NEW);
 	sysctlbyname("net.inet.ip.fw.enable", NULL, NULL, &on, sizeof(on));
 	sysctlbyname("net.inet6.ip6.fw.enable", NULL, NULL, &on, sizeof(on));
-	if (!divert) {
-		CALL(IPFW, "-q", "set", "enable", IPFW_CLOSED);
+	if (!divert)
 		return 0;
-	}
 	/* pf before ipfw for incoming packets, the other way round for outgoing ones */
-	if (access(HOOKS, X_OK) == 0)
+	if (!hooks_in_order() && access(HOOKS, X_OK) == 0)
 		CALL(HOOKS);
 	if (!hooks_in_order()) {
 		static int told;
@@ -1327,7 +1344,7 @@ rules_install(int divert)
 			logmsg(LOG_ERR, "inline: ipfw and pf are in the wrong order, connections are decided on the copy");
 		return -1;
 	}
-	CALL(IPFW, "-q", "set", "enable", IPFW_SET);
+	CALL(IPFW, "-q", "set", "enable", IPFW_SET, "disable", IPFW_CLOSED);
 	logmsg(LOG_NOTICE, "inline: connections are decided in the data path");
 	return 0;
 }

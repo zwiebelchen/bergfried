@@ -155,6 +155,34 @@ check "closed: the network was blocked" 1 "$BLOCKED"
 check "closed: nothing slipped through" "" "$SEEN"
 check "closed: works again after" "[0-9]* s" "$(until_is ask ok 25)"
 check "closed: and inspects" "*reset*" "$(get)"
+# the worker dies again and again, the settings are read again and again: a new connection every 20 ms, none may come through
+cat > "$W/flood.py" <<'P'
+import socket, sys, threading, time
+seen = []
+def one():
+    try:
+        s = socket.create_connection(('10.2.0.2', 8081), 3); s.settimeout(3)
+        s.sendall(b'GET /page HTTP/1.0\r\nHost: 10.2.0.2\r\n\r\n')
+        got = b''
+        while True:
+            part = s.recv(999)
+            if not part: break
+            got += part
+        if b'hello' in got: seen.append(time.time())
+    except OSError: pass
+end, count = time.time() + float(sys.argv[1]), 0
+while time.time() < end:
+    threading.Thread(target=one).start(); count += 1; time.sleep(.02)
+time.sleep(4)
+print('%d came through' % len(seen), 'of many' if count > 200 else 'of only %d' % count)
+P
+jexec client python3 "$W/flood.py" 24 > "$W/flood" 2>&1 & FLOOD=$!
+for i in 1 2 3 4; do sleep 1; pkill -9 -P $GUARD bergfried-dpid; sleep $i; done
+for i in 1 2 3 4 5; do sleep 1; kill -HUP $GUARD; done
+wait $FLOOD
+check "closed: nothing slips through while it starts again" "0 came through of many" "$(tail -1 "$W/flood")"
+check "closed: works after that" "[0-9]* s" "$(until_is ask ok 25)"
+check "closed: and inspects after that" "*reset*" "$(get)"
 kill $GUARD; wait $GUARD
 check "closed, stopped on purpose: everything passes" hello "$(get)"
 check "closed: no rule is left" 0 "$(ipfw show | grep -c 'divert\|deny tcp')"
