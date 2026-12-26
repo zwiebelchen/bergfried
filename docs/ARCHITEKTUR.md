@@ -805,7 +805,8 @@ Tabellen und pf-Regeln braucht es dafür nicht.
   Wächterprozess legt sie an, sobald der Arbeitsprozess sich meldet, entfernt sie bei Absturz sofort und nach
   acht Sekunden ohne Lebenszeichen, und setzt sie neu, wenn OPNsense `ipfw` neu geladen hat.
 * **Sperren bei Ausfall** (`closed <Schnittstelle>`): Set 6 enthält dieselben Ausnahmen und statt der Umleitung ein `deny`. Immer ist nur eines der
-  beiden Sets eingeschaltet, der Wechsel ist ein einziger Befehl, dazwischen rutscht kein Paket durch. Beendet der Administrator den Dienst, entfernt der Wächter beide.
+  beiden Sets eingeschaltet, der Wechsel ist ein einziger Befehl, dazwischen rutscht kein Paket durch. Neue Regeln entstehen seit
+  `os-bergfried-dpi` 0.15 abgeschaltet in den Sets 12 und 13 und tauschen dann mit `ipfw set swap` den Platz; die alten gelten bis dahin. Lädt OPNsense `ipfw` neu, fehlen die Regeln bis zu einer Sekunde. Beendet der Administrator den Dienst, entfernt der Wächter beide.
 * **Kopie nebenbei:** Was ipfw nicht vom Client her sieht (Squid, Regeln mit Gateway), entscheidet weiter die
   Kopie. Ihre Urteile warten 1,5 Sekunden und entfallen, wenn der Datenpfad die Verbindung kennt.
 * **Unbekannt** gilt nur für Verbindungen, deren Anfang der Daemon gesehen hat. Sonst träfe es nach jedem
