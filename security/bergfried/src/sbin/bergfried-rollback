@@ -30,8 +30,19 @@ fi
 for PACKAGE in "$@"; do
 	pkg unlock -q -y "${PACKAGE%-*}" > /dev/null 2>&1
 done
+installed() { [ "$(pkg query '%n-%v' "${1%-*}")" = "$1" ]; }
 ${PKG} install -y -f "$@" || exit 1
 for PACKAGE in "$@"; do
+	if ! installed "${PACKAGE}"; then
+		# since pkg 2.10 "install" keeps the newer version: fetch it, checked against the signature, and add it
+		${PKG} fetch -y -o "${DIR}" "${PACKAGE}" || exit 1
+		FILE=$(find "${DIR}" -name "${PACKAGE}*.pkg" | head -n 1)
+		[ -n "${FILE}" ] && pkg add -f "${FILE}"
+	fi
+	if ! installed "${PACKAGE}"; then
+		echo "${PACKAGE} could not be installed, $(pkg query '%n-%v' "${PACKAGE%-*}") is still there" >&2
+		exit 1
+	fi
 	pkg lock -q -y "${PACKAGE%-*}"
 	echo "${PACKAGE} stays installed until: pkg unlock ${PACKAGE%-*}"
 done
