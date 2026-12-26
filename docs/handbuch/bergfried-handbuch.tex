@@ -216,7 +216,7 @@ os-bergfried-webfilter & Webkategorien, Werbe- und Bedrohungslisten & 0.8\\
 os-bergfried-appcontrol & 217 Anwendungen (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep Packet Inspection mit nDPI (\texttt{dpi:}) & 0.14\\
 os-bergfried-tls & TLS-Inspection mit Squid, Dateityp-Sperren, Trennung privater und geschäftlicher Konten & 0.27\\
-os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.25\\
+os-bergfried-htmlfilter & Werbung und Cookie-Hinweise in entschlüsselten Seiten, URL-Regeln, IPS im entschlüsselten Verkehr & 0.26\\
 os-bergfried-yara & YARA-Regeln für die Virenprüfung mit ClamAV & 0.8\\
 os-bergfried-waf & Web Application Firewall für eigene Webserver (Coraza, OWASP Core Rule Set) & 0.9\\
 os-bergfried-misp & Bedrohungsdaten vom eigenen MISP-Server (\texttt{misp:}), Sightings & 0.6\\
@@ -1499,8 +1499,9 @@ Manche Seiten bauen das Kennwortfeld erst im Browser auf. Verdächtige Seiten be
 ihrem Ende auf, ist sie schon zu sehen; dann hält Bergfried bei \emph{Warn} und \emph{Block} die Eingaben zurück. Wer trotz Warnung weitergeht oder Daten abschickt, fällt bei den Vorfällen auf (Abschnitt \ref{sec:incidents}).
 
 \begin{hinweis}[Grenzen]
-Bei der ersten Messung erkannte der Filter 41 von 78 gemeldeten Seiten, bei 33 davon erst mit dem Kennwortfeld; bei 100 echten Seiten lag er nie falsch. Fast die Hälfte bleibt also
-unerkannt, vor allem unbekannte Marken und Seiten ohne Titel. Er wirkt nur in Seiten, die entschlüsselt werden. Gegen gestohlene Kennwörter hilft am besten die Anmeldung mit Passkey oder
+Am 26. Dezember 2026 erkannte der Filter 75 von 154 gemeldeten Seiten, 66 davon erst mit dem Kennwortfeld. Die andere Hälfte bleibt
+unerkannt, vor allem unbekannte Marken und Seiten ohne Titel. Von 4.553 echten Start- und Anmeldeseiten bekannter Websites hielt er 3 für gefälscht, sie gehören zu 2 Websites. Vor
+\texttt{os-bergfried-htmlfilter} 0.26 waren es 12: Stellen Sie erst ab dieser Version auf \emph{Warn} oder \emph{Block}. Er wirkt nur in Seiten, die entschlüsselt werden. Gegen gestohlene Kennwörter hilft am besten die Anmeldung mit Passkey oder
 Sicherheitsschlüssel: Sie funktioniert auf einer fremden Adresse nicht.
 \end{hinweis}
 

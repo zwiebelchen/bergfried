@@ -39,7 +39,7 @@ Die Tabelle nennt den Stand im Repository. Installierbar ist, was hier als verö
 | `security/bergfried-dpi` | `os-bergfried-dpi` | Deep Packet Inspection mit nDPI: rund 490 Protokolle (`dpi:`), 33 Kategorien (`dpicat:`), unbekannte Protokolle (`dpi:unknown`); auf Wunsch im Datenpfad | 0.14 |
 | `security/bergfried-tls` | `os-bergfried-tls` | TLS-Inspection mit dem unveränderten Squid-Plugin (os-squid, SSL-Bump), Dateityp-Sperren, Anbindung der Malware-Prüfung (c-icap/ClamAV); Wahl, was bei einem Ausfall gesperrt wird | 0.27 |
 | `security/bergfried-identity` | `os-bergfried-identity` | Benutzer und Gruppen aus Active Directory (mehrere Domänen, nach dem Vorbild von FortiGate FSSO), Entra ID und lokale Benutzer von OpenVPN, IPsec und Captive Portal, Anmeldungen an Switch und WLAN (802.1X mit os-freeradius) | 0.18 |
-| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Cloud-Dienste (CASB); Sandbox mit eigenem CAPEv2; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.25 |
+| `security/bergfried-htmlfilter` | `os-bergfried-htmlfilter` | HTML-Filter in entschlüsselten Seiten: Werbung nach voller Adresse, Cookie-Hinweise, YouTube-Werbung (experimentell); URL-Regeln der Security policies; IPS im entschlüsselten Verkehr mit einer zweiten Suricata; Cloud-Dienste (CASB); Sandbox mit eigenem CAPEv2; Data Loss Prevention in Uploads; ICAP-Dienst mit adblock-rust | 0.26 |
 | `security/bergfried-misp` | `os-bergfried-misp` | Bedrohungsdaten vom eigenen MISP-Server: Adressen, Domains, Datei-Hashes (ClamAV); meldet Treffer zurück (Sightings) | 0.6 |
 | `security/bergfried-yara` | `os-bergfried-yara` | YARA-Regeln für die Malware-Prüfung mit ClamAV: YARA Forge (nur offene Lizenzen) und eigene Regeln | 0.8 |
 | `security/bergfried-waf` | `os-bergfried-waf` | Web Application Firewall vor eigenen Webservern: Coraza mit dem OWASP Core Rule Set, erst melden, dann sperren; Anmeldung mit Entra ID oder OpenID Connect vor internen Seiten (ZTNA) | 0.9 |
@@ -438,7 +438,7 @@ Anfragen und HTML-Antworten per ICAP an `bergfried-icapd`:
 * gilt für alles, was entschlüsselt wird, oder nur für gewählte Netze und Geräte; Ausnahmen
   sind möglich. Die Seite zeigt je Netz und Gerät, ob gefiltert wird und warum nicht;
 * **gefälschte Anmeldeseiten** erkennt er selbst, ohne Liste: Marke im Titel oder Bild, Frage nach Kennwort oder Karte, fremde Adresse;
-  melden, warnen oder sperren. Erste Messung: 41 von 78 gemeldeten Seiten, kein Fehlalarm bei 100 echten;
+  melden, warnen oder sperren. Messung vom 26.12.2026: 75 von 154 gemeldeten Seiten, Fehlalarm bei 2 von 5.000 bekannten Websites;
 * YouTube-Werbung (experimentell, nur im Browser): Der Werbeplan wird aus den
   Antworten von YouTube entfernt.
 

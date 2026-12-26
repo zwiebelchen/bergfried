@@ -242,7 +242,7 @@ fn read(html: &[u8]) -> Page {
     let html = &html[..html.len().min(MAX_PAGE)];
     page.chat = find(html, 0, b"api.telegram.org/bot").is_some();
     // end of the drawing we are in, and whether another one can end at all
-    let (mut drawing, mut ends) = (0, true);
+    let (mut drawing, mut ends, mut named) = (0, true, false);
     let mut i = 0;
     while let Some(start) = html[i..].iter().position(|x| *x == b'<').map(|x| x + i) {
         i = start + 1;
@@ -277,8 +277,9 @@ fn read(html: &[u8]) -> Page {
             }
             "title" => {
                 let stop = find(html, i, b"</title").unwrap_or(html.len()).min(i + 1000);
-                // the title of a drawing: a link to Facebook at the bottom of a page has one
-                if i >= drawing {
+                // the title of a drawing: a link to Facebook at the bottom of a page has one. Of several the browser shows the first
+                if i >= drawing && !named {
+                    named = true;
                     page.titles.push(String::from_utf8_lossy(&html[i..stop]).into_owned());
                 }
                 i = stop;
@@ -637,6 +638,7 @@ mod tests {
             // drawings of links at the bottom of a page
             ("magazine.example", "<title>The Magazine - Sign in</title><svg role=img><title>Facebook</title><path d='M0'/></svg><svg><title>X</title></svg>"),
             ("shop.example", "<title>Shop</title><button><svg viewBox='0 0 1 1'><title>Google</title></svg></button>"),
+            ("standards.example", "<title>Standards</title><symbol><title>Facebook</title></symbol>"),
             ("dns.google", "<title>Google Public DNS</title>"),
             // the start page of a hoster, and pictures that anybody can put on a server of Google
             ("www.duckdns.org", "<title>Duck DNS</title><img alt=PayPal>"),

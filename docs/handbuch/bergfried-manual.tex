@@ -215,7 +215,7 @@ os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.8\\
 os-bergfried-appcontrol & 217 applications (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.14\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.27\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.25\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.26\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.8\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.9\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.6\\
@@ -1454,8 +1454,9 @@ only at its end, it is already visible; with \emph{Warn} and \emph{Block} Bergfr
 incidents (section \ref{sec:incidents}).
 
 \begin{hinweis}[Limits]
-In the first measurement the filter recognised 41 of 78 reported pages, 33 of them only with the field for the password; with 100 genuine pages it was never wrong. So almost half is not
-recognised, above all unknown brands and pages without a title. It only works in pages that are decrypted. The best help against stolen passwords is signing in with a passkey or a
+On 26 December 2026 the filter recognised 75 of 154 reported pages, 66 of them only with the field for the password. The other half is not
+recognised, above all unknown brands and pages without a title. Of 4,553 genuine start and sign-in pages of well-known sites it took 3 for fakes, they belong to 2 sites. Before
+\texttt{os-bergfried-htmlfilter} 0.26 it was 12: choose \emph{Warn} or \emph{Block} only from this version on. It only works in pages that are decrypted. The best help against stolen passwords is signing in with a passkey or a
 security key: it does not work at a foreign address.
 \end{hinweis}
 

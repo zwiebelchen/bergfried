@@ -120,7 +120,18 @@ Von den 10.000 meistbesuchten Domains sperrt die Liste 20, darunter `mybluehost.
 | echte Anmelde- und Startseiten | 100 | kein Fehlalarm |
 
 Die 33 sind eine Obergrenze: Ob das Feld im Browser wirklich erscheint, ist nicht geprüft, denn fremde Skripte führt der Test nicht aus. Nicht erkannt werden vor allem Marken, die nicht im Verzeichnis
-stehen, und Seiten ohne sprechenden Titel. 222 Adressen waren schon wieder fort. 100 echte Seiten sind wenig; deshalb meldet die Funktion zunächst nur.
+stehen, und Seiten ohne sprechenden Titel. 222 Adressen waren schon wieder fort.
+
+Zweite Messung, 26. Dezember 2026, diesmal auch mit den 4.000 meistbesuchten Websites (Tranco) und 1.000 weiteren unter .de, .at und .ch: ihre Startseite und die Anmeldeseite, auf die sie verweist.
+
+| | Seiten | mit 0.24 | mit 0.26 |
+|---|---:|---|---|
+| echte Seiten, für gefälscht gehalten | rund 4.550 | 12 | 3 |
+| echte Seiten, denen dafür nur ein Kennwortfeld fehlt | rund 4.550 | 105 | 4 |
+| gemeldete Fälschungen, erkannt | 163 und 154 | 84 | 75 |
+
+Fast alle Fehlalarme hatten eine Ursache: Die Beschriftung kleiner Zeichnungen (*Facebook*, *Google*) am Seitenende zählte als Titel der Seite. Dazu fehlten echte Adressen von Google, Microsoft, Amazon und TikTok.
+Die 3 übrigen gehören zu `din.de` (2, danach behoben, aber nicht neu gemessen) und einer Erotikseite. Die beiden Läufe sahen nicht ganz dieselben Fälschungen, weil sie laufend verschwinden: Die 84 und 75 taugen nicht als genauer Vergleich.
 
 Nicht gemessen ist die Erkennung von Dateien: Die bekannten Listen neuer Schadprogramme verlangen ein Konto, und das Projekt benutzt nur, was ohne Konto frei ist.
 
