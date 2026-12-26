@@ -1169,7 +1169,7 @@ print('\\n'.join(why))
     for moment, text in sorted(lost)[:150]:
         near = [x for x in applied if -5 <= moment - x <= 120]
         print('        failed at %7.1f min%s: %s' % (moment / 60, ', %d s after Apply' % (moment - near[-1]) if near else '', text), flush=True)
-    result('requests that failed: less than 1 of 1000', work['failed'] * 1000 <= work['requests'], work)
+    result('requests that failed: less than 1 of 10000', work['failed'] * 10000 <= work['requests'], work)
     result('sites that only work past the firewall', not broken, broken)
     # the first half an hour is warming up: caches are filled, lists are loaded
     later = [x for x in samples if x['minute'] >= min(40, minutes / 4)] or samples
