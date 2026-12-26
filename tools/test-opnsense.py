@@ -722,7 +722,10 @@ def install(fw, login=True):
             break
         time.sleep(4)
     result('internet', fw.run('fetch -qo /dev/null https://pkg.opnsense.org/')[0] == 0, fw.run('ifconfig vtnet1 | grep inet; df -h /')[1])
-    fw.run('fetch -qo /usr/local/etc/ssl/bergfried.pub https://raw.githubusercontent.com/zwiebelchen/bergfried/main/keys/bergfried.pub')
+    # without the key pkg crashes, and GitHub does not always answer at once
+    key = '/usr/local/etc/ssl/bergfried.pub'
+    fw.run('for i in 1 2 3 4 5 6; do fetch -qo %s https://raw.githubusercontent.com/zwiebelchen/bergfried/main/keys/bergfried.pub && break; sleep 20; done' % key, 600)
+    result('key of the repository', *(lambda x: ('BEGIN PUBLIC KEY' in x, x[-200:]))(fw.run('head -1 %s' % key)[1]))
     fw.run('printf \'bergfried: {\\n url: "https://zwiebelchen.github.io/bergfried/repo",\\n signature_type: "pubkey",\\n pubkey: '
            '"/usr/local/etc/ssl/bergfried.pub",\\n enabled: yes\\n}\\n\' > /usr/local/etc/pkg/repos/bergfried.conf')
     code, text = fw.run('pkg update -f 2>&1 | tail -5; pkg upgrade -y > /tmp/upgrade.log 2>&1; tail -3 /tmp/upgrade.log', 1800)
@@ -1013,7 +1016,7 @@ def main(image, minutes=0, broken=False):
             failures(fw)
         errors = fw.run('cat /tmp/PHP_errors.log /var/lib/php/tmp/PHP_errors.log 2>/dev/null | grep -v "^$" | sort | uniq -c | tail -20')[1]
         result('no errors of PHP', not errors, errors)
-        errors = fw.run('grep -h -i -e traceback -e "bergfried.*error" -e "error.*bergfried" /var/log/configd/latest.log /var/log/system/latest.log | cut -c1-300 | tail -20')[1]
+        errors = fw.run('grep -h -i -e traceback -e "bergfried.*error" -e "error.*bergfried" /var/log/configd/latest.log /var/log/system/latest.log | grep -v "download failed (HTTP Error 5" | cut -c1-300 | tail -20')[1]
         result('no errors in the log', not errors, errors)
         if broken:
             # last: what it does shows up in the logs
@@ -1507,7 +1510,7 @@ def more(image, only_dns=False):
         result('own checksum', *own)
         result('everything else still arrives', load('/x').startswith('hello') and load('/3000000')[:10] != '', load('/x')[:100])
         print('        YARA:', fw.get('/api/bergfried/yara/status').text[:1200], fw.run('top -b -o res 8 | tail -9')[1], flush=True)
-        errors = fw.run('grep -h -i -e traceback -e "bergfried.*error" -e "error.*bergfried" /var/log/configd/latest.log /var/log/system/latest.log | cut -c1-300 | tail -20')[1]
+        errors = fw.run('grep -h -i -e traceback -e "bergfried.*error" -e "error.*bergfried" /var/log/configd/latest.log /var/log/system/latest.log | grep -v "download failed (HTTP Error 5" | cut -c1-300 | tail -20')[1]
         result('no errors in the log', not errors, errors)
     finally:
         fw.console.terminate(True)
