@@ -176,9 +176,9 @@ while time.time() < end:
 time.sleep(4)
 print('%d came through' % len(seen), 'of many' if count > 200 else 'of only %d' % count)
 P
-jexec client python3 "$W/flood.py" 24 > "$W/flood" 2>&1 & FLOOD=$!
+jexec client python3 "$W/flood.py" 34 > "$W/flood" 2>&1 & FLOOD=$!
 for i in 1 2 3 4; do sleep 1; pkill -9 -P $GUARD bergfried-dpid; sleep $i; done
-for i in 1 2 3 4 5; do sleep 1; kill -HUP $GUARD; done
+for i in 1 2 3 4 5 6 7; do sleep 2; kill -HUP $GUARD; done
 wait $FLOOD
 check "closed: nothing slips through while it starts again" "0 came through of many" "$(tail -1 "$W/flood")"
 check "closed: works after that" "[0-9]* s" "$(until_is ask ok 25)"

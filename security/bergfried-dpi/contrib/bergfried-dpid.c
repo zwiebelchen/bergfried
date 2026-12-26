@@ -1394,7 +1394,7 @@ guard(const char *config)
 		rules_install(0);
 	while (running) {
 		int fd[2], sig = SIGTERM, active = 0;
-		time_t alive = time(NULL), since = alive, again = 0;
+		time_t alive = time(NULL), since = alive, again = 0, asked = 0;
 		struct pollfd pfd;
 		pid_t worker;
 
@@ -1422,6 +1422,8 @@ guard(const char *config)
 				reload = 0;
 				if (load_config(config) == 0 && inline_port && active)
 					again = rules_install(1) == 0 ? 0 : time(NULL) + 60;
+				/* it starts again for that, which is no failure */
+				asked = time(NULL);
 				kill(worker, SIGHUP);
 			}
 			if (n > 0) {
@@ -1446,6 +1448,12 @@ guard(const char *config)
 			rules_pause();
 		else
 			rules_remove();
+		if (running && time(NULL) - asked <= 5) {
+			kill(worker, SIGKILL);
+			waitpid(worker, NULL, 0);
+			close(fd[0]);
+			continue;
+		}
 		if (running) {
 			logmsg(LOG_ERR, "inline: worker stopped, traffic %s, restarting",
 			    num_closed > 0 ? "of the chosen interfaces is blocked" : "passes without it");
