@@ -273,3 +273,35 @@ def test_statistics_of_unbound(tmp_path, monkeypatch):
         assert not os.path.exists(path) and not os.path.exists(path + '.wal') and calls.pop() == ('unbound', 'restart')
         assert 'unbound.duckdb' in (tmp_path / 'state' / 'mend.json').read_text()
     assert bergfried.repair_statistics() == 'started again'
+
+
+def test_statistics_that_open_but_lost_their_end(tmp_path):
+    """ as after the power failure on a real OPNsense: "Could not read enough bytes from file" at the start of the logger """
+    duckdb = pytest.importorskip('duckdb')
+    from lib import report
+    path = str(tmp_path / 'unbound.duckdb')
+    db = duckdb.connect(path)
+    db.execute('CREATE TABLE query (time INTEGER, domain TEXT)')
+    db.execute('CREATE TABLE client (ipaddr TEXT UNIQUE, hostname TEXT)')
+    db.execute('CREATE VIEW v AS SELECT 1')
+    db.execute("INSERT INTO client VALUES ('10.0.0.1', 'a')")
+    db.execute('CHECKPOINT')
+    db.execute("INSERT INTO query SELECT range, md5(range::TEXT) FROM range(300000)")
+    db.execute('CHECKPOINT')
+    db.close()
+    assert report.unusable(path) is None
+    data = open(path, 'rb').read()
+    # such a file passes the look of every minute, not the one before the repair
+    opened = 0
+    for share in (.5, .6, .7, .8, .9, .95):
+        open(path, 'wb').write(data[:int(len(data) * share)])
+        opened += report.damage(path) is None
+        assert report.unusable(path), share
+    assert opened
+    # in use, or a full disk: no reason to throw it away
+    open(path, 'wb').write(data)
+    writer = subprocess.Popen([sys.executable, '-c', 'import duckdb, sys, time; db = duckdb.connect(sys.argv[1]); print(1, flush=True); time.sleep(60)', path], stdout=subprocess.PIPE)
+    writer.stdout.readline()
+    assert report.unusable(path) is None
+    writer.kill()
+    writer.wait()

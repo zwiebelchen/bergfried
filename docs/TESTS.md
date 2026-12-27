@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 27. Dezember 2026, `os-bergfried` 0.77; auf der echten OPNsense zuletzt 0.76: Hauptteil, Zusatzfunktionen und Verbund vollständig bestanden, Ausfälle bis auf die DNS-Statistik nach einem Stromausfall (siehe *Stromausfall, beschädigte Dateien, volle Platte*); 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 27. Dezember 2026, `os-bergfried` 0.78; auf der echten OPNsense zuletzt 0.77: Hauptteil, Zusatzfunktionen und Verbund vollständig bestanden, Ausfälle bis auf die DNS-Statistik nach einem Stromausfall (siehe *Stromausfall, beschädigte Dateien, volle Platte*); 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -199,6 +199,9 @@ Die Verhaltensanalyse liest die Datenbank von Unbound, die sich dann nicht öffn
 Der Lauf mit 0.76 am Mittag des 27. Dezember: Alle Prüfungen zur vollen Platte bestanden, auch Unbound läuft durchgehend. Neu gescheitert ist nur die eben ergänzte Prüfung: Nach dem Stromausfall kam die Statistik von Unbound gar nicht wieder, auch nicht nach
 einem Neustart von Unbound. Mit DuckDB nachgestellt: Wird der Schreiber mitten in der Arbeit beendet und seine Zwischendatei beschädigt, endet der Logger von OPNsense bei jedem Start mit einem Fehler; ist die Datenbank selbst leer oder abgeschnitten, wartet
 er endlos, und bis 0.76 mit ihm auch das Ereignis-Log von Bergfried samt Überwachung. Ab 0.77 legt Bergfried die beschädigte Statistik zur Seite und wartet beim Lesen höchstens 30 Sekunden.
+
+Der Lauf mit 0.77 am Nachmittag: Alles andere bestanden, die Statistik kam trotzdem nicht wieder, Bergfried hielt die Datenbank für in Ordnung. Ein zweiter Lauf mit der Fehlermeldung des Loggers zeigte die Ursache: Der Datei fehlte nach dem Stromausfall das Ende. Sie lässt
+sich öffnen, erst der erste Zugriff auf eine Tabelle scheitert (*Could not read enough bytes from file*). Ab 0.78 liest Bergfried vor der Reparatur alle Tabellen und macht dann dasselbe wie der Logger beim Start. Der Lauf auf der echten OPNsense damit steht noch aus.
 
 Dauertest in der Nacht zum 27. Dezember, 0.74, 5 Stunden: 621.687 Anfragen, 275 GB, 2 fehlgeschlagen (nach 1,6 und 2,5 Minuten, je eine Minute ohne Antwort; Ursache offen, danach keine mehr). Freier Speicher am Anfang 2.936 MB, am Ende 4.185 MB,
 kein Schutz fiel aus.

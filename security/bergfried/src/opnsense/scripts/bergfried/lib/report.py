@@ -82,7 +82,18 @@ def unusable(path=UNBOUND_DB):
         return None
     try:
         import duckdb
-        duckdb.connect(database=path).close()
+        db = duckdb.connect(database=path)
+        try:
+            # a file that lost its end opens all the same, and fails at the first table that was there: read all of them,
+            # then what the logger does at its start
+            tables = [x[0] for x in db.execute("SELECT table_name FROM information_schema.tables WHERE table_type = 'BASE TABLE'").fetchall()]
+            for name in tables:
+                db.execute('SELECT min(hash(x)) FROM "%s" x' % name).fetchall()
+            if 'client' in tables:
+                db.execute('DELETE FROM client')
+            db.execute('CHECKPOINT')
+        finally:
+            db.close()
     except ImportError:
         return None
     except Exception as exc:
