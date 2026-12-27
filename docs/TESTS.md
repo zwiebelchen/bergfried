@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 27. Dezember 2026, `os-bergfried` 0.79; auf der echten OPNsense zuletzt 0.78: alle vier Teile vollständig bestanden; zuvor 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 27. Dezember 2026, `os-bergfried` 0.80; auf der echten OPNsense zuletzt 0.79: alles bestanden bis auf zwei neue Prüfungen auf Umgehungen (behoben in 0.80, Nachweis folgt); zuvor 0.78: alle vier Teile vollständig bestanden; zuvor 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -364,12 +364,23 @@ Der DPI-Dienst liest fremde Pakete in C. Ab 0.68 hat der auswertende Prozess kei
 
 **Umgehungen einer Sperre (ab 0.79):** `tools/evade.py` versucht im Test auf der echten OPNsense auf 23 Arten, eine gesperrte Anwendung doch zu
 erreichen, über IPv4 und IPv6: zerteilte Namen, viele TLS-Records, sehr große Handshakes, andere Ports, QUIC, ECH, HTTP, falscher oder fehlender Servername.
-Dazu sieben Wege an fremdes DNS. Schon die erste Messung mit Suricata (nicht auf der OPNsense) fand zwei Lücken, beide geschlossen in 0.79:
+Dazu sieben Wege an fremdes DNS. Was schon ohne Schutz nicht geht, zählt nicht. Ergebnis auf der echten OPNsense mit 0.79 und HTML-Filter 0.28, 27. Dezember 2026:
+
+| | gesperrt | offen |
+|---|---|---|
+| IPS, ohne Entschlüsselung | 43 von 52 | falscher Servername, keiner, ECH mit harmlosem Namen (je IPv4 und IPv6, bekannte Grenzen); QUIC auf Port 8443 (IPv4 und IPv6), DNS auf Port 5353 |
+| mit Entschlüsselung | 47 von 52 | ECH mit harmlosem Namen (IPv4 und IPv6, bekannte Grenze); QUIC auf Port 8443 (IPv4 und IPv6), DNS auf Port 5353 |
+
+Dieselben Wege zu einem erlaubten Namen: mit IPS kommen alle 46 durch, mit Entschlüsselung lehnt Squid den Namen mit Punkt am Ende ab.
+
+Gefundene Lücken:
 
 * **Punkt am Ende des Servernamens** (`www.tiktok.com.`): Die Regel griff nicht, der Server antwortete trotzdem.
 * **HTTP ohne Verschlüsselung** bei bekannter Adresse: Nur das DNS sperrte, der Aufruf selbst wurde nicht geprüft.
 * **Falscher oder fehlender Servername** in entschlüsseltem Verkehr: Der Handshake nannte eine erlaubte Seite, die Anfrage darin eine gesperrte. Ab
   `os-bergfried-htmlfilter` 0.28 prüft Bergfried auch den Namen in der Anfrage (bis 5.000 Namen pro Policy).
+* **QUIC auf anderen Ports:** Suricata sucht QUIC von sich aus nur auf 443 und 80. Ab 0.80 legt Bergfried `conf.d/bergfried.yaml` an, dann auch auf 1024 bis 65535.
+* **DNS auf Port 5353 und 9953:** Dort antworten OpenDNS und Quad9 auch. Ab 0.80 sperrt die DNS-Erzwingung beide Ports ins Internet; im eigenen Netz bleibt 5353 frei (Drucker, Lautsprecher).
 
 ## 5. Offen
 

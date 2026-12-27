@@ -129,6 +129,15 @@ function bergfried_enforce_firewall($fw)
             $redirect_self = false;
         }
     }
+    if (!empty($rules['redirect_dns'])) {
+        /* public servers also listen on other ports; inside, 5353 is the discovery of printers and speakers */
+        $file = dirname($filename) . '/enforce_inside.txt';
+        @file_put_contents($file, implode("\n", array_filter(array_unique(array_merge(
+            ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', '224.0.0.0/4', 'fc00::/7', 'ff00::/8'],
+            bergfried_own_networks($fw)
+        )), fn($x) => !str_ends_with($x, '/0'))) . "\n");
+        $fw->registerTable('bergfried_enf_inside', true, $file);
+    }
     $ref = 'ui/bergfried/#enforce';
     foreach ($rules['interfaces'] as $intf) {
         if (!empty($rules['redirect_dns'])) {
@@ -159,6 +168,11 @@ function bergfried_enforce_firewall($fw)
             }
         }
         $blocks = [];
+        foreach (!empty($rules['redirect_dns']) ? ['5353', '9953'] : [] as $other) {
+            /* OpenDNS and Quad9 */
+            $blocks[] = ['label' => 'bergfried_enf_ports', 'to' => '<bergfried_enf_inside>', 'to_not' => true, 'port' => $other, 'proto' => 'tcp/udp',
+                'descr' => 'Bergfried DNS enforcement: block DNS on other ports'];
+        }
         if (!empty($rules['block_dot'])) {
             $blocks[] = ['label' => 'bergfried_enf_dot', 'to' => '(self)', 'to_not' => true, 'port' => '853', 'proto' => 'tcp/udp',
                 'descr' => 'Bergfried DNS enforcement: block DNS over TLS/QUIC'];

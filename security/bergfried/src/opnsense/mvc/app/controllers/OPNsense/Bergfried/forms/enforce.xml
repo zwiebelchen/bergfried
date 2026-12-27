@@ -23,7 +23,7 @@
         <id>bergfried.enforce.redirect_dns</id>
         <label>Redirect DNS</label>
         <type>checkbox</type>
-        <help>Answer plain DNS (port 53) sent to any other server, e.g. 8.8.8.8 hard-coded in a device, with Unbound on this firewall.</help>
+        <help>Answer plain DNS (port 53) sent to any other server, e.g. 8.8.8.8 hard-coded in a device, with Unbound on this firewall. Ports 5353 and 9953, where OpenDNS and Quad9 also answer, are blocked to the internet.</help>
     </field>
     <field>
         <id>bergfried.enforce.block_dot</id>

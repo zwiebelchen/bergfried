@@ -52,3 +52,31 @@ def test_minute_of_the_installation(tmp_path):
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'opnsense', 'scripts', 'bergfried', 'bergfried.py')
     done = subprocess.run([sys.executable, script, 'collect'], capture_output=True, text=True, env=dict(os.environ, BERGFRIED_STATE_DIR=str(tmp_path), BERGFRIED_POLICY=str(tmp_path / 'none.json')))
     assert done.returncode == 0 and done.stdout == 'OK not set up yet\n', done.stdout + done.stderr
+
+
+def test_quic_on_other_ports(tmp_path, monkeypatch):
+    """ one restart of Suricata for the new setting, and none after that """
+    monkeypatch.syspath_prepend(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'opnsense', 'scripts', 'bergfried'))
+    import bergfried
+    yaml, ports, calls = tmp_path / 'suricata.yaml', tmp_path / 'conf.d' / 'bergfried.yaml', []
+
+    def configctl(*args):
+        calls.append(args)
+        if args[0] == 'template' and included:
+            yaml.write_text('include:\n  - %s\n' % ports)
+    included = False
+    monkeypatch.setattr(bergfried, 'SURICATA_YAML', str(yaml))
+    monkeypatch.setattr(bergfried, 'SURICATA_PORTS', str(ports))
+    monkeypatch.setattr(bergfried, 'configctl', configctl)
+    monkeypatch.setattr(bergfried, 'load_policy', lambda _: {'sni_layer': True})
+    monkeypatch.setattr(bergfried.subprocess, 'run', lambda *_, **__: type('Done', (), {'returncode': 0}))
+    bergfried.quic_ports()
+    assert not calls and not ports.exists()             # the intrusion detection was never set up
+    yaml.write_text('%YAML 1.1\n')
+    bergfried.quic_ports()
+    assert calls == [('template', 'reload', 'OPNsense/IDS')] and 'quic.detection-ports.dp' in ports.read_text()
+    included = True
+    bergfried.quic_ports()
+    assert calls[-1] == ('ids', 'restart') and len(calls) == 3
+    bergfried.quic_ports()
+    assert len(calls) == 3

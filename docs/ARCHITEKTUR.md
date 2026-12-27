@@ -244,6 +244,8 @@ dort und können wie andere Regeln angesehen werden.
 - Voraussetzung: Intrusion Detection aktiv, **IPS-Modus (netmap)** auf den
   internen Interfaces. Sonst warnt die Policy-Liste (IDS-Modus loggt nur,
   fehlende Interfaces, Divert-Modus).
+- `bergfried.py quic_ports()` legt `/usr/local/etc/suricata/conf.d/bergfried.yaml` an (QUIC auf 80, 443 und 1024 bis 65535) und startet Suricata
+  dafür einmal neu. Die Datei bleibt auch nach dem Entfernen des Plugins: `suricata.yaml` nennt sie, ohne sie startet Suricata nicht.
 - Die CI lädt die erzeugten Regeln in ein echtes Suricata (`suricata -T`).
 
 Grenze: Mit ECH ist der echte Servername verschlüsselt. Dagegen hilft die
@@ -280,7 +282,7 @@ cron jede Minute: configctl bergfried collect
 
 Alle Bergfried-Filterregeln tragen ihren Tabellennamen als pf-Label
 (`registerFilterRule` mit `label`), so ordnet der Collector Log-Zeilen
-eindeutig zu; feste Labels: `bergfried_enf_dot/doh/quic`, `bergfried_tls_quic`,
+eindeutig zu; feste Labels: `bergfried_enf_dot/doh/quic/ports`, `bergfried_tls_quic`,
 `bergfried_quarantine`. Die GUI liest `events.db` direkt (PHP SQLite3,
 nur lesend).
 

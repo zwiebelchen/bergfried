@@ -104,6 +104,7 @@ class StubFw {
     public $tables = []; public $nat = []; public $filter = [];
     function registerTable($n, $p, $f) { $this->tables[] = $n; }
     function registerDestinationNatRule($prio, $rule) { $this->nat[] = $rule; }
+    function getInterfaceMapping() { return []; }
     function registerFilterRule($prio, $rule, $opts, $label) { $this->filter[] = $rule; }
 }
 
@@ -126,7 +127,7 @@ bergfried_enforce_firewall($fw);
 echo json_encode(['tables' => $fw->tables, 'nat' => $fw->nat, 'filter' => $fw->filter]);
 """)
     out = json.loads(subprocess.run(['php', str(script)], capture_output=True, text=True, check=True).stdout)
-    assert out['tables'] == ['bergfried_enf_excl', 'bergfried_enf_doh']
+    assert out['tables'] == ['bergfried_enf_excl', 'bergfried_enf_doh', 'bergfried_enf_inside']
     # DNS over HTTPS by address: to the rule that blocks, not to the web proxy
     direct = [x for x in out['nat'] if x.get('nordr')]
     assert [(x['interface'], x['to'], x['to_port']) for x in direct] == [(y, '<bergfried_enf_doh>', '443') for y in ('lan', 'opt1')]
@@ -144,9 +145,13 @@ echo json_encode(['tables' => $fw->tables, 'nat' => $fw->nat, 'filter' => $fw->f
     path.write_text(json.dumps(rules))
     out2 = json.loads(subprocess.run(['php', str(script)], capture_output=True, text=True, check=True).stdout)
     assert out2['nat'][0]['localport'] == '53' and out2['nat'][0]['to'] == '(self)'
-    # DoT, DoH addresses, QUIC per interface
-    assert len(out['filter']) == 6
-    assert {x['to_port'] for x in out['filter']} == {'853', '443'}
+    # two other ports for DNS, DoT, DoH addresses, QUIC per interface
+    assert len(out['filter']) == 10
+    assert {x['to_port'] for x in out['filter']} == {'853', '443', '5353', '9953'}
+    # discovery in the own networks goes on
+    assert all(x['to'] == '<bergfried_enf_inside>' and x['to_not'] for x in out['filter'] if x['to_port'] in ('5353', '9953'))
+    inside = (tmp_path / 'enforce_inside.txt').read_text().split()
+    assert '224.0.0.0/4' in inside and '192.168.0.0/16' in inside and not [x for x in inside if x.endswith('/0')]
     assert all(x['type'] == 'reject' and x['from_not'] for x in out['filter'])
     assert any(x['to'] == '<bergfried_enf_doh>' for x in out['filter'])
 

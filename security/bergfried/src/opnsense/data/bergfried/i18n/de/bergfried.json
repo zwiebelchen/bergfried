@@ -58,7 +58,7 @@
  "And when it works again.": "Und wenn er wieder arbeitet.",
  "Another DNS server between devices and firewall (optional)": "Ein anderer DNS-Server zwischen Geräten und Firewall (freiwillig)",
  "Another administrator has to approve version": "Ein anderer Administrator muss diese Version freigeben:",
- "Answer plain DNS (port 53) sent to any other server, e.g. 8.8.8.8 hard-coded in a device, with Unbound on this firewall.": "Gewöhnliches DNS (Port 53) an jeden anderen Server, z. B. ein in einem Gerät fest eingetragenes 8.8.8.8, beantwortet Unbound auf dieser Firewall.",
+ "Answer plain DNS (port 53) sent to any other server, e.g. 8.8.8.8 hard-coded in a device, with Unbound on this firewall. Ports 5353 and 9953, where OpenDNS and Quad9 also answer, are blocked to the internet.": "Gewöhnliches DNS (Port 53) an jeden anderen Server, z. B. ein in einem Gerät fest eingetragenes 8.8.8.8, beantwortet Unbound auf dieser Firewall. Die Ports 5353 und 9953, auf denen OpenDNS und Quad9 auch antworten, werden ins Internet gesperrt.",
  "Answer the canary domains use-application-dns.net (Firefox) and mask.icloud.com (iCloud Private Relay) with NXDOMAIN: these clients then use the local DNS on their own.": "Die Testnamen use-application-dns.net (Firefox) und mask.icloud.com (iCloud Privat-Relay) mit NXDOMAIN beantworten: Diese Programme benutzen dann von selbst das lokale DNS.",
  "Application": "Anwendung",
  "Applications": "Anwendungen",
