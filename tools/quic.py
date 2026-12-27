@@ -17,7 +17,8 @@ async def server(certificate, key, *addresses):
     configuration = QuicConfiguration(is_client=False, alpn_protocols=['h3'])
     configuration.load_cert_chain(certificate, key)
     for address in addresses:
-        await serve(address, 443, configuration=configuration)
+        for port in (443, 8443):
+            await serve(address, port, configuration=configuration)
     await asyncio.Future()
 
 

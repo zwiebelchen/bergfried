@@ -227,7 +227,7 @@ sichtbar und kann dort auch bearbeitet werden.
 ## TLS/QUIC-Schicht (Suricata)
 
 Einstellung *TLS/QUIC layer (Suricata)*. Bergfried schreibt Regeln auf den
-Servernamen (SNI) von TLS- und QUIC-Verbindungen nach
+Servernamen (SNI) von TLS- und QUIC-Verbindungen, ab 0.79 auch auf den Host von HTTP-Aufrufen, nach
 `/usr/local/etc/suricata/rules/bergfried.rules`. Die Intrusion Detection von
 OPNsense installiert die Datei wie jeden lokalen Regelsatz
 (`configctl ids reload`, Suricata lädt per USR2 neu); die Regeln erscheinen
@@ -237,7 +237,8 @@ dort und können wie andere Regeln angesehen werden.
 - `block` → `drop`, `reject` → `reject`; Quellnetz wie bei der DNS-Schicht.
 - Erlaubte Domains und Pass-Policies werden aus den Sperrregeln herausgerechnet (`_areas`, `_but`): andere Adressen in der Quelle,
   verneinte Namen im Inhalt. `pass`-Regeln gibt es nicht mehr, denn sie beenden in Suricata auch die Prüfung durch das IPS.
-- `*.example.com` → `tls.sni; dotprefix; content:".example.com"; endswith;`
+- `*.example.com` → `tls.sni; pcrexform:"^(.+?)\.?$"; dotprefix; content:".example.com"; endswith;`, dasselbe für `quic.sni` und
+  `http.host`. `pcrexform` entfernt einen Punkt am Ende: `www.example.com.` ist derselbe Name, und Webserver antworten darauf.
 - Stabile SIDs (3.000.000.000 + Hash), damit Einstellungen in der IDS-GUI
   erhalten bleiben. Obergrenze 40.000 Regeln.
 - Voraussetzung: Intrusion Detection aktiv, **IPS-Modus (netmap)** auf den
@@ -247,7 +248,10 @@ dort und können wie andere Regeln angesehen werden.
 
 Grenze: Mit ECH ist der echte Servername verschlüsselt. Dagegen hilft die
 DNS-Erzwingung mit ECH-Filter (os-bergfried-dnsdist): ohne HTTPS-Records kein
-ECH.
+ECH. Ohne oder mit falschem Servernamen (*domain fronting*) hilft nur die Entschlüsselung.
+
+`tools/evade.py` misst das: 23 Arten, eine gesperrte Anwendung über IPv4 und IPv6 trotzdem zu erreichen, und sieben Wege an fremdes DNS,
+erst ohne Schutz (geht der Weg überhaupt?), dann mit IPS und mit Entschlüsselung. Dieselben Wege zu einem erlaubten Namen müssen frei bleiben.
 
 ## Bedrohungsschutz (lib/threat.py)
 

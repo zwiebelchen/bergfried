@@ -24,9 +24,9 @@
     POSSIBILITY OF SUCH DAMAGE.
 
     TLS/QUIC layer: Suricata rules on the server name (SNI) of TLS and QUIC
-    connections, so applications are recognised whatever DNS server a client
-    uses. The rules are written to /usr/local/etc/suricata/rules/bergfried.rules,
-    which the intrusion detection of OPNsense installs like any other local
+    connections and on the host of HTTP requests, so applications are recognised
+    whatever DNS server a client uses. The rules are written to
+    /usr/local/etc/suricata/rules/bergfried.rules, which the intrusion detection of OPNsense installs like any other local
     ruleset ("configctl ids reload"); Suricata itself stays untouched.
 
     Small selections get one rule per domain. Large ones (ads, threat lists,
@@ -66,10 +66,15 @@ MAX_NEGATIONS = 60
 MAX_NAMES = 1500000
 # labels stripped in front of a "*.domain" entry: www.a.b.example.com is found below example.com
 MAX_DEPTH = 9
+# where a name can be read
+BUFFERS = (('tls', 'tls.sni;'), ('quic', 'quic.sni;'), ('http', 'http.host;'))
+# "www.example.com." is the same name, and web servers answer to it
+UNDOTTED = 'pcrexform:"^(.+?)\\.?$"; '
 
 
 def _match(entry):
     """ sticky buffer match for one domain entry """
+    entry = entry.lower()
     if entry.startswith('*.'):
         return 'dotprefix; content:".%s"; endswith; nocase;' % entry[2:]
     return 'content:"%s"; startswith; endswith; nocase;' % entry
@@ -157,7 +162,9 @@ def _source(inside, outside):
 
 def _but(buffer, names):
     """ none of these names """
-    return ''.join(' %s dotprefix; content:!".%s"; %sendswith; nocase;' % (buffer, x[2:] if x.startswith('*.') else x, '' if x.startswith('*.') else 'startswith; ')
+    # with "http.host" Suricata 7 ignores a rule's only pattern when it is negated, so there is one that always fits
+    some = ' content:"."; startswith;' if buffer == 'http.host;' else ''
+    return ''.join(' %s dotprefix;%s content:!".%s"; %sendswith; nocase;' % (buffer, some, x[2:].lower() if x.startswith('*.') else x.lower(), '' if x.startswith('*.') else 'startswith; ')
                    for x in names)
 
 
@@ -259,9 +266,9 @@ class SniBackend:
                         for entry in entries:
                             if any(_covers(x, entry) for x in names):
                                 continue
-                            for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
+                            for proto, buffer in BUFFERS:
                                 rules.append('%s %s %s any -> any any (msg:"Bergfried: %s %s"; %s %s%s sid:%d; rev:1;)' % (
-                                    action, proto, _source(inside, outside), label, entry, buffer, _match(entry),
+                                    action, proto, _source(inside, outside), label, entry, buffer, UNDOTTED + _match(entry),
                                     _but(buffer, [x for x in names if _covers(entry, x)]),
                                     self._sid('|'.join([item['uuid'], proto, entry] + ([str(number)] if number else [])))))
                 elif names_used + len(entries) > max_names:
@@ -316,10 +323,10 @@ class SniBackend:
                 hashsize *= 2
             lookup = 'dataset:isset,%s,type string,load %s,memcap %dmb,hashsize %d;' % (name, path, memcap, hashsize)
             # exact names: the server name itself; "*.domain": the name and each of its parents
-            transforms = [''] if kind == 'e' else [''] + [
-                'pcrexform:"^(?:[^.]+\\.){%d}([^.]+\\..+)$"; ' % depth for depth in range(1, MAX_DEPTH + 1)]
+            transforms = [UNDOTTED] if kind == 'e' else [UNDOTTED] + [
+                'pcrexform:"^(?:[^.]+\\.){%d}([^.]+\\..+?)\\.?$"; ' % depth for depth in range(1, MAX_DEPTH + 1)]
             for depth, transform in enumerate(transforms):
-                for proto, buffer in (('tls', 'tls.sni;'), ('quic', 'quic.sni;')):
+                for proto, buffer in BUFFERS:
                     rules.append('%s %s %s any -> any any (msg:"Bergfried: %s (%d names)"; %s to_lowercase; %s%s%s '
                                  'sid:%d; rev:1;)' % (
                                      action, proto, source, label, len(entries), buffer, transform, lookup, _but(buffer, names),

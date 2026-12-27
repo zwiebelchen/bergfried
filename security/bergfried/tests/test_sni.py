@@ -53,11 +53,11 @@ def compile_sni(tmp_path, xml=CONFIG):
 def test_rules(tmp_path):
     status, rules = compile_sni(tmp_path)
     lines = [x for x in rules.read_text().split('\n') if x and not x.startswith('#')]
-    assert len(lines) == 4  # 2 blocked domains, each for tls and quic; nobody blocks the allowed one
+    assert len(lines) == 6  # 2 blocked domains, each for tls, quic and http; nobody blocks the allowed one
     assert not any(x.startswith('pass') or 'ok.example.com' in x for x in lines)
     assert ('drop tls [10.1.0.0/16] any -> any any (msg:"Bergfried: No \'video\', please *.video.example"; '
-            'tls.sni; dotprefix; content:".video.example"; endswith; nocase;') in '\n'.join(lines)
-    assert any(x.startswith('drop quic [10.1.0.0/16]') and 'quic.sni; content:"exact.example.org"' in x
+            'tls.sni; pcrexform:"^(.+?)\\.?$"; dotprefix; content:".video.example"; endswith; nocase;') in '\n'.join(lines)
+    assert any(x.startswith('drop quic [10.1.0.0/16]') and 'content:"exact.example.org"' in x
                for x in lines)
     sids = [int(re.search(r'sid:(\d+);', x).group(1)) for x in lines]
     assert len(set(sids)) == len(sids) and all(3000000000 <= s < 4294967295 for s in sids)
@@ -132,9 +132,9 @@ def test_datasets_for_large_lists(tmp_path):
     import base64
     status, rules = compile_sni(tmp_path, BIG % ','.join(BIG_DOMAINS))
     lines = [x for x in rules.read_text().split('\n') if x and not x.startswith('#')]
-    # exact: 1 lookup, wildcard: name + MAX_DEPTH parents; each for tls and quic
+    # exact: 1 lookup, wildcard: name + MAX_DEPTH parents; each for tls, quic and http
     from lib.backends.sni import MAX_DEPTH
-    assert len(lines) == 2 * (1 + 1 + MAX_DEPTH)
+    assert len(lines) == 3 * (1 + 1 + MAX_DEPTH)
     assert all('dataset:isset,bf_ffffffff0000_' in x and 'to_lowercase;' in x for x in lines)
     files = sorted(tmp_path.glob('bergfried-*.lst'))
     assert len(files) == 2
@@ -216,9 +216,24 @@ def test_suricata_finds_names_in_datasets(tmp_path):
         pytest.skip('suricata not installed')
     compile_sni(tmp_path, BIG % ','.join(BIG_DOMAINS))
     tests = {'exact7.example.org': True, 'www.exact7.example.org': False, 'tracker3.example': True,
-             'a.b.c.d.cdn.Tracker12.example': True, 'tracker3.example.net': False, 'harmless.example': False}
+             'a.b.c.d.cdn.Tracker12.example': True, 'exact8.example.org.': True, 'cdn.tracker5.example.': True, 'www.exact7.example.org.': False, 'tracker3.example.net': False, 'harmless.example': False}
     hits = _suricata(tmp_path, tests)
     assert hits == {x.lower() for x, blocked in tests.items() if blocked}
+
+
+@pytest.mark.parametrize('large', [False, True])
+def test_names_in_http(tmp_path, monkeypatch, large):
+    """ real Suricata: the host of a request without encryption, for clients that know the address already """
+    if shutil.which('suricata') is None:
+        pytest.skip('suricata not installed')
+    if large:
+        monkeypatch.setattr(sni, 'DATASET_THRESHOLD', 1)
+    compile_sni(tmp_path, CONFIG.replace('*.video.example,', '*.Video.example,').replace('<allowlist>ok.example.com', '<allowlist>ok.video.example'))
+    head = 'GET %s HTTP/1.1\r\n%s\r\n\r\n'
+    requests = {'www.video.example': head % ('/', 'Host: www.video.example'), 'a.video.example': head % ('/', 'hOsT:A.VIDEO.example.:80'),
+                'b.video.example': head % ('http://b.video.example/', 'Host: harmless.example'), 'ok.video.example': head % ('/', 'Host: ok.video.example'),
+                'harmless.example': head % ('/www.video.example', 'Host: harmless.example\r\nReferer: http://www.video.example/'), 'exact.example.org': head % ('/', 'Host: exact.example.org')}
+    assert _suricata(tmp_path, [x.encode() for x in requests.values()]) == {'www.video.example', 'a.video.example.', 'b.video.example', 'exact.example.org'}
 
 
 def _suricata(tmp_path, names, more=''):
@@ -229,10 +244,10 @@ def _suricata(tmp_path, names, more=''):
     (tmp_path / 'suricata.yaml').write_text(
         '%%YAML 1.1\n---\nvars:\n  address-groups:\n    HOME_NET: "[10.0.0.0/8]"\n    EXTERNAL_NET: "any"\n'
         'default-rule-path: %s\nrule-files:\n  - bergfried.rules\n  - more.rules\napp-layer:\n  protocols:\n'
-        '    tls:\n      enabled: yes\n      detection-ports:\n        dp: 443\n'
+        '    tls:\n      enabled: yes\n      detection-ports:\n        dp: 443\n    http:\n      enabled: yes\n'
         'outputs:\n  - eve-log:\n      enabled: yes\n      filename: eve.json\n      types:\n        - alert\n'
         % tmp_path)
-    _pcap(tmp_path / 'test.pcap', [_client_hello(x) for x in names])
+    _pcap(tmp_path / 'test.pcap', [x if isinstance(x, bytes) else _client_hello(x) for x in names])
     result = subprocess.run(['suricata', '-c', str(tmp_path / 'suricata.yaml'), '-k', 'none', '-r',
                              str(tmp_path / 'test.pcap'), '-l', str(tmp_path)], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -240,7 +255,7 @@ def _suricata(tmp_path, names, more=''):
     for line in (tmp_path / 'eve.json').read_text().splitlines():
         event = json.loads(line)
         if event.get('event_type') == 'alert':
-            hits.add(('' if event['alert']['signature'].startswith('Bergfried') else 'ips:') + event['tls']['sni'].lower())
+            hits.add(('' if event['alert']['signature'].startswith('Bergfried') else 'ips:') + (event['tls']['sni'] if 'tls' in event else event['http']['hostname']).lower())
     return hits
 
 

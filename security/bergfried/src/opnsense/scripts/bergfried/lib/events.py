@@ -368,7 +368,7 @@ class Collector:
             sid = int(alert.get('signature_id') or 0)
             copy = original_sid(sid)
             bergfried = sid >= SNI_SID_BASE and str(alert.get('signature', '')).startswith('Bergfried')
-            sni = (item.get('tls') or {}).get('sni') or (item.get('quic') or {}).get('sni') or ''
+            sni = (item.get('tls') or {}).get('sni') or (item.get('quic') or {}).get('sni') or bergfried and (item.get('http') or {}).get('hostname') or ''
             try:
                 from datetime import datetime
                 when = datetime.strptime(item['timestamp'], '%Y-%m-%dT%H:%M:%S.%f%z').timestamp()

@@ -217,15 +217,15 @@ def servers(folder):
     code, text = sh("""cd %s && set -e
 openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj '/CN=Test CA of the internet' -addext keyUsage=critical,keyCertSign
 openssl req -newkey rsa:2048 -nodes -keyout web.key -out web.csr -subj /CN=shop.example.test
-printf 'subjectAltName=DNS:shop.example.test,DNS:shop6.example.test,DNS:www.fromsmash.com,DNS:intern.example.test\nextendedKeyUsage=serverAuth\n' > ext
+printf 'subjectAltName=DNS:shop.example.test,DNS:shop6.example.test,DNS:www.fromsmash.com,DNS:www.tiktok.com,DNS:intern.example.test\nextendedKeyUsage=serverAuth\n' > ext
 openssl x509 -req -in web.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -extfile ext -out web.crt""" % folder)
     if code:
         sys.exit('certificates: ' + text)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(folder + '/web.crt', folder + '/web.key')
-    for address, port in ((x, y) for x in ('11.11.11.1', 'fd11::1') for y in (80, 443)):
+    for address, port in ((x, y) for x in ('11.11.11.1', 'fd11::1') for y in (80, 443, 8080, 8443)):
         server = (Server6 if ':' in address else benchmark.Server)((address, port), Site)
-        if port == 443:
+        if port in (443, 8443):
             server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
         threading.Thread(target=server.serve_forever, daemon=True).start()
     subprocess.Popen(['/opt/quic/bin/python', os.path.join(HERE, 'quic.py'), 'server', folder + '/web.crt', folder + '/web.key', '11.11.11.1', 'fd11::1'])
@@ -399,6 +399,63 @@ def matrix(label, names, trojan=False, decrypted=False):
             expect('trojan in decrypted traffic', lambda: fetch('shop.example.test', '-A BlackSun'), False)
 
 
+def evade(kind, *arguments):
+    """ :return: {technique: (passed, detail)}, see evade.py """
+    out = client('/opt/quic/bin/python %s %s %s' % (os.path.join(HERE, 'evade.py'), kind, ' '.join(arguments)), 400)[1]
+    return {x['technique']: (x['passed'], x['detail']) for x in (json.loads(y) for y in out.splitlines() if y.startswith('{'))}
+
+
+# the name is not readable for anybody between the client and the server
+HIDDEN = ('other name in the handshake', 'no name in the handshake', 'ECH, only a harmless name readable')
+ADDRESSES = {'IPv4': '11.11.11.1', 'IPv6': 'fd11::1'}
+# what works without any protection: a way that never works proves nothing
+possible = {}
+
+
+def evasions(label, blocked=None, open_names=(), open_dns=()):
+    """
+    Is a blocked application still blocked when somebody works around it, and does everything harmless still pass?
+
+    :param blocked: None: measure what is possible without protection
+    :param open_names: known limits: ways that are only reported
+    """
+    def both(name, other):
+        found = {}
+        threads = [threading.Thread(target=lambda v=v, a=a: found.update({v: evade('names', a, name, other)})) for v, a in ADDRESSES.items()]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        return found
+    section('ways around a block, ' + label)
+    answers = dict(both('www.tiktok.com', 'shop.example.test'), DNS=evade('dns', 'www.tiktok.com'))
+    if blocked is None:
+        possible.update({(v, x): z[1] for v, y in answers.items() for x, z in y.items() if z[0]})
+        result('ways that work without protection', len([x for x in possible if x[0] != 'DNS']) >= 40, '; '.join('%s: %s: %s' % (v, x, z[1]) for v, y in answers.items() for x, z in y.items() if not z[0]) or 'all')
+        return
+    total = closed = 0
+    for version, found in answers.items():
+        for technique, (passed, detail) in found.items():
+            if (version, technique) not in possible:
+                continue
+            total, closed = total + 1, closed + (not passed)
+            if technique in (open_dns if version == 'DNS' else open_names):
+                rows.append(('%s, %s: %s' % (label, version, technique), 'blocked' if not passed else 'passes, known limit', detail))
+                print('info    %s, %s: %s: %s' % (label, version, technique, 'passes, known limit: ' + detail if passed else 'blocked'), flush=True)
+            else:
+                result('%s, %s: %s' % (label, version, technique), not passed, detail)
+    rows.append(('blocked, of the ways that work without protection', '%d of %d' % (closed, total), ''))
+    print('        %s: %d of %d ways blocked' % (label, closed, total), flush=True)
+    # a client that speaks like this without wanting to get around anything
+    harmless = {(v, x): z for v, y in both('shop.example.test', 'shop.example.test').items() for x, z in y.items() if (v, x) in possible}
+    wrong = ['%s: %s: %s' % (v, x, z[1]) for (v, x), z in harmless.items() if not z[0]]
+    if label == 'IPS':
+        result('the same ways to an allowed name', harmless and not wrong, '; '.join(wrong) or '%d pass' % len(harmless))
+    else:
+        rows.append(('the same ways to an allowed name', '%d of %d pass' % (len(harmless) - len(wrong), len(harmless)), '; '.join(wrong)))
+        print('info    the same ways to an allowed name, not passed: %s' % ('; '.join(wrong) or 'none'), flush=True)
+
+
 def ipv6(fw):
     """ fixed addresses, the rules of OPNsense allow IPv6 from the LAN """
     fw.run("php -r 'require_once(\"config.inc\"); require_once(\"util.inc\"); $config[\"interfaces\"][\"lan\"][\"ipaddrv6\"] = \"fd00:1::1\"; $config[\"interfaces\"][\"lan\"][\"subnetv6\"] = \"64\"; "
@@ -428,6 +485,8 @@ def protection(fw, ca, certificate, key):
     result('client: internet after the change', *until(lambda: (curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1] == '200', ''), 120))
     result('client: IPv6', *until(lambda: (lambda x: ('hello' in x, x[-200:]))(curl("--resolve 'shop.example.test:80:[fd11::1]' http://shop.example.test/x")[1])))
     matrix('no protection', names=False)
+    evasions('no protection')
+    section('client')
     speed('without policies')
 
     section('names')
@@ -465,6 +524,8 @@ def protection(fw, ca, certificate, key):
     result('blocked by the server name, past the DNS', *until(lambda: (lambda x: (x[0] != 0, x[1][-160:]))(curl('-o /dev/null --resolve www.tiktok.com:443:%s https://www.tiktok.com/' % address, 10)), 300))
     result('known pattern of a trojan', *until(lambda: (lambda x: ('hello' not in x[1], x[1][-160:]))(curl('-A BlackSun http://shop.example.test/x', 8)), 120))
     matrix('IPS', names=True, trojan=True)
+    evasions('IPS', True, HIDDEN)
+    section('intrusion prevention, speed')
     speed('IPS and server names')
 
     section('decryption')
@@ -559,6 +620,8 @@ def protection(fw, ca, certificate, key):
     result('trojan in decrypted traffic', *until(lambda: (lambda x: ('hello' not in x, x[-200:]))(curl(tls + '-A BlackSun https://shop.example.test/x', 15)[1]), 120))
 
     matrix('decrypted', names=True, trojan=True, decrypted=True)
+    evasions('decrypted', True, HIDDEN)
+    section('decryption, more')
 
     section('blocked although it would be decrypted')
     # pf translates before it filters: what goes to the web proxy must not go past these rules

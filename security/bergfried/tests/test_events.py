@@ -105,6 +105,9 @@ def test_collect(logs):
                     'dest_ip': '198.51.100.11', 'proto': 'TCP', 'tls': {'sni': 'www.tiktok.com'},
                     'alert': {'action': 'blocked', 'signature_id': 3000000123, 'signature': 'Bergfried: No social media',
                               'severity': 3}}),
+        json.dumps({'timestamp': '2026-12-22T01:00:04.000000+0100', 'event_type': 'alert', 'src_ip': '192.168.40.23',
+                    'dest_ip': '198.51.100.11', 'proto': 'TCP', 'http': {'hostname': 'tiktok.com'},
+                    'alert': {'action': 'blocked', 'signature_id': 3000000124, 'signature': 'Bergfried: No social media', 'severity': 3}}),
         json.dumps({'event_type': 'flow'})])
     write(paths['cicap.log'], ['Dec 22 01:00:05 fw c-icap[1]: VIRUS DETECTED: Eicar-Test-Signature , http client ip: '
                                '192.168.40.50, http user: -, http url: http://example.com/eicar.com'])
@@ -121,6 +124,7 @@ def test_collect(logs):
     assert pf[0]['user'] == 'jdoe' and pf[0]['dport'] == 443
     assert by_layer['ips'][0]['severity'] == 1 and 'Cobalt Strike' in by_layer['ips'][0]['detail']
     assert by_layer['sni'][0]['dst'] == 'www.tiktok.com' and by_layer['sni'][0]['policy'] == 'No social media'
+    assert by_layer['sni'][1]['dst'] == 'tiktok.com'
     assert by_layer['sni'][0]['action'] == 'block' and by_layer['sni'][0]['user'] == 'jdoe'
     assert by_layer['av'][0]['detail'] == 'Eicar-Test-Signature' and by_layer['av'][0]['user'] is None
     assert by_layer['dpi'][0]['detail'] == 'BitTorrent'

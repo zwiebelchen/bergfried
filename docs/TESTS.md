@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 27. Dezember 2026, `os-bergfried` 0.78; auf der echten OPNsense zuletzt 0.78: alle vier Teile vollständig bestanden; zuvor 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 27. Dezember 2026, `os-bergfried` 0.79; auf der echten OPNsense zuletzt 0.78: alle vier Teile vollständig bestanden; zuvor 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -361,6 +361,13 @@ Zufällig beschädigte Eingaben: ICAP-Nachrichten, Kodierungen, Webseiten, Uploa
 DPI-Dienst mit AddressSanitizer (`tools/fuzz-dpi.py`): 270.712 beschädigte Pakete aus 352 Mitschnitten, kein Absturz. nDPI selbst war dabei nicht instrumentiert.
 
 Der DPI-Dienst liest fremde Pakete in C. Ab 0.68 hat der auswertende Prozess keine Rechte mehr: Ein Fehler in nDPI gibt einem Angreifer nicht mehr die ganze Firewall. Er sieht aber weiter den Verkehr der Policy-Schnittstellen.
+
+**Umgehungen einer Sperre (ab 0.79):** `tools/evade.py` versucht im Test auf der echten OPNsense auf 23 Arten, eine gesperrte Anwendung doch zu
+erreichen, über IPv4 und IPv6: zerteilte Namen, viele TLS-Records, sehr große Handshakes, andere Ports, QUIC, ECH, HTTP, falscher oder fehlender Servername.
+Dazu sieben Wege an fremdes DNS. Schon die erste Messung mit Suricata (nicht auf der OPNsense) fand zwei Lücken, beide geschlossen in 0.79:
+
+* **Punkt am Ende des Servernamens** (`www.tiktok.com.`): Die Regel griff nicht, der Server antwortete trotzdem.
+* **HTTP ohne Verschlüsselung** bei bekannter Adresse: Nur das DNS sperrte, der Aufruf selbst wurde nicht geprüft.
 
 ## 5. Offen
 
