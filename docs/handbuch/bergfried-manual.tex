@@ -880,7 +880,7 @@ without encryption (HTTP):
 
 \textbf{What a block withstands:} divided or unusually written server names, other ports, QUIC and (since 0.79) a dot at the end of the name.
 If a program gives a wrong name or none when it connects, Bergfried only sees this in decrypted traffic
-(TLS inspection and HTML filter since 0.28, policies with up to 5,000 names). Against ECH use \feld{Drop HTTPS records}, see Enforcing DNS.
+(TLS inspection and HTML filter since 0.28, policies with up to 5,000 names). Against ECH use \feld{Drop HTTPS records}, see DNS enforcement.
 
 Small selections (apps, your own objects) become one rule per domain. Suricata loads large lists –
 advertisements, threats, DoH servers, categories – as \emph{datasets}: a fixed handful of rules per
