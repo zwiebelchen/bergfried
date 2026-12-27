@@ -74,8 +74,8 @@ def test_apps_in_sni_layer(tmp_path, monkeypatch):
     item = list(status['policies'].values())[0]
     assert item['layers'] == ['dns', 'sni']
     rules = (tmp_path / 'bergfried.rules').read_text()
-    assert 'tls.sni; dotprefix; content:".tiktok.com"; endswith; nocase;' in rules
-    assert 'quic.sni; dotprefix; content:".steampowered.com"; endswith; nocase;' in rules
+    assert 'tls.sni; pcrexform:"^(.+?)\\.?$"; dotprefix; content:".tiktok.com"; endswith; nocase;' in rules
+    assert 'quic.sni; pcrexform:"^(.+?)\\.?$"; dotprefix; content:".steampowered.com"; endswith; nocase;' in rules
 
 
 def test_telegram_networks(tmp_path, monkeypatch):
