@@ -1354,6 +1354,11 @@ def storage(fw):
     result('and tells what was damaged', *until(lambda: (len(messages('Stored files')) >= 1, messages('Stored files')), 200))
     result('the same rules as before the power failure', *until(lambda: (rules() == before, '%d, before %d' % (rules(), before)), 200))
 
+    # after a start the logger of Unbound may be missing, and Unbound is restarted for it: not while the disk fills up
+    calm = "grep -c '\"DNS statistics\": {[^}]*\"count\": 0' %shealth.json" % state
+    for _ in range(2):
+        result('statistics of Unbound', *until(lambda: (bool(re.search(r'^1\s*$', fw.run(calm)[1], re.M)), fw.run('pgrep -lf logger.py; cat /var/run/unbound_logger.pid')[1]), 300))
+        time.sleep(70)
     section('no space on the disk')
     print(fw.run('df -h / /var/log /tmp; dd if=/dev/zero of=/var/db/fill bs=1m; dd if=/dev/zero of=/var/db/fill2 bs=512; df -h /', 900)[1], flush=True)
     end, bad, seen = time.time() + 300, [], [0, 0]

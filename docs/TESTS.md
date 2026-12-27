@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 26. Dezember 2026, `os-bergfried` 0.75; auf der echten OPNsense zuletzt 0.74: Hauptteil, Zusatzfunktionen und Verbund vollständig bestanden, Ausfälle bis auf zwei Prüfungen (siehe *Stromausfall, beschädigte Dateien, volle Platte*); 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 27. Dezember 2026, `os-bergfried` 0.76; auf der echten OPNsense zuletzt 0.75: Hauptteil, Zusatzfunktionen und Verbund vollständig bestanden, Ausfälle bis auf zwei Prüfungen (siehe *Stromausfall, beschädigte Dateien, volle Platte*); 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -190,7 +190,14 @@ Der Lauf mit 0.74 am selben Morgen: Hauptteil, Zusatzfunktionen und Verbund voll
 
 * **Unbound lief nicht mehr, im Netz gab es keine Namensauflösung**, bis wieder Platz war. Wahrscheinliche Ursache ist Bergfried selbst: Die Überwachung startet Unbound neu, wenn dessen Statistik ausfällt, und ohne Platz für seine Einstellungen
   kommt Unbound nicht wieder. In den drei Läufen davor geschah das nicht. Ab 0.75 startet Bergfried Unbound bei knappem Platz nicht mehr neu, weder dafür noch für SafeSearch.
-* Die Verhaltensanalyse meldete noch einmal einen Fehler, diesmal beim Lesen des Ereignis-Logs. Ab 0.75 braucht das Lesen keinen Platz auf der Platte.
+* Die Verhaltensanalyse brach noch einmal ab.
+
+Der Lauf mit 0.75 am Vormittag des 27. Dezember zeigte beides wieder, diesmal mit Log. Unbound: Nach dem Stromausfall im Test fehlte dessen Statistik, die Überwachung startete Unbound deshalb neu, und genau in diesen 20 Sekunden lief die
+Platte voll. Der Test füllt sie in 80 Sekunden, direkt nach dem Start; er wartet jetzt, bis die Statistik läuft. Läuft die Platte ausgerechnet während eines Neustarts voll, bleibt Unbound aus, bis wieder Platz ist; das kann Bergfried nicht verhindern.
+Die Verhaltensanalyse liest die Datenbank von Unbound, die sich dann nicht öffnen lässt. Ab 0.76 schreibt sie das ins Log und versucht es beim nächsten Mal wieder.
+
+Dauertest in der Nacht zum 27. Dezember, 0.74, 5 Stunden: 621.687 Anfragen, 275 GB, 2 fehlgeschlagen (nach 1,6 und 2,5 Minuten, je eine Minute ohne Antwort; Ursache offen, danach keine mehr). Freier Speicher am Anfang 2.936 MB, am Ende 4.185 MB,
+kein Schutz fiel aus.
 
 ### Latenz der Prüfkette
 

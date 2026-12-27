@@ -687,7 +687,13 @@ def main(argv):
     if command == 'behavior':
         from lib.behavior import check
         policy = load_policy(POLICY_FILE)
-        events = check(policy, STATE_DIR, load_users())
+        try:
+            events = check(policy, STATE_DIR, load_users())
+        except Exception as exc:
+            # the database of Unbound, which is damaged or cannot be opened without space on the disk: next time
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: suspicious behaviour not checked: %s' % exc)
+            print('ERROR %s' % exc)
+            return 0
         store_events(policy, events)
         print('OK %d new' % len(events))
         return 0

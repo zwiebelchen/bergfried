@@ -220,3 +220,15 @@ def test_silent_repair_is_reported(box):
     assert len(box.messages()) == 1 and 'events.db (the event log starts anew)' in box.messages()[0]
     box.run('collect')
     assert len(box.messages()) == 1
+
+
+def test_statistics_of_unbound_cannot_be_read(box, monkeypatch, capsys):
+    import bergfried
+    from lib import behavior
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError('IO Error: Could not set lock')
+    monkeypatch.setattr(behavior, 'check', broken)
+    monkeypatch.setattr(bergfried, 'POLICY_FILE', str(box.policy))
+    monkeypatch.setattr(bergfried, 'load_users', lambda: {})
+    assert bergfried.main(['bergfried.py', 'behavior']) == 0 and capsys.readouterr().out.startswith('ERROR IO Error')
