@@ -37,8 +37,10 @@
 import json
 import os
 import subprocess
+import syslog
 import time
 
+from . import space
 from .files import write
 from .ips import collapse, subtract
 
@@ -149,6 +151,10 @@ def activate(state_dir, restart=_restart, running=_running):
     failed = os.path.join(state_dir, 'safesearch.failed')
     filename = include_file()
     if (_read(filename) or EMPTY) == content:
+        return True
+    if space.low(state_dir):
+        # Unbound works, and without space for its settings it does not start again; the next run of the lists does it
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: SafeSearch waits for space on the disk')
         return True
     # the start script of Unbound copies files, it never removes them: an empty one first
     write(filename, content)

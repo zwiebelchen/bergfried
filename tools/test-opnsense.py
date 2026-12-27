@@ -1359,9 +1359,11 @@ def storage(fw):
     end, bad, seen = time.time() + 300, [], [0, 0]
     while time.time() < end:
         # c-icap puts every file on the disk before ClamAV sees it: no space, no scan, and then the page stays away as chosen
-        good, seen = not malware() and name(), [seen[0] + page(), seen[1] + 1]
-        if not good:
-            bad.append(time.time())
+        good, seen = (not malware(), name()), [seen[0] + page(), seen[1] + 1]
+        if not all(good):
+            if not bad:
+                print(fw.run('pgrep -lx unbound; grep -h -i -e unbound -e health -e killed /var/log/system/latest.log /var/log/configd/latest.log | cut -c1-220 | tail -30')[1], flush=True)
+            bad.append('%s: malware stopped %s, name blocked %s' % ((time.strftime('%H:%M:%S'),) + good))
         time.sleep(15)
     result('no malware and no blocked name without space', not bad, bad)
     rows.append(('without space, blocked when the malware scan fails', 'ℹ️', 'page %d of %d times' % tuple(seen)))

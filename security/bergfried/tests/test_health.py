@@ -116,6 +116,12 @@ def test_logger_of_unbound(tmp_path, monkeypatch):
         test.check_statistics()
         return {x['name']: x for x in test.results}
     monkeypatch.setattr(health, 'results', results)
+    # not without space on the disk: Unbound would not start again, and then there are no names at all
+    with monkeypatch.context() as patch:
+        patch.setattr('lib.space.low', lambda path: True)
+        for _ in range(20):
+            assert health.check() == []
+    assert calls == []
     # repaired at once, but Unbound is not restarted every ten minutes
     for _ in range(300):
         health.check()

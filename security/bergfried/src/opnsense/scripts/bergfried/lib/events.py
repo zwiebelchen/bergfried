@@ -107,6 +107,8 @@ class EventStore:
             if low:
                 # without a file next to the database, for which there is no space
                 self.db.execute('PRAGMA journal_mode = MEMORY')
+            # sorting must not need space on the disk
+            self.db.execute('PRAGMA temp_store = MEMORY')
             self.db.executescript(SCHEMA)
         except sqlite3.Error:
             self.db.close()

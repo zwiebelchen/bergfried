@@ -58,6 +58,13 @@ def test_first_policy_decides(run, tmp_path):
     assert ['127.0.0.5/32', 'bergfried_strict'] in views and ['127.0.0.128/25', 'bergfried_moderate'] in views
     assert not any(x[0] == '127.0.0.4/32' for x in views)
     calls = []
+    low = safesearch.space.low
+    safesearch.space.low = lambda path: True
+    try:
+        # no restart of Unbound without space on the disk
+        assert safesearch.activate(str(tmp_path / 'state'), lambda: calls.append(0), lambda: True) and calls == []
+    finally:
+        safesearch.space.low = low
     assert safesearch.activate(str(tmp_path / 'state'), lambda: calls.append(1), lambda: True) and calls == [1]
     assert (tmp_path / 'etc' / 'bergfried_safesearch.conf').read_text() == text
     assert 'safesearch' not in run(PUPILS)['changed']

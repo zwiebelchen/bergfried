@@ -827,6 +827,10 @@ if __name__ == '__main__':
     except sqlite3.DatabaseError as problem:
         note_trouble(problem)
         syslog.syslog(syslog.LOG_ERR, 'bergfried: %s: %s' % (' '.join(sys.argv[1:3]), problem))
+        if isinstance(problem, sqlite3.OperationalError):
+            # busy or no space on the disk, nothing is damaged
+            print(json.dumps({'error': str(problem)}))
+            sys.exit(0)
         print(json.dumps({'error': 'stored data cannot be read (%s), it is repaired within a minute' % problem}))
         sys.exit(1)
     except OSError as problem:

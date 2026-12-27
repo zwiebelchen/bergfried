@@ -20,6 +20,7 @@ import syslog
 import time
 import xml.etree.ElementTree as ET
 
+from . import space
 from .files import write
 from .selftest import SelfTest, run
 from .services import Services
@@ -100,11 +101,14 @@ class Health:
         events = []
         before = self.state.get('checks') or {}
         checks = {}
-        quiet = self._uptime() < GRACE
+        quiet, low = self._uptime() < GRACE, space.low(self.state_dir)
         for name, item in self.results().items():
             old = before.get(name) or {}
             failed = item['status'] == 'fail'
             count = old.get('count', 0) + 1 if failed else 0
+            if low and name in REPAIR_RARELY:
+                # the repair restarts something that works, and without space for its settings that does not start again
+                count = min(count, STRIKES - 1)
             entry = {'failed': bool(old.get('failed')) and failed, 'detail': item['detail'], 'count': count,
                      'since': old.get('since') or self.now, 'first': (old.get('first') if count > 1 else None) or self.now}
             if failed and count >= STRIKES and not entry['failed'] and not quiet:

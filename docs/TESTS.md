@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 26. Dezember 2026, `os-bergfried` 0.74; auf der echten OPNsense zuletzt 0.73: Zusatzfunktionen und Verbund vollständig bestanden, Hauptteil und Ausfälle bis auf drei Prüfungen (siehe *Stromausfall, beschädigte Dateien, volle Platte*); 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 26. Dezember 2026, `os-bergfried` 0.75; auf der echten OPNsense zuletzt 0.74: Hauptteil, Zusatzfunktionen und Verbund vollständig bestanden, Ausfälle bis auf zwei Prüfungen (siehe *Stromausfall, beschädigte Dateien, volle Platte*); 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -185,6 +185,12 @@ Ereignis-Log, kein Programm brach ab, und danach arbeitet alles wieder. Zwei Beo
 * Zwei Namensprüfungen im Hauptteil scheiterten, direkt nach dem ersten *Apply*. Wahrscheinliche Ursache: Unbound startete für SafeSearch neu, bevor die Liste der gesperrten Namen fertig war, und liest sie danach nur einmal pro Minute. Eine
   bestehende Sperre war nicht betroffen, eine neue wirkte bis zu einer Minute später. Ab 0.74 kommt erst die Liste, dann der Neustart.
 * *Apply* hatte trotz voller Platte noch genug Platz und meldete Erfolg. Die Prüfung erwartete einen Fehler; sie lässt jetzt beides zu.
+
+Der Lauf mit 0.74 am selben Morgen: Hauptteil, Zusatzfunktionen und Verbund vollständig bestanden, neue Namenssperren wirkten nach 61 Sekunden (gemessen bis zur ersten gesperrten Antwort, *Apply* selbst nicht mitgezählt). Bei den Ausfällen zwei Fehler, nur bei voller Platte:
+
+* **Unbound lief nicht mehr, im Netz gab es keine Namensauflösung**, bis wieder Platz war. Wahrscheinliche Ursache ist Bergfried selbst: Die Überwachung startet Unbound neu, wenn dessen Statistik ausfällt, und ohne Platz für seine Einstellungen
+  kommt Unbound nicht wieder. In den drei Läufen davor geschah das nicht. Ab 0.75 startet Bergfried Unbound bei knappem Platz nicht mehr neu, weder dafür noch für SafeSearch.
+* Die Verhaltensanalyse meldete noch einmal einen Fehler, diesmal beim Lesen des Ereignis-Logs. Ab 0.75 braucht das Lesen keinen Platz auf der Platte.
 
 ### Latenz der Prüfkette
 
