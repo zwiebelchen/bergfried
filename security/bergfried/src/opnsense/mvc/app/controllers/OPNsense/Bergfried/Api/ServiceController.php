@@ -80,6 +80,8 @@ class ServiceController extends ApiControllerBase
             /* installs bergfried.rules like any local ruleset and reloads Suricata (USR2) */
             $backend->configdRun('ids reload', true);
         }
+        /* QUIC on every port: starts Suricata again when it does not know the setting yet */
+        $backend->configdRun('bergfried suricata', true);
         if ($error !== null) {
             return ['status' => 'failed', 'output' => $error];
         }

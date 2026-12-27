@@ -92,3 +92,13 @@ def test_quic_on_other_ports(tmp_path, monkeypatch):
     bergfried.quic_ports()
     bergfried.quic_ports()
     assert calls[1:] == [('ids', 'restart')]
+
+
+def test_apply_in_the_gui_sets_the_ports():
+    """ Apply in the GUI does not run apply() in bergfried.py, 0.80 and 0.81 forgot that: only the hourly run did it """
+    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'opnsense')
+    with open(os.path.join(source, 'mvc', 'app', 'controllers', 'OPNsense', 'Bergfried', 'Api', 'ServiceController.php')) as handle:
+        action = handle.read().split('function reconfigureAction')[1].split('public function')[0]
+    assert "configdRun('bergfried suricata', true)" in action
+    with open(os.path.join(source, 'service', 'conf', 'actions.d', 'actions_bergfried.conf')) as handle:
+        assert 'bergfried.py suricata\n' in handle.read()

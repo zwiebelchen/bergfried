@@ -656,6 +656,10 @@ def main(argv):
     if command == 'learn':
         print('OK %d tables updated' % learn_addresses())
         return 0
+    if command == 'suricata':
+        quic_ports()
+        print('OK')
+        return 0
     if command == 'safesearch':
         if activate_safesearch(STATE_DIR):
             print('OK')

@@ -244,7 +244,7 @@ dort und können wie andere Regeln angesehen werden.
 - Voraussetzung: Intrusion Detection aktiv, **IPS-Modus (netmap)** auf den
   internen Interfaces. Sonst warnt die Policy-Liste (IDS-Modus loggt nur,
   fehlende Interfaces, Divert-Modus).
-- `bergfried.py quic_ports()` legt `/usr/local/etc/suricata/conf.d/bergfried-quic.yaml` an (QUIC auf 80, 443 und 1024 bis 65535) und startet Suricata
+- `bergfried.py suricata` (nach jedem Apply und im stündlichen Lauf) legt `/usr/local/etc/suricata/conf.d/bergfried-quic.yaml` an (QUIC auf 80, 443 und 1024 bis 65535) und startet Suricata
   dafür einmal neu, wenn es vor der Einstellung gestartet wurde und nicht gerade erst startet. `bergfried.yaml` daneben gehört `lib/ips.py` (Socket). Die Datei bleibt auch nach dem Entfernen des Plugins: `suricata.yaml` nennt sie, ohne sie startet Suricata nicht.
 - Die CI lädt die erzeugten Regeln in ein echtes Suricata (`suricata -T`).
 

@@ -446,7 +446,7 @@ def evasions(fw, label, blocked=None, open_names=(), open_dns=()):
                 result('%s, %s: %s' % (label, version, technique), not passed, detail)
     if label != 'no protection':
         # a second Suricata, or one that was started in the middle of this
-        running = fw.run("pgrep -lf 'suricata[.]pid'; echo; ls -lT /usr/local/etc/suricata/conf.d; grep -h -i -e notice -e error /var/log/suricata/latest.log | tail -12; echo; grep -h -i -e suricata -e ' ids ' /var/log/system/latest.log /var/log/configd/latest.log | cut -c1-220 | tail -25; date")[1]
+        running = fw.run("pgrep -lf 'suricata[.]pid'; echo; ls -lT /usr/local/etc/suricata/conf.d; ps -axo lstart,command | grep '[s]uricata.pid'; grep -h -i -e notice -e error $(ls -t /var/log/suricata/*.log | head -1) | tail -12; echo; grep -h -i 'suricata' /var/log/system/latest.log /var/log/configd/latest.log | grep -v generated | cut -c1-220 | tail -25; date")[1]
         result('one Suricata, started before', running.split('\n\n')[0].count('suricata.yaml') in (1, 2), running[-1500:])
         print(running[-6000:], flush=True)
     rows.append(('blocked, of the ways that work without protection', '%d of %d' % (closed, total), ''))
@@ -522,6 +522,8 @@ def protection(fw, ca, certificate, key):
     result('rule sets downloaded', 'ok' in str(fw.post('/api/ids/service/updateRules', check=False).get('status')).lower(), fw.run('ls -l /usr/local/etc/suricata/rules | tail -12')[1])
     fw.post('/api/ids/settings/set', {'ids': {'general': {'enabled': '1', 'mode': 'netmap', 'interfaces': 'lan'}}})
     fw.post('/api/ids/service/reconfigure')
+    # the first Apply prepared it, so Suricata needs no second start
+    result('Suricata starts with QUIC on every port', 'bergfried-quic.yaml' in fw.run('cat /usr/local/etc/suricata/suricata.yaml')[1], fw.run('ls -lT /usr/local/etc/suricata/conf.d')[1])
     fw.post('/api/bergfried/service/reconfigure')
     address = sh('dig +short @8.8.8.8 www.tiktok.com | grep -m1 "^[0-9]"')[1]
     normal = lambda: (curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1] == '200', curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1])  # noqa: E731

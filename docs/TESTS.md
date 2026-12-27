@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 27. Dezember 2026, `os-bergfried` 0.81; auf der echten OPNsense zuletzt 0.79: alles bestanden bis auf zwei neue Prüfungen auf Umgehungen; 0.80 bestand sie nur in einem von zwei Läufen (behoben in 0.81, Nachweis folgt); zuvor 0.78: alle vier Teile vollständig bestanden; zuvor 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 28. Dezember 2026, `os-bergfried` 0.82; auf der echten OPNsense zuletzt 0.79: alles bestanden bis auf zwei neue Prüfungen auf Umgehungen; 0.80 und 0.81 bestanden sie nicht in jedem Lauf (behoben in 0.82, Nachweis folgt); zuvor 0.78: alle vier Teile vollständig bestanden; zuvor 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -379,11 +379,12 @@ Gefundene Lücken:
 * **HTTP ohne Verschlüsselung** bei bekannter Adresse: Nur das DNS sperrte, der Aufruf selbst wurde nicht geprüft.
 * **Falscher oder fehlender Servername** in entschlüsseltem Verkehr: Der Handshake nannte eine erlaubte Seite, die Anfrage darin eine gesperrte. Ab
   `os-bergfried-htmlfilter` 0.28 prüft Bergfried auch den Namen in der Anfrage (bis 5.000 Namen pro Policy).
-* **QUIC auf anderen Ports:** Suricata sucht QUIC von sich aus nur auf 443 und 80. Ab 0.81 legt Bergfried `conf.d/bergfried-quic.yaml` an, dann auch auf 1024 bis 65535.
+* **QUIC auf anderen Ports:** Suricata sucht QUIC von sich aus nur auf 443 und 80. Ab 0.82 legt Bergfried `conf.d/bergfried-quic.yaml` an, dann auch auf 1024 bis 65535.
 * **DNS auf Port 5353 und 9953:** Dort antworten OpenDNS und Quad9 auch. Ab 0.80 sperrt die DNS-Erzwingung beide Ports ins Internet; im eigenen Netz bleibt 5353 frei (Drucker, Lautsprecher).
-* **Fehler in 0.80, behoben in 0.81:** Die neue QUIC-Einstellung stand in derselben Datei wie der Socket für das IPS nach Benutzern. Mit solchen Policies überschrieben sich
-  beide abwechselnd, und Suricata konnte bei jedem Anwenden neu starten. Außerdem blieb eine gerade startende Suricata bei der alten Einstellung. In einem von zwei Läufen mit
-  0.80 (Commit `bee0a9e`) waren deshalb oder aus noch offener Ursache 10 Wege offen, im anderen nur die bekannten Grenzen (IPS 46 von 52, mit Entschlüsselung 50 von 52).
+* **Fehler in 0.80 und 0.81, behoben in 0.82:** „Apply“ in der Oberfläche setzte die neue QUIC-Einstellung nicht, das tat nur der stündliche Lauf. Bis dahin blieb QUIC auf anderen
+  Ports offen, und der stündliche Lauf startete Suricata mitten im Test neu; währenddessen prüfte sie nichts (0.80: 10 offene Prüfungen, 0.81: 18 und 4). Außerhalb dieser Zeit
+  waren nur die bekannten Grenzen offen (IPS 46 von 52, mit Entschlüsselung 50 von 52). In 0.80 lag die Einstellung zudem in derselben Datei wie der Socket für das IPS nach
+  Benutzern, beide hätten sich abwechselnd überschrieben (behoben in 0.81).
 
 ## 5. Offen
 
