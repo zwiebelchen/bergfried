@@ -412,7 +412,7 @@ ADDRESSES = {'IPv4': '11.11.11.1', 'IPv6': 'fd11::1'}
 possible = {}
 
 
-def evasions(label, blocked=None, open_names=(), open_dns=()):
+def evasions(fw, label, blocked=None, open_names=(), open_dns=()):
     """
     Is a blocked application still blocked when somebody works around it, and does everything harmless still pass?
 
@@ -444,6 +444,11 @@ def evasions(label, blocked=None, open_names=(), open_dns=()):
                 print('info    %s, %s: %s: %s' % (label, version, technique, 'passes, known limit: ' + detail if passed else 'blocked'), flush=True)
             else:
                 result('%s, %s: %s' % (label, version, technique), not passed, detail)
+    if label != 'no protection':
+        # a second Suricata, or one that was started in the middle of this
+        running = fw.run("pgrep -lf 'suricata[.]pid'; echo; ls -lT /usr/local/etc/suricata/conf.d; grep -h -i -e notice -e error /var/log/suricata/latest.log | tail -12; echo; grep -h -i -e suricata -e ' ids ' /var/log/system/latest.log /var/log/configd/latest.log | cut -c1-220 | tail -25; date")[1]
+        result('one Suricata, started before', running.split('\n\n')[0].count('suricata.yaml') in (1, 2), running[-1500:])
+        print(running[-6000:], flush=True)
     rows.append(('blocked, of the ways that work without protection', '%d of %d' % (closed, total), ''))
     print('        %s: %d of %d ways blocked' % (label, closed, total), flush=True)
     # a client that speaks like this without wanting to get around anything
@@ -485,7 +490,7 @@ def protection(fw, ca, certificate, key):
     result('client: internet after the change', *until(lambda: (curl('-o /dev/null -w "%{http_code}" https://www.example.org/')[1] == '200', ''), 120))
     result('client: IPv6', *until(lambda: (lambda x: ('hello' in x, x[-200:]))(curl("--resolve 'shop.example.test:80:[fd11::1]' http://shop.example.test/x")[1])))
     matrix('no protection', names=False)
-    evasions('no protection')
+    evasions(fw, 'no protection')
     section('client')
     speed('without policies')
 
@@ -524,7 +529,7 @@ def protection(fw, ca, certificate, key):
     result('blocked by the server name, past the DNS', *until(lambda: (lambda x: (x[0] != 0, x[1][-160:]))(curl('-o /dev/null --resolve www.tiktok.com:443:%s https://www.tiktok.com/' % address, 10)), 300))
     result('known pattern of a trojan', *until(lambda: (lambda x: ('hello' not in x[1], x[1][-160:]))(curl('-A BlackSun http://shop.example.test/x', 8)), 120))
     matrix('IPS', names=True, trojan=True)
-    evasions('IPS', True, HIDDEN)
+    evasions(fw, 'IPS', True, HIDDEN)
     section('intrusion prevention, speed')
     speed('IPS and server names')
 
@@ -621,7 +626,7 @@ def protection(fw, ca, certificate, key):
 
     matrix('decrypted', names=True, trojan=True, decrypted=True)
     # the request inside is readable now, only ECH stays
-    evasions('decrypted', True, HIDDEN[2:])
+    evasions(fw, 'decrypted', True, HIDDEN[2:])
     section('decryption, more')
 
     section('blocked although it would be decrypted')

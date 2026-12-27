@@ -55,28 +55,40 @@ def test_minute_of_the_installation(tmp_path):
 
 
 def test_quic_on_other_ports(tmp_path, monkeypatch):
-    """ one restart of Suricata for the new setting, and none after that """
+    """ one restart of a Suricata that does not know the new setting, none while it is just starting """
     monkeypatch.syspath_prepend(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'opnsense', 'scripts', 'bergfried'))
     import bergfried
-    yaml, ports, calls = tmp_path / 'suricata.yaml', tmp_path / 'conf.d' / 'bergfried.yaml', []
+    from lib import ips
+    yaml, ports, calls = tmp_path / 'suricata.yaml', tmp_path / 'conf.d' / 'bergfried-quic.yaml', []
+    # another file than the one for the socket: two writers would start Suricata again and again
+    assert bergfried.SURICATA_PORTS != ips.SOCKET_CONF
+    state = {'process': '', 'pid': '', 'age': '500'}
 
     def configctl(*args):
         calls.append(args)
-        if args[0] == 'template' and included:
+        if args[0] == 'template':
             yaml.write_text('include:\n  - %s\n' % ports)
-    included = False
+        else:
+            state['age'] = '0'
+
+    def run(command, **_):
+        out = state['age'] if 'etimes=' in command else state['pid'] if '-F' in command else state['process']
+        return type('Done', (), {'returncode': 0, 'stdout': out})
     monkeypatch.setattr(bergfried, 'SURICATA_YAML', str(yaml))
     monkeypatch.setattr(bergfried, 'SURICATA_PORTS', str(ports))
     monkeypatch.setattr(bergfried, 'configctl', configctl)
     monkeypatch.setattr(bergfried, 'load_policy', lambda _: {'sni_layer': True})
-    monkeypatch.setattr(bergfried.subprocess, 'run', lambda *_, **__: type('Done', (), {'returncode': 0}))
+    monkeypatch.setattr(bergfried.subprocess, 'run', run)
+    monkeypatch.setattr(bergfried.time, 'sleep', lambda _: None)
     bergfried.quic_ports()
-    assert not calls and not ports.exists()             # the intrusion detection was never set up
+    assert not calls and 'quic.detection-ports.dp' in ports.read_text()     # ready for the first start
     yaml.write_text('%YAML 1.1\n')
     bergfried.quic_ports()
-    assert calls == [('template', 'reload', 'OPNsense/IDS')] and 'quic.detection-ports.dp' in ports.read_text()
-    included = True
+    assert calls == [('template', 'reload', 'OPNsense/IDS')]                # not running
+    state['process'] = '77'
     bergfried.quic_ports()
-    assert calls[-1] == ('ids', 'restart') and len(calls) == 3
+    assert len(calls) == 1                                                  # starting, the next run looks again
+    state['pid'] = '77'
     bergfried.quic_ports()
-    assert len(calls) == 3
+    bergfried.quic_ports()
+    assert calls[1:] == [('ids', 'restart')]
