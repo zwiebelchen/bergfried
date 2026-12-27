@@ -620,7 +620,8 @@ def protection(fw, ca, certificate, key):
     result('trojan in decrypted traffic', *until(lambda: (lambda x: ('hello' not in x, x[-200:]))(curl(tls + '-A BlackSun https://shop.example.test/x', 15)[1]), 120))
 
     matrix('decrypted', names=True, trojan=True, decrypted=True)
-    evasions('decrypted', True, HIDDEN)
+    # the request inside is readable now, only ECH stays
+    evasions('decrypted', True, HIDDEN[2:])
     section('decryption, more')
 
     section('blocked although it would be decrypted')

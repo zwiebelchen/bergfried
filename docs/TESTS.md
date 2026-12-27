@@ -368,6 +368,8 @@ Dazu sieben Wege an fremdes DNS. Schon die erste Messung mit Suricata (nicht auf
 
 * **Punkt am Ende des Servernamens** (`www.tiktok.com.`): Die Regel griff nicht, der Server antwortete trotzdem.
 * **HTTP ohne Verschlüsselung** bei bekannter Adresse: Nur das DNS sperrte, der Aufruf selbst wurde nicht geprüft.
+* **Falscher oder fehlender Servername** in entschlüsseltem Verkehr: Der Handshake nannte eine erlaubte Seite, die Anfrage darin eine gesperrte. Ab
+  `os-bergfried-htmlfilter` 0.28 prüft Bergfried auch den Namen in der Anfrage (bis 5.000 Namen pro Policy).
 
 ## 5. Offen
 

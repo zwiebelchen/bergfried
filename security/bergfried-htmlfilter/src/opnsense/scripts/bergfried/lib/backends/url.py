@@ -35,6 +35,10 @@
 
     Lists of single malicious addresses ("threat:malware-links") are copied
     next to the rules, bergfried-icapd may not read the folder of the lists.
+
+    Names that the policies block (up to MAX_NAMES per policy): DNS and the
+    TLS/QUIC layer see the name in the handshake, a request inside of the
+    connection can be for another one.
 """
 import ipaddress
 import json
@@ -42,9 +46,12 @@ import os
 import re
 import shutil
 
+from ..learn import names_of
+
 EXTRA = True
 OUTPUT = '/var/db/bergfried-htmlfilter/url_rules.json'
 LINKS = ('threat:malware-links', 'threat:phishing-links')
+MAX_NAMES = 5000
 LINE = re.compile(r'^(?:(block|allow)\s+)?(?:https?://)?([a-z0-9*][a-z0-9*._-]*)(/\S*)?$', re.I)
 
 
@@ -116,6 +123,29 @@ class Backend:
             status[item['uuid']] = {'entries': count, 'warnings': notes}
         return result, status, files
 
+    def _names(self, policy, resolutions, resolver):
+        """ :return: {names: blocked, allowed: exceptions} for bergfried-icapd, the same as in the rules for Suricata """
+        blocked, allowed = [], []
+        if not policy['enabled'] or missing(policy):
+            return {}
+        everybody = ['0.0.0.0/0', '::/0']
+        if policy.get('allowlist'):
+            allowed.append({'networks': everybody, 'names': sorted(policy['allowlist'])})
+        for item in sorted(policy['policies'], key=lambda x: x['sequence']):
+            resolution = resolutions.get(item['uuid'])
+            if resolution is None or not item['enabled'] or item['traffic'] != 'outbound' or item['action'] not in ('block', 'reject', 'pass'):
+                continue
+            names = names_of(resolution, MAX_NAMES)[0]
+            networks = self._networks(policy, item, resolver, []) if names else []
+            if networks == []:
+                continue
+            entry = {'networks': networks or everybody, 'names': names}
+            if item['action'] == 'pass':
+                allowed.append(entry)
+            else:
+                blocked.append(dict(entry, name=item['description'] or 'policy %d' % item['sequence'], log=bool(item.get('log'))))
+        return dict({'names': blocked}, **({'allowed': allowed} if allowed else {})) if blocked else {}
+
     def _copy(self, files):
         folder = os.path.dirname(self.output)
         for name, source in files.items():
@@ -149,13 +179,14 @@ class Backend:
                 result.append({'name': item['name'], 'networks': networks or ['0.0.0.0/0', '::/0'], 'log': item['log'],
                                'rules': rules})
         links, status, files = self._links(policy, resolutions, resolver)
-        content = json.dumps(dict({'policies': result}, **({'links': links} if links else {})), indent=1, ensure_ascii=False)
+        names = self._names(policy, resolutions, resolver)
+        content = json.dumps(dict({'policies': result}, **dict({'links': links} if links else {}, **names)), indent=1, ensure_ascii=False)
         try:
             with open(self.output) as handle:
                 if handle.read() == content and all(os.path.isfile(os.path.join(os.path.dirname(self.output), x)) for x in files):
                     return status, False
         except (OSError, ValueError):
-            if not result and not links:
+            if not result and not links and not names:
                 return status, False
         os.makedirs(os.path.dirname(self.output), exist_ok=True)
         # read by bergfried-icapd (nobody), the umask of configd is 027

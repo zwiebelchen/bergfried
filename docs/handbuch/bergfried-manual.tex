@@ -215,7 +215,7 @@ os-bergfried-webfilter & Web categories, advertisement and threat lists & 0.8\\
 os-bergfried-appcontrol & 217 applications (\texttt{app:}) & 0.7\\
 os-bergfried-dpi & Deep packet inspection with nDPI (\texttt{dpi:}) & 0.15\\
 os-bergfried-tls & TLS inspection with Squid, blocking of file types, separation of private and business accounts & 0.27\\
-os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.27\\
+os-bergfried-htmlfilter & Advertisements and cookie notices in decrypted pages, URL rules, IPS in decrypted traffic & 0.28\\
 os-bergfried-yara & YARA rules for the malware scan with ClamAV & 0.8\\
 os-bergfried-waf & Web application firewall for own web servers (Coraza, OWASP Core Rule Set) & 0.9\\
 os-bergfried-misp & Threat data from your own MISP server (\texttt{misp:}), sightings & 0.6\\
@@ -877,6 +877,10 @@ without encryption (HTTP):
   \textbf{IPS (netmap)}, internal interfaces, \btn{Apply}.
 \item In Bergfried, tab \menu{Settings}: \feld{TLS/QUIC layer (Suricata)}, \btn{Apply}.
 \end{enumerate}
+
+\textbf{What a block withstands:} divided or unusually written server names, other ports, QUIC and (since 0.79) a dot at the end of the name.
+If a program gives a wrong name or none when it connects, Bergfried only sees this in decrypted traffic
+(TLS inspection and HTML filter since 0.28, policies with up to 5,000 names). Against ECH use \feld{Drop HTTPS records}, see Enforcing DNS.
 
 Small selections (apps, your own objects) become one rule per domain. Suricata loads large lists –
 advertisements, threats, DoH servers, categories – as \emph{datasets}: a fixed handful of rules per

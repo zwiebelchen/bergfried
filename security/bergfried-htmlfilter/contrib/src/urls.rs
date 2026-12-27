@@ -5,7 +5,7 @@
 use crate::files::State;
 use crate::links::Links;
 use regex::RegexSet;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::net::IpAddr;
 use std::sync::Mutex;
@@ -28,6 +28,67 @@ struct Raw {
     /// lists of single malicious addresses, links.rs
     #[serde(default)]
     links: Vec<RawLinks>,
+    /// what the policies block by name: the handshake may have named another server than the request
+    #[serde(default)]
+    names: Vec<RawNames>,
+    #[serde(default)]
+    allowed: Vec<RawNames>,
+}
+
+#[derive(serde::Deserialize)]
+struct RawNames {
+    #[serde(default)]
+    name: String,
+    networks: Vec<String>,
+    #[serde(default)]
+    log: bool,
+    /// "*.example.com" includes example.com
+    names: Vec<String>,
+}
+
+struct Names {
+    name: String,
+    networks: Vec<(IpAddr, u8)>,
+    log: bool,
+    names: HashSet<String>,
+}
+
+impl Names {
+    fn new(raw: RawNames) -> Names {
+        Names {
+            networks: raw.networks.iter().filter_map(|x| parse_network(x)).collect(),
+            names: raw.names.iter().map(|x| x.to_lowercase()).collect(),
+            name: raw.name,
+            log: raw.log,
+        }
+    }
+
+    /// :return: the entry for this host
+    fn find(&self, client: IpAddr, host: &str) -> Option<&str> {
+        if !self.networks.iter().any(|n| contains(n, client)) {
+            return None;
+        }
+        if let Some(x) = self.names.get(host) {
+            return Some(x);
+        }
+        let mut rest = Some(host);
+        while let Some(name) = rest {
+            if let Some(x) = self.names.get(&format!("*.{name}")) {
+                return Some(x);
+            }
+            rest = name.split_once('.').map(|x| x.1);
+        }
+        None
+    }
+}
+
+/// name without port, dot at the end and capitals
+fn bare(host: &str) -> String {
+    let name = match host.rsplit_once(':') {
+        Some((name, port)) if !name.contains(':') && port.bytes().all(|x| x.is_ascii_digit()) => name,
+        _ => host,
+    };
+    name.trim_end_matches('.').to_lowercase()
 }
 
 #[derive(serde::Deserialize)]
@@ -61,6 +122,8 @@ struct Policy {
 pub struct UrlRules {
     policies: Vec<Policy>,
     links: Vec<LinkPolicy>,
+    names: Vec<Names>,
+    allowed: Vec<Names>,
 }
 
 pub struct Verdict<'a> {
@@ -182,7 +245,9 @@ impl UrlRules {
             list: x.list,
             log: x.log,
         }).collect();
-        Ok(UrlRules { policies, links })
+        let names = raw.names.into_iter().map(Names::new).collect();
+        let allowed = raw.allowed.into_iter().map(Names::new).collect();
+        Ok(UrlRules { policies, links, names, allowed })
     }
 
     pub fn count(&self) -> usize {
@@ -196,6 +261,14 @@ impl UrlRules {
     /// the rule that blocks this address for this client; an "allow" also counts for the lists of malicious addresses. The first match in all policies of the client wins
     pub fn blocked(&self, client: IpAddr, host: &str, path: &str) -> Option<Verdict<'_>> {
         let client = client.to_canonical();
+        if !self.names.is_empty() {
+            let host = bare(host);
+            if let Some((policy, rule)) = self.names.iter().find_map(|x| x.find(client, &host).map(|y| (x, y))) {
+                if !self.allowed.iter().any(|x| x.find(client, &host).is_some()) {
+                    return Some(Verdict { policy: &policy.name, rule, log: policy.log, malicious: false });
+                }
+            }
+        }
         let mut address = None;
         for policy in self.policies.iter().filter(|x| x.networks.iter().any(|n| contains(n, client))) {
             let address = address.get_or_insert_with(|| {
@@ -408,6 +481,22 @@ mod tests {
         ] {
             assert_eq!(check(c, host, path), expected, "{host}{path}");
         }
+    }
+
+    #[test]
+    fn names() {
+        let rules = UrlRules::parse(r#"{"policies": [],
+            "names": [{"name": "Social media", "networks": ["192.168.1.0/24"], "log": true, "names": ["*.video.example", "exact.example"]}],
+            "allowed": [{"networks": ["0.0.0.0/0"], "names": ["ok.video.example"]}, {"networks": ["192.168.1.7"], "names": ["*.live.video.example"]}]}"#).unwrap();
+        let check = |client: &str, host: &str| rules.blocked(client.parse().unwrap(), host, "/x").map(|x| x.rule.to_string());
+        for (host, expected) in [("video.example", true), ("WWW.Video.example.", true), ("a.b.video.example:443", true), ("exact.example", true),
+                                 ("www.exact.example", false), ("myvideo.example", false), ("ok.video.example", false), ("x.ok.video.example", true),
+                                 ("a.live.video.example", true), ("example", false), ("", false), ("[2001:db8::1]:443", false)] {
+            assert_eq!(check("192.168.1.8", host).is_some(), expected, "{host}");
+        }
+        assert_eq!(check("192.168.1.8", "www.video.example"), Some("*.video.example".into()));
+        assert_eq!(check("192.168.1.7", "a.live.video.example"), None);
+        assert_eq!(check("192.168.2.8", "video.example"), None);
     }
 
     #[test]

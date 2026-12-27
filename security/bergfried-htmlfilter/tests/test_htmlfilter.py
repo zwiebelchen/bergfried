@@ -909,6 +909,26 @@ def test_url_rules_of_policies(tmp_path, monkeypatch):
     assert [x['name'] for x in json.loads(output.read_text())['policies']] == ['Alle']
 
 
+def test_names_of_policies(tmp_path, monkeypatch):
+    """ what the policies block by name also counts for the request inside of the connection """
+    output = tmp_path / 'html' / 'url_rules.json'
+    monkeypatch.setenv('BERGFRIED_URL_RULES', str(output))
+    policy = '''<policy uuid="cccccccc-0000-0000-0000-00000000000%d"><enabled>1</enabled><sequence>%d</sequence><action>%s</action><traffic>outbound</traffic>
+<interfaces>lan</interfaces><network>%s</network><selectors>custom:eeeeeeee-0000-0000-0000-00000000000%d</selectors><log>1</log><description>%s</description></policy>'''
+    objects = '<objects>%s</objects>' % ''.join('<object uuid="eeeeeeee-0000-0000-0000-00000000000%d"><enabled>1</enabled><name>o%d</name><domains>%s</domains></object>' % x for x in (
+        (1, 1, '*.video.example,exact.example'), (2, 2, 'ok.video.example')))
+    more = objects + '<policies>%s%s</policies><security>' % (policy % (1, 5, 'block', '192.168.40.0/25', 1, 'Video'), policy % (2, 6, 'pass', 'any', 2, 'Free'))
+
+    def run(html='1'):
+        filename = render_policy(tmp_path, POLICIES.replace('<security>', more) % html)
+        compiler.compile_policy(filename, str(tmp_path / 'state'), dns_resolver=NetworkResolver(load_policy(filename)['interfaces']))
+        return json.loads(output.read_text())
+    found = run()
+    assert found['names'] == [{'networks': ['192.168.40.0/25'], 'names': ['*.video.example', 'exact.example'], 'name': 'Video', 'log': True}]
+    assert found['allowed'] == [{'networks': ['0.0.0.0/0', '::/0'], 'names': ['ok.video.example']}]
+    assert 'names' not in run('0')
+
+
 def test_lists_of_addresses(tmp_path, monkeypatch):
     """ the lists of the threat protection and of a policy of its own """
     lists = tmp_path / 'state' / 'lists' / 'threat'

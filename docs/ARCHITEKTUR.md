@@ -248,7 +248,8 @@ dort und können wie andere Regeln angesehen werden.
 
 Grenze: Mit ECH ist der echte Servername verschlüsselt. Dagegen hilft die
 DNS-Erzwingung mit ECH-Filter (os-bergfried-dnsdist): ohne HTTPS-Records kein
-ECH. Ohne oder mit falschem Servernamen (*domain fronting*) hilft nur die Entschlüsselung.
+ECH. Ohne oder mit falschem Servernamen (*domain fronting*) hilft nur die Entschlüsselung: Ab `os-bergfried-htmlfilter` 0.28
+stehen die gesperrten Namen (bis 5.000 pro Policy) und die Ausnahmen auch in `url_rules.json` (`names`, `allowed`), und `bergfried-icapd` prüft damit den Host jeder Anfrage.
 
 `tools/evade.py` misst das: 23 Arten, eine gesperrte Anwendung über IPv4 und IPv6 trotzdem zu erreichen, und sieben Wege an fremdes DNS,
 erst ohne Schutz (geht der Weg überhaupt?), dann mit IPS und mit Entschlüsselung. Dieselben Wege zu einem erlaubten Namen müssen frei bleiben.
