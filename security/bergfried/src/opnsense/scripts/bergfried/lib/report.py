@@ -47,7 +47,7 @@ class _connection:
     after a power failure is enough), and with it the event log and the supervision. Here "connection" is None then.
     """
     def __init__(self, path, patience=30):
-        self.path, self.patience, self.connection, self.damage = path, patience, None, None
+        self.path, self.patience, self.connection, self.damage, self.error = path, patience, None, None, None
 
     def __enter__(self):
         if not os.path.isfile(self.path):
@@ -64,15 +64,32 @@ class _connection:
                     self.connection.close()
                     self.connection = None
                 if not re.search(r'\block\b', str(exc), re.I) or time.time() > end:
+                    self.error = '%s: %s' % (type(exc).__name__, str(exc).split('\n')[0][:200])
                     # no memory, no space, of another version: that says nothing about the content
                     if DAMAGED.search(str(exc)):
-                        self.damage = str(exc).split('\n')[0][:200]
+                        self.damage = self.error
                     return self
                 time.sleep(.1)
 
     def __exit__(self, *args):
         if self.connection is not None:
             self.connection.close()
+
+
+def unusable(path=UNBOUND_DB):
+    """ for the repair, when the logger has ended for minutes: does it open for writing, as the logger does it?  :return: error or None """
+    if not os.path.isfile(path):
+        return None
+    try:
+        import duckdb
+        duckdb.connect(database=path).close()
+    except ImportError:
+        return None
+    except Exception as exc:
+        # in use, no space, no memory; the logger itself takes care of another version
+        if not re.search(r'\block\b|space|memory|version number', str(exc), re.I):
+            return '%s: %s' % (type(exc).__name__, str(exc).split('\n')[0][:200])
+    return None
 
 
 def damage(path=UNBOUND_DB):

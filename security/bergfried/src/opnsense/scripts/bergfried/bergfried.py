@@ -346,8 +346,8 @@ def mend(early=False):
 
 def repair_statistics(restore='/usr/local/opnsense/scripts/unbound/restore_db.py'):
     """ the logger of Unbound does not start with a damaged database, and nobody else puts it aside """
-    from lib.report import UNBOUND_DB, damage
-    wrong = damage()
+    from lib.report import UNBOUND_DB, damage, unusable
+    wrong = damage() or unusable(UNBOUND_DB)
     if wrong:
         syslog.syslog(syslog.LOG_ERR, 'bergfried: statistics of Unbound: %s' % wrong)
         work = make_mend()
@@ -360,6 +360,8 @@ def repair_statistics(restore='/usr/local/opnsense/scripts/unbound/restore_db.py
             syslog.syslog(syslog.LOG_ERR, 'bergfried: statistics of Unbound not restored: %s' % exc)
         work.found.append('unbound.duckdb (statistics of DNS, from the copy of the last day or anew)')
         work.remember()
+    else:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: the logger of Unbound has ended, its database is fine: Unbound starts again')
     configctl('unbound', 'restart')
     return 'damaged, replaced' if wrong else 'started again'
 

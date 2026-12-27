@@ -1357,8 +1357,11 @@ def storage(fw):
     # after a start the logger of Unbound may be missing, and Unbound is restarted for it: not while the disk fills up
     calm = "grep -c '\"DNS statistics\": {[^}]*\"count\": 0' %shealth.json" % state
     for _ in range(2):
-        result('statistics of Unbound', *until(lambda: (bool(re.search(r'^1\s*$', fw.run(calm)[1], re.M)), fw.run('pgrep -lf logger.py; ls -l /var/unbound/data %sdamaged; tail -n 15 /var/log/resolver/latest.log | cut -c1-250; grep -h statistics /var/log/system/latest.log | tail -3' % state)[1]), 400))
+        result('statistics of Unbound', *until(lambda: (bool(re.search(r'^1\s*$', fw.run(calm)[1], re.M)), fw.run('pgrep -lf logger.py; ls -l /var/unbound/data %sdamaged; ' % state)[1]), 400))
         time.sleep(70)
+    if 'statistics of Unbound' in failed:
+        print(fw.run('grep -h -i -e logg -e error -e traceback -e duckdb -e python /var/log/resolver/latest.log | cut -c1-300 | tail -30; grep -h -i "of Unbound" /var/log/system/latest.log | cut -c1-300 | tail -5; '
+                     'rm -f /tmp/log; (timeout -k 5 20 su -m unbound -c "/usr/local/opnsense/scripts/unbound/logger.py") 2>&1 | tail -15')[1], flush=True)
     print(fw.run('ls /var/db/bergfried/damaged')[1], flush=True)
     section('no space on the disk')
     print(fw.run('df -h / /var/log /tmp; dd if=/dev/zero of=/var/db/fill bs=1m; dd if=/dev/zero of=/var/db/fill2 bs=512; df -h /', 900)[1], flush=True)
