@@ -75,6 +75,7 @@ class SelfTest:
                  suricata_rules='/usr/local/etc/suricata/rules/bergfried.rules', crontab='/var/cron/tabs/root',
                  icapd='/usr/local/sbin/bergfried-icapd', html_state=HTML_STATE, waf_state='/var/db/bergfried-waf', unbound_stats='/var/unbound/data/stats'):
         self.unbound_stats = unbound_stats
+        self.unbound_db = os.path.join(os.path.dirname(unbound_stats), 'unbound.duckdb')
         self.policy = policy
         self.state_dir = state_dir
         self.run = runner
@@ -174,9 +175,11 @@ class SelfTest:
     def check_statistics(self):
         """ the logger of OPNsense: without it the dashboard and the event log miss all DNS requests, and nothing else tells """
         if self.state('dns_policies.json', {}).get('policies') and os.path.isfile(self.unbound_stats) and running('unbound', self.run):
-            ok = bool(self.run(['/bin/pgrep', '-F', '/var/run/unbound_logger.pid']).strip())
+            from .report import damage
+            wrong = damage(self.unbound_db)
+            ok = not wrong and bool(self.run(['/bin/pgrep', '-F', '/var/run/unbound_logger.pid']).strip())
             self.add('DNS statistics', 'ok' if ok else 'fail', 'DNS requests are recorded' if ok
-                     else 'the logger of Unbound has ended, DNS requests are missing in the dashboard and the event log')
+                     else 'the statistics of Unbound are damaged, they start anew: %s' % wrong if wrong else 'the logger of Unbound has ended, DNS requests are missing in the dashboard and the event log')
 
     def check_sni(self, status):
         layers = [p.get('layers', []) for p in status.get('policies', {}).values()]

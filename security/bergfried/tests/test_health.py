@@ -125,7 +125,7 @@ def test_logger_of_unbound(tmp_path, monkeypatch):
     # repaired at once, but Unbound is not restarted every ten minutes
     for _ in range(300):
         health.check()
-    assert calls == ['unbound restart']
+    assert calls == ['bergfried statistics']
     alive.append(1)
     assert [x['action'] for x in health.check()] == ['release']
 

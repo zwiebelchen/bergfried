@@ -32,34 +32,56 @@ import json
 import os
 import re
 import subprocess
-import sys
 import time
 
 UNBOUND_DB = '/var/unbound/data/unbound.duckdb'
-SITE_PYTHON = '/usr/local/opnsense/site-python'
 PFCTL = '/sbin/pfctl'
+# what DuckDB says about a file it cannot read
+DAMAGED = re.compile(r'not a valid DuckDB|corrupt|read enough bytes|replaying WAL|checksum|deserialize', re.I)
 BERGFRIED_LABEL = 'Bergfried%'
 
 
-def _connection(path):
-    """ DbConnection of OPNsense when available, plain read only duckdb otherwise (tests) """
-    if os.path.isdir(SITE_PYTHON) and SITE_PYTHON not in sys.path:
-        sys.path.insert(0, SITE_PYTHON)
-    try:
-        from duckdb_helper import DbConnection
-        return DbConnection(path, read_only=True)
-    except ImportError:
+class _connection:
+    """
+    The statistics of Unbound, read only. The helper of OPNsense waits for ever when the file is damaged (an empty one
+    after a power failure is enough), and with it the event log and the supervision. Here "connection" is None then.
+    """
+    def __init__(self, path, patience=30):
+        self.path, self.patience, self.connection, self.damage = path, patience, None, None
+
+    def __enter__(self):
+        if not os.path.isfile(self.path):
+            return self
         import duckdb
-
-        class _Plain:
-            def __enter__(self):
-                self.connection = duckdb.connect(database=path, read_only=True) if os.path.isfile(path) else None
+        end = time.time() + self.patience
+        while True:
+            try:
+                self.connection = duckdb.connect(database=self.path, read_only=True)
+                self.connection.execute("SET TimeZone='UTC'")
                 return self
-
-            def __exit__(self, *args):
+            except Exception as exc:
                 if self.connection is not None:
                     self.connection.close()
-        return _Plain()
+                    self.connection = None
+                if not re.search(r'\block\b', str(exc), re.I) or time.time() > end:
+                    # no memory, no space, of another version: that says nothing about the content
+                    if DAMAGED.search(str(exc)):
+                        self.damage = str(exc).split('\n')[0][:200]
+                    return self
+                time.sleep(.1)
+
+    def __exit__(self, *args):
+        if self.connection is not None:
+            self.connection.close()
+
+
+def damage(path=UNBOUND_DB):
+    """ :return: what is wrong with the statistics of Unbound, or None """
+    try:
+        with _connection(path, 5) as db:
+            return db.damage
+    except ImportError:
+        return None
 
 
 def _rows(connection, sql, params):

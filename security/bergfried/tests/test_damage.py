@@ -232,3 +232,44 @@ def test_statistics_of_unbound_cannot_be_read(box, monkeypatch, capsys):
     monkeypatch.setattr(bergfried, 'POLICY_FILE', str(box.policy))
     monkeypatch.setattr(bergfried, 'load_users', lambda: {})
     assert bergfried.main(['bergfried.py', 'behavior']) == 0 and capsys.readouterr().out.startswith('ERROR IO Error')
+
+
+def test_statistics_of_unbound(tmp_path, monkeypatch):
+    """ killed while it wrote: the logger of OPNsense ends at every start, or waits for ever """
+    pytest.importorskip('duckdb')
+    import bergfried
+    from lib import report
+    path = str(tmp_path / 'unbound.duckdb')
+    subprocess.run([sys.executable, '-c', '''if True:
+        import duckdb, os, sys
+        db = duckdb.connect(sys.argv[1])
+        db.execute('CREATE TABLE query (a INTEGER, b TEXT)')
+        db.execute('CHECKPOINT')
+        db.execute("INSERT INTO query SELECT range, 'x' || range FROM range(50000)")
+        os._exit(9)''', path])
+    data, wal = open(path, 'rb').read(), open(path + '.wal', 'rb').read()
+    assert report.damage(path) is None and report.damage(str(tmp_path / 'none')) is None
+    # in use by the logger: busy is not damaged
+    writer = subprocess.Popen([sys.executable, '-c', 'import duckdb, sys, time; db = duckdb.connect(sys.argv[1]); print(1, flush=True); time.sleep(60)', path], stdout=subprocess.PIPE)
+    writer.stdout.readline()
+    with report._connection(path, .5) as db:
+        assert db.connection is None and db.damage is None
+    writer.kill()
+    writer.wait()
+    monkeypatch.setattr(report, 'UNBOUND_DB', path)
+    monkeypatch.setattr(report.damage, '__defaults__', (path,))
+    monkeypatch.setattr(bergfried, 'STATE_DIR', str(tmp_path / 'state'))
+    monkeypatch.setattr(bergfried, 'MENDED', str(tmp_path / 'mended'))
+    (tmp_path / 'state').mkdir()
+    calls = []
+    monkeypatch.setattr(bergfried, 'configctl', lambda *x: calls.append(x))
+    for main, log in ((data, wal[:len(wal) // 2] + bytes(len(wal) // 2)), (b'', None), (bytes(len(data)), wal), (data[:len(data) // 2], None)):
+        open(path, 'wb').write(main)
+        if log:
+            open(path + '.wal', 'wb').write(log)
+        started = time.time()
+        assert report.damage(path) and time.time() - started < 5
+        assert bergfried.repair_statistics(str(tmp_path / 'no script')) == 'damaged, replaced'
+        assert not os.path.exists(path) and not os.path.exists(path + '.wal') and calls.pop() == ('unbound', 'restart')
+        assert 'unbound.duckdb' in (tmp_path / 'state' / 'mend.json').read_text()
+    assert bergfried.repair_statistics() == 'started again'

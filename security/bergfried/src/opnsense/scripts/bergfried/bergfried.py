@@ -36,6 +36,7 @@
       learn    addresses of applications from the DNS cache (cron, every minute)
       safesearch  hand the names of SafeSearch to Unbound (restarts it)
       mend     damaged files after a power failure, before the network comes up
+      statistics  start the logger of Unbound again, without a damaged database
       collect  event log and quarantine (cron, every minute)
       quarantine        list quarantined hosts (JSON)
       release <address> end a quarantine
@@ -341,6 +342,26 @@ def mend(early=False):
         configctl(*action)
     return [{'time': time.time(), 'layer': 'health', 'action': 'alert', 'src': None, 'dst': None, 'user': None, 'severity': 1,
              'detail': 'Stored files: damaged, probably by a power failure, and replaced: %s' % ', '.join(found)}] if found else []
+
+
+def repair_statistics(restore='/usr/local/opnsense/scripts/unbound/restore_db.py'):
+    """ the logger of Unbound does not start with a damaged database, and nobody else puts it aside """
+    from lib.report import UNBOUND_DB, damage
+    wrong = damage()
+    if wrong:
+        syslog.syslog(syslog.LOG_ERR, 'bergfried: statistics of Unbound: %s' % wrong)
+        work = make_mend()
+        work.set_aside(UNBOUND_DB)
+        work.set_aside(UNBOUND_DB + '.wal')
+        try:
+            # the copy that OPNsense makes once a day
+            subprocess.run([sys.executable, restore], capture_output=True, timeout=300)
+        except (OSError, subprocess.SubprocessError) as exc:
+            syslog.syslog(syslog.LOG_ERR, 'bergfried: statistics of Unbound not restored: %s' % exc)
+        work.found.append('unbound.duckdb (statistics of DNS, from the copy of the last day or anew)')
+        work.remember()
+    configctl('unbound', 'restart')
+    return 'damaged, replaced' if wrong else 'started again'
 
 
 def store_events(policy, events):
@@ -683,6 +704,9 @@ def main(argv):
         else:
             print(json.dumps({'rows': work.list()}))
         work.close()
+        return 0
+    if command == 'statistics':
+        print('OK ' + repair_statistics())
         return 0
     if command == 'behavior':
         from lib.behavior import check

@@ -1357,8 +1357,9 @@ def storage(fw):
     # after a start the logger of Unbound may be missing, and Unbound is restarted for it: not while the disk fills up
     calm = "grep -c '\"DNS statistics\": {[^}]*\"count\": 0' %shealth.json" % state
     for _ in range(2):
-        result('statistics of Unbound', *until(lambda: (bool(re.search(r'^1\s*$', fw.run(calm)[1], re.M)), fw.run('pgrep -lf logger.py; cat /var/run/unbound_logger.pid')[1]), 300))
+        result('statistics of Unbound', *until(lambda: (bool(re.search(r'^1\s*$', fw.run(calm)[1], re.M)), fw.run('pgrep -lf logger.py; ls -l /var/unbound/data %sdamaged; tail -n 15 /var/log/resolver/latest.log | cut -c1-250; grep -h statistics /var/log/system/latest.log | tail -3' % state)[1]), 400))
         time.sleep(70)
+    print(fw.run('ls /var/db/bergfried/damaged')[1], flush=True)
     section('no space on the disk')
     print(fw.run('df -h / /var/log /tmp; dd if=/dev/zero of=/var/db/fill bs=1m; dd if=/dev/zero of=/var/db/fill2 bs=512; df -h /', 900)[1], flush=True)
     end, bad, seen = time.time() + 300, [], [0, 0]

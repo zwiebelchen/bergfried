@@ -41,7 +41,7 @@ REPAIR = {
     'Web application firewall': ('bergfried_waf', 'start'),
     'Intrusion prevention in decrypted traffic': ('bergfried_htmlfilter', 'repair'),
     # its logger only starts together with Unbound
-    'DNS statistics': ('unbound', 'restart'),
+    'DNS statistics': ('bergfried', 'statistics'),
 }
 
 
