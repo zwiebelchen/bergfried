@@ -42,7 +42,7 @@ jobs:
           echo "$SHA256  /tmp/image.bz2" | sha256sum -c
           bunzip2 -c /tmp/image.bz2 > /tmp/opnsense.img && rm /tmp/image.bz2
       - run: |
-          sudo --preserve-env=GITHUB_STEP_SUMMARY /usr/bin/python3 tools/test-opnsense.py /tmp/opnsense.img soak $((MINUTES > 330 ? 330 : MINUTES))
+          sudo --preserve-env=GITHUB_STEP_SUMMARY,GITHUB_RUN_ID /usr/bin/python3 tools/test-opnsense.py /tmp/opnsense.img soak $((MINUTES > 330 ? 330 : MINUTES))
         env:
           MINUTES: ${{ inputs.minutes || 300 }}
       - if: always()

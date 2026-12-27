@@ -1,10 +1,10 @@
-# Known vulnerabilities in the pinned dependencies of our own services
+# Known vulnerabilities in everything Bergfried ships or uses
 name: security
 on:
   schedule:
     - cron: '23 4 * * *'
   push:
-    paths: ['**/Cargo.lock', '**/go.sum', '.github/workflows/security.yml']
+    paths: ['**/Cargo.lock', '**/go.sum', 'tools/ndpi.version', 'tools/audit.py', '.github/workflows/security.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,3 +27,22 @@ jobs:
           go-version: stable
       - run: go install golang.org/x/vuln/cmd/govulncheck@latest
       - run: cd security/bergfried-waf/contrib && govulncheck ./...
+  ndpi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/audit.py commit
+  # Python, PHP, Squid, Suricata, ClamAV, Unbound, dnsdist and all that they need
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          release: '15.1'
+          usesh: true
+          prepare: pkg install -y python3
+          run: python3 tools/audit.py packages audit.md
+      - if: always()
+        run: if [ -f audit.md ]; then cat audit.md >> "$GITHUB_STEP_SUMMARY"; fi

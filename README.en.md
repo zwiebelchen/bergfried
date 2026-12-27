@@ -532,7 +532,8 @@ been tried on real hardware yet.
 
 There are up to three earlier versions of each plugin (`bergfried-rollback os-bergfried-htmlfilter-0.9`); a
 snapshot at *System ▸ Snapshots* is safer. A software bill of materials (SBOM, CycloneDX) is next to the repository:
-`https://zwiebelchen.github.io/bergfried/sbom.json`.
+`https://zwiebelchen.github.io/bergfried/sbom.json`. All parts are checked for known vulnerabilities every day (workflow
+*security*), including nDPI, dnsdist, Python and the packages of OPNsense that are needed.
 
 ## What is still missing
 

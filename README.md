@@ -578,7 +578,8 @@ Hauptknotens. Auf echter Hardware ist es noch nicht erprobt.
 Zu jedem Plugin gibt es bis zu drei frühere Versionen
 (`bergfried-rollback os-bergfried-htmlfilter-0.9`), sicherer ist ein Snapshot unter *System ▸ Snapshots*. Eine
 Stückliste aller Bestandteile (SBOM, CycloneDX) liegt neben der Paketquelle:
-`https://zwiebelchen.github.io/bergfried/sbom.json`.
+`https://zwiebelchen.github.io/bergfried/sbom.json`. Alle Bestandteile werden täglich auf bekannte Schwachstellen geprüft
+(Ablauf *security*), auch nDPI, dnsdist, Python und die benötigten Pakete von OPNsense.
 
 ## Was noch fehlt
 

@@ -24,7 +24,8 @@ Suricata von OPNsense 858 MB, Unbound 629 MB, zweite Suricata 147 MB, Squid 46 M
 ## 2. Automatisch auf einer echten OPNsense
 
 **Maßgeblich ist der Bericht jedes Laufs:** [Workflow opnsense](https://github.com/zwiebelchen/bergfried/actions/workflows/opnsense.yml), einen Lauf öffnen,
-*Summary*. Er entsteht aus den Ergebnissen selbst. Die Tabelle hier ist ein Auszug von Hand, Stand 23.12.2026.
+*Summary*. Er entsteht aus den Ergebnissen selbst und nennt den Commit, aus dem die geprüften Pakete gebaut sind, den Commit des Testskripts und die
+installierten Versionen. Wurde während der Installation eine neue Fassung veröffentlicht, steht dort *unknown* statt einer Vermutung. Die Tabelle hier ist ein Auszug von Hand, Stand 23.12.2026.
 
 `tools/test-opnsense.py` startet nach jedem Bau das offizielle Image von OPNsense 26.7 in einer virtuellen Maschine, richtet die
 Paketquelle ein wie ein Administrator und installiert alles. Dahinter steht ein Client, davor ein Webserver. Die Einstellungen kommen über

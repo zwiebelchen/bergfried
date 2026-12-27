@@ -17,7 +17,10 @@ OPNsense runs with the published packages afterwards. How to go back, and how to
 
 * Packages are built from this repository by GitHub Actions on FreeBSD and the repository is signed.
 * A software bill of materials (CycloneDX) is published next to the packages.
-* Dependencies in Rust and Go are pinned and checked for known vulnerabilities every day (workflow *security*).
+* Known vulnerabilities are looked up every day (workflow *security*): in the pinned dependencies in Rust and Go, in nDPI, in dnsdist and its
+  libraries, and in the packages of OPNsense that the plugins need, with everything they depend on (Python, PHP, Squid, Suricata, ClamAV ...).
+  The workflow fails when something that we ship is affected. For packages of OPNsense it only shows a list, their updates come from there.
+* Every report of the test on OPNsense names the commit that the packages were built from (`commit.txt` next to the packages).
 * Services that read data of others run as `nobody`; PDF files are read by a process without rights (Capsicum).
 
 **Not covered here:** OPNsense, Suricata, Squid, ClamAV, Unbound and the other packages of OPNsense are used unchanged and get their

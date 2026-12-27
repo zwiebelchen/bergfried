@@ -14,6 +14,7 @@ import base64
 import http.server
 import os
 import urllib.parse
+import urllib.request
 import json
 import hashlib
 import pty
@@ -43,11 +44,35 @@ PLAIN = ','.join(x + '=off' for x in ('csum', 'gso', 'guest_csum', 'guest_tso4',
 HERE = os.path.dirname(os.path.abspath(__file__))
 failed = []
 rows = []
+# what is on the firewall: commit of the packages and their versions, set at the installation
+installed = ['', 'nothing']
 
 
 def section(name):
     rows.append((name, None, ''))
     print('== ' + name, flush=True)
+
+
+def published():
+    """ :return: commit that the published packages were built from """
+    try:
+        with urllib.request.urlopen('https://zwiebelchen.github.io/bergfried/commit.txt', timeout=20) as answer:
+            built = answer.read().decode().strip()
+    except (OSError, ValueError):
+        built = ''
+    return built if re.match(r'^[0-9a-f]{40}$', built) else ''
+
+
+def origin():
+    """ what was tested, with which script and where """
+    built = installed[0]
+    own = subprocess.run(['git', '-c', 'safe.directory=*', '-C', HERE, 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
+    link = 'https://github.com/zwiebelchen/bergfried'
+    lines = ['* Packages built from commit: %s' % ('[`%s`](%s/commit/%s)' % (built[:12], link, built) if built else 'unknown'),
+             '* Test script of commit: [`%s`](%s/commit/%s)' % (own[:12], link, own)]
+    if os.environ.get('GITHUB_RUN_ID'):
+        lines.append('* Run: [%s](%s/actions/runs/%s)' % (os.environ['GITHUB_RUN_ID'], link, os.environ['GITHUB_RUN_ID']))
+    return lines + ['* Tested: %s UTC' % time.strftime('%Y-%m-%d %H:%M', time.gmtime()), '* Installed: %s' % installed[1]]
 
 
 def report():
@@ -61,7 +86,7 @@ def report():
         else:
             lines.append('| %s | %s | %s |' % (name, good if isinstance(good, str) else '✅' if good else '❌ **failed**', text))
     count = [x[1] for x in rows if isinstance(x[1], bool)]
-    lines = ['# Bergfried on a real OPNsense', '', '%d of %d checks passed.' % (sum(count), len(count))] + lines
+    lines = ['# Bergfried on a real OPNsense', ''] + origin() + ['', '%d of %d checks passed.' % (sum(count), len(count))] + lines
     for filename in filter(None, (target, '/tmp/report.md')):
         with open(filename, 'a' if filename == target else 'w') as handle:
             handle.write('\n'.join(lines) + '\n')
@@ -731,6 +756,7 @@ def install(fw, login=True):
     result('key of the repository', *(lambda x: ('BEGIN PUBLIC KEY' in x, x[-200:]))(fw.run('head -1 %s' % key)[1]))
     fw.run('printf \'bergfried: {\\n url: "https://zwiebelchen.github.io/bergfried/repo",\\n signature_type: "pubkey",\\n pubkey: '
            '"/usr/local/etc/ssl/bergfried.pub",\\n enabled: yes\\n}\\n\' > /usr/local/etc/pkg/repos/bergfried.conf')
+    before = published()
     code, text = fw.run('pkg update -f 2>&1 | tail -5; pkg upgrade -y > /tmp/upgrade.log 2>&1; tail -3 /tmp/upgrade.log', 1800)
     print(text, flush=True)
     for _ in range(3):
@@ -744,7 +770,10 @@ def install(fw, login=True):
     if code:
         raise SystemExit('nothing to test without the packages')
     versions = fw.run('pkg info | grep -e bergfried -e geoblock -e "^opnsense-26"')[1]
-    rows.append(('versions', 'ℹ️', ', '.join(x.split()[0] for x in versions.splitlines() if x.strip())))
+    installed[1] = ', '.join(x.split()[0] for x in versions.splitlines() if x.strip())
+    # a build that was published in the meantime: then nobody knows what this was
+    installed[0] = before if before == published() else ''
+    rows.append(('versions', 'ℹ️', installed[1]))
     print(versions, flush=True)
 
 
