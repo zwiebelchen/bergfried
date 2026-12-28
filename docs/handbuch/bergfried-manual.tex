@@ -536,7 +536,13 @@ only one of the two there.
 
 \section{Updating and removing}
 
-New versions appear at \menu{System\gt Firmware\gt Updates} as for all plugins. To remove
+New versions appear at \menu{System\gt Firmware\gt Updates} as for all plugins. Click \btn{Apply} in Bergfried once afterwards.
+
+\textbf{Update to 0.82 or later:} with the TLS/QUIC layer switched on, Suricata is started again once after this \btn{Apply}, at the latest with the
+hourly run. Then it also recognises QUIC on other ports than 443. While it starts, it inspects nothing, and connections may pause for a moment.
+Skip 0.80 and 0.81: there it only happened with the hourly run, so at any time.
+
+To remove
 everything:
 
 \begin{lstlisting}
@@ -878,7 +884,8 @@ without encryption (HTTP):
 \item In Bergfried, tab \menu{Settings}: \feld{TLS/QUIC layer (Suricata)}, \btn{Apply}.
 \end{enumerate}
 
-\textbf{What a block withstands:} divided or unusually written server names, other ports, QUIC and (since 0.79) a dot at the end of the name.
+\textbf{What a block withstands:} divided or unusually written server names, other ports, QUIC (on other ports than 443 since 0.82) and a dot at the end of the name (since 0.79).
+Of 52 ways that were tried, over IPv4 and IPv6 and to other name servers, 46 are blocked with IPS and 50 with decryption.
 If a program gives a wrong name or none when it connects, Bergfried only sees this in decrypted traffic
 (TLS inspection and HTML filter since 0.28, policies with up to 5,000 names). Against ECH use \feld{Drop HTTPS records}, see DNS enforcement.
 

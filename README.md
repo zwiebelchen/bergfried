@@ -172,7 +172,9 @@ höchstens alle 24 Stunden.
 aus den Domainlisten von v2fly, gesperrt per DNS und – mit eingeschalteter
 TLS/QUIC-Schicht – anhand des Servernamens in Suricata, auch wenn ein Gerät
 einen anderen DNS-Server nutzt. In entschlüsseltem Verkehr zählt auch der Name in der Anfrage
-selbst (HTML-Filter ab 0.28). Ob Sperren Umgehungen standhalten, misst jeder Lauf auf einer echten OPNsense.
+selbst (HTML-Filter ab 0.28). Ob Sperren Umgehungen standhalten, misst jeder Lauf auf einer echten OPNsense:
+Von 52 Wegen sind mit 0.82 bei IPS 46 gesperrt, mit Entschlüsselung 50. Offen bleiben ECH und, ohne Entschlüsselung, ein falscher oder
+fehlender Servername ([TESTS.md](docs/TESTS.md)).
 
 Telegram verbindet sich ohne DNS direkt mit festen Adressen; dafür bringt das
 Paket die offizielle Netzliste von Telegram mit, die pf auf den Schnittstellen

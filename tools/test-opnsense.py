@@ -1383,7 +1383,7 @@ def update(fw):
     fw.post('/api/bergfried/service/reconfigure')
     time.sleep(60)
     result('no other start with the next Apply', suricata()[0] == process_after[0], '%s, before %s' % (suricata(), process_after))
-    result('normal page after the update', *until(lambda: (lambda x: ('hello' in x, x[-160:]))(curl('--cacert /tmp/firewall.crt https://shop.example.test/x')[1]), 120))
+    result('normal page after the update', *until(lambda: (lambda x: ('hello' in x, x[-160:]))(client('curl -sS -m 10 --cacert /tmp/firewall.crt https://shop.example.test/x', 20)[1]), 120))
     fw.open_web()
 
 

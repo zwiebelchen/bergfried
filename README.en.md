@@ -167,7 +167,9 @@ releases a domain. Every firewall downloads the lists itself, at most every 24 h
 217 apps (social media, streaming, messengers, games, AI, remote control, VPN …) from the domain
 lists of v2fly, blocked by DNS and – with the TLS/QUIC layer switched on – by the server name in
 Suricata, even if a device uses another DNS server. In decrypted traffic the name in the request itself
-counts as well (HTML filter since 0.28). Every run on a real OPNsense measures whether blocks withstand ways around them.
+counts as well (HTML filter since 0.28). Every run on a real OPNsense measures whether blocks withstand ways around them:
+with 0.82, 46 of 52 ways are blocked with IPS and 50 with decryption. ECH stays open and, without decryption, a wrong or missing
+server name ([TESTS.md](docs/TESTS.md), in German).
 
 Telegram connects directly to fixed addresses without DNS; for this the package includes the
 official list of networks of Telegram, which pf blocks on the interfaces of the policy. The policy
