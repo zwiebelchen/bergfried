@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 28. Dezember 2026, `os-bergfried` 0.82; auf der echten OPNsense zuletzt 0.79: alles bestanden bis auf zwei neue Prüfungen auf Umgehungen; 0.80 und 0.81 bestanden sie nicht in jedem Lauf (behoben in 0.82, Nachweis folgt); zuvor 0.78: alle vier Teile vollständig bestanden; zuvor 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 28. Dezember 2026, `os-bergfried` 0.82; auf der echten OPNsense zuletzt 0.82: alle vier Teile vollständig bestanden, 894 Prüfungen (Commit `a10fb9f`); zuvor 0.78: alle vier Teile vollständig bestanden; zuvor 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -370,6 +370,9 @@ Dazu sieben Wege an fremdes DNS. Was schon ohne Schutz nicht geht, zählt nicht.
 |---|---|---|
 | IPS, ohne Entschlüsselung | 43 von 52 | falscher Servername, keiner, ECH mit harmlosem Namen (je IPv4 und IPv6, bekannte Grenzen); QUIC auf Port 8443 (IPv4 und IPv6), DNS auf Port 5353 |
 | mit Entschlüsselung | 47 von 52 | ECH mit harmlosem Namen (IPv4 und IPv6, bekannte Grenze); QUIC auf Port 8443 (IPv4 und IPv6), DNS auf Port 5353 |
+
+**Mit 0.82** (28. Dezember 2026, Commit `a10fb9f`), in zwei Teilen des Tests gleich: IPS 46 von 52, mit Entschlüsselung 50 von 52. Offen sind nur noch die bekannten Grenzen.
+Noch nicht auf der echten OPNsense geprüft: der einmalige Neustart einer Suricata, die beim Update schon läuft (nur mit nachgebauten Aufrufen).
 
 Dieselben Wege zu einem erlaubten Namen: mit IPS kommen alle 46 durch, mit Entschlüsselung lehnt Squid den Namen mit Punkt am Ende ab.
 
