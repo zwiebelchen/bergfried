@@ -214,6 +214,9 @@ Dauertest in der Nacht zum 28. Dezember, 0.82 (Commit `a10fb9f`), 5 Stunden: 575
   Der Dauertest nutzt ab jetzt andere Ports.
 * **`www.amazon.de`** antwortete über die Firewall fünfmal mit 202, direkt mit 200. Vermutlich eine Prüfung auf Bots, die `curl` nicht beantwortet; belegt ist das nicht. Der Test hält ab jetzt den Grund fest.
 * **Fehler im Test selbst:** Der Speicher pro Dienst wurde in keinem Dauertest gemessen, die Liste blieb leer (falscher Aufruf von `ps`). Belegt ist bisher nur, dass der freie Speicher der ganzen Firewall nicht abnahm. Behoben, der Test scheitert jetzt, wenn die Liste leer ist.
+* **Kontrolle am selben Tag**, 60 Minuten, 0.82, andere Ports: 125.402 Anfragen, 56 GB, keine fehlgeschlagen, alle Seiten erreichbar. Speicher pro Dienst zum ersten Mal gemessen, Anfang und Ende: Suricata 2.176 und 1.942 MB
+  (beide zusammen), Unbound 329 und 331, Squid 77 und 87, Web Application Firewall 55 und 56, HTML-Filter 30 und 97 MB. **Offen:** Der HTML-Filter wuchs nach 20 Minuten noch langsam weiter (86 auf 97 MB). Ob er sich fängt, zeigt erst
+  der Lauf über 5 Stunden. ClamAV läuft im Dauertest nicht mit.
 
 ### Latenz der Prüfkette
 
