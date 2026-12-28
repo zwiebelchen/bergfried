@@ -546,7 +546,13 @@ schalten Sie dort nur eines von beiden ein.
 \section{Aktualisieren und entfernen}
 
 Neue Versionen erscheinen wie bei allen Plugins unter
-\menu{System\gt Firmware\gt Updates}. Entfernen:
+\menu{System\gt Firmware\gt Updates}. Klicken Sie danach einmal auf \btn{Apply} in Bergfried.
+
+\textbf{Update auf 0.82 oder neuer:} Mit eingeschalteter TLS/QUIC-Schicht startet Suricata nach diesem \btn{Apply} einmal neu, spätestens beim
+stündlichen Lauf. So erkennt sie QUIC auch auf anderen Ports als 443. Solange sie startet, prüft sie nichts, und Verbindungen können kurz stocken.
+Überspringen Sie 0.80 und 0.81: Dort geschah das erst beim stündlichen Lauf, also zu einem beliebigen Zeitpunkt.
+
+Entfernen:
 
 \begin{lstlisting}
 pkg delete os-bergfried-suite os-bergfried-waf \
@@ -903,7 +909,8 @@ Verbindung, ab 0.79 auch die Adresse in Aufrufen ohne Verschlüsselung (HTTP):
 \item In Bergfried, Reiter \menu{Settings}: \feld{TLS/QUIC layer (Suricata)}, \btn{Apply}.
 \end{enumerate}
 
-\textbf{Was eine Sperre aushält:} geteilte oder ungewöhnlich geschriebene Servernamen, andere Ports, QUIC und (ab 0.79) einen Punkt am Ende des Namens.
+\textbf{Was eine Sperre aushält:} geteilte oder ungewöhnlich geschriebene Servernamen, andere Ports, QUIC (auf anderen Ports als 443 ab 0.82) und einen Punkt am Ende des Namens (ab 0.79).
+Von 52 geprüften Wegen, über IPv4 und IPv6 und an fremdes DNS, sind mit IPS 46 gesperrt, mit Entschlüsselung 50.
 Nennt ein Programm im Verbindungsaufbau einen falschen oder keinen Namen, sieht Bergfried das nur in entschlüsseltem Verkehr
 (TLS-Inspection und HTML-Filter ab 0.28, Policies bis 5.000 Namen). Gegen ECH hilft \feld{Drop HTTPS records}, siehe DNS erzwingen.
 

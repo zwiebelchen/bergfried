@@ -1116,6 +1116,7 @@ def main(image, minutes=0, broken=False):
         if minutes:
             soak(fw, minutes)
         if broken:
+            update(fw)
             failures(fw)
         errors = fw.run('cat /tmp/PHP_errors.log /var/lib/php/tmp/PHP_errors.log 2>/dev/null | grep -v "^$" | sort | uniq -c | tail -20')[1]
         result('no errors of PHP', not errors, errors)
@@ -1315,6 +1316,75 @@ FAILURES = (
     ('web application firewall (bergfried-wafd)', 'bergfried-wafd', 'Web application firewall', 'open', 'closed', 'configctl bergfried_waf start'),
     ('deep packet inspection (bergfried-dpid)', 'bergfried-dpid', 'Deep packet inspection', None, 'closed', 'configctl bergfried_dpi start'),
     ('name server (unbound)', 'unbound', 'DNS', None, None, 'configctl unbound start'))
+
+
+def update(fw):
+    """
+    An earlier version goes back on with bergfried-rollback, and is updated while everything runs: do the blocks hold,
+    are the settings still there, and is Suricata started again once and not more often?
+    """
+    section('update from an earlier version')
+
+    def installed():
+        found = re.search(r'^V=(\S+)', fw.run("echo V=$(pkg query %v os-bergfried)")[1], re.M)
+        return found.group(1) if found else ''
+
+    def suricata():
+        """ process and its age """
+        found = re.search(r'^S=(\d+) +(\d+)', fw.run("P=$(cat /var/run/suricata.pid); echo S=$P $(ps -o etimes= -p $P)")[1], re.M)
+        return (int(found.group(1)), int(found.group(2))) if found else (0, 0)
+
+    def other_port():
+        """ :return: is QUIC to a blocked name on another port stopped? """
+        found = evade('names', ADDRESSES['IPv4'], 'www.tiktok.com', 'shop.example.test', "'QUIC on another port'")
+        return bool(found) and not list(found.values())[0][0], found
+
+    def blocked():
+        # Suricata alone, past the DNS, on a port that nothing decrypts
+        code, text = client("curl -sSk -m 6 --resolve www.tiktok.com:8443:11.11.11.1 https://www.tiktok.com:8443/x")
+        return 'hello' not in text, text[-120:]
+
+    def policies():
+        found = re.search(r'^H=(\w+)', fw.run("echo H=$(sed -n '/<Bergfried/,/<.Bergfried>/p' /conf/config.xml | grep -c uuid)")[1], re.M)
+        return found.group(1) if found else ''
+    now, settings = installed(), policies()
+    text = fw.run('bergfried-rollback', 300)[1]
+    earlier = [x for x in re.findall(r'^os-bergfried-(\d[\d.]*)\s*$', text, re.M) if x != now]
+    # 0.80 and 0.81 are not to be used
+    earlier = sorted(earlier, key=lambda x: [int(y) for y in x.split('.')], reverse=True)
+    old = next((x for x in earlier if x not in ('0.80', '0.81')), '')
+    result('an earlier version is there', bool(old), text[-600:])
+    if not old:
+        return
+    text = fw.run('bergfried-rollback os-bergfried-' + old, 600)[1]
+    result('back to ' + old, installed() == old, text[-900:])
+    # as if the new version had never been here
+    fw.run('rm -f /usr/local/etc/suricata/conf.d/bergfried-quic.yaml; configctl template reload OPNsense/IDS; configctl ids restart', 200)
+    result('the earlier version blocks', *until(blocked, 200))
+    rows.append(('QUIC on another port with ' + old, 'blocked' if other_port()[0] else 'passes', ''))
+    process = suricata()[0]
+    text = fw.run('pkg unlock -q -y os-bergfried; pkg upgrade -y > /tmp/upgrade.log 2>&1; tail -15 /tmp/upgrade.log', 1200)[1]
+    result('updated to ' + now, installed() == now, text[-900:])
+    result('the same policies after it', bool(settings) and policies() == settings, '%s, before %s' % (policies(), settings))
+    result('still blocked after the update', *blocked())
+    print('        Suricata after the update: %s' % ('the same process' if suricata()[0] == process else 'started again'), flush=True)
+    began, gap = time.time(), []
+    fw.post('/api/bergfried/service/reconfigure')
+    while time.time() - began < 90:
+        if not blocked()[0]:
+            gap.append(time.time() - began)
+        time.sleep(1)
+    process_after = suricata()
+    result('Suricata started again after Apply', process_after[0] not in (0, process), '%s, before %s' % (process_after, process))
+    rows.append(('blocked name passes while Suricata starts', 'ℹ️', 'from second %d to %d after Apply' % (gap[0], gap[-1]) if gap else 'not seen'))
+    print('        blocked name passes after Apply: %s' % ('second %d to %d' % (gap[0], gap[-1]) if gap else 'not seen'), flush=True)
+    result('blocked again', *until(blocked, 120))
+    result('QUIC on another port is blocked after the update', *until(other_port, 60))
+    fw.post('/api/bergfried/service/reconfigure')
+    time.sleep(60)
+    result('no other start with the next Apply', suricata()[0] == process_after[0], '%s, before %s' % (suricata(), process_after))
+    result('normal page after the update', *until(lambda: (lambda x: ('hello' in x, x[-160:]))(curl('--cacert /tmp/firewall.crt https://shop.example.test/x')[1]), 120))
+    fw.open_web()
 
 
 def failures(fw):
