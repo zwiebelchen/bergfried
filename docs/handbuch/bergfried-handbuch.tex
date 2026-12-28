@@ -549,7 +549,8 @@ Neue Versionen erscheinen wie bei allen Plugins unter
 \menu{System\gt Firmware\gt Updates}. Klicken Sie danach einmal auf \btn{Apply} in Bergfried.
 
 \textbf{Update auf 0.82 oder neuer:} Mit eingeschalteter TLS/QUIC-Schicht startet Suricata nach diesem \btn{Apply} einmal neu, spätestens beim
-stündlichen Lauf. So erkennt sie QUIC auch auf anderen Ports als 443. Solange sie startet, prüft sie nichts, und Verbindungen können kurz stocken.
+stündlichen Lauf. So erkennt sie QUIC auch auf anderen Ports als 443. Solange sie startet, prüft sie nichts, im Test rund 40 Sekunden, und Verbindungen können
+kurz stocken. Sperren über DNS und Adressen gelten weiter.
 Überspringen Sie 0.80 und 0.81: Dort geschah das erst beim stündlichen Lauf, also zu einem beliebigen Zeitpunkt.
 
 Entfernen:

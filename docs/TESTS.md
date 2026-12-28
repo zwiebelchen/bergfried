@@ -372,7 +372,11 @@ Dazu sieben Wege an fremdes DNS. Was schon ohne Schutz nicht geht, zählt nicht.
 | mit Entschlüsselung | 47 von 52 | ECH mit harmlosem Namen (IPv4 und IPv6, bekannte Grenze); QUIC auf Port 8443 (IPv4 und IPv6), DNS auf Port 5353 |
 
 **Mit 0.82** (28. Dezember 2026, Commit `a10fb9f`), in zwei Teilen des Tests gleich: IPS 46 von 52, mit Entschlüsselung 50 von 52. Offen sind nur noch die bekannten Grenzen.
-Noch nicht auf der echten OPNsense geprüft: der einmalige Neustart einer Suricata, die beim Update schon läuft (nur mit nachgebauten Aufrufen).
+
+**Update im laufenden Betrieb** (28. Dezember 2026, Testskript `f7dc92e`, ab jetzt nach jedem Bau): mit `bergfried-rollback` zurück auf 0.79, dann mit `pkg upgrade` auf 0.82.
+Alle Prüfungen bestanden: Policies unverändert, Sperren halten nach dem Update, Suricata startet nach dem ersten *Apply* einmal neu und beim nächsten nicht mehr, danach ist
+auch QUIC auf anderen Ports gesperrt. **Während des Neustarts prüft Suricata nichts:** Am DNS vorbei kam eine gesperrte Seite von Sekunde 4 bis 44 nach *Apply* durch
+(virtuelle Maschine, rund 29.000 Regeln). Sperren über DNS und Adressen (pf) hängen nicht an Suricata.
 
 Dieselben Wege zu einem erlaubten Namen: mit IPS kommen alle 46 durch, mit Entschlüsselung lehnt Squid den Namen mit Punkt am Ende ab.
 

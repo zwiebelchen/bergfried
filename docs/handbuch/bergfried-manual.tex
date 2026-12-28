@@ -539,7 +539,8 @@ only one of the two there.
 New versions appear at \menu{System\gt Firmware\gt Updates} as for all plugins. Click \btn{Apply} in Bergfried once afterwards.
 
 \textbf{Update to 0.82 or later:} with the TLS/QUIC layer switched on, Suricata is started again once after this \btn{Apply}, at the latest with the
-hourly run. Then it also recognises QUIC on other ports than 443. While it starts, it inspects nothing, and connections may pause for a moment.
+hourly run. Then it also recognises QUIC on other ports than 443. While it starts, it inspects nothing, about 40 seconds in the test, and connections may pause
+for a moment. Blocks by DNS and address stay active.
 Skip 0.80 and 0.81: there it only happened with the hourly run, so at any time.
 
 To remove
