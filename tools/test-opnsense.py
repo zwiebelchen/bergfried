@@ -1192,7 +1192,9 @@ def soak(fw, minutes):
     """
     section('%d minutes of work' % minutes)
     end, started, samples, broken, work = time.time() + minutes * 60, time.time(), [], {}, {'requests': 0, 'failed': 0, 'megabytes': 0}
-    lost, applied, unanswered = [], [], Unanswered()
+    lost, applied, unanswered, challenged = [], [], Unanswered(), {}
+    # Suricata keeps blocking the addresses and ports of a connection that it blocked: the tests before this left many
+    client('sysctl -qw net.ipv4.ip_local_port_range="10000 32000"')
     # in pieces, the console takes only short lines
     script = base64.b64encode(EXPLAIN.encode()).decode()
     for at in range(0, len(script), 200):
@@ -1201,7 +1203,7 @@ def soak(fw, minutes):
     tls = '--cacert /tmp/firewall.crt '
 
     def sample():
-        text = fw.run("ps -axo pid=,rss=,etimes=,comm=; echo ==; sysctl -n vm.stats.vm.v_free_count vm.stats.vm.v_inactive_count vm.stats.vm.v_laundry_count hw.pagesize; echo ==; swapinfo -k | tail -1; df -k / | tail -1; pfctl -si | grep 'current entries'")[1]
+        text = fw.run("ps -ax -o pid= -o rss= -o etimes= -o comm=; echo ==; sysctl -n vm.stats.vm.v_free_count vm.stats.vm.v_inactive_count vm.stats.vm.v_laundry_count hw.pagesize; echo ==; swapinfo -k | tail -1; df -k / | tail -1; pfctl -si | grep 'current entries'")[1]
         processes, memory, rest = (text.split('==') + ['', ''])[:3]
         found = {}
         for line in processes.splitlines():
@@ -1254,8 +1256,11 @@ print('\\n'.join(why))
                 unanswered.explain(fw)
             for name in random.sample(SITES, 4):
                 # IPv4: this lab has IPv6 addresses, but no IPv6 to the internet
-                code = client("curl -4 -sS -L %s -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%{http_code}' https://%s/" % (tls, name), 60)[1][-160:]
-                if not code.endswith('200'):
+                code = client("curl -4 -sS -L %s -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%header{x-amzn-waf-action} %%{http_code}' https://%s/" % (tls, name), 60)[1][-160:]
+                if code.endswith('challenge 202'):
+                    # reached: the site wants to see a browser first, which curl is not
+                    challenged[name] = challenged.get(name, 0) + 1
+                elif not code.endswith('200'):
                     # the same page past the firewall: some sites do not like curl at all
                     direct = sh("curl -sS -L -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%{http_code}' https://%s/" % name)[1][-160:]
                     if direct.endswith('200'):
@@ -1281,10 +1286,16 @@ print('\\n'.join(why))
         print('        failed at %7.1f min%s: %s' % (moment / 60, ', %d s after Apply' % (moment - near[-1]) if near else '', text), flush=True)
     result('requests that failed: less than 1 of 10000', work['failed'] * 10000 <= work['requests'], work)
     result('sites that only work past the firewall', not broken, broken)
+    if challenged:
+        rows.append(('sites that asked curl for a browser', 'ℹ️', challenged))
+        print('info    sites that asked curl for a browser: %s' % challenged, flush=True)
     # the first half an hour is warming up: caches are filled, lists are loaded
     later = [x for x in samples if x['minute'] >= min(40, minutes / 4)] or samples
     third = max(1, len(later) // 3)
-    for name in sorted({k for x in samples for k, v in x.items() if isinstance(v, dict)}):
+    measured = sorted({k for x in samples for k, v in x.items() if isinstance(v, dict)})
+    # until 28 December this list was empty and nobody noticed
+    result('memory was measured for each service', {'suricata', 'squid', 'unbound', 'bergfried-icapd', 'clamd'} & set(measured) >= {'suricata', 'squid', 'unbound', 'bergfried-icapd'}, measured)
+    for name in measured:
         have = [x[name]['mb'] for x in later if name in x]
         first, last = sum(have[:third]) / third, sum(have[-third:]) / third
         gone = [round(x['minute']) for x in samples if name not in x and name in samples[0]]
