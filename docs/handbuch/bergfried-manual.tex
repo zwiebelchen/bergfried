@@ -18,7 +18,7 @@
 \usepackage{graphicx}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds}
-\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{booktabs,tabularx,array,longtable,xltabular,needspace}
 \usepackage{enumitem}
 \usepackage[most]{tcolorbox}
 \usepackage{listings}
@@ -2781,15 +2781,64 @@ Now you know that it runs on the firewall. Whether a certain device is protected
 \item Always make tests of a block once \emph{without} the policy, too. Otherwise you do not know whether something else is the reason.
 \end{itemize}
 
+\clearpage
+\section{Quick test in ten minutes}\label{sec:schnelltest}
+These ten steps check the most important protections in a sensible order. Leave out what you have not switched on. \texttt{ADDRESS} is the real
+address of the blocked site: ask for it with \texttt{nslookup www.tiktok.com} on a device to which the block does not apply.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}c >{\raggedright\arraybackslash}p{5.0cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \textbf{Step} & \textbf{Must be the result} & \textbf{Otherwise}\\
+\midrule
+\endhead
+1 & \texttt{nslookup doubleclick.net} & \texttt{0.0.0.0} & Ad blocking is off, or the device uses another DNS: step 2\\
+2 & \texttt{nslookup doubleclick.net 8.8.8.8} & \texttt{0.0.0.0} as well & DNS enforcement is off or the interface is not chosen\\
+3 & Open a blocked app, TikTok for example; then on a device without the block & Does not load; on the other device it does & Check network and order of the policy, restart the browser\\
+4 & \texttt{curl -m 10 --resolve www.tiktok.com:443:ADDRESS https://www.tiktok.com} & The connection ends or times out & TLS/QUIC layer is off, or Suricata does not inspect this interface\\
+5 & Look at the certificate of an ordinary site and at that of your bank & Your own CA; the original one for the bank & The device is not in \feld{Inspected networks}\\
+6 & Download the EICAR test file (address below at \emph{Malware scan}) & A page of the block instead of the file & Traffic is not decrypted, or ClamAV is still loading its signatures\\
+7 & Open \texttt{http://testmynids.org\allowbreak{}/uid\allowbreak{}/index.html} & Event of the layer \emph{IPS}; with \emph{Protect} the page does not load & Suricata does not inspect this interface, or no policy with IPS for the device\\
+8 & Create a URL rule for \texttt{example.com/test}, open the address, then \texttt{example.com} & First the page of the block, then the normal site & Repeat step 5\\
+9 & Open three harmless sites, your online banking and your mail & Everything works as always & Section \ref{sec:harmless}\\
+10 & Look at \menu{Firewall\gt Bergfried\gt Events} & All hits from above, with your device and the right policy & Wait two minutes. Only DNS is missing: switch \menu{Reporting\gt Unbound DNS} on\\
+\bottomrule
+\end{xltabular}}
+
+\textbf{Step 9 is as important as the others.} A protection that also blocks harmless things is soon switched off.
+
+\section{What a block looks like}
+Not every block shows a page. Without decryption Bergfried can not explain anything to the browser, the connection just ends.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash\bfseries}p{4.0cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+Blocked by & \textbf{What you see on the device} & \textbf{Layer at \emph{Events}}\\
+\midrule
+\endhead
+DNS (ads, apps, categories) & \enquote{Server not found}; \texttt{nslookup} says \texttt{0.0.0.0} & \emph{DNS}\\
+Server name & The page loads for a long time, then \enquote{timed out} or \enquote{connection reset} & \emph{TLS/QUIC server name}\\
+Address, country, threat list & Times out or ends at once, depending on \emph{Block} or \emph{Reject} & \emph{Firewall (pf)}\\
+Deep packet inspection & The connection begins and then ends & \emph{Deep packet inspection}\\
+IPS & The connection ends. With \emph{Only report} everything loads, there is only the event & \emph{IPS (Suricata)}\\
+URL rule, malware scan, DLP, cloud rule & Page of Bergfried with the reason. Apps show an error of their own & \emph{URL rules}, \emph{Malware}, \emph{Data in uploads}, \emph{Cloud services}\\
+Quarantine & No internet at all, only the DNS of the firewall answers & \emph{Quarantine}\\
+Failure with \enquote{blocked} & Error page of the web proxy or that the protection has failed & \emph{Failure of a protection}\\
+\bottomrule
+\end{xltabular}}
+In the column \emph{Action}, \texttt{block} means blocked and \texttt{alert} only reported.
+
 \section{A test for every function}
-All tests are harmless. Only check what you have switched on, and tick it off.
+All tests are harmless. Only check what you have switched on, and tick it off. If the result is not the one in the right column, the protection does
+not work: then the last section of this chapter helps.
 
 \subsection*{Names and addresses}
-\begin{center}\footnotesize
-\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
 \toprule
  & Function & \textbf{On the device} & \textbf{It works when}\\
 \midrule
+\endhead
 \kasten & Ad blocking (DNS) & \texttt{nslookup doubleclick.net} & Answer \texttt{0.0.0.0}\\
 \kasten & Application or web category blocked & Open the app or site, TikTok for example; on a PC \texttt{nslookup www.tiktok.com} & Does not load; answer \texttt{0.0.0.0}. A device outside of the policy gets through\\
 \kasten & DNS enforcement & \texttt{nslookup doubleclick.net 8.8.8.8}; \texttt{nslookup use-application-dns.net} & The foreign server seems to block, too (\texttt{0.0.0.0}); the second name does not exist\\
@@ -2797,33 +2846,42 @@ All tests are harmless. Only check what you have switched on, and tick it off.
 \kasten & GeoBlock, \texttt{country:} & Open a site whose server is in the blocked country, that of a university there for example & Does not load; country and device are in the events\\
 \kasten & Own object & Block a harmless domain as an object and open it, \texttt{example.org} for example & Does not load; loads again after deleting it\\
 \kasten & SafeSearch & \texttt{nslookup www.google.com}, then a search for pictures & The answer names \texttt{forcesafesearch.google.com}\\
+\kasten & DNS on other ports & \texttt{nslookup -port=5353 doubleclick.net 208.67.222.222} & No answer (\emph{timed out}). Without the block OpenDNS answers with a real address\\
+\kasten & DNS over TLS blocked & Android: set \emph{Private DNS} to \texttt{dns.google} & Android says that the server can not be reached, the internet does not work. Then set it back to \emph{Automatic}\\
+\kasten & DNS over HTTPS blocked & \texttt{curl -m 10 --resolve dns.google:443:8.8.8.8 \textquotedbl{}https://dns.google\allowbreak{}/resolve\allowbreak{}?name=\allowbreak{}example.com\textquotedbl{}} & The connection ends or times out. Without the block there is an answer with \texttt{Status}\\
+\kasten & ECH filter & \texttt{dig HTTPS crypto.cloudflare.com}; then \texttt{https://crypto.cloudflare.com\allowbreak{}/cdn-cgi\allowbreak{}/trace} in the browser & No HTTPS records; the line \texttt{sni=} says \texttt{plaintext}, not \texttt{encrypted}\\
+\kasten & Server name in HTTP (since 0.79) & \texttt{curl -m 10 --resolve www.tiktok.com:80:ADDRESS http://www.tiktok.com} & Times out. Without the block there is an answer, mostly a redirect\\
 \kasten & Encrypted DNS & Android: set \emph{Private DNS} to the name of the firewall, then open a blocked site & The internet works, and so does the block\\
 \bottomrule
-\end{tabularx}
-\end{center}
+\end{xltabular}}
 
+\Needspace{12\baselineskip}
 \subsection*{Connections}
-\begin{center}\footnotesize
-\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
 \toprule
  & Function & \textbf{On the device} & \textbf{It works when}\\
 \midrule
+\endhead
 \kasten & Deep packet inspection & Block \texttt{dpi:ssh} in a policy, then \texttt{ssh -T git@github.com} & The connection ends. Without the block GitHub answers \emph{Permission denied}\\
 \kasten & Routing per application & Use the application & \emph{Firewall, Diagnostics, States} shows the chosen gateway\\
 \kasten & Bandwidth per application & Limit YouTube, open the \emph{Stats for nerds} in a video & \emph{Connection Speed} stays at about the limit\\
 \kasten & Schedule & Choose a schedule that is just about to begin or end & The block changes after at most 15 minutes\\
 \kasten & Approval of new devices & Make a phone use a new random MAC address (forget the wireless network, connect again) & The device is \emph{new} in the overview and only reaches the internet, or nothing, until you approve it\\
+\kasten & Policy for one device & Policy with \texttt{device:NAME} that blocks \texttt{example.org}; open it on this device and on another one & Only blocked on the device that is named, also after it got a new address (wait for up to a minute)\\
+\kasten & Data volume & Quota of 50\,MB for a test device, \emph{Block the internet}; then download something large & No internet after one or two minutes, the own network goes on. A page with \texttt{http://} shows the notice. \btn{New volume} releases it\\
+\kasten & Time for applications & Limit YouTube to 2 minutes and watch a video & YouTube stops after a few minutes, other sites go on\\
 \kasten & Quarantine & Trigger the IPS test below with a test device; \emph{Intrusion detection alert} has to be chosen for it & Only hits with severity 1 isolate. The device loses the internet; release it at Events\\
 \bottomrule
-\end{tabularx}
-\end{center}
+\end{xltabular}}
 
 \subsection*{Contents (with TLS inspection)}
-\begin{center}\footnotesize
-\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
 \toprule
  & Function & \textbf{On the device} & \textbf{It works when}\\
 \midrule
+\endhead
 \kasten & TLS inspection & Look at the certificate of an ordinary site and at that of your bank & The issuer is your own CA, the original one for the bank\\
 \kasten & QUIC blocked & Open \texttt{https://www.cloudflare.com\allowbreak{}/cdn-cgi\allowbreak{}/trace} in the browser & The line \texttt{http=} does not say \texttt{http/3}\\
 \kasten & Private and business accounts & In a private window sign in at {\ttfamily office.com} with a private or foreign account, then with your own & Microsoft refuses the foreign account (\emph{Access is blocked}), your own works\\
@@ -2831,21 +2889,26 @@ All tests are harmless. Only check what you have switched on, and tick it off.
 \kasten & URL rules & Block \texttt{example.com/test} and open it, then \texttt{example.com} & First the page of the block, then the normal site\\
 \kasten & Fake sign-in page & \feld{own brands}: enter a word from the title of any sign-in page with a wrong domain, open the page & Event \emph{Fake sign-in pages}, with \emph{Warn} the warning page; delete the entry again\\
 \kasten & Malicious addresses & Open the page of the HTML filter; please do not open anything malicious & Note \emph{known malicious addresses are blocked} with about 300,000\\
-\kasten & Malware scan & Download the EICAR test file from \texttt{https://www.eicar.org} (harmless, made for this) & A page of the block instead of the file; event of the layer \emph{Malware}\\
+\kasten & Malware scan & Download the EICAR test file (harmless, made for this): \url{https://www.eicar.org/download-anti-malware-testfile/}. If there is a virus scanner on the PC, do not mistake its message for that of Bergfried & A page of the block instead of the file; event of the layer \emph{Malware}\\
+\kasten & File types blocked & Choose programs at \menu{TLS inspection}, \feld{Block downloads}; download a program from the site of its maker & A page of the block instead of the file; a picture or PDF arrives\\
+\kasten & Known checksums & Download a small harmless file, find its checksum (Windows: \texttt{certutil -hashfile FILE SHA256}), enter it at \feld{Always block these files}, download it again & The file does not arrive any more; event \texttt{Known.Own}. Delete the entry again\\
+\kasten & Confirming the age & On a device in the list, open the site of a brewery in a private window, then on another device & The question only disappears by itself on the device in the list. On the other one it \textbf{must} appear\\
+\kasten & YouTube by channel & \emph{Only these channels} with one channel; start a video of it in the browser and one of another channel & The first one plays, the second one does not start; the event names the channel\\
+\kasten & Sandbox & Switch on holding back for programs; in the browser, download a harmless program that nobody downloaded before & First the waiting page, the download starts after some minutes; the result is on the page \emph{Sandbox}\\
 \kasten & YARA & Own rule with the word \texttt{bergfried-yara-test}; download a text file with this word from a server in the internet & The file does not arrive; the event names the rule\\
-\kasten & IPS & Open \texttt{http://testmynids.org\allowbreak{}/uid\allowbreak{}/index.html} (harmless, made for this) & Event of the layer \emph{Attacks}. Whether it blocks depends on the profile. Bergfried itself checks every few seconds that the IPS in decrypted traffic works\\
+\kasten & IPS & Open \texttt{http://testmynids.org\allowbreak{}/uid\allowbreak{}/index.html} (harmless, made for this). If the site can not be reached: load a text file with \texttt{uid=0(root) gid=0(root) groups=0(root)} from a server of your own in the internet by \texttt{http://} & Event of the layer \emph{IPS (Suricata)}. Whether it blocks depends on the profile. Bergfried itself checks every few seconds that the IPS in decrypted traffic works\\
 \kasten & Cloud services & Rule \enquote{Pastebin, Upload files, Block}; send a file there & page \enquote{Upload blocked}, the site itself opens\\
 \kasten & Data loss prevention & Rule for IBAN from 3 hits; upload a file with three test IBANs: \texttt{DE89370400440532013000}, \texttt{AT611904300234573201}, \texttt{NL91ABNA0417164300} & Hit in the table \emph{Hits}; with \emph{Block} the page \emph{Transfer stopped} or an error of the site\\
 \bottomrule
-\end{tabularx}
-\end{center}
+\end{xltabular}}
 
 \subsection*{Users, own servers and operation}
-\begin{center}\footnotesize
-\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
 \toprule
  & Function & \textbf{On the device} & \textbf{It works when}\\
 \midrule
+\endhead
 \kasten & Users and groups & Log on (Windows, VPN or logon page), look at the page \emph{Users} & Name, address and groups are right; a policy for the group only applies to its members\\
 \kasten & Web application firewall & From outside (mobile network, no VPN): \texttt{https://YOUR-SITE\allowbreak{}/?q=\allowbreak{}<script>alert(1)</script>} & Hit in the table; with \emph{Block} the page \emph{Forbidden}. The normal site works\\
 \kasten & Sign-in in front of web sites (ZTNA) & Open the site in a private window; once with an allowed account, once with another one & First the sign-in, then the site; the other account is refused\\
@@ -2853,12 +2916,21 @@ All tests are harmless. Only check what you have switched on, and tick it off.
 \kasten & Encrypted DNS with DoQ/DoH3 & \texttt{kdig +quic @FIREWALL example.com} & An address as answer\\
 \kasten & MISP & Create an event with a harmless domain in MISP, \emph{Apply} in Bergfried, open the domain & Does not load; with sightings the hit appears in MISP\\
 \kasten & Reports by mail & \emph{Save and send a report now} & The mail arrives\\
+\kasten & 802.1X & Connect a device to the wireless network with WPA2/WPA3 Enterprise, once with a wrong and once with the right password & Wrong: no connection. Right: the user is at \emph{Logged on users} within a minute, with the source \enquote{802.1X}\\
+\kasten & Incidents & Make the EICAR and the IPS test with the same device, then open the page \emph{Incidents} & An incident for the device with both signs. Then choose \btn{Solved}, \textbf{not} \btn{False alarm}: otherwise these signs do not count for this device for 90 days\\
+\kasten & Exception from an event & Click on the tick at a blocked name, \btn{Make an exception}, open the site again & The site loads. Then delete the entry at \feld{Allowed domains}, \btn{Apply}: blocked again\\
+\kasten & Microsoft 365, Google Workspace & Share an empty test file with \enquote{Anyone with the link} & It is on the page after the next run (every hour). Take the link back afterwards\\
+\kasten & Endpoint health (Wazuh) & \btn{Test the connection}; then stop the agent on a test computer & Wazuh answers; as soon as Wazuh lists the agent as disconnected, the device is \emph{missing}\\
+\kasten & Vulnerabilities & Upload a report of the scanner & The devices of the report appear, holes that are exploited are at the top\\
+\kasten & SIEM & Trigger one of the tests above, search for \enquote{bergfried} in the SIEM & The same event is there after about two minutes\\
+\kasten & Versions & Create a harmless policy, \btn{Apply}, then \btn{Go back} at \emph{Versions} & Bergfried first shows exactly this change; then the policy is gone\\
+\kasten & Audit report & Open the \emph{Audit report} for the last 30 days & Protection that is switched on is listed as active, the blocks of today are counted\\
+\kasten & Block or let through & After hours in the shell: \texttt{configctl clamav stop}, then open a page & With \enquote{blocked} it does not load, otherwise it does. ClamAV runs again by itself after a few minutes\\
 \kasten & Failure of a protection & Stop the HTML filter in the shell: \texttt{/usr\allowbreak{}/local\allowbreak{}/etc\allowbreak{}/rc.d\allowbreak{}/bergfried\_icapd stop} & A message after two to three minutes; Bergfried starts it again by itself\\
 \kasten & Central management & \emph{Only check}, then distribute a harmless policy & All firewalls are \emph{up to date}, the policy applies there\\
 \kasten & High availability & Choose \emph{Enter persistent CARP maintenance mode} on the main node & The internet goes on, a blocked site stays blocked\\
 \bottomrule
-\end{tabularx}
-\end{center}
+\end{xltabular}}
 
 \begin{achtung}[Do not try known attackers]
 There is no test address for \emph{Known attackers} and threat lists. Do not open real addresses from the lists. The self test shows whether the
@@ -2866,6 +2938,14 @@ tables are loaded, the overview to which networks they apply. With a MISP server
 \end{achtung}
 
 \textbf{Suspicious behaviour} takes hours until something is reported (a \emph{beacon} at least four). A quick test is not possible.
+
+\section{How often?}
+\begin{itemize}
+\item \textbf{After every change and every update:} the quick test (section \ref{sec:schnelltest}).
+\item \textbf{Every three months:} everything that you have switched on. Print this chapter, tick it off and write down date, device and version. Together with the
+  \emph{Audit report} this is useful evidence.
+\item \textbf{Clean up afterwards:} delete test policies, own brands, checksums, quotas and shared files again, \btn{Apply}.
+\end{itemize}
 
 \section{It does not work?}
 \begin{enumerate}

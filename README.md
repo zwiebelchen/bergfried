@@ -50,7 +50,7 @@ Die Tabelle nennt den Stand im Repository. Installierbar ist, was hier als verö
 Nur `os-bergfried` ist Pflicht, alle anderen Pakete sind Erweiterungen. Benötigte
 Plugins von OPNsense (os-squid, os-c-icap, os-clamav) installieren sie selbst mit.
 
-Wie gut jede Funktion erprobt ist und was bei einem Ausfall geschieht, steht im [Handbuch](docs/handbuch/bergfried-handbuch.pdf) unter *Wie gut ist was erprobt?*
+Wie gut jede Funktion erprobt ist und was bei einem Ausfall geschieht, steht im [Handbuch](docs/handbuch/bergfried-handbuch.pdf) unter *Wie gut ist was erprobt?*. Wie Sie jede Schutzfunktion selbst prüfen und was dabei herauskommen muss, steht im Kapitel *Prüfen*, mit einem Schnelltest in zehn Minuten.
 
 ## Installieren und einrichten
 

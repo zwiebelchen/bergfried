@@ -18,7 +18,7 @@
 \usepackage{graphicx}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds}
-\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{booktabs,tabularx,array,longtable,xltabular,needspace}
 \usepackage{enumitem}
 \usepackage[most]{tcolorbox}
 \usepackage{listings}
@@ -2860,15 +2860,64 @@ Damit wissen Sie, dass es auf der Firewall läuft. Ob ein bestimmtes Gerät gesc
 \item Die Tests mit Sperre immer auch einmal \emph{ohne} die Policy machen. Sonst wissen Sie nicht, ob etwas anderes die Ursache ist.
 \end{itemize}
 
+\clearpage
+\section{Schnelltest in zehn Minuten}\label{sec:schnelltest}
+Diese zehn Schritte prüfen die wichtigsten Schutzarten in sinnvoller Reihenfolge. Was Sie nicht eingeschaltet haben, lassen Sie aus. \texttt{ADRESSE} ist
+die echte Adresse der gesperrten Seite: Fragen Sie sie mit \texttt{nslookup www.tiktok.com} auf einem Gerät ab, für das die Sperre nicht gilt.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}c >{\raggedright\arraybackslash}p{5.0cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \textbf{Schritt} & \textbf{Muss herauskommen} & \textbf{Sonst}\\
+\midrule
+\endhead
+1 & \texttt{nslookup doubleclick.net} & \texttt{0.0.0.0} & Werbefilter aus, oder das Gerät nutzt ein anderes DNS: Schritt 2\\
+2 & \texttt{nslookup doubleclick.net 8.8.8.8} & ebenfalls \texttt{0.0.0.0} & DNS-Erzwingung aus oder Schnittstelle nicht gewählt\\
+3 & Gesperrte App öffnen, etwa TikTok; danach auf einem Gerät ohne Sperre & Lädt nicht; auf dem anderen Gerät schon & Netz und Reihenfolge der Policy prüfen, Browser neu starten\\
+4 & \texttt{curl -m 10 --resolve www.tiktok.com:443:ADRESSE https://www.tiktok.com} & Abbruch oder Zeitüberschreitung (\emph{timed out}) & TLS/QUIC-Schicht aus, oder Suricata prüft diese Schnittstelle nicht\\
+5 & Zertifikat einer gewöhnlichen Seite und das Ihrer Bank ansehen & Ihre eigene CA; bei der Bank das Original & Gerät steht nicht in \feld{Inspected networks}\\
+6 & EICAR-Testdatei laden (Adresse unten bei \emph{Virenprüfung}) & Sperrseite statt der Datei & Verkehr nicht entschlüsselt, oder ClamAV lädt noch seine Signaturen\\
+7 & \texttt{http://testmynids.org\allowbreak{}/uid\allowbreak{}/index.html} öffnen & Ereignis der Schicht \emph{IPS}; mit \emph{Protect} lädt die Seite nicht & Suricata prüft diese Schnittstelle nicht, oder keine Policy mit IPS für das Gerät\\
+8 & URL-Regel für \texttt{example.com/test} anlegen, die Adresse öffnen, dann \texttt{example.com} & Erst die Sperrseite, dann die normale Seite & Schritt 5 wiederholen\\
+9 & Drei harmlose Seiten, das Online-Banking und die E-Mail öffnen & Alles geht wie immer & Abschnitt \ref{sec:harmlos}\\
+10 & \menu{Firewall\gt Bergfried\gt Events} ansehen & Alle Treffer von oben, mit Ihrem Gerät und der richtigen Policy & Zwei Minuten warten. Fehlt nur DNS: \menu{Reporting\gt Unbound DNS} einschalten\\
+\bottomrule
+\end{xltabular}}
+
+\textbf{Schritt 9 ist so wichtig wie die anderen.} Ein Schutz, der auch Harmloses sperrt, wird bald ausgeschaltet.
+
+\section{So sieht eine Sperre aus}
+Nicht jede Sperre zeigt eine Seite. Ohne Entschlüsselung kann Bergfried dem Browser nichts erklären, dann bricht die Verbindung einfach ab.
+
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash\bfseries}p{4.0cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+Gesperrt durch & \textbf{Das sehen Sie auf dem Gerät} & \textbf{Schicht unter \emph{Events}}\\
+\midrule
+\endhead
+DNS (Werbung, Apps, Kategorien) & \enquote{Server nicht gefunden}; \texttt{nslookup} nennt \texttt{0.0.0.0} & \emph{DNS}\\
+Servername & Seite lädt lange, dann \enquote{Zeitüberschreitung} oder \enquote{Verbindung zurückgesetzt} & \emph{TLS/QUIC server name}\\
+Adresse, Land, Bedrohungsliste & Zeitüberschreitung oder sofortiger Abbruch, je nach \emph{Block} oder \emph{Reject} & \emph{Firewall (pf)}\\
+Deep Packet Inspection & Verbindung beginnt und bricht dann ab & \emph{Deep packet inspection}\\
+IPS & Abbruch. Mit \emph{Only report} lädt alles, nur das Ereignis entsteht & \emph{IPS (Suricata)}\\
+URL-Regel, Virenprüfung, DLP, Cloud-Regel & Seite von Bergfried mit dem Grund. Apps zeigen einen eigenen Fehler & \emph{URL rules}, \emph{Malware}, \emph{Data in uploads}, \emph{Cloud services}\\
+Quarantäne & Gar kein Internet, nur das DNS der Firewall antwortet & \emph{Quarantine}\\
+Ausfall mit \enquote{gesperrt} & Fehlerseite des Webproxys oder \enquote{Schutz ausgefallen} & \emph{Failure of a protection}\\
+\bottomrule
+\end{xltabular}}
+In der Spalte \emph{Action} heißt \texttt{block} gesperrt, \texttt{alert} nur gemeldet.
+
 \section{Test pro Funktion}
-Alle Tests sind harmlos. Prüfen Sie nur, was Sie eingeschaltet haben, und haken Sie es ab.
+Alle Tests sind harmlos. Prüfen Sie nur, was Sie eingeschaltet haben, und haken Sie es ab. Stimmt das Ergebnis nicht mit der rechten Spalte überein, greift der
+Schutz nicht: Dann hilft der letzte Abschnitt dieses Kapitels.
 
 \subsection*{Namen und Adressen}
-\begin{center}\footnotesize
-\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
 \toprule
  & Funktion & \textbf{Auf dem Gerät} & \textbf{Es greift, wenn}\\
 \midrule
+\endhead
 \kasten & Werbefilter (DNS) & \texttt{nslookup doubleclick.net} & Antwort \texttt{0.0.0.0}\\
 \kasten & Anwendung oder Webkategorie gesperrt & Die App oder Seite öffnen, etwa TikTok; am PC \texttt{nslookup www.tiktok.com} & Lädt nicht; Antwort \texttt{0.0.0.0}. Ein Gerät außerhalb der Policy kommt durch\\
 \kasten & DNS erzwingen & \texttt{nslookup doubleclick.net 8.8.8.8}; \texttt{nslookup use-application-dns.net} & Auch der fremde Server scheint zu sperren (\texttt{0.0.0.0}); der zweite Name existiert nicht\\
@@ -2876,33 +2925,42 @@ Alle Tests sind harmlos. Prüfen Sie nur, was Sie eingeschaltet haben, und haken
 \kasten & GeoBlock, \texttt{country:} & Eine Seite öffnen, deren Server im gesperrten Land steht, etwa die einer Universität dort & Lädt nicht; Land und Gerät stehen in den Events\\
 \kasten & Eigenes Objekt & Eine harmlose Domain als Objekt sperren und öffnen, etwa \texttt{example.org} & Lädt nicht; nach dem Löschen wieder\\
 \kasten & SafeSearch & \texttt{nslookup www.google.de}, dann eine Bildersuche & Antwort nennt \texttt{forcesafesearch.google.com}\\
+\kasten & DNS auf anderen Ports & \texttt{nslookup -port=5353 doubleclick.net 208.67.222.222} & Keine Antwort (\emph{timed out}). Ohne Sperre antwortet OpenDNS mit einer echten Adresse\\
+\kasten & DNS over TLS gesperrt & Android: \emph{Privates DNS} auf \texttt{dns.google} stellen & Android meldet, dass der Server nicht erreichbar ist, das Internet geht nicht. Danach wieder auf \emph{Automatisch}\\
+\kasten & DNS over HTTPS gesperrt & \texttt{curl -m 10 --resolve dns.google:443:8.8.8.8 \textquotedbl{}https://dns.google\allowbreak{}/resolve\allowbreak{}?name=\allowbreak{}example.com\textquotedbl{}} & Abbruch oder Zeitüberschreitung. Ohne Sperre kommt eine Antwort mit \texttt{Status}\\
+\kasten & ECH-Filter & \texttt{dig HTTPS crypto.cloudflare.com}; dann \texttt{https://crypto.cloudflare.com\allowbreak{}/cdn-cgi\allowbreak{}/trace} im Browser & Keine HTTPS-Einträge; die Zeile \texttt{sni=} nennt \texttt{plaintext}, nicht \texttt{encrypted}\\
+\kasten & Servername in HTTP (ab 0.79) & \texttt{curl -m 10 --resolve www.tiktok.com:80:ADRESSE http://www.tiktok.com} & Zeitüberschreitung. Ohne Sperre kommt eine Antwort, meist eine Weiterleitung\\
 \kasten & Verschlüsseltes DNS & Android: \emph{Privates DNS} auf den Namen der Firewall stellen, dann eine gesperrte Seite öffnen & Internet geht, die Sperre auch\\
 \bottomrule
-\end{tabularx}
-\end{center}
+\end{xltabular}}
 
+\Needspace{12\baselineskip}
 \subsection*{Verbindungen}
-\begin{center}\footnotesize
-\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
 \toprule
  & Funktion & \textbf{Auf dem Gerät} & \textbf{Es greift, wenn}\\
 \midrule
+\endhead
 \kasten & Deep Packet Inspection & Policy mit \texttt{dpi:ssh} sperren, dann \texttt{ssh -T git@github.com} & Verbindung bricht ab. Ohne Sperre antwortet GitHub mit \emph{Permission denied}\\
 \kasten & Routing pro Anwendung & Die Anwendung benutzen & \emph{Firewall, Diagnostics, States} zeigt das gewählte Gateway\\
 \kasten & Bandbreite pro Anwendung & YouTube begrenzen, im Video die \emph{Statistiken für Interessierte} öffnen & \emph{Connection Speed} bleibt bei etwa dem Grenzwert\\
 \kasten & Zeitplan & Einen Zeitplan wählen, der gerade beginnt oder endet & Die Sperre wechselt nach höchstens 15 Minuten\\
 \kasten & Neue Geräte freigeben & Am Handy im WLAN eine neue zufällige MAC-Adresse erzeugen (Netz entfernen, neu verbinden) & Gerät steht als \emph{new} in der Übersicht und kommt nur ins Internet oder nirgendwohin, bis Sie es freigeben\\
+\kasten & Policy für ein Gerät & Policy mit \texttt{device:NAME}, die \texttt{example.org} sperrt; auf diesem und einem anderen Gerät öffnen & Nur auf dem genannten Gerät gesperrt, auch nachdem es eine neue Adresse bekommen hat (bis zu einer Minute warten)\\
+\kasten & Datenvolumen & Quota von 50\,MB für ein Testgerät, \emph{Block the internet}; dann etwas Großes herunterladen & Nach ein bis zwei Minuten kein Internet mehr, das eigene Netz geht weiter. Eine Seite mit \texttt{http://} zeigt den Hinweis. \btn{New volume} gibt wieder frei\\
+\kasten & Zeit für Anwendungen & YouTube auf 2 Minuten begrenzen und ein Video ansehen & Nach wenigen Minuten stoppt YouTube, andere Seiten gehen weiter\\
 \kasten & Quarantäne & Mit einem Testgerät den IPS-Test unten auslösen; dafür muss \emph{Intrusion detection alert} gewählt sein & Nur Treffer mit Schweregrad 1 isolieren. Das Gerät verliert das Internet; unter Events wieder freigeben\\
 \bottomrule
-\end{tabularx}
-\end{center}
+\end{xltabular}}
 
 \subsection*{Inhalte (mit TLS-Inspection)}
-\begin{center}\footnotesize
-\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
 \toprule
  & Funktion & \textbf{Auf dem Gerät} & \textbf{Es greift, wenn}\\
 \midrule
+\endhead
 \kasten & TLS-Inspection & Zertifikat einer gewöhnlichen Seite und das Ihrer Bank ansehen & Aussteller ist Ihre eigene CA, bei der Bank das Original\\
 \kasten & QUIC gesperrt & \texttt{https://www.cloudflare.com\allowbreak{}/cdn-cgi\allowbreak{}/trace} im Browser öffnen & Zeile \texttt{http=} nennt nicht \texttt{http/3}\\
 \kasten & Private und geschäftliche Konten & Im privaten Fenster bei {\ttfamily office.com} mit einem privaten oder fremden Konto anmelden, dann mit dem eigenen & Microsoft lehnt das fremde Konto ab (\emph{Zugriff blockiert}), das eigene geht\\
@@ -2910,21 +2968,26 @@ Alle Tests sind harmlos. Prüfen Sie nur, was Sie eingeschaltet haben, und haken
 \kasten & URL-Regeln & \texttt{example.com/test} sperren und öffnen, danach \texttt{example.com} & Zuerst die Sperrseite, dann die normale Seite\\
 \kasten & Gefälschte Anmeldeseite & \feld{own brands}: ein Wort aus dem Titel einer beliebigen Anmeldeseite mit einer falschen Domain eintragen, Seite öffnen & Ereignis \emph{Fake sign-in pages}, bei \emph{Warn} die Warnseite; Eintrag wieder löschen\\
 \kasten & Schädliche Adressen & Seite des HTML-Filters öffnen; bitte nichts Schädliches aufrufen & Hinweis \emph{known malicious addresses are blocked} mit etwa 300.000\\
-\kasten & Virenprüfung & EICAR-Testdatei von \texttt{https://www.eicar.org} laden (harmlos, dafür gemacht) & Statt der Datei kommt eine Sperrseite; Ereignis der Schicht \emph{Malware}\\
+\kasten & Virenprüfung & EICAR-Testdatei laden (harmlos, dafür gemacht): \url{https://www.eicar.org/download-anti-malware-testfile/}. Mit einem Virenscanner auf dem PC vorher dessen Meldung nicht mit der von Bergfried verwechseln & Statt der Datei kommt eine Sperrseite; Ereignis der Schicht \emph{Malware}\\
+\kasten & Dateiarten gesperrt & Unter \menu{TLS inspection}, \feld{Block downloads}, Programme wählen; ein Programm von der Seite des Herstellers laden & Sperrseite statt der Datei; ein Bild oder PDF kommt an\\
+\kasten & Bekannte Prüfsummen & Eine kleine harmlose Datei laden, ihre Prüfsumme bestimmen (Windows: \texttt{certutil -hashfile DATEI SHA256}), unter \feld{Always block these files} eintragen, erneut laden & Die Datei kommt nicht mehr an; Ereignis \texttt{Known.Own}. Eintrag wieder löschen\\
+\kasten & Altersfrage bestätigen & Auf einem eingetragenen Gerät im privaten Fenster die Seite einer Brauerei öffnen, danach auf einem anderen Gerät & Nur auf dem eingetragenen Gerät verschwindet die Frage von selbst. Auf dem anderen \textbf{muss} sie erscheinen\\
+\kasten & YouTube nach Kanal & \emph{Only these channels} mit einem Kanal; im Browser ein Video daraus und eines von einem anderen Kanal starten & Das erste läuft, das zweite startet nicht; das Ereignis nennt den Kanal\\
+\kasten & Sandbox & Zurückhalten für Programme einschalten; im Browser ein harmloses Programm laden, das noch niemand geladen hat & Erst die Warteseite, nach einigen Minuten startet der Download; das Ergebnis steht auf der Seite \emph{Sandbox}\\
 \kasten & YARA & Eigene Regel mit dem Wort \texttt{bergfried-yara-test}; Textdatei mit dem Wort von einem Server im Internet laden & Datei kommt nicht an; Ereignis nennt die Regel\\
-\kasten & IPS & \texttt{http://testmynids.org\allowbreak{}/uid\allowbreak{}/index.html} öffnen (harmlos, dafür gemacht) & Ereignis der Schicht \emph{Attacks}. Ob es sperrt, hängt vom Profil ab. Ob das IPS im entschlüsselten Verkehr arbeitet, prüft Bergfried selbst alle paar Sekunden\\
+\kasten & IPS & \texttt{http://testmynids.org\allowbreak{}/uid\allowbreak{}/index.html} öffnen (harmlos, dafür gemacht). Ist die Seite nicht erreichbar: eine Textdatei mit \texttt{uid=0(root) gid=0(root) groups=0(root)} von einem eigenen Server im Internet per \texttt{http://} laden & Ereignis der Schicht \emph{IPS (Suricata)}. Ob es sperrt, hängt vom Profil ab. Ob das IPS im entschlüsselten Verkehr arbeitet, prüft Bergfried selbst alle paar Sekunden\\
 \kasten & Cloud-Dienste & Regel \enquote{Pastebin, Upload files, Block}; eine Datei dorthin senden & Hinweisseite \enquote{Hochladen gesperrt}, Seite selbst öffnet sich\\
 \kasten & Data Loss Prevention & Regel mit IBAN ab 3 Treffern; Datei mit drei Test-IBAN hochladen: \texttt{DE89370400440532013000}, \texttt{AT611904300234573201}, \texttt{NL91ABNA0417164300} & Treffer in der Tabelle \emph{Hits}; mit \emph{Block} erscheint \emph{Übertragung gestoppt} oder ein Fehler der Seite\\
 \bottomrule
-\end{tabularx}
-\end{center}
+\end{xltabular}}
 
 \subsection*{Benutzer, eigene Server und Betrieb}
-\begin{center}\footnotesize
-\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+{\footnotesize
+\begin{xltabular}{\linewidth}{@{}c >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
 \toprule
  & Funktion & \textbf{Auf dem Gerät} & \textbf{Es greift, wenn}\\
 \midrule
+\endhead
 \kasten & Benutzer und Gruppen & Anmelden (Windows, VPN oder Anmeldeseite), Seite \emph{Users} ansehen & Name, Adresse und Gruppen stimmen; eine Policy für die Gruppe wirkt nur bei Mitgliedern\\
 \kasten & Web Application Firewall & Von außen (Mobilfunk, ohne VPN): \texttt{https://IHRE-SEITE\allowbreak{}/?q=\allowbreak{}<script>alert(1)</script>} & Treffer in der Tabelle; mit \emph{Block} die Seite \emph{Forbidden}. Die normale Seite geht\\
 \kasten & Anmeldung vor Webseiten (ZTNA) & Seite im privaten Fenster öffnen; einmal mit erlaubtem, einmal mit fremdem Konto & Erst die Anmeldung, dann die Seite; das fremde Konto wird abgewiesen\\
@@ -2932,12 +2995,21 @@ Alle Tests sind harmlos. Prüfen Sie nur, was Sie eingeschaltet haben, und haken
 \kasten & Verschlüsseltes DNS mit DoQ/DoH3 & \texttt{kdig +quic @FIREWALL example.com} & Eine Adresse als Antwort\\
 \kasten & MISP & In MISP ein Ereignis mit einer harmlosen Domain anlegen, \emph{Apply} in Bergfried, Domain öffnen & Lädt nicht; bei Sightings erscheint der Treffer in MISP\\
 \kasten & Berichte per Mail & \emph{Save and send a report now} & Die Mail kommt an\\
+\kasten & 802.1X & Ein Gerät am WLAN mit WPA2/WPA3 Enterprise anmelden, einmal mit falschem und einmal mit richtigem Kennwort & Falsch: keine Verbindung. Richtig: Unter \emph{Logged on users} steht der Benutzer nach höchstens einer Minute mit der Quelle \enquote{802.1X}\\
+\kasten & Vorfälle & Mit demselben Gerät den EICAR- und den IPS-Test machen, dann die Seite \emph{Incidents} öffnen & Ein Vorfall für das Gerät mit beiden Anzeichen. Danach \btn{Solved} wählen, \textbf{nicht} \btn{False alarm}: Sonst zählen diese Anzeichen bei dem Gerät 90 Tage lang nicht\\
+\kasten & Ausnahme aus einem Ereignis & Bei einem gesperrten Namen auf den Haken klicken, \btn{Make an exception}, die Seite erneut öffnen & Die Seite lädt. Danach den Eintrag unter \feld{Allowed domains} löschen und \btn{Apply}: wieder gesperrt\\
+\kasten & Microsoft 365, Google Workspace & Eine Testdatei ohne Inhalt für \enquote{Jeder mit dem Link} freigeben & Nach dem nächsten Lauf (stündlich) steht sie auf der Seite. Freigabe danach zurücknehmen\\
+\kasten & Zustand der Computer (Wazuh) & \btn{Test the connection}; dann auf einem Testcomputer den Agenten anhalten & Wazuh antwortet; sobald Wazuh den Agenten als getrennt führt, steht das Gerät als \emph{missing} da\\
+\kasten & Schwachstellen & Einen Bericht des Scanners hochladen & Die Geräte des Berichts erscheinen, ausgenutzte Lücken stehen oben\\
+\kasten & SIEM & Einen der Tests oben auslösen, im SIEM nach \enquote{bergfried} suchen & Dasselbe Ereignis steht nach etwa zwei Minuten auch dort\\
+\kasten & Versionen & Eine harmlose Policy anlegen, \btn{Apply}, dann unter \emph{Versions} \btn{Go back} & Bergfried zeigt vorher genau diese Änderung; danach ist die Policy weg\\
+\kasten & Bericht für eine Prüfung & \emph{Audit report} für die letzten 30 Tage öffnen & Eingeschalteter Schutz steht als aktiv da, die Sperren von heute sind mitgezählt\\
+\kasten & Sperren oder durchlassen & Nach Feierabend in der Shell: \texttt{configctl clamav stop}, dann eine Seite öffnen & Mit \enquote{gesperrt} lädt sie nicht, mit \enquote{läuft weiter} schon. Nach wenigen Minuten läuft ClamAV von selbst wieder\\
 \kasten & Ausfall eines Schutzes & In der Shell den HTML-Filter anhalten: \texttt{/usr\allowbreak{}/local\allowbreak{}/etc\allowbreak{}/rc.d\allowbreak{}/bergfried\_icapd stop} & Nach zwei bis drei Minuten eine Meldung; Bergfried startet ihn selbst wieder\\
 \kasten & Zentrale Verwaltung & \emph{Only check}, dann eine harmlose Policy verteilen & Alle Firewalls stehen auf \emph{up to date}, die Policy wirkt dort\\
 \kasten & Hochverfügbarkeit & Am Hauptknoten \emph{Enter persistent CARP maintenance mode} wählen & Internet läuft weiter, eine gesperrte Seite bleibt gesperrt\\
 \bottomrule
-\end{tabularx}
-\end{center}
+\end{xltabular}}
 
 \begin{achtung}[Bekannte Angreifer nicht ausprobieren]
 Für \emph{Known attackers} und Bedrohungslisten gibt es keine Testadresse. Rufen Sie keine echten Adressen aus den Listen auf. Der Selbsttest
@@ -2946,6 +3018,14 @@ zeigt, ob die Tabellen geladen sind, die Übersicht, für welche Netze sie gelte
 
 \textbf{Auffälliges Verhalten} braucht Stunden, bis etwas gemeldet wird (ein \emph{Beacon} mindestens vier). Ein schneller Test ist nicht
 möglich.
+
+\section{Wie oft prüfen?}
+\begin{itemize}
+\item \textbf{Nach jeder Änderung und jedem Update:} den Schnelltest (Abschnitt \ref{sec:schnelltest}).
+\item \textbf{Einmal im Vierteljahr:} alles, was Sie eingeschaltet haben. Drucken Sie dieses Kapitel aus, haken Sie ab und schreiben Sie Datum, Gerät und Version dazu. Zusammen mit dem
+  \emph{Audit report} ist das ein brauchbarer Nachweis.
+\item \textbf{Hinterher aufräumen:} Test-Policies, eigene Marken, Prüfsummen, Quotas und Freigaben wieder löschen, \btn{Apply}.
+\end{itemize}
 
 \section{Es greift nicht?}
 \begin{enumerate}
