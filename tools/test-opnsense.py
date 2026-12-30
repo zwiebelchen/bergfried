@@ -1185,6 +1185,56 @@ class Unanswered(threading.Thread):
             print('\n'.join('          ' + x.rstrip() for x in text.splitlines()), flush=True)
 
 
+# who answered? Squid names its own errors, Bergfried its own pages, everything else comes from the site
+ANSWER = '%{http_code}|%header{x-amzn-waf-action}|%header{x-squid-error}|%header{x-bergfried}|%header{server}\\n'
+
+
+def visit(name, run, options=''):
+    """
+    The start page of a site, as Firefox asks for it. IPv4: this lab has IPv6 addresses, but no IPv6 to the internet
+
+    :param run: client (through the firewall) or sh (past it)
+    :return: {code, waf, squid, bergfried, server, error}
+    """
+    text = run("curl -4 -sS -L %s -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%s' https://%s/" % (options, ANSWER, name), 60)[1]
+    first, _, error = text.partition('\n')
+    part = first.split('|', 4)
+    if len(part) < 5:
+        part, error = ['000', '', '', '', ''], text
+    return dict(zip(('code', 'waf', 'squid', 'bergfried', 'server'), (x.strip() for x in part)), error=error.strip()[-160:])
+
+
+def reached(answer):
+    """ an answer of the site, also when it wants to see a browser first, which curl is not """
+    return not answer['error'] and (answer['code'] == '200' or (answer['code'], answer['waf']) == ('202', 'challenge'))
+
+
+def judge(name, answer, ask, direct, wait=time.sleep):
+    """
+    A page did not come through the firewall. Is that a mistake of ours, or did the site stumble for a moment?
+
+    :param ask: asks again through the firewall
+    :param direct: asks past the firewall
+    :return: (kind, text). "failed": only works past the firewall. "moment": the site itself answered with an error, and
+             a little later the page comes. "": it does not work past the firewall either, some sites do not like curl
+    """
+    text = '%s from %s' % (answer['code'], 'Squid: ' + answer['squid'] if answer['squid'] else 'Bergfried: ' + answer['bergfried'] if answer['bergfried'] else
+                           'nobody' if answer['code'] == '000' else 'the site, server "%s"' % answer['server'])
+    text += ', ' + answer['error'] if answer['error'] else ''
+    past = direct()
+    if not reached(past):
+        return '', text
+    # never excused: an error of Squid, a page of Bergfried, no answer or half of one. All of this can be our fault
+    if answer['squid'] or answer['bergfried'] or answer['error'] or answer['code'] == '000':
+        return 'failed', text
+    for seconds in (5, 20):
+        wait(seconds)
+        again = ask()
+        if reached(again):
+            return 'moment', text + ', fine %d s later' % seconds
+    return 'failed', text + ', then %s' % again['code']
+
+
 def soak(fw, minutes):
     """
     The same work for hours: does the memory grow, does a service die, does a page stop working? With reports of the
@@ -1192,7 +1242,7 @@ def soak(fw, minutes):
     """
     section('%d minutes of work' % minutes)
     end, started, samples, broken, work = time.time() + minutes * 60, time.time(), [], {}, {'requests': 0, 'failed': 0, 'megabytes': 0}
-    lost, applied, unanswered, challenged = [], [], Unanswered(), {}
+    lost, applied, unanswered, challenged, moments = [], [], Unanswered(), {}, {}
     # Suricata keeps blocking the addresses and ports of a connection that it blocked: the tests before this left many
     client('sysctl -qw net.ipv4.ip_local_port_range="10000 32000"')
     # in pieces, the console takes only short lines
@@ -1255,16 +1305,17 @@ print('\\n'.join(why))
                 fw.console.expect(pexpect.TIMEOUT, timeout=5)
                 unanswered.explain(fw)
             for name in random.sample(SITES, 4):
-                # IPv4: this lab has IPv6 addresses, but no IPv6 to the internet
-                code = client("curl -4 -sS -L %s -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%header{x-amzn-waf-action} %%{http_code}' https://%s/" % (tls, name), 60)[1][-160:]
-                if code.endswith('challenge 202'):
-                    # reached: the site wants to see a browser first, which curl is not
-                    challenged[name] = challenged.get(name, 0) + 1
-                elif not code.endswith('200'):
-                    # the same page past the firewall: some sites do not like curl at all
-                    direct = sh("curl -sS -L -A 'Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0' -H 'Accept: text/html' -m 30 -o /dev/null -w '%%{http_code}' https://%s/" % name)[1][-160:]
-                    if direct.endswith('200'):
-                        broken.setdefault(name, []).append(code)
+                answer = visit(name, client, tls)
+                if reached(answer):
+                    if answer['waf']:
+                        challenged[name] = challenged.get(name, 0) + 1
+                    continue
+                at = time.time()
+                kind, text = judge(name, answer, lambda: visit(name, client, tls), lambda: visit(name, sh))
+                if kind:
+                    text = 'minute %d, %s UTC: %s' % ((at - started) / 60, time.strftime('%H:%M:%S', time.gmtime(at)), text)
+                    print('        %s, %s: %s' % (name, kind, text), flush=True)
+                    (broken if kind == 'failed' else moments).setdefault(name, []).append(text)
         for x in workers:
             answer = x.stdout.read().splitlines() or ['0 0 0']
             numbers = [int(y) for y in answer[0].split()]
@@ -1285,7 +1336,13 @@ print('\\n'.join(why))
         near = [x for x in applied if -5 <= moment - x <= 120]
         print('        failed at %7.1f min%s: %s' % (moment / 60, ', %d s after Apply' % (moment - near[-1]) if near else '', text), flush=True)
     result('requests that failed: less than 1 of 10000', work['failed'] * 10000 <= work['requests'], work)
+    # once is an accident of the site, three times is not
+    for name in [x for x in moments if len(moments[x]) >= 3]:
+        broken.setdefault(name, []).extend(moments.pop(name))
     result('sites that only work past the firewall', not broken, broken)
+    if moments:
+        rows.append(('sites that answered with an error for a moment', 'ℹ️', moments))
+        print('info    sites that answered with an error for a moment: %s' % moments, flush=True)
     if challenged:
         rows.append(('sites that asked curl for a browser', 'ℹ️', challenged))
         print('info    sites that asked curl for a browser: %s' % challenged, flush=True)
@@ -1313,7 +1370,7 @@ print('\\n'.join(why))
     found = fw.post_search('/api/bergfried/events/search', {'current': 1, 'rowCount': 500, 'hours': 24, 'layer': 'health'})
     result('no protection failed in between', not [x for x in found if x.get('action') == 'alert'], [(x.get('time'), x.get('detail')) for x in found][:8])
     with open('/tmp/soak.json', 'w') as handle:
-        json.dump({'samples': samples, 'work': work, 'broken': broken}, handle)
+        json.dump({'samples': samples, 'work': work, 'broken': broken, 'moments': moments}, handle)
 
 
 # what is killed, name of the check that has to notice it, what a client gets meanwhile: page over HTTPS, download that is malware (EICAR)

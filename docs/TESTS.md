@@ -1,6 +1,6 @@
 # Tests und Ergebnisse
 
-Stand: 28. Dezember 2026, `os-bergfried` 0.82; auf der echten OPNsense zuletzt 0.82: alle vier Teile vollständig bestanden, 894 Prüfungen (Commit `a10fb9f`); zuvor 0.78: alle vier Teile vollständig bestanden; zuvor 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
+Stand: 30. Dezember 2026, `os-bergfried` 0.82; auf der echten OPNsense zuletzt 0.82: alle vier Teile vollständig bestanden, 894 Prüfungen (Commit `a10fb9f`); zuvor 0.78: alle vier Teile vollständig bestanden; zuvor 0.70: alle vier Teile vollständig bestanden (Hauptteil, Zusatzfunktionen, Verbund, Ausfälle), auch die Ausnahmen aus dem Ereignis-Log und der DPI-Dienst ohne Rechte. Dieses Dokument trennt streng, was auf einer **echten OPNsense** lief, was nur **automatisch**
 geprüft ist und was **offen** ist. Tests für Ihre eigenen Geräte stehen im letzten Kapitel des Handbuchs.
 
 ## 1. Auf einer echten OPNsense
@@ -217,6 +217,13 @@ Dauertest in der Nacht zum 28. Dezember, 0.82 (Commit `a10fb9f`), 5 Stunden: 575
 * **Kontrolle am selben Tag**, 60 Minuten, 0.82, andere Ports: 125.402 Anfragen, 56 GB, keine fehlgeschlagen, alle Seiten erreichbar. Speicher pro Dienst zum ersten Mal gemessen, Anfang und Ende: Suricata 2.176 und 1.942 MB
   (beide zusammen), Unbound 329 und 331, Squid 77 und 87, Web Application Firewall 55 und 56, HTML-Filter 30 und 97 MB. **Offen:** Der HTML-Filter wuchs nach 20 Minuten noch langsam weiter (86 auf 97 MB). Ob er sich fängt, zeigt erst
   der Lauf über 5 Stunden. ClamAV läuft im Dauertest nicht mit.
+
+Dauertest in der Nacht zum 30. Dezember, 0.82 (Commit `a10fb9f`), 5 Stunden: 579.841 Anfragen, 257 GB, **keine fehlgeschlagen**. 386 von 387 Prüfungen bestanden, kein Schutz fiel aus. Freier Speicher am Anfang 2.659 MB, am Ende 4.406 MB.
+* **Der HTML-Filter fängt sich:** Er wuchs von 31 MB auf 110 MB nach gut zwei Stunden und blieb dann bis zum Ende zwischen 108 und 112 MB. Damit ist der offene Punkt vom 28. Dezember für fünf Stunden beantwortet; ein sehr
+  langsames Wachstum zeigt erst ein Lauf über Tage. Die anderen Dienste, Anfang und Ende: Suricata 2.128 und 1.561 MB (beide zusammen), Unbound 330 und 211, Squid 77 und 89, Web Application Firewall 53 und 54 MB.
+* **Nicht bestanden:** `www.bund.de` antwortete durch die Firewall ein einziges Mal mit 503, direkt danach an ihr vorbei mit 200. Ob das 503 vom Server oder von Squid kam, ist nicht mehr festzustellen, der Test hielt nur die Zahl fest.
+  Ab jetzt nennt er Uhrzeit und Absender. Hat die Seite selbst mit einem Fehler geantwortet und kommt wenige Sekunden später durch die Firewall, ist das ein Hinweis; beim dritten Mal in einem Lauf scheitert der Test. Fehler von Squid,
+  Sperrseiten von Bergfried und ausbleibende Antworten zählen weiter sofort als Fehler, wenn die Seite an der Firewall vorbei geht.
 
 ### Latenz der Prüfkette
 
